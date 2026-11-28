@@ -38,7 +38,7 @@
   - スプレッドシートの構成（タブ、列、入力規則、保護）を変える
   - 個人情報、注文、金額の扱いを変える
   - 設計書（`docs/to-be/design.md`）か、作業の決まり（`CLAUDE.md`、`.claude/agents/`）を変える
-  - reviewer-lite が「設計の判断が要る」と結論した
+  - reviewer-lite が「reviewer へ回す」と結論した
 - それ以外は reviewer-lite（Sonnet）を使う
 - 実装を少し壊してテストが落ちるかの試行は、reviewer のときだけ行う
 

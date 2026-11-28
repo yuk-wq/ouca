@@ -15,7 +15,7 @@ OUCA/
   test/       ビルド結果（dist/）を確認するテスト
   scripts/    ビルドとテスト用スクリプトへの送信
   _work/      Claude の作業用（解析の証拠、レビューの記録）。読まなくてよい
-  .claude/agents/   実行役（Sonnet）とレビュー役（Opus）のエージェント定義
+  .claude/agents/   実行役（Sonnet）、レビュー役（Sonnet と Opus）、調査役（Haiku）のエージェント定義
   .github/    CI、Issue と PR のテンプレート
   CLAUDE.md   作業の決まり（役割とモデル、テスト駆動、Issue・ブランチ・PR）
 ```

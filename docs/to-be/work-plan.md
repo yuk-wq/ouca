@@ -70,6 +70,7 @@ flowchart LR
   A["メインのセッション（Opus）<br/>Issue を確認する<br/>依頼文を書く<br/>ブランチを切る"] --> B["spec-writer / implementer<br/>（Sonnet）<br/>作る・テストする"]
   B --> C["reviewer-lite（Sonnet）<br/>または reviewer（Opus）<br/>レビュー"]
   C -->|"直してからマージ"| B
+  C -->|"reviewer へ回す（reviewer-lite から）"| C
   C -->|"設計の判断が要る"| D["メインのセッション<br/>設計書を直す<br/>または開発者に確認する"]
   D --> A
   C -->|"マージしてよい"| E["メインのセッション<br/>差分を確認して PR をマージ<br/>Issue が閉じる"]
@@ -142,7 +143,7 @@ flowchart TB
 
 タスクの目的、要件のシナリオ、受け入れ基準、依存、読むもの、依頼文に書く注意は Issue の本文に書く。状態（未着手、作業中、完了など）も Issue で管理する。
 
-担当の略記: S = spec-writer（Sonnet）、I = implementer（Sonnet）、R = reviewer-lite（Sonnet）か reviewer（Opus）。どちらを使うかは `CLAUDE.md` の「レビューの区分」で決める、M = メインのセッション（Opus）、U = 開発者
+担当の略記: S = spec-writer（Sonnet）、I = implementer（Sonnet）、R = reviewer-lite（Sonnet）か reviewer（Opus。どちらかは `CLAUDE.md` の「レビューの区分」で決める）、M = メインのセッション（Opus）、U = 開発者
 
 ### フェーズ0 準備
 

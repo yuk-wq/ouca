@@ -29,4 +29,5 @@ Closes #
 
 ## レビュー
 
+- レビューの区分: reviewer-lite / reviewer（理由。`CLAUDE.md` の「レビューの区分」）
 - [ ] レビュー役が「マージしてよい」と判断した
