@@ -11,7 +11,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "push:test": "node scripts/push-test.mjs",
-    "push:spike": "node scripts/push-spike.mjs"
+    "push:spike": "node scripts/push-spike.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "check:issue": "node scripts/check-docs.mjs --stdin"
   },
   "devDependencies": {
     "@google/clasp": "^3.4.1",
