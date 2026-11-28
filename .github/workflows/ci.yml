@@ -22,6 +22,4 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build
-      # TODO: 文書の直しのブランチが入った後に continue-on-error を外す
       - run: npm run check:docs
-        continue-on-error: true

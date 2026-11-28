@@ -34,6 +34,7 @@ tools: Read, Grep, Glob, Write, Edit, Bash
 - シートにお客さんやオーナーが入力した値を書くときは、数式にならないようにする。シートの値を HTML として描画しない
 - 本番のデータや個人情報を扱わない。テストとモックはダミーデータだけを使う
 - `docs/as-is/` と `_work/` は変更しない。`docs/to-be/design.md` も変更しない（変えるべき点は報告に書く）
+- 文書を変えたときは `npm run check:docs` を通す
 - git の commit、branch の作成、push、`clasp push` はしない（メインのセッションか開発者が行う）
 
 ## 報告の形式

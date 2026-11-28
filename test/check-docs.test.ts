@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -19,6 +19,62 @@ describe('使わない語の一覧', () => {
       expect(typeof r.word).toBe('string');
       expect(typeof r.replace).toBe('string');
       expect(typeof r.note).toBe('string');
+    }
+  });
+});
+
+describe('用語集の「使わない語」の表と一覧', () => {
+  const glossary = readFileSync(resolve(__dirname, '../docs/to-be/glossary.md'), 'utf8');
+  const section = glossary.split('\n').filter((l) => l.startsWith('|'));
+  const start = section.findIndex((l) => l.startsWith('| 使わない語 '));
+  const cells = section
+    .slice(start + 2)
+    .map((l) => l.split('|')[1]!.trim())
+    .slice(
+      0,
+      section.slice(start + 2).findIndex((l) => l.startsWith('| 用語 ')),
+    );
+  const rows = cells.length > 0 ? cells : [];
+  // 表の語から、一覧の word への対応（表の語が複数の言い方を含むもの）
+  const wordsOf: Record<string, string[]> = {
+    '豆とカテゴリの区分としての「使わない」': ['使わない（区分）'],
+    '項目の種類としての「段階」「分類」「はい・いいえ」': ['項目の種類の言い方'],
+    '持ち主の確かめ、守り': ['持ち主', '守り'],
+    '確かめる、確かめ': ['確かめ'],
+    '人を指す「ユーザー」': ['ユーザー'],
+    '「実装役」': ['実装役'],
+    '下書きの印など、造語として使う「印」': ['下書きの印'],
+  };
+  // 一覧にだけあり、表に載せない語
+  const onlyInRules = new Set([
+    'Oka',
+    'Yu',
+    'デザイン担当',
+    '所有者',
+    '利用者',
+    '稼働先設定',
+    '定期実行入口',
+    'アプリのバージョン',
+    'まとめた確認の回',
+    '使用中の保存場所',
+    '稼働している保存場所',
+  ]);
+  const words = new Set((rules as { word: string }[]).map((r) => r.word));
+
+  it('表を読み取れる', () => {
+    expect(rows.length).toBeGreaterThan(10);
+  });
+  it('表の各行の語が一覧にある', () => {
+    for (const cell of rows) {
+      for (const w of wordsOf[cell] ?? [cell]) {
+        expect(words.has(w), `「${w}」が一覧にない`).toBe(true);
+      }
+    }
+  });
+  it('一覧の各語が、表にあるか、表に載せない語の一覧にある', () => {
+    const inTable = new Set(rows.flatMap((c) => wordsOf[c] ?? [c]));
+    for (const w of words) {
+      expect(inTable.has(w) || onlyInRules.has(w), `「${w}」が表にも許す一覧にもない`).toBe(true);
     }
   });
 });
