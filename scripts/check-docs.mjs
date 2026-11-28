@@ -8,8 +8,8 @@ const DASH = /[—―]/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const FENCE = /^\s*(```|~~~)/;
 
-// 語の検査から外す節の見出し（用語集の書き分けの表と、使わない語の表）
-const GLOSSARY_SKIP_HEADINGS = ['書き分けの決まり', '使わない語'];
+// 語の検査から外す節の見出し（用語集の「書き分けの決まり」の節。書き分けの表と使わない語の表がある）
+const GLOSSARY_SKIP_HEADINGS = ['書き分けの決まり'];
 
 // コードブロックを空行にし、インラインのコードを同じ長さの空白にする（列と行を保つ）
 function maskCode(text) {
@@ -42,6 +42,7 @@ function toRegExp(rule) {
 
 export function checkText(text, { kind = 'joutai', rules = [], skipWordHeadings = [] } = {}) {
   const violations = [];
+  text = text.replace(/\r\n/g, '\n');
   const lines = text.split('\n');
   const { lines: masked, unclosedAt } = maskCode(text);
   const compiled = rules.map((rule) => ({ rule, re: toRegExp(rule) }));
@@ -67,9 +68,9 @@ export function checkText(text, { kind = 'joutai', rules = [], skipWordHeadings 
     }
 
     if (kind === 'joutai' && !/^\s*>/.test(line)) {
-      let target = line;
-      if (/^\s*\|/.test(line)) target = line.replace(/「[^」]*」/g, (s) => ' '.repeat(s.length));
-      if (/(です|ます|ません|ました|ください|でしょう)。/.test(target)) {
+      // 「」で囲んだ画面の文言は、文末の確認から外す
+      const target = line.replace(/「[^」]*」/g, (s) => ' '.repeat(s.length));
+      if (/(です|ます|ません|ました|でした|ましょう|ください|でしょう)か?[。？?]/.test(target)) {
         add('desu-masu', '常体の文書では、文末を「です。」「ます。」にしない');
       }
     }
@@ -146,11 +147,28 @@ export function checkRoot(root, rules) {
   );
 }
 
-const USAGE = '使い方: node scripts/check-docs.mjs [--root <フォルダ> | --stdin]';
+const USAGE = [
+  '使い方',
+  '  文書の確認: npm run check:docs（--root <フォルダ> で対象のフォルダを変える）',
+  '  Issue の本文の確認: gh issue view <番号> --repo yuk-wq/ouca --json title,body --jq \'"# "+.title+"\\n\\n"+.body\' | npm run check:issue',
+].join('\n');
 
 function main() {
   const args = process.argv.slice(2);
+  if (process.env.npm_config_stdin) {
+    console.error(
+      `npm run check:docs --stdin では --stdin が npm に渡る。npm run check:issue を使う\n${USAGE}`,
+    );
+    process.exit(2);
+  }
   const i = args.indexOf('--root');
+  const unknown = args.filter(
+    (a, k) => a !== '--stdin' && a !== '--root' && args[k - 1] !== '--root',
+  );
+  if (unknown.length > 0) {
+    console.error(`知らない引数: ${unknown.join(' ')}\n${USAGE}`);
+    process.exit(2);
+  }
   const here = fileURLToPath(new URL('.', import.meta.url));
   if (i >= 0 && (args[i + 1] === undefined || args[i + 1].startsWith('--'))) {
     console.error(`--root に値がない\n${USAGE}`);

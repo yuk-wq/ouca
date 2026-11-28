@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error .mjs には型がない
-import { checkText, collectTargets } from '../scripts/check-docs.mjs';
+import { checkRoot, checkText, collectTargets } from '../scripts/check-docs.mjs';
 import rules from '../scripts/doc-rules.json';
 
 type V = { line: number; rule: string; message: string; replace?: string };
@@ -24,7 +24,7 @@ describe('使わない語の一覧', () => {
 });
 
 describe('用語集の「使わない語」の表と一覧', () => {
-  const glossary = readFileSync(resolve(__dirname, '../docs/to-be/glossary.md'), 'utf8');
+  const glossary = readFileSync(resolve(import.meta.dirname, '../docs/to-be/glossary.md'), 'utf8');
   const section = glossary.split('\n').filter((l) => l.startsWith('|'));
   const start = section.findIndex((l) => l.startsWith('| 使わない語 '));
   const cells = section
@@ -133,12 +133,23 @@ describe('常体の文書の「です」「ます」', () => {
       ['desu-masu', 2],
     ]);
   });
-  it.each(['できません。', 'しました。', '見てください。', '動くでしょう。'])(
-    '「%s」を見つける',
-    (t) => {
-      expect(ruleIds(`${t}\n`)).toEqual(['desu-masu']);
-    },
-  );
+  it.each([
+    'できません。',
+    'しました。',
+    '見てください。',
+    '動くでしょう。',
+    '動きませんでした。',
+    'そうでした。',
+    '始めましょう。',
+    '動きますか。',
+    'そうですか？',
+    'できませんか?',
+  ])('「%s」を見つける', (t) => {
+    expect(ruleIds(`${t}\n`)).toEqual(['desu-masu']);
+  });
+  it('常体の「でしょう」「ですか」の途中の語は違反にしない', () => {
+    expect(check('ますます増える。素直ですかわいい。\n')).toEqual([]);
+  });
   it('常体の文は違反にしない', () => {
     expect(check('これは正しい。動く。\n')).toEqual([]);
   });
@@ -153,8 +164,19 @@ describe('常体の文書の「です」「ます」', () => {
   it('表の中の「」で囲んだ画面の文言は違反にしない', () => {
     expect(check('| 画面 | 「保存します。」と出す |\n')).toEqual([]);
   });
-  it('表の外の「」の中は違反にする', () => {
-    expect(ruleIds('「動きます。」と書く\n')).toEqual(['desu-masu']);
+  it('表の外の「」で囲んだ画面の文言も違反にしない', () => {
+    expect(check('- 「保存します。」と出す\n「動きます。」と書く\n')).toEqual([]);
+  });
+  it('「」の外の文末は、「」のある行でも違反にする', () => {
+    expect(ruleIds('「保存」と出します。\n')).toEqual(['desu-masu']);
+  });
+  it('改行が CRLF の本文も、LF と同じ行番号と結果にする', () => {
+    const v = check('一行目\r\n前―後\r\n動きます。\r\n## 背景：\r\n');
+    expect(v.map((x) => [x.rule, x.line])).toEqual([
+      ['dash', 2],
+      ['desu-masu', 3],
+      ['heading-colon', 4],
+    ]);
   });
 });
 
@@ -178,6 +200,21 @@ describe('使わない語', () => {
     ['内容を確かめる', '確認する'],
     ['逃げ道を作る', '復旧手段'],
     ['要求を断る', '拒否する'],
+    ['要求を断って終える', '拒否する'],
+    ['要求が断られる', '拒否する'],
+    ['要求の断りを返す', '拒否する'],
+    ['稼働先設定を見る', '稼働バンドルの指定'],
+    ['定期実行入口を置く', '時間主導トリガーの入口関数'],
+    ['守りを固める', 'セキュリティ対策'],
+    ['「使わない」にする', '取扱終了'],
+    ['区分は使わない', '取扱終了'],
+    ['区分が使わない', '取扱終了'],
+    ['項目の種類は分類で決める', '段階評価、選択式、有無'],
+    ['分類の項目を作る', '段階評価、選択式、有無'],
+    ['種類は「分類」とする', '段階評価、選択式、有無'],
+    ['段階の項目を作る', '段階評価、選択式、有無'],
+    ['種類は段階とする', '段階評価、選択式、有無'],
+    ['はい・いいえで答える', '段階評価、選択式、有無'],
     ['1往復で済む', '通信'],
     ['見せ方の設定を直す', '表示設定'],
     ['保存の枠を使う', '保存場所'],
@@ -192,6 +229,24 @@ describe('使わない語', () => {
     const v = check(`${text}\n`);
     expect(v.length).toBeGreaterThan(0);
     expect(v.map((x) => x.replace).join('')).toContain(replace);
+  });
+  it.each([
+    '守ります',
+    '判断する',
+    '診断する',
+    '中断する',
+    '切断する',
+    '横断する',
+    '決断する',
+    '稼働先の設定',
+    '定期的に実行する入口',
+    'ここでは使わない',
+    '豆を分類する',
+    '段階評価の項目',
+    '種類は段階評価',
+    '段階の数',
+  ])('「%s」は違反にしない', (t) => {
+    expect(check(`${t}\n`)).toEqual([]);
   });
   it('語の境界を見る（Okayama、Yuki、枠組みは違反にしない）', () => {
     expect(check('Okayama と Yuki と枠組み\n')).toEqual([]);
@@ -215,6 +270,21 @@ describe('使わない語', () => {
       ['dash', 3],
       ['word', 5],
     ]);
+  });
+});
+
+describe('用語集の書き分けの節', () => {
+  it('checkRoot は用語集の「書き分けの決まり」の節の語を違反にせず、ほかの節は見る', () => {
+    const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
+    mkdirSync(join(root, 'docs/to-be'), { recursive: true });
+    writeFileSync(
+      join(root, 'docs/to-be/glossary.md'),
+      '## 1. 書き分けの決まり\nOka は使わない\n## 2. 次\nOka\n',
+    );
+    const v = checkRoot(root, rules);
+    expect(
+      v.map((x: { file: string; line: number; rule: string }) => [x.file, x.line, x.rule]),
+    ).toEqual([['docs/to-be/glossary.md', 4, 'word']]);
   });
 });
 
@@ -243,6 +313,13 @@ describe('対象の集め方', () => {
     }
     const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
     expect(files.sort()).toEqual(['README.md', 'docs/to-be/design.md', 'docs/to-be/spec/a.md']);
+  });
+  it('spec の下のフォルダの文書も対象に含む', () => {
+    const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
+    mkdirSync(join(root, 'docs/to-be/spec/sub'), { recursive: true });
+    writeFileSync(join(root, 'docs/to-be/spec/sub/x.md'), '');
+    const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
+    expect(files).toEqual(['docs/to-be/spec/sub/x.md']);
   });
   it('.md 以外と、.claude/agents の下のフォルダは対象にしない', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
@@ -289,6 +366,25 @@ describe('コマンドの終了コード', () => {
     expect(r.status).toBe(1);
     expect(r.stdout).toContain('README.md:3');
     expect(r.stdout).toContain('オーナー');
+    expect(r.stdout).toContain('置き換えの候補: オーナー');
+  });
+  it('知らない引数は、使い方を出して 2 で終わる', () => {
+    const r = spawnSync('node', [script, '--stdn'], { encoding: 'utf8' });
+    expect(r.status).toBe(2);
+    expect(r.stderr + r.stdout).toContain('使い方');
+  });
+  it('npm run check:docs --stdin の打ち間違い（npm_config_stdin）は、使い方を出して 2 で終わる', () => {
+    const r = spawnSync('node', [script, '--root', make('# 題\n')], {
+      encoding: 'utf8',
+      env: { ...process.env, npm_config_stdin: 'true' },
+    });
+    expect(r.status).toBe(2);
+    expect(r.stderr + r.stdout).toContain('使い方');
+    expect(r.stderr + r.stdout).toContain('check:issue');
+  });
+  it('package.json に check:issue がある', () => {
+    const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf8'));
+    expect(pkg.scripts['check:issue']).toBe('node scripts/check-docs.mjs --stdin');
   });
   it('--root に値がなければ、使い方を出して 2 で終わる', () => {
     const r = spawnSync('node', [script, '--root'], { encoding: 'utf8' });

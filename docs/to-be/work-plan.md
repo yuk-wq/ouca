@@ -80,7 +80,7 @@ flowchart LR
 - 実行役の「論点」はメインのセッションが決めるか、開発者に確認する。決めたら設計書か仕様に書き戻してから次へ進む
 - 小さな修正（誤字、1ファイルの数行）はメインのセッションが直接直してよい。その場合もレビュー役に通す
 - 独立したタスク（依存がなく、触るファイルが重ならない）は実行役を並行で動かしてよい
-- 文書と Issue の本文は `npm run check:docs` で確認する（Issue は `--stdin`）
+- 文書と Issue の本文は `npm run check:docs` で確認する（Issue の本文は `gh issue view <番号> --repo yuk-wq/ouca --json title,body --jq '"# "+.title+"\n\n"+.body' | npm run check:issue`）
 
 ### 1.3 依頼文の型
 

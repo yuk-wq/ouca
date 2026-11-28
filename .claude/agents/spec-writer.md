@@ -21,7 +21,7 @@ tools: Read, Grep, Glob, Write, Edit, Bash
 - 振る舞いを決める仕様には、そのままテストに直せる例（入力と、期待する結果）を入れる。境界（上限ちょうど、0件、空欄）の例も入れる（`CLAUDE.md` の「テスト駆動」）
 - 仕様のコード（型、スキーマ、モック）が仕様どおりであることを確認するテスト（例 モックがすべて型に合う、定義に設計書のタブと列がそろう）は、spec-writer が書く。振る舞いのテストは implementer が書く
 - 文書は常体で書く。ダッシュ記号と見出し末尾のコロンは使わない
-- 文書を書いたとき、Issue の本文を書いたときは、`npm run check:docs`（Issue の本文は `--stdin`）を動かし、違反なしにしてから報告する
+- 文書を書いたとき、Issue の本文を書いたときは、`npm run check:docs` を動かし、Issue の本文は `gh issue view <番号> --repo yuk-wq/ouca --json title,body --jq '"# "+.title+"\n\n"+.body' | npm run check:issue` で確認し、違反なしにしてから報告する
 - git の commit、branch の作成、push はしない（メインのセッションが行う）
 
 ## 報告の形式
