@@ -110,9 +110,13 @@ describe('使わない語', () => {
   it('語の境界を見る（Okayama、Yuki、枠組みは違反にしない）', () => {
     expect(check('Okayama と Yuki と枠組み\n')).toEqual([]);
   });
+  it('一般の語の外枠は違反にしない', () => {
+    expect(check('Google の外枠ページ\n')).toEqual([]);
+  });
   it('Google の画面の文言のユーザーは違反にしない', () => {
     expect(check('「次のユーザーとして実行」を選ぶ\n')).toEqual([]);
     expect(check('「アクセスできるユーザー」を選ぶ\n')).toEqual([]);
+    expect(check('「同じユーザーと共有する」を外す\n')).toEqual([]);
   });
   it('コードブロックとインラインのコードの中は違反にしない', () => {
     expect(check('```\nOka\n```\n')).toEqual([]);
