@@ -14,18 +14,26 @@ const GLOSSARY_SKIP_HEADINGS = ['書き分けの決まり', '使わない語'];
 // コードブロックを空行にし、インラインのコードを同じ長さの空白にする（列と行を保つ）
 function maskCode(text) {
   let fence = null;
-  return text.split('\n').map((line) => {
+  let fenceLine = 0;
+  const lines = text.split('\n').map((line, i) => {
     const m = FENCE.exec(line);
     if (fence) {
       if (m && m[1] === fence) fence = null;
-      return { masked: '', inFence: true };
+      return { masked: '', plain: '', inFence: true };
     }
     if (m) {
       fence = m[1];
-      return { masked: '', inFence: true };
+      fenceLine = i + 1;
+      return { masked: '', plain: '', inFence: true };
     }
-    return { masked: line.replace(/`[^`]*`/g, (s) => ' '.repeat(s.length)), inFence: false };
+    return {
+      masked: line.replace(/`[^`]*`/g, (s) => ' '.repeat(s.length)),
+      // 見出しの末尾の確認用。コードの位置に文字を残し、直前の記号を末尾と読まない
+      plain: line.replace(/`[^`]*`/g, (s) => 'x'.repeat(s.length)),
+      inFence: false,
+    };
   });
+  return { lines, unclosedAt: fence ? fenceLine : null };
 }
 
 function toRegExp(rule) {
@@ -35,13 +43,13 @@ function toRegExp(rule) {
 export function checkText(text, { kind = 'joutai', rules = [], skipWordHeadings = [] } = {}) {
   const violations = [];
   const lines = text.split('\n');
-  const masked = maskCode(text);
+  const { lines: masked, unclosedAt } = maskCode(text);
   const compiled = rules.map((rule) => ({ rule, re: toRegExp(rule) }));
   let skipLevel = null; // 語の検査を外している節の見出しの階層
 
   lines.forEach((raw, i) => {
     const lineNo = i + 1;
-    const { masked: line, inFence } = masked[i];
+    const { masked: line, plain, inFence } = masked[i];
     if (inFence) return;
     const add = (rule, message, replace) =>
       violations.push({ line: lineNo, rule, message, ...(replace ? { replace } : {}) });
@@ -51,7 +59,7 @@ export function checkText(text, { kind = 'joutai', rules = [], skipWordHeadings 
       const level = h[1].length;
       if (skipLevel !== null && level <= skipLevel) skipLevel = null;
       if (skipLevel === null && skipWordHeadings.some((s) => h[2].includes(s))) skipLevel = level;
-      if (/[:：]\s*$/.test(line)) add('heading-colon', '見出しの末尾にコロンを付けない');
+      if (/[:：]\s*$/.test(plain)) add('heading-colon', '見出しの末尾にコロンを付けない');
     }
 
     if (DASH.test(line) || line.includes('──')) {
@@ -61,7 +69,7 @@ export function checkText(text, { kind = 'joutai', rules = [], skipWordHeadings 
     if (kind === 'joutai' && !/^\s*>/.test(line)) {
       let target = line;
       if (/^\s*\|/.test(line)) target = line.replace(/「[^」]*」/g, (s) => ' '.repeat(s.length));
-      if (/(です|ます)。/.test(target)) {
+      if (/(です|ます|ません|ました|ください|でしょう)。/.test(target)) {
         add('desu-masu', '常体の文書では、文末を「です。」「ます。」にしない');
       }
     }
@@ -83,6 +91,13 @@ export function checkText(text, { kind = 'joutai', rules = [], skipWordHeadings 
       }
     }
   });
+  if (unclosedAt !== null) {
+    violations.push({
+      line: unclosedAt,
+      rule: 'unclosed-code-block',
+      message: 'コードブロックが閉じていない。以降の行は検査できない',
+    });
+  }
   return violations;
 }
 
@@ -131,13 +146,26 @@ export function checkRoot(root, rules) {
   );
 }
 
+const USAGE = '使い方: node scripts/check-docs.mjs [--root <フォルダ> | --stdin]';
+
 function main() {
   const args = process.argv.slice(2);
   const i = args.indexOf('--root');
   const here = fileURLToPath(new URL('.', import.meta.url));
-  const root = resolve(i >= 0 ? args[i + 1] : join(here, '..'));
+  if (i >= 0 && (args[i + 1] === undefined || args[i + 1].startsWith('--'))) {
+    console.error(`--root に値がない\n${USAGE}`);
+    process.exit(2);
+  }
   const rules = JSON.parse(readFileSync(join(here, 'doc-rules.json'), 'utf8'));
-  const violations = checkRoot(root, rules);
+  let violations;
+  if (args.includes('--stdin')) {
+    violations = checkText(readFileSync(0, 'utf8'), { kind: 'joutai', rules }).map((v) => ({
+      file: '(標準入力)',
+      ...v,
+    }));
+  } else {
+    violations = checkRoot(resolve(i >= 0 ? args[i + 1] : join(here, '..')), rules);
+  }
   for (const v of violations) {
     console.log(
       `${v.file}:${v.line} [${v.rule}] ${v.message}${v.replace ? ` → 置き換えの候補: ${v.replace}` : ''}`,

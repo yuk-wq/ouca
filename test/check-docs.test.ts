@@ -39,12 +39,30 @@ describe('ダッシュ記号', () => {
   });
 });
 
+describe('コードブロックの開始と終了の記号', () => {
+  it('``` で開いたブロックは ~~~ で閉じない', () => {
+    expect(check('```\n~~~\n前―後\n```\n')).toEqual([]);
+  });
+  it('~~~ で開いたブロックは ``` で閉じない', () => {
+    const v = check('~~~\n```\n前―後\n~~~\n後―前\n');
+    expect(v.map((x) => [x.rule, x.line])).toEqual([['dash', 5]]);
+  });
+  it('閉じていないブロックは、開いた行を違反にする', () => {
+    const v = check('本文\n```\n前―後\n');
+    expect(v.map((x) => [x.rule, x.line])).toEqual([['unclosed-code-block', 2]]);
+    expect(v[0]!.message).not.toBe('');
+  });
+});
+
 describe('見出しの末尾のコロン', () => {
   it.each(['## 背景：', '## 背景:', '### 手順：  '])('「%s」を見つける', (h) => {
     expect(ruleIds(h)).toEqual(['heading-colon']);
   });
   it('見出しの途中と本文のコロンは違反にしない', () => {
     expect(check('## 背景：概要\n本文：説明\n結論:\n')).toEqual([]);
+  });
+  it('見出しがインラインのコードで終わるときは、コードの前のコロンを違反にしない', () => {
+    expect(check('## 例：`a`\n## 例:`b:`\n')).toEqual([]);
   });
   it('コードブロックの中の # は見出しにしない', () => {
     expect(check('```sh\n# 手順:\n```\n')).toEqual([]);
@@ -59,6 +77,12 @@ describe('常体の文書の「です」「ます」', () => {
       ['desu-masu', 2],
     ]);
   });
+  it.each(['できません。', 'しました。', '見てください。', '動くでしょう。'])(
+    '「%s」を見つける',
+    (t) => {
+      expect(ruleIds(`${t}\n`)).toEqual(['desu-masu']);
+    },
+  );
   it('常体の文は違反にしない', () => {
     expect(check('これは正しい。動く。\n')).toEqual([]);
   });
@@ -71,7 +95,7 @@ describe('常体の文書の「です」「ます」', () => {
     expect(check('> 動きます。\n')).toEqual([]);
   });
   it('表の中の「」で囲んだ画面の文言は違反にしない', () => {
-    expect(check('| 画面 | 「保存しました。」と出す |\n')).toEqual([]);
+    expect(check('| 画面 | 「保存します。」と出す |\n')).toEqual([]);
   });
   it('表の外の「」の中は違反にする', () => {
     expect(ruleIds('「動きます。」と書く\n')).toEqual(['desu-masu']);
@@ -102,6 +126,12 @@ describe('使わない語', () => {
     ['見せ方の設定を直す', '表示設定'],
     ['保存の枠を使う', '保存場所'],
     ['ユーザーに依頼する', '開発者'],
+    ['下書きの印を付ける', '下書きを表す値'],
+    ['アプリのバージョンを見る', 'システムのバージョン'],
+    ['実装役に渡す', '実行役'],
+    ['まとめた確認の回を設ける', '実機確認'],
+    ['使用中の保存場所を見る', '稼働中の保存場所'],
+    ['稼働している保存場所を見る', '稼働中の保存場所'],
   ])('「%s」を見つけ、「%s」を候補に出す', (text, replace) => {
     const v = check(`${text}\n`);
     expect(v.length).toBeGreaterThan(0);
@@ -158,6 +188,29 @@ describe('対象の集め方', () => {
     const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
     expect(files.sort()).toEqual(['README.md', 'docs/to-be/design.md', 'docs/to-be/spec/a.md']);
   });
+  it('.md 以外と、.claude/agents の下のフォルダは対象にしない', () => {
+    const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
+    for (const d of ['docs/to-be/spec', '.claude/agents/sub', '.github/ISSUE_TEMPLATE']) {
+      mkdirSync(join(root, d), { recursive: true });
+    }
+    for (const f of [
+      'docs/to-be/spec/a.md',
+      'docs/to-be/spec/b.txt',
+      '.claude/agents/c.md',
+      '.claude/agents/c.txt',
+      '.claude/agents/sub/d.md',
+      '.github/ISSUE_TEMPLATE/e.md',
+      '.github/ISSUE_TEMPLATE/f.yml',
+    ]) {
+      writeFileSync(join(root, f), '');
+    }
+    const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
+    expect(files.sort()).toEqual([
+      '.claude/agents/c.md',
+      '.github/ISSUE_TEMPLATE/e.md',
+      'docs/to-be/spec/a.md',
+    ]);
+  });
 });
 
 describe('コマンドの終了コード', () => {
@@ -180,5 +233,26 @@ describe('コマンドの終了コード', () => {
     expect(r.status).toBe(1);
     expect(r.stdout).toContain('README.md:3');
     expect(r.stdout).toContain('オーナー');
+  });
+  it('--root に値がなければ、使い方を出して 2 で終わる', () => {
+    const r = spawnSync('node', [script, '--root'], { encoding: 'utf8' });
+    expect(r.status).toBe(2);
+    expect(r.stderr + r.stdout).toContain('使い方');
+    expect(r.stderr).not.toContain('TypeError');
+  });
+  it('--stdin は標準入力の文章を検査する', () => {
+    const bad = spawnSync('node', [script, '--stdin'], {
+      input: '# 題\n\nOka が使う\n',
+      encoding: 'utf8',
+    });
+    expect(bad.status).toBe(1);
+    expect(bad.stdout).toContain(':3');
+    expect(bad.stdout).toContain('オーナー');
+    const ok = spawnSync('node', [script, '--stdin'], {
+      input: '# 題\n\n動く。\n',
+      encoding: 'utf8',
+    });
+    expect(ok.status).toBe(0);
+    expect(ok.stdout).toContain('違反なし');
   });
 });
