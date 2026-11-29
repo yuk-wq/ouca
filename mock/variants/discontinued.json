@@ -1,0 +1,397 @@
+{
+  "categories": [
+    {
+      "name": "STANDARD",
+      "price100g": 500,
+      "decaf": false,
+      "icon": "",
+      "description": "",
+      "discontinued": false,
+      "revision": 3
+    },
+    {
+      "name": "SPECIAL",
+      "price100g": 600,
+      "decaf": false,
+      "icon": "",
+      "description": "",
+      "discontinued": false,
+      "revision": 1
+    },
+    {
+      "name": "LIMITED 2025",
+      "price100g": 700,
+      "decaf": false,
+      "icon": "",
+      "description": "",
+      "discontinued": true,
+      "revision": 4
+    }
+  ],
+  "products": [
+    {
+      "id": "b7k2m9q4x",
+      "visible": true,
+      "discontinued": false,
+      "soldOut": false,
+      "isNew": false,
+      "category": "STANDARD",
+      "name": "エチオピア イルガチェフェ ウォッシュド",
+      "icon": "bean",
+      "emoji": "🍊",
+      "tags": "柑橘・爽やか・甘い余韻",
+      "description": "明るい柑橘の酸味。",
+      "price100g": null,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 4,
+        "コク": 3,
+        "香り": 3,
+        "味わい": ["柑橘"]
+      },
+      "revision": 5
+    },
+    {
+      "id": "bm4t8y2ke",
+      "visible": false,
+      "discontinued": true,
+      "soldOut": false,
+      "isNew": false,
+      "category": "STANDARD",
+      "name": "ブラジル 旧ブレンド",
+      "icon": "",
+      "emoji": "☕",
+      "tags": "",
+      "description": "",
+      "price100g": null,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 3,
+        "コク": 3,
+        "香り": 3,
+        "味わい": []
+      },
+      "revision": 7
+    },
+    {
+      "id": "bc6u1x9pf",
+      "visible": false,
+      "discontinued": true,
+      "soldOut": false,
+      "isNew": false,
+      "category": "LIMITED 2025",
+      "name": "2025年 限定ロット",
+      "icon": "",
+      "emoji": "☕",
+      "tags": "",
+      "description": "",
+      "price100g": 750,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 3,
+        "コク": 3,
+        "香り": 3,
+        "味わい": []
+      },
+      "revision": 2
+    },
+    {
+      "id": "bh3z7n5ra",
+      "visible": true,
+      "discontinued": false,
+      "soldOut": false,
+      "isNew": true,
+      "category": "SPECIAL",
+      "name": "ケニア キリニャガ",
+      "icon": "",
+      "emoji": "🍅",
+      "tags": "チェリー・トマトの甘さ",
+      "description": "熟したチェリーのような果実味。",
+      "price100g": 650,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 3,
+        "コク": 3,
+        "香り": 3,
+        "味わい": []
+      },
+      "revision": 2
+    },
+    {
+      "id": "b3n8w1c5d",
+      "visible": true,
+      "discontinued": false,
+      "soldOut": true,
+      "isNew": false,
+      "category": "STANDARD",
+      "name": "インド × ブラジル ブレンド",
+      "icon": "",
+      "emoji": "☕",
+      "tags": "",
+      "description": "",
+      "price100g": null,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 3,
+        "コク": 3,
+        "香り": 3,
+        "味わい": []
+      },
+      "revision": 1
+    }
+  ],
+  "catalog": {
+    "schemaVersion": 1,
+    "version": "20261121-1000",
+    "publishedAt": "2026-11-21T09:00:00+09:00",
+    "settings": {
+      "accepting": true,
+      "closedMessage": "現在、ご注文の受付を停止しています。",
+      "notice": "",
+      "guide": "豆は注文を受けてから焙煎します。お届けまで数日いただきます。",
+      "limits": {
+        "maxTypes": 3,
+        "maxTotalGrams": 450,
+        "minGrams": 100,
+        "maxGramsPerItem": 300,
+        "stepGrams": 50
+      },
+      "gramsPerCup": 15,
+      "favoritesEnabled": true
+    },
+    "texts": {
+      "見出し": "COFFEE MENU",
+      "タグライン": "丁寧に焙煎した、豆のある暮らし",
+      "注文フォームの見出し": "ご注文はこちら",
+      "注文ボタン": "この内容で注文する",
+      "完了の文": "内容を確認したら、LINEで連絡します。"
+    },
+    "categories": [
+      {
+        "name": "STANDARD",
+        "price100g": 500,
+        "decaf": false,
+        "icon": null,
+        "description": ""
+      },
+      {
+        "name": "SPECIAL",
+        "price100g": 600,
+        "decaf": false,
+        "icon": null,
+        "description": ""
+      }
+    ],
+    "deliveries": [
+      {
+        "name": "手渡し",
+        "fee": 0,
+        "description": ""
+      },
+      {
+        "name": "郵送",
+        "fee": 300,
+        "description": "住所はLINEで伺います"
+      }
+    ],
+    "items": [
+      {
+        "name": "焙煎度",
+        "kind": "scale",
+        "levels": 7,
+        "ends": ["浅", "深"],
+        "display": "dots",
+        "onCard": true,
+        "onDetail": true,
+        "bands": [
+          {
+            "name": "浅め",
+            "from": 1,
+            "to": 2
+          },
+          {
+            "name": "中",
+            "from": 3,
+            "to": 4
+          },
+          {
+            "name": "深め",
+            "from": 5,
+            "to": 7
+          }
+        ]
+      },
+      {
+        "name": "甘味",
+        "kind": "scale",
+        "levels": 5,
+        "ends": ["弱", "強"],
+        "display": "beans",
+        "group": "味のバランス",
+        "onCard": false,
+        "onDetail": true,
+        "bands": []
+      },
+      {
+        "name": "酸味",
+        "kind": "scale",
+        "levels": 5,
+        "ends": ["弱", "強"],
+        "display": "beans",
+        "group": "味のバランス",
+        "onCard": false,
+        "onDetail": true,
+        "bands": []
+      },
+      {
+        "name": "コク",
+        "kind": "scale",
+        "levels": 5,
+        "ends": ["弱", "強"],
+        "display": "beans",
+        "group": "味のバランス",
+        "onCard": false,
+        "onDetail": true,
+        "bands": []
+      },
+      {
+        "name": "香り",
+        "kind": "scale",
+        "levels": 5,
+        "ends": ["弱", "強"],
+        "display": "beans",
+        "group": "味のバランス",
+        "onCard": false,
+        "onDetail": true,
+        "bands": []
+      },
+      {
+        "name": "味わい",
+        "kind": "multi",
+        "options": ["フルーティー", "柑橘", "フローラル", "チョコ・ナッツ", "はちみつ・キャラメル"],
+        "display": "chips",
+        "onCard": false,
+        "onDetail": true
+      }
+    ],
+    "filters": [
+      {
+        "label": "デカフェのみ",
+        "target": {
+          "type": "decaf"
+        }
+      },
+      {
+        "label": "お気に入り",
+        "target": {
+          "type": "favorite"
+        }
+      },
+      {
+        "label": "焙煎度",
+        "target": {
+          "type": "item",
+          "item": "焙煎度"
+        }
+      },
+      {
+        "label": "味のバランス",
+        "target": {
+          "type": "group",
+          "group": "味のバランス"
+        }
+      },
+      {
+        "label": "味わい",
+        "target": {
+          "type": "item",
+          "item": "味わい"
+        }
+      }
+    ],
+    "sorts": [
+      {
+        "label": "おすすめ順",
+        "key": "recommended",
+        "dir": "asc"
+      },
+      {
+        "label": "浅煎りから",
+        "key": "item:焙煎度",
+        "dir": "asc"
+      },
+      {
+        "label": "深煎りから",
+        "key": "item:焙煎度",
+        "dir": "desc"
+      }
+    ],
+    "products": [
+      {
+        "id": "b7k2m9q4x",
+        "category": "STANDARD",
+        "name": "エチオピア イルガチェフェ ウォッシュド",
+        "icon": "bean",
+        "emoji": "🍊",
+        "isNew": false,
+        "soldOut": false,
+        "tags": "柑橘・爽やか・甘い余韻",
+        "description": "明るい柑橘の酸味。",
+        "price100g": 500,
+        "values": {
+          "焙煎度": 3,
+          "甘味": 3,
+          "酸味": 4,
+          "コク": 3,
+          "香り": 3,
+          "味わい": ["柑橘"]
+        }
+      },
+      {
+        "id": "bh3z7n5ra",
+        "category": "SPECIAL",
+        "name": "ケニア キリニャガ",
+        "icon": null,
+        "emoji": "🍅",
+        "isNew": true,
+        "soldOut": false,
+        "tags": "チェリー・トマトの甘さ",
+        "description": "熟したチェリーのような果実味。",
+        "price100g": 650,
+        "values": {
+          "焙煎度": 3,
+          "甘味": 3,
+          "酸味": 3,
+          "コク": 3,
+          "香り": 3,
+          "味わい": []
+        }
+      },
+      {
+        "id": "b3n8w1c5d",
+        "category": "STANDARD",
+        "name": "インド × ブラジル ブレンド",
+        "icon": null,
+        "emoji": "☕",
+        "isNew": false,
+        "soldOut": true,
+        "tags": "",
+        "description": "",
+        "price100g": 500,
+        "values": {
+          "焙煎度": 3,
+          "甘味": 3,
+          "酸味": 3,
+          "コク": 3,
+          "香り": 3,
+          "味わい": []
+        }
+      }
+    ]
+  }
+}

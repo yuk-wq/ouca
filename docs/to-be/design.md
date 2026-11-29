@@ -210,7 +210,7 @@ flowchart LR
 | DECAF カフェインレス | 650 | ☑ | ▼ | | ☐ |
 
 - アイコンは §4.3 のアイコンセットから選ぶ。空ならアイコンなし
-- カテゴリは豆と過去の注文が名前で指しているので削除せず、取扱終了にする。取扱終了にしていない豆が使っているカテゴリは、取扱終了にできない（`docs/to-be/admin-requirements.md` §5.4）。公開するメニューに取扱終了のカテゴリを含めるかは T2-1（データモデル）で決める（仮の案は含めない）
+- カテゴリは豆と過去の注文が名前で指しているので削除せず、取扱終了にする。取扱終了にしていない豆が使っているカテゴリは、取扱終了にできない（`docs/to-be/admin-requirements.md` §5.4）。公開するメニュー（`Catalog`）には、取扱終了のカテゴリを含めない（T2-1 で決めた。`docs/to-be/spec/data-model.md`）。取扱終了にしていない豆が使っているカテゴリは取扱終了にできないので、公開する豆が取扱終了のカテゴリを指すことはない
 
 ### 2.3 豆
 
@@ -218,7 +218,7 @@ flowchart LR
 
 | 列 | 入力 | 備考 |
 |---|---|---|
-| ID | スクリプトが書く | 管理画面が保存するときに振る。シートで直接足した豆は、公開のときも、空なら振る。保護・灰色。注文と分析はこの ID で結び付ける |
+| ID | スクリプトが書く | 管理画面が保存するときに振る。シートで直接足した豆は、公開のときも、空なら振る。保護・灰色。注文と分析はこの ID で結び付ける。形式は先頭が `b`、続けて英小文字と数字の8文字（例 `b7k2m9q4x`）。豆の表の全行（取扱終了を含む）と重ならないように振り、一度使った ID は使い直さない（T2-1 で決めた。`docs/to-be/spec/data-model.md`） |
 | 表示 | ☑ | オフならメニューに出さない。シートで直接足した行の初期値はオン。管理画面で足した豆は、表示しない状態で保存する（`docs/to-be/admin-requirements.md` R-13） |
 | 取扱終了 | ☑ | もう扱わない豆。取扱終了の豆は表示にできず、管理画面の一覧の初期の表示から外す。注文と集計が豆の ID で結び付くので、豆は削除せずに取扱終了にする |
 | 売り切れ | ☑ | オンなら「売り切れ」で出し、選べなくする |
@@ -376,7 +376,8 @@ flowchart LR
 
 - `_公開データ`
   - A1 に公開済みメニューの JSON、B1 にメニューのバージョン（`catalogVersion`）、C1 に公開日時。1セルは5万字まで。超える場合は複数のセルに分ける
-  - 公開のたびに、公開の履歴（公開日時、公開した内容、形式のバージョン `schemaVersion`）を残す。置き場と、何回分を残すかは T2-2 で決める。履歴から戻す操作は、最初のリリースには入れない
+  - お客さんに出さない公開中の値（通知先メール）は、`Catalog` と別に、サーバーだけが読む公開中の設定（`PublishedServerSettings`。`src/shared/types.ts`）として置く。`doGet` と `getCatalog` は、これを画面に渡さない。セルの置き場は T2-2 で決める（T2-1 で決めた）
+  - 公開のたびに、公開の履歴（公開日時、公開した内容、形式のバージョン `schemaVersion`）を残す。型は `PublishHistoryEntry`（`src/shared/types.ts`）で、公開した内容は `Catalog` の JSON の文字列で持つ（古い形式の内容を今の型で表せないため）。置き場と、何回分を残すかは T2-2 で決める。履歴から戻す操作は、最初のリリースには入れない
 - `_リスト`
   - プルダウンの候補を数式でまとめる
 - `_コード`
@@ -461,7 +462,7 @@ flowchart TB
 
 ## 3. API
 
-型は `src/shared/types.ts` に置き、画面とサーバーで共有する。`google.script.run` は Date を含む値を返せないので、戻り値はすべて JSON 文字列にし、画面で parse する。
+型は `src/shared/types.ts` に置き、画面とサーバーで共有する。型の正本はコードで、下の型は要点を写したもの。各項目の意味、取りうる値、シートの行から `Catalog` への写し方は `docs/to-be/spec/data-model.md`（T2-1）に書く。`google.script.run` は Date を含む値を返せないので、戻り値はすべて JSON 文字列にし、画面で parse する。
 
 ### 3.1 getCatalog(): string（Catalog の JSON）
 
@@ -478,7 +479,8 @@ type FilterTarget =
   | { type: 'item'; item: string } | { type: 'group'; group: string };
 
 type Catalog = {
-  version: string;                 // 公開ごとに変わる
+  schemaVersion: number;           // 形式のバージョン。古い形式の公開データを読み分ける（§2.14）
+  version: string;                 // メニューのバージョン。公開ごとに変わる
   publishedAt: string;             // ISO 形式の文字列
   settings: {
     accepting: boolean; closedMessage: string; notice: string; guide: string;
@@ -486,20 +488,21 @@ type Catalog = {
     gramsPerCup: number; favoritesEnabled: boolean;
   };
   texts: Record<string, string>;   // 文言タブ（空の行は含めない。画面が既定の文言を持つ）
-  categories: { name: string; price100g: number; decaf: boolean; icon: string | null; description: string }[];
-  deliveries: { name: string; fee: number; description: string }[];
+  categories: { name: string; price100g: number; decaf: boolean; icon: string | null; description: string }[];  // 取扱終了のカテゴリを含めない
+  deliveries: { name: string; fee: number; description: string }[];  // 有効なものだけ
   items: Item[];                   // 項目タブの順
-  filters: { label: string; target: FilterTarget }[];
+  filters: { label: string; target: FilterTarget }[];  // 使うものだけ
   sorts: { label: string; key: 'recommended' | 'price' | 'new' | `item:${string}`; dir: 'asc' | 'desc' }[];  // 先頭が初期値
   products: {
     id: string; category: string; name: string; icon: string | null; emoji: string; isNew: boolean; soldOut: boolean;
     tags: string; description: string; price100g: number;
     values: Record<string, number | string[] | boolean | null>;   // 項目名 → 値
-  }[];                             // おすすめ順。非表示の豆は含めない
+  }[];                             // おすすめ順。非表示の豆と取扱終了の豆は含めない。受付停止中も含める
 };
 ```
 
 - 項目を足しても型は変わらない。画面は `items` を見て、種類と表示のしかたに合う部品で描く
+- 受付停止中（`accepting` が false）も `products` に豆を含める。画面は `accepting` が false なら豆を出さない。管理画面の未公開の変更と公開の前の変更点は、下書きと公開中のメニューを比べて出すので、豆を抜くと受付を再開する公開で全部の豆が変わったように見えるため（T2-1 で決めた）
 - `doGet` は `_公開データ` の JSON を HTML に埋め込む。画面は埋め込みを使い、ない場合だけ `getCatalog()` を呼ぶ
 
 ### 3.2 placeOrder(reqJson: string): string（OrderResult の JSON）
@@ -507,6 +510,7 @@ type Catalog = {
 ```ts
 type OrderRequest = {
   requestId: string;               // 画面が送信ごとに作る UUID
+  systemVersion: string;           // 画面のシステムのバージョン（`APP_VERSION` のまま。例 1.3.0）
   catalogVersion: string;          // 画面が使っているメニューのバージョン
   name: string; delivery: string; note: string;  // 住所と日時の欄はない（LINE で聞く。§2.10）
   lines: { productId: string; grams: number }[];
@@ -516,13 +520,15 @@ type OrderRequest = {
 type OrderResult =
   | { ok: true; orderNo: string; subtotal: number; shipping: number; total: number; grams: number }
   | { ok: false; code: 'CLOSED' | 'INVALID' | 'SOLD_OUT' | 'LIMIT' | 'BUSY'; message: string; productIds?: string[] }
-  | { ok: false; code: 'CHANGED'; message: string; catalog: Catalog };
+  | { ok: false; code: 'CHANGED'; message: string; catalog: Catalog }
+  | { ok: false; code: 'OUTDATED'; message: string };  // システムのバージョンが違う。画面は再読み込みを促す
 ```
 
 サーバーの処理
 1. `requestId` をキャッシュで探し、あれば前回の結果を返す
 2. `LockService.getScriptLock()` を取る（取れなければ `BUSY`）
 3. キャッシュになければ、DB タブのリクエストID列を TextFinder で探し、あれば前回の結果を返す
+   - その後に `systemVersion` をサーバーのシステムのバージョンと比べ、違えば `OUTDATED` を返す（画面のバージョンの確認。`docs/to-be/delivery-flow.md` §5.2）。届いた注文の再送に `OUTDATED` を返すと、画面の再読み込みの後に同じ注文がもう一度送られ得るので、前回の結果を探した後に確認する（T2-1 で決めた）
 4. 入力を検証する
    - 名前は1〜30字、備考は500字まで。制御文字は取り除く
    - 明細は1件以上、種類数の上限以下、豆の重複なし、量は整数で最小・刻み・1種類の上限・合計の上限を守る
@@ -534,7 +540,7 @@ type OrderResult =
 7. 受付番号は「年月日 + その日の連番」（例 `261121-03`）。タイムゾーンは `Asia/Tokyo`
 8. `SpreadsheetApp.flush()` の後にロックを外し、結果をキャッシュに6時間置く
 9. 設定の「通知先メール」が空でなければ、注文を書き込み、ロックを外した後に、オーナーにメールを送る。送信に失敗しても注文は成功として扱い、失敗を記録する（記録の置き場は T2-2）。個人のアカウントの MailApp は1日100通まで
-   - 宛先の「通知先メール」は、設定のタブの下書きの値でなく、公開中の設定から読む（R-6 の「すべて公開を待つ」に合わせる）
+   - 宛先の「通知先メール」は、設定のタブの下書きの値でなく、公開中の設定から読む（R-6 の「すべて公開を待つ」に合わせる）。公開中の通知先メールは、お客さんの画面に埋め込む `Catalog` には入れず、サーバーだけが読む公開中の設定（`PublishedServerSettings`。§2.13）に置く
    - 本文は HTML でなく、文字だけで送る（お客さんの入力を含むため）
    - 通知メールの本文にどこまで注文の中身を入れるかは T2-3（検証規則と文言）で決める
    - D-1 で入れると決めた（2026-11-28、#54）。権限の範囲に「メールの送信」を入れる（§4.4）
@@ -1029,7 +1035,6 @@ flowchart LR
   - 複数のアカウントでログインしたブラウザで、`/macros/u/0/s/…/exec?…` の形の URL なら開けるか。既定のアカウントが所有アカウントでないときに、管理画面が案内を出せるか（`docs/to-be/admin-requirements.md` R-12）。所有アカウントが既定の複数ログインのブラウザで、`google.script.run` から `adminCall` の所有アカウント認証が通るかも記録する
   - 初期設定の2回目がダイアログに出す URL。メニュー OUCA から呼んだ `ScriptApp.getService().getUrl()` が、オーナーが作ったデプロイの `/exec` の URL を返すか（`/dev` や null を返さないか）。2つ目のデプロイを作った場合に、どちらの URL を返すか。この処理はローダーに入るので、テンプレートの後に直せない（§3.4）
   - `drive.file` の許可だけで、`DriveApp` と高度なサービスの Drive の両方でファイルを作れるか。作った写真をアプリに出せるか（どこから読むか。§4.4）
-- 受付停止中の `_公開データ`（`Catalog`）に豆を含めるかは、T2-1（データモデル）で決める
 - 並び替え（複数の行の移動）で、先に別の保存があったことをどう見分けるかは、T2-2（スプレッドシート構成の定義）で決める（更新番号の単位。§2.0）
 - LINE の中のブラウザで、管理画面の所有アカウント認証が通るか（未確認。通らない場合に備えて、「Safari か Chrome で開いてください」と案内する）
 - 管理画面を開いてから、豆の一覧を操作できるまでの時間（目安は5秒以内。仮の値。条件は豆 30 種類、注文 500 件）
