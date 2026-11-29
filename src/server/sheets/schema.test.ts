@@ -112,13 +112,21 @@ const mkItem = (over: Partial<ItemRow> = {}): ItemRow => ({
 });
 
 // _リスト の候補を、定義の元（タブ、列、条件）から作る。タブごとの行は、見出しの文字で値を引く。
+// 値は前後の空白を取り除いて比べ、空白だけは除く。組み込みと同じ値は組み込みを優先する。
+// equals が false の条件は、空のセルも false とみなす。
 type HeaderRows = Record<string, Record<string, unknown>[]>;
 const candidates = (list: ListDef, rows: HeaderRows): unknown[] => {
+  const trim = (v: unknown): unknown => (typeof v === 'string' ? normalizeHeader(v) : v);
   const out: unknown[] = [...list.builtins];
   for (const src of list.sources)
     for (const row of rows[src.tab] ?? []) {
-      if (src.where && row[src.where.header] !== src.where.equals) continue;
-      const v = row[src.header];
+      if (src.where) {
+        const cell = trim(row[src.where.header]);
+        const actual =
+          src.where.equals === false && (cell === '' || cell === undefined) ? false : cell;
+        if (actual !== src.where.equals) continue;
+      }
+      const v = trim(row[src.header]);
       if (v !== '' && v !== undefined && !out.includes(v)) out.push(v);
     }
   return out;
@@ -351,7 +359,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
   });
 
   describe('シナリオ: ほかのタブの更新番号は、定義の最後の列にある', () => {
-    it('（豆タブのシナリオの、更新番号の位置のテストで、9タブの位置をまとめて確認している）', () => {
+    it('7つのタブの最後の列が更新番号', () => {
       for (const name of [
         'カテゴリ',
         '受け取り方法',
@@ -479,6 +487,39 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         'z',
         'G',
       ]);
+    });
+    it('組み込みと同じ値は、集めた値から除き、組み込みの1つだけを残す', () => {
+      const rows: HeaderRows = {
+        項目: byHeader('項目', [
+          { name: 'デカフェ', group: '' },
+          { name: 'x', group: 'お気に入り' },
+        ]),
+      };
+      expect(candidates(getList('filterTargets'), rows)).toEqual([
+        ...getList('filterTargets').builtins,
+        'x',
+      ]);
+    });
+    it('equals が false の条件は、空のセルも false とみなして候補に入れる', () => {
+      const rows: HeaderRows = {
+        カテゴリ: [
+          { 名前: 'A', 取扱終了: '' },
+          { 名前: 'B' },
+          { 名前: 'C', 取扱終了: true },
+          { 名前: 'D', 取扱終了: false },
+        ],
+      };
+      expect(candidates(getList('categories'), rows)).toEqual(['A', 'B', 'D']);
+    });
+    it('値は前後の空白（全角を含む）を取り除いて比べ、空白だけの値は候補に入れない', () => {
+      const rows: HeaderRows = {
+        カテゴリ: [
+          { 名前: ' A　', 取扱終了: false },
+          { 名前: 'A', 取扱終了: false },
+          { 名前: '　 ', 取扱終了: false },
+        ],
+      };
+      expect(candidates(getList('categories'), rows)).toEqual(['A']);
     });
     it('元のタブと列の見出しは、定義にあるタブの列を指す', () => {
       for (const l of LISTS)
@@ -931,6 +972,87 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         if (col.validation.type === 'dropdown' && col.validation.source.kind === 'integers')
           expect(col.valueType, at).toBe('integer');
       }
+    });
+    it('行の型で number か number | null の欄の列は整数、boolean の欄の列は真偽で、ほかの欄の列はどちらでもない', () => {
+      type Ints<R> = { [K in keyof R as R[K] extends number | null ? K : never]-?: true };
+      type Bools<R> = { [K in keyof R as R[K] extends boolean ? K : never]-?: true };
+      const expectValueTypes = (tab: string, ints: string[], bools: string[]): void => {
+        for (const c of getTab(tab).columns) {
+          if (typeof c.field !== 'string') continue;
+          const expected = ints.includes(c.field)
+            ? 'integer'
+            : bools.includes(c.field)
+              ? 'boolean'
+              : undefined;
+          const at = `${tab}の${c.header}`;
+          if (expected) expect(c.valueType, at).toBe(expected);
+          else expect(['integer', 'boolean'], at).not.toContain(c.valueType);
+        }
+      };
+      expectValueTypes(
+        'カテゴリ',
+        allKeys<Ints<CategoryRow>>({ price100g: true, revision: true }),
+        allKeys<Bools<CategoryRow>>({ decaf: true, discontinued: true }),
+      );
+      expectValueTypes(
+        '受け取り方法',
+        allKeys<Ints<DeliveryRow>>({ fee: true, revision: true }),
+        allKeys<Bools<DeliveryRow>>({ enabled: true }),
+      );
+      expectValueTypes(
+        '豆',
+        allKeys<Ints<Omit<ProductRow, 'values'>>>({ price100g: true, revision: true }),
+        allKeys<Bools<Omit<ProductRow, 'values'>>>({
+          visible: true,
+          discontinued: true,
+          soldOut: true,
+          isNew: true,
+        }),
+      );
+      expectValueTypes(
+        '項目',
+        allKeys<Ints<ItemRow>>({ levels: true, revision: true }),
+        allKeys<Bools<ItemRow>>({ onCard: true, onDetail: true }),
+      );
+      expectValueTypes(
+        '区分け',
+        allKeys<Ints<BandRow>>({ from: true, to: true, revision: true }),
+        allKeys<Bools<BandRow>>({}),
+      );
+      expectValueTypes(
+        '絞り込み',
+        allKeys<Ints<FilterRow>>({ revision: true }),
+        allKeys<Bools<FilterRow>>({ enabled: true }),
+      );
+      expectValueTypes(
+        '並べ替え',
+        allKeys<Ints<SortRow>>({ revision: true }),
+        allKeys<Bools<SortRow>>({ enabled: true }),
+      );
+      expectValueTypes(
+        '文言',
+        allKeys<Ints<TextRow>>({ revision: true }),
+        allKeys<Bools<TextRow>>({}),
+      );
+      expectValueTypes(
+        'DB',
+        allKeys<Ints<OrderRow>>({ subtotal: true, shipping: true, total: true, grams: true }),
+        allKeys<Bools<OrderRow>>({}),
+      );
+      expectValueTypes(
+        '注文明細',
+        allKeys<Ints<Omit<OrderLineRow, 'values'>>>({
+          grams: true,
+          price100g: true,
+          lineTotal: true,
+        }),
+        allKeys<Bools<Omit<OrderLineRow, 'values'>>>({}),
+      );
+      expectValueTypes(
+        'お客さん',
+        allKeys<Ints<CustomerRow>>({ orderCount: true }),
+        allKeys<Bools<CustomerRow>>({ confirmed: true }),
+      );
     });
     it('値のプルダウンの候補は、行の型の選べる値と同じ（種類、表示のしかた、向き、状態）', () => {
       const kinds = allKeys<Record<ItemKindLabel, unknown>>({

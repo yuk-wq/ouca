@@ -153,7 +153,12 @@ export const FILTER_BUILTIN_TARGETS = ['カテゴリ', 'デカフェ', 'お気�
 /** 組み込みの並べ替えの対象。後で SortKey（recommended、price、new）に変えるときの元の文字。 */
 export const SORT_BUILTIN_TARGETS = ['おすすめ順', '価格', '新着'] as const;
 
-/** 候補を集める元。タブの列（見出し）の空でない値を、行の順に集める。同じ値は最初の1つだけを残す（グループの名前は複数の行に出る）。where があれば、その列が equals の行だけ。 */
+/**
+ * 候補を集める元。タブの列（見出し）の値を、行の順に集める。
+ * - 値は前後の空白（全角を含む）を取り除いて比べる（normalizeHeader と同じ考え方）。空白だけの値は候補に入れない。
+ * - 同じ値は最初の1つだけを残す（グループの名前は複数の行に出る）。組み込みの候補（ListDef.builtins）と同じ値は、集めた値から除き、組み込みを優先して1つだけ残す。
+ * - where があれば、その列が equals の行だけ。equals が false のとき、空のセルも false とみなす（チェックボックスの空のセルと同じ）。
+ */
 export type ListSource = {
   tab: TabName;
   header: string;
