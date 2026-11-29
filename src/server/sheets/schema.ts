@@ -1,13 +1,13 @@
 // スプレッドシート構成の定義（設計書 §2、T2-2）。タブ、列、入力規則、保護、色を、ここ1か所に置く。
 // 初期設定、公開時の検証、列と行の追加は、この定義だけを参照する。
 // GAS の API は使わない。データと純粋関数だけを置く。
-// 第1段階: 形（型）と空の中身だけ。中身は、テストを確認した後に書く。
 import type {
   BandRow,
   CategoryRow,
   DeliveryRow,
   FilterRow,
   ItemRow,
+  OptionColumn,
   SortRow,
 } from '../../shared/types';
 
@@ -57,11 +57,14 @@ export type DropdownSource =
 export type Validation =
   { type: 'none' } | { type: 'checkbox' } | { type: 'dropdown'; source: DropdownSource };
 
+/** 豆タブの項目の列の欄名。項目名ごとに1列で、値は行の型の `values` の中にある。 */
+export type ItemValueField = { field: 'values'; item: string };
+
 export type ColumnDef = {
   /** 見出しの文字。コードはこの文字で列を探す。 */
   header: string;
-  /** src/shared/types.ts の行の型の欄名。 */
-  field: string;
+  /** src/shared/types.ts の行の型の欄名。豆タブの項目の列だけは ItemValueField。 */
+  field: string | ItemValueField;
   valueType: ValueType;
   validation: Validation;
   /** 必須の空欄は薄い赤にする。 */
@@ -145,29 +148,62 @@ export const ID_FORMAT: { bodyLength: number; bodyChars: string } = {
 
 export type ListName = 'categories' | 'icons' | 'scaleItems' | 'filterTargets' | 'sortTargets';
 
+/** 組み込みの絞り込みの対象。後で FilterTarget（category、decaf、favorite）に変えるときの元の文字。 */
+export const FILTER_BUILTIN_TARGETS = ['カテゴリ', 'デカフェ', 'お気に入り'] as const;
+/** 組み込みの並べ替えの対象。後で SortKey（recommended、price、new）に変えるときの元の文字。 */
+export const SORT_BUILTIN_TARGETS = ['おすすめ順', '価格', '新着'] as const;
+
+/** 候補を集める元。タブの列（見出し）の空でない値を、行の順に集める。同じ値は最初の1つだけを残す（グループの名前は複数の行に出る）。where があれば、その列が equals の行だけ。 */
+export type ListSource = {
+  tab: TabName;
+  header: string;
+  where?: { header: string; equals: string | boolean };
+};
+
+/** 候補 = builtins に、sources の値を順に足したもの。定義だけから、`_リスト` の数式を作れる。 */
 export type ListDef = {
   name: ListName;
-  /** 候補を集める元のタブと列の見出し。アイコンの一覧のようにタブがないものは null。 */
-  sourceTab: TabName | null;
-  sourceHeader: string | null;
-  /** この条件の行を候補から除く。 */
-  excludeWhen: { header: string; equals: boolean } | null;
+  /** `_リスト` タブの列（A から）。 */
+  column: string;
+  /** 組み込みの候補。 */
+  builtins: readonly string[];
+  /** 組み込みの後ろに足す元。アイコンの一覧のように、タブから集めないものは空（公開のときに書く）。 */
+  sources: ListSource[];
+};
+
+const SCALE_ITEM_SOURCE: ListSource = {
+  tab: '項目',
+  header: '項目名',
+  where: { header: '種類', equals: '段階評価' },
 };
 
 export const LISTS: ListDef[] = [
   {
     name: 'categories',
-    sourceTab: 'カテゴリ',
-    sourceHeader: '名前',
-    excludeWhen: { header: '取扱終了', equals: true },
+    column: 'A',
+    builtins: [],
+    sources: [{ tab: 'カテゴリ', header: '名前', where: { header: '取扱終了', equals: false } }],
   },
-  { name: 'icons', sourceTab: null, sourceHeader: null, excludeWhen: null },
-  /** 項目タブのうち、種類が段階評価の項目名。 */
-  { name: 'scaleItems', sourceTab: '項目', sourceHeader: '項目名', excludeWhen: null },
-  /** 組み込みの候補（カテゴリ、デカフェ、お気に入り）に、項目名とグループの名前を足したもの。 */
-  { name: 'filterTargets', sourceTab: null, sourceHeader: null, excludeWhen: null },
+  { name: 'icons', column: 'B', builtins: [], sources: [] },
+  /** 項目タブのうち、種類が段階評価の項目名。区分けの項目と、並べ替えの対象に使う。 */
+  { name: 'scaleItems', column: 'C', builtins: [], sources: [SCALE_ITEM_SOURCE] },
+  /** 組み込みの候補（カテゴリ、デカフェ、お気に入り）に、すべての項目名とグループの名前を足したもの。 */
+  {
+    name: 'filterTargets',
+    column: 'D',
+    builtins: FILTER_BUILTIN_TARGETS,
+    sources: [
+      { tab: '項目', header: '項目名' },
+      { tab: '項目', header: 'グループ' },
+    ],
+  },
   /** おすすめ順、価格、新着に、段階評価の項目名を足したもの。 */
-  { name: 'sortTargets', sourceTab: null, sourceHeader: null, excludeWhen: null },
+  {
+    name: 'sortTargets',
+    column: 'E',
+    builtins: SORT_BUILTIN_TARGETS,
+    sources: [SCALE_ITEM_SOURCE],
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -192,7 +228,8 @@ export const SETTING_ROWS: SettingRowDef[] = [
     name: '受付中',
     field: 'accepting',
     input: 'checkbox',
-    description: 'オフにすると、アプリは豆を出さず、受付停止の文言を出す',
+    description:
+      'オフにすると、アプリは豆を出さず、受付停止の文言を出す。切り替えは、公開を押したときにアプリに反映される',
     defaultValue: true,
   },
   {
@@ -307,6 +344,8 @@ export type InitialRows = {
   bands: Seed<BandRow>[];
   filters: Seed<FilterRow>[];
   sorts: Seed<SortRow>[];
+  /** 選択肢タブの列。候補はオーナーが入れるので空。 */
+  options: Seed<OptionColumn>[];
 };
 
 const scaleSeed = (
@@ -399,6 +438,7 @@ export const INITIAL_ROWS: InitialRows = {
     { label: '価格が安い順', target: '価格', direction: '小さい順', enabled: false },
     { label: 'NEW を先に', target: '新着', direction: '大きい順', enabled: false },
   ],
+  options: [{ item: '味わい', options: [] }],
 };
 
 // ---------------------------------------------------------------------------
@@ -415,7 +455,11 @@ export function beanItemColumns(
 ): ColumnDef[] {
   const options = optionHeaders.map(normalizeHeader);
   return items.map((item): ColumnDef => {
-    const base = { header: item.name, field: `values.${item.name}`, managed: false };
+    const base = {
+      header: item.name,
+      field: { field: 'values', item: item.name } as const,
+      managed: false,
+    };
     switch (item.kind) {
       case '段階評価':
         return {
@@ -473,7 +517,9 @@ export const OPTIONS_TAB: {
   firstOptionRow: number;
   /** 選択式の項目が増えると右に列が増える。列の数の上限（なしは null）。 */
   maxColumns: number | null;
-} = { headerRow: 1, revisionRow: 2, firstOptionRow: 3, maxColumns: null };
+  /** 2行目（更新番号）を、スクリプトが管理する行として保護し、灰色にする。 */
+  revisionRowManaged: boolean;
+} = { headerRow: 1, revisionRow: 2, firstOptionRow: 3, maxColumns: null, revisionRowManaged: true };
 
 // ---------------------------------------------------------------------------
 // _公開データ、_公開の履歴、_記録
@@ -542,14 +588,17 @@ export function excessRowCount(dataRows: number, keep: number): number {
 
 export type DashboardTable = {
   key: 'beans' | 'weeks' | 'people';
+  /** 固定の列の見出し。 */
   headers: string[];
-  /** 項目の数で列が増える部分（項目ごとに列を足す）。 */
-  perItemHeaders: string[];
+  /** 項目ごとに列が増える表（人ごと）。増える列の見出しは dashboardTables が作る。 */
+  perItem: boolean;
 };
 
 export const DASHBOARD: {
-  /** 名寄せの確認待ちの件数を置く列。 */
+  /** 名寄せの確認待ちの件数を置く列。B列は空け、表は firstTableColumn から並べる。 */
   pendingCountColumn: string;
+  /** 豆ごとの表の最初の列（1始まり。C列）。 */
+  firstTableColumn: number;
   /** 左から右の順。 */
   tables: DashboardTable[];
   chartRange: 'wholeColumn' | 'fixed';
@@ -558,26 +607,48 @@ export const DASHBOARD: {
   /** 表と表の間に空ける列の数。 */
   gapColumns: number;
   pendingCount: { label: string; labelCell: string; valueCell: string };
+  /** 項目名に付けて、人ごとの表の増える列の見出しにする語。有無の項目は列を持たない。 */
+  itemHeaderSuffix: { scale: string; choice: string };
 } = {
   pendingCountColumn: 'A',
+  firstTableColumn: 3,
   tables: [
     {
       key: 'beans',
       headers: ['豆名', '注文g', '注文した人数', '2回以上買った人数', 'ハートの数'],
-      perItemHeaders: [],
+      perItem: false,
     },
-    { key: 'weeks', headers: ['週の初日', '注文件数', '合計金額', '合計g'], perItemHeaders: [] },
+    { key: 'weeks', headers: ['週の初日', '注文件数', '合計金額', '合計g'], perItem: false },
     {
       key: 'people',
       headers: ['名前', '注文回数', '最終注文日', '合計g', 'よく買う豆', 'お気に入り'],
-      perItemHeaders: ['段階評価の項目ごとの平均', '選択式の項目ごとの上位'],
+      perItem: true,
     },
   ],
   chartRange: 'wholeColumn',
   headerRow: 1,
   gapColumns: 1,
   pendingCount: { label: '名寄せの確認待ち', labelCell: 'A1', valueCell: 'A2' },
+  itemHeaderSuffix: { scale: 'の平均', choice: 'の上位' },
 };
+
+/** 項目の行から、3つの表の見出しと最初の列（1始まり）を作る。項目の数で右端の人ごとの表だけが広がる。 */
+export function dashboardTables(
+  items: readonly ItemRow[],
+): { key: DashboardTable['key']; firstColumn: number; headers: string[] }[] {
+  const itemHeaders = items.flatMap((item): string[] => {
+    if (item.kind === '段階評価') return [`${item.name}${DASHBOARD.itemHeaderSuffix.scale}`];
+    if (item.kind === '有無') return [];
+    return [`${item.name}${DASHBOARD.itemHeaderSuffix.choice}`];
+  });
+  let next = DASHBOARD.firstTableColumn;
+  return DASHBOARD.tables.map((t) => {
+    const headers = t.perItem ? [...t.headers, ...itemHeaders] : [...t.headers];
+    const firstColumn = next;
+    next += headers.length + DASHBOARD.gapColumns;
+    return { key: t.key, firstColumn, headers };
+  });
+}
 
 // ---------------------------------------------------------------------------
 // 見出しの照合
@@ -600,8 +671,7 @@ export function findHeaderIndex(headerRow: readonly string[], header: string): n
 
 type Opts = Partial<ColumnDef>;
 
-const blank = (valueType: ValueType): string | number | boolean =>
-  valueType === 'boolean' ? false : valueType === 'integer' ? '' : '';
+const blank = (valueType: ValueType): string | boolean => (valueType === 'boolean' ? false : '');
 
 const col = (
   header: string,
@@ -618,6 +688,13 @@ const col = (
   defaultValue: blank(valueType),
   ...opts,
 });
+/** スクリプトが書く列（保護して灰色にする）。DB の状態以外は、オーナーが直さない。 */
+const script = (
+  header: string,
+  field: string,
+  valueType: ValueType = 'text',
+  opts: Opts = {},
+): ColumnDef => col(header, field, valueType, { managed: true, ...opts });
 const check = (header: string, field: string, opts: Opts = {}): ColumnDef =>
   col(header, field, 'boolean', { validation: { type: 'checkbox' }, ...opts });
 const pick = (source: DropdownSource): Validation => ({ type: 'dropdown', source });
@@ -685,20 +762,20 @@ export const TABS: TabDef[] = [
           values: ['新規', '確認済み', '渡し済み', 'キャンセル'],
         }),
       }),
-      col('受付番号', 'orderNo'),
-      col('受付日時', 'receivedAt', 'datetime'),
-      col('名前', 'name'),
-      col('受け取り方法', 'delivery'),
-      col('豆代', 'subtotal', 'integer'),
-      col('送料', 'shipping', 'integer'),
-      col('合計', 'total', 'integer'),
-      col('合計g', 'grams', 'integer'),
-      col('明細', 'summary', 'text', { separator: '、' }),
-      col('お気に入り', 'favoriteNames', 'text', { separator: '、' }),
-      col('備考', 'note'),
-      col('リクエストID', 'requestId', 'text', { hidden: true }),
-      col('端末ID', 'deviceId', 'text', { hidden: true }),
-      col('お気に入りの豆の ID', 'favoriteIds', 'text', { hidden: true, separator: '\n' }),
+      script('受付番号', 'orderNo'),
+      script('受付日時', 'receivedAt', 'datetime'),
+      script('名前', 'name'),
+      script('受け取り方法', 'delivery'),
+      script('豆代', 'subtotal', 'integer'),
+      script('送料', 'shipping', 'integer'),
+      script('合計', 'total', 'integer'),
+      script('合計g', 'grams', 'integer'),
+      script('明細', 'summary', 'text', { separator: '、' }),
+      script('お気に入り', 'favoriteNames', 'text', { separator: '、' }),
+      script('備考', 'note'),
+      script('リクエストID', 'requestId', 'text', { hidden: true }),
+      script('端末ID', 'deviceId', 'text', { hidden: true }),
+      script('お気に入りの豆の ID', 'favoriteIds', 'text', { hidden: true, separator: '\n' }),
     ],
   }),
   tab('設定', 'ownerInput', {
@@ -727,7 +804,7 @@ export const TABS: TabDef[] = [
       col('名前', 'name', 'text', { required: true }),
       col('料金', 'fee', 'integer', { required: true }),
       col('説明', 'description'),
-      check('有効', 'enabled'),
+      check('有効', 'enabled', { defaultValue: true }),
       revCol(),
     ],
   }),
@@ -749,8 +826,8 @@ export const TABS: TabDef[] = [
         validation: pick({ kind: 'values', values: DISPLAYS }),
       }),
       col('グループ', 'group'),
-      check('カードに出す', 'onCard'),
-      check('詳細に出す', 'onDetail'),
+      check('カードに出す', 'onCard', { defaultValue: true }),
+      check('詳細に出す', 'onDetail', { defaultValue: true }),
       revCol(),
     ],
   }),
@@ -782,7 +859,7 @@ export const TABS: TabDef[] = [
         required: true,
         validation: pick({ kind: 'list', list: 'filterTargets' }),
       }),
-      check('使う', 'enabled'),
+      check('使う', 'enabled', { defaultValue: true }),
       revCol(),
     ],
   }),
@@ -797,7 +874,7 @@ export const TABS: TabDef[] = [
       col('向き', 'direction', 'text', {
         validation: pick({ kind: 'values', values: ['小さい順', '大きい順'] }),
       }),
-      check('使う', 'enabled'),
+      check('使う', 'enabled', { defaultValue: true }),
       revCol(),
     ],
   }),

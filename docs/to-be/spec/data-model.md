@@ -170,6 +170,7 @@
 - OrderRequest と OrderResult の欄は設計書 §3.2 のとおり。足したのは `systemVersion` と、OrderResult の `OUTDATED`
 - OrderRow は DB タブの1行、OrderLineRow は注文明細の1行。住所と、手渡しの日時の欄を持たず、受付日時（`receivedAt`）だけを持つ
 - OrderLineRow の豆名、価格、項目の値は、注文時点の値を残す（後でメニューを直しても、過去の注文と分析は変わらない）
+- 注文明細タブの「項目の値」の列は、項目名から値への JSON の文字列で書く（プログラムが読む非表示の列。設計書 §2.11）
 - CustomerRow はお客さんタブの1行（設計書 §5.3）。名前の候補の欄は、集計に使う名前（`mergedName`）、確認、候補の理由、最初の注文、注文回数。最初の注文は日付だけを表示するが、型は日時の文字列で持つ（仮）
 - PublishHistoryEntry の `content` は、公開した Catalog の JSON の文字列。履歴から戻す操作は最初のリリースに入れない
 - OrderRow は、お気に入りの豆の ID の欄を持つ（DB タブの右端の非表示の列。リクエストID、端末ID の隣）。型には `favoriteIds: string[]` を足した（T2-2）。`summary` と `favoriteNames` は、シートでは「、」で区切った表示用の文字列で書き、集計には使わない。お気に入りの豆の ID は改行で区切る（設計書 §2.0、§2.11）
@@ -201,7 +202,7 @@
 
 | 内容 | 決めるところ |
 |---|---|
-| `revision` の 0 の扱い（読むときは0以上、保存した行は1以上の不変条件の注釈）。行の型の `id`、`SettingsRow.revisions`、`OrderRow.favoriteIds`、`types.ts` のコメントの食い違いは、T2-2 で直した（`src/server/sheets/schema.ts` と同じ PR） | T3-3（Issue #18） |
+| `revision` の不変条件の検証（読むときは0以上、保存した行は1以上） | T3-3（Issue #18） |
 | 管理画面の操作の型。下書きの照合に送る値の形 | T2-5（Issue #59） |
 | 豆の ID を振る処理と、使った ID の記録の持ち方 | 後のタスク（T3 以降） |
 | 範囲外の値などを誤りにする検証 | T3-3（Issue #18） |
