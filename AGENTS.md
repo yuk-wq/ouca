@@ -26,7 +26,7 @@
 1. 対象の Issue（渡された Issue）を読む。Issue がない作業は始めない
 2. Issue に成果物の置き場とファイル名、やらないことが書かれているかを確認する。書かれていなければ、編集せずに止まり、Issue に質問を書く
 3. 触る予定のファイルの一覧と、各ファイルで何を変えるかを出す
-4. 作業中の変更が残っていないことを `git status` で確認し、`git switch main` と `git pull --ff-only` で最新を取り込む。どちらかが失敗したら、止まって報告する
+4. 作業中の変更が残っていないことを `git status` で確認し、`git switch main` と `git pull --ff-only` で最新を取り込む。変更が残っているか、どちらかが失敗したら、止まって報告する
 5. ブランチを切る。名前と種類は `CLAUDE.md` の決まりに従い、`feat/<渡された Issue の番号>-T7-3-<内容>` の形とする。#42 の番号は使わない。例は `feat/90-T7-3-fruit-icons` である（番号は例）
 6. 依存は `npm ci` で入れる。`npm install` は使わない（`package-lock.json` が変わるため）
 7. `git add` するのは `assets/icons/` の下のファイルだけとする
@@ -70,14 +70,14 @@
 
 - ファイル名が「グループ_表示名.svg」で、`_` が半角であること
 - `viewBox="0 0 24 24"` であること
-- `<script>`、`on` で始まる属性、外部を指す `href`、`<image>`、`<text>`、`<filter>` を含まないこと
+- `<script>`、`on` で始まる属性、外部を指す `href` と `xlink:href`、`<image>`、`<text>`、`<filter>`、`<style>`、`<foreignObject>` を含まないこと
 - `npm test`、`npm run typecheck`、`npm run format:check` が通ること
 
 ## PR とレビュー
 
 - PR は Draft で出す。レビューで「マージしてよい」となった後に、メインのセッションが Draft を外してマージする
 - PR の本文は既存のテンプレートの項目をすべて埋める
-- 実行したコマンドは `npm test`、`npm run typecheck`、`npm run format:check` を基本とし、結果をテンプレートのチェック欄に書く
+- 実行したコマンドは `npm test`、`npm run typecheck`、`npm run format:check` を基本とし、結果をテンプレートのチェック欄に書く。テンプレートの `npm run build` の欄も、実行して埋める（SVG の確認にはならない）
 - レビューの区分の欄は空けておく。メインのセッションが `CLAUDE.md` の「レビューの区分」に従って決める
 - 自分で決めなかったことは論点として書く（書き先は「止まったときの書き先」）。メインのセッションが決めるか、開発者に確認する
 

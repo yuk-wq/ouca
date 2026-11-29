@@ -107,7 +107,7 @@
   - レビュー役が「マージしてよい」と判断したら、PR のブランチを `git merge --no-ff` で `main` に入れ、GitHub の `main` に push する。マージコミットのメッセージにも `Closes #<Issue番号>` を書き、Issue が閉じたことを確認する
 - コミット
   - `main` は常に `npm test` と `npm run build` が通る状態に保つ
-  - メッセージは「種類: 日本語の要約」の1行目と、必要なら理由を本文に書く。末尾に `Co-Authored-By` の行を付ける
+  - メッセージは「種類: 日本語の要約」の1行目と、必要なら理由を本文に書く。末尾に `Co-Authored-By` の行を付ける（Codex のコミットには付けない。`AGENTS.md`）
   - タグ（`vX.Y.Z`）はリリースのときだけ付ける（フェーズ6）
   - コミットしないもの: `node_modules/`、`dist/`、clasp の設定（`.clasp*.json`。例のファイル `.clasp.*.example.json` だけを置く）、資格情報
 
