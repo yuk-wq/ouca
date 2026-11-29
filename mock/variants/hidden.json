@@ -121,7 +121,7 @@
     "publishedAt": "2026-11-21T09:00:00+09:00",
     "settings": {
       "accepting": true,
-      "closedMessage": "現在、ご注文の受付を停止しています。",
+      "closedMessage": "現在、ご注文の受付を停止しています。再開まで、しばらくお待ちください。",
       "notice": "",
       "guide": "豆は注文を受けてから焙煎します。お届けまで数日いただきます。",
       "limits": {
