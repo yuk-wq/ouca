@@ -925,6 +925,23 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       const t = dashboardTables([item, item, item]);
       expect(t.map((x) => x.firstColumn)).toEqual([3, 9, 14]);
     });
+    it('種類が空欄の項目は、人ごとの表に列を作らない', () => {
+      const item: ItemRow = {
+        id: 'i1',
+        name: '未設定',
+        kind: '',
+        levels: null,
+        endLow: '',
+        endHigh: '',
+        display: 'ドット',
+        group: '',
+        onCard: true,
+        onDetail: true,
+        revision: 1,
+      };
+      const people = dashboardTables([item]).find((t) => t.key === 'people');
+      expect(people?.headers.some((h) => h.startsWith('未設定'))).toBe(false);
+    });
     it('グラフの範囲は列全体', () => {
       expect(DASHBOARD.chartRange).toBe('wholeColumn');
     });

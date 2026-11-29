@@ -638,8 +638,11 @@ export function dashboardTables(
 ): { key: DashboardTable['key']; firstColumn: number; headers: string[] }[] {
   const itemHeaders = items.flatMap((item): string[] => {
     if (item.kind === '段階評価') return [`${item.name}${DASHBOARD.itemHeaderSuffix.scale}`];
-    if (item.kind === '有無') return [];
-    return [`${item.name}${DASHBOARD.itemHeaderSuffix.choice}`];
+    if (item.kind === '選択式（単一選択）' || item.kind === '選択式（複数選択）') {
+      return [`${item.name}${DASHBOARD.itemHeaderSuffix.choice}`];
+    }
+    // 有無と、種類が空欄の項目（公開時の検証 T3-3 が知らせる）は列を持たない。
+    return [];
   });
   let next = DASHBOARD.firstTableColumn;
   return DASHBOARD.tables.map((t) => {
