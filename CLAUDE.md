@@ -10,6 +10,7 @@
 - `docs/to-be/admin-requirements.md`: 管理画面（Web ページ）の要件定義。決まった内容は design.md に書き戻す
 - `docs/to-be/work-plan.md`: ワークプラン（フェーズ、タスクと担当と Issue の対応、依頼文の型、開発者とオーナーに決めてもらうこと）。タスクの中身と状態は GitHub の Issue で管理する
 - `docs/to-be/spec/`: 実装できる粒度の仕様（フェーズ2 で作る）
+- `AGENTS.md`: Codex でデザイン作業をするときの決まり。この `CLAUDE.md` から絞ったもの。`CLAUDE.md` の決まりを変えたら `AGENTS.md` も合わせる
 - `docs/as-is/`: 作り直す前のサイトの解析。読むだけで更新しない
 - `_work/`: 解析の証拠とレビューの記録。読むだけ
 
@@ -106,7 +107,7 @@
   - レビュー役が「マージしてよい」と判断したら、PR のブランチを `git merge --no-ff` で `main` に入れ、GitHub の `main` に push する。マージコミットのメッセージにも `Closes #<Issue番号>` を書き、Issue が閉じたことを確認する
 - コミット
   - `main` は常に `npm test` と `npm run build` が通る状態に保つ
-  - メッセージは「種類: 日本語の要約」の1行目と、必要なら理由を本文に書く。末尾に `Co-Authored-By` の行を付ける
+  - メッセージは「種類: 日本語の要約」の1行目と、必要なら理由を本文に書く。末尾に `Co-Authored-By` の行を付ける（Codex のコミットには付けない。`AGENTS.md`）
   - タグ（`vX.Y.Z`）はリリースのときだけ付ける（フェーズ6）
   - コミットしないもの: `node_modules/`、`dist/`、clasp の設定（`.clasp*.json`。例のファイル `.clasp.*.example.json` だけを置く）、資格情報
 

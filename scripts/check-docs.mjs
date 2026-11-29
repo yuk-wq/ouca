@@ -124,6 +124,7 @@ export function collectTargets(root) {
   const files = [
     ...named,
     ...listMd(join(toBe, 'spec'), true),
+    join(root, 'AGENTS.md'),
     join(root, 'CLAUDE.md'),
     join(root, 'README.md'),
     ...listMd(join(root, '.claude/agents'), false),
