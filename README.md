@@ -18,6 +18,7 @@ OUCA/
   .claude/agents/   実行役（Sonnet）、レビュー役（Sonnet と Opus）、調査役（Haiku）のエージェント定義
   .github/    CI、Issue と PR のテンプレート
   CLAUDE.md   作業の決まり（役割とモデル、テスト駆動、Issue・ブランチ・PR）
+  AGENTS.md   Codex でデザイン作業をするときの決まり（CLAUDE.md から絞ったもの）
 ```
 
 実装を進めると `assets/`、`mock/` が増え、ビルドすると `dist/` ができる（`docs/to-be/design.md` §4.5）。
