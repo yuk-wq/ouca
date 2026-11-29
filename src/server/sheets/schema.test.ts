@@ -86,6 +86,13 @@ const allColumns = (): { tab: TabDef; col: ColumnDef }[] =>
 
 // 型の欄を、型チェックで漏れなく並べるための関数。型に欄を足す、外すと、型チェックで落ちる。
 const allKeys = <T>(o: { [K in keyof T]-?: true }): string[] => Object.keys(o);
+/** allKeys と同じだが、T にない欄名を書くと型の誤りにする（T が {} のときも気づく）。 */
+const exactKeys =
+  <T>() =>
+  <O extends { [K in keyof T]-?: true }>(
+    o: O & Record<Exclude<keyof O, keyof T>, never>,
+  ): string[] =>
+    Object.keys(o);
 const sorted = (a: readonly string[]): string[] => [...a].sort();
 
 /** 定義のタブの列の欄名（行の型の欄名）が、行の型の欄と1対1になる。 */
@@ -991,18 +998,18 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       };
       expectValueTypes(
         'カテゴリ',
-        allKeys<Ints<CategoryRow>>({ price100g: true, revision: true }),
-        allKeys<Bools<CategoryRow>>({ decaf: true, discontinued: true }),
+        exactKeys<Ints<CategoryRow>>()({ price100g: true, revision: true }),
+        exactKeys<Bools<CategoryRow>>()({ decaf: true, discontinued: true }),
       );
       expectValueTypes(
         '受け取り方法',
-        allKeys<Ints<DeliveryRow>>({ fee: true, revision: true }),
-        allKeys<Bools<DeliveryRow>>({ enabled: true }),
+        exactKeys<Ints<DeliveryRow>>()({ fee: true, revision: true }),
+        exactKeys<Bools<DeliveryRow>>()({ enabled: true }),
       );
       expectValueTypes(
         '豆',
-        allKeys<Ints<Omit<ProductRow, 'values'>>>({ price100g: true, revision: true }),
-        allKeys<Bools<Omit<ProductRow, 'values'>>>({
+        exactKeys<Ints<Omit<ProductRow, 'values'>>>()({ price100g: true, revision: true }),
+        exactKeys<Bools<Omit<ProductRow, 'values'>>>()({
           visible: true,
           discontinued: true,
           soldOut: true,
@@ -1011,47 +1018,52 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       );
       expectValueTypes(
         '項目',
-        allKeys<Ints<ItemRow>>({ levels: true, revision: true }),
-        allKeys<Bools<ItemRow>>({ onCard: true, onDetail: true }),
+        exactKeys<Ints<ItemRow>>()({ levels: true, revision: true }),
+        exactKeys<Bools<ItemRow>>()({ onCard: true, onDetail: true }),
       );
       expectValueTypes(
         '区分け',
-        allKeys<Ints<BandRow>>({ from: true, to: true, revision: true }),
-        allKeys<Bools<BandRow>>({}),
+        exactKeys<Ints<BandRow>>()({ from: true, to: true, revision: true }),
+        exactKeys<Bools<BandRow>>()({}),
       );
       expectValueTypes(
         '絞り込み',
-        allKeys<Ints<FilterRow>>({ revision: true }),
-        allKeys<Bools<FilterRow>>({ enabled: true }),
+        exactKeys<Ints<FilterRow>>()({ revision: true }),
+        exactKeys<Bools<FilterRow>>()({ enabled: true }),
       );
       expectValueTypes(
         '並べ替え',
-        allKeys<Ints<SortRow>>({ revision: true }),
-        allKeys<Bools<SortRow>>({ enabled: true }),
+        exactKeys<Ints<SortRow>>()({ revision: true }),
+        exactKeys<Bools<SortRow>>()({ enabled: true }),
       );
       expectValueTypes(
         '文言',
-        allKeys<Ints<TextRow>>({ revision: true }),
-        allKeys<Bools<TextRow>>({}),
+        exactKeys<Ints<TextRow>>()({ revision: true }),
+        exactKeys<Bools<TextRow>>()({}),
       );
       expectValueTypes(
         'DB',
-        allKeys<Ints<OrderRow>>({ subtotal: true, shipping: true, total: true, grams: true }),
-        allKeys<Bools<OrderRow>>({}),
+        exactKeys<Ints<OrderRow>>()({ subtotal: true, shipping: true, total: true, grams: true }),
+        exactKeys<Bools<OrderRow>>()({}),
       );
       expectValueTypes(
         '注文明細',
-        allKeys<Ints<Omit<OrderLineRow, 'values'>>>({
+        exactKeys<Ints<Omit<OrderLineRow, 'values'>>>()({
           grams: true,
           price100g: true,
           lineTotal: true,
         }),
-        allKeys<Bools<Omit<OrderLineRow, 'values'>>>({}),
+        exactKeys<Bools<Omit<OrderLineRow, 'values'>>>()({}),
+      );
+      expectValueTypes(
+        '_公開の履歴',
+        exactKeys<Ints<PublishHistoryEntry>>()({ schemaVersion: true }),
+        exactKeys<Bools<PublishHistoryEntry>>()({}),
       );
       expectValueTypes(
         'お客さん',
-        allKeys<Ints<CustomerRow>>({ orderCount: true }),
-        allKeys<Bools<CustomerRow>>({ confirmed: true }),
+        exactKeys<Ints<CustomerRow>>()({ orderCount: true }),
+        exactKeys<Bools<CustomerRow>>()({ confirmed: true }),
       );
     });
     it('値のプルダウンの候補は、行の型の選べる値と同じ（種類、表示のしかた、向き、状態）', () => {
