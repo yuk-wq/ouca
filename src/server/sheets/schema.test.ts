@@ -1,6 +1,7 @@
 // T2-2（#13）スプレッドシート構成の定義。src/server/sheets/schema.ts のテスト。
-// 期待する値（タブの名前、列の名前と順、色など）は、設計書（docs/to-be/design.md §2、§5.2）から書き写した。
-// 定義から作った値どうしは比べない。テストの名前に、Issue #13 の要件のシナリオの名前を入れる。
+// 定義の値を写した確認は書かない。関数の振る舞い、定義の全体で成り立つ性質（定義どうし、行の型との照合）、
+// 間違えるとオーナーやお客さんに見える少数の決定を確かめる。
+// テストの名前に、Issue #13 の要件のシナリオの名前を入れる。
 // GAS の上でしか確かめられないこと（保護の警告が実際に出る、色が付くなど）は、ここでは確かめない。
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -10,25 +11,26 @@ import type {
   CategoryRow,
   CustomerRow,
   DeliveryRow,
+  DisplayLabel,
   FilterRow,
+  ItemKindLabel,
   ItemRow,
   OrderLineRow,
   OrderRow,
+  OrderStatus,
   ProductRow,
   PublishHistoryEntry,
   SettingsRow,
+  SortDirectionLabel,
   SortRow,
   TextRow,
 } from '../../shared/types';
 import * as schema from './schema';
 import {
-  CELL_LIMITS,
   COLOR_CODES,
   CONDITIONAL_FORMAT_COLORS,
   DASHBOARD,
   ERROR_LOG,
-  FILTER_BUILTIN_TARGETS,
-  ID_FORMAT,
   ID_PREFIXES,
   INITIAL_ROWS,
   LISTS,
@@ -37,7 +39,6 @@ import {
   PUBLISHED_DATA_CELLS,
   PUBLISH_HISTORY,
   SETTING_ROWS,
-  SORT_BUILTIN_TARGETS,
   TABS,
   TEXT_ROWS,
   beanItemColumns,
@@ -74,149 +75,66 @@ const getList = (name: string): ListDef => {
   if (!l) throw new Error(`_リスト に「${name}」がない`);
   return l;
 };
-const managedHeaders = (name: string): string[] =>
-  getTab(name)
-    .columns.filter((c) => c.managed)
-    .map((c) => c.header);
+const dropdownValues = (tab: string, header: string): string[] => {
+  const v = getCol(tab, header).validation;
+  if (v.type !== 'dropdown' || v.source.kind !== 'values')
+    throw new Error(`「${tab}」の「${header}」は値のプルダウンでない`);
+  return [...v.source.values];
+};
+const allColumns = (): { tab: TabDef; col: ColumnDef }[] =>
+  TABS.flatMap((tab) => tab.columns.map((col) => ({ tab, col })));
 
 // 型の欄を、型チェックで漏れなく並べるための関数。型に欄を足す、外すと、型チェックで落ちる。
 const allKeys = <T>(o: { [K in keyof T]-?: true }): string[] => Object.keys(o);
+const sorted = (a: readonly string[]): string[] => [...a].sort();
 
-// ---------------------------------------------------------------------------
-// 設計書から書き写した、列の一覧（見出し、types.ts の欄名）。設計書 §2.1〜§2.12
-// ---------------------------------------------------------------------------
+/** 定義のタブの列の欄名（行の型の欄名）が、行の型の欄と1対1になる。 */
+const expectFieldsMatch = (tab: string, keys: string[]): void => {
+  const fields = getTab(tab)
+    .columns.map((c) => c.field)
+    .sort();
+  expect(fields, tab).toEqual(sorted(keys));
+};
 
-type Cols = [header: string, field: string][];
+const mkItem = (over: Partial<ItemRow> = {}): ItemRow => ({
+  id: 'i0',
+  name: '焙煎度',
+  kind: '段階評価',
+  levels: 7,
+  endLow: '浅',
+  endHigh: '深',
+  display: 'ドット',
+  group: '',
+  onCard: true,
+  onDetail: true,
+  revision: 1,
+  ...over,
+});
 
-const EXPECTED_COLUMNS: Record<string, Cols> = {
-  設定: [
-    ['設定名', 'name'],
-    ['値', 'value'],
-    ['説明', 'description'],
-    ['更新番号', 'revision'],
-  ],
-  カテゴリ: [
-    ['ID', 'id'],
-    ['名前', 'name'],
-    ['100g価格', 'price100g'],
-    ['デカフェ', 'decaf'],
-    ['アイコン', 'icon'],
-    ['説明', 'description'],
-    ['取扱終了', 'discontinued'],
-    ['更新番号', 'revision'],
-  ],
-  受け取り方法: [
-    ['ID', 'id'],
-    ['名前', 'name'],
-    ['料金', 'fee'],
-    ['説明', 'description'],
-    ['有効', 'enabled'],
-    ['更新番号', 'revision'],
-  ],
-  豆: [
-    ['ID', 'id'],
-    ['更新番号', 'revision'],
-    ['表示', 'visible'],
-    ['取扱終了', 'discontinued'],
-    ['売り切れ', 'soldOut'],
-    ['NEW', 'isNew'],
-    ['カテゴリ', 'category'],
-    ['名前', 'name'],
-    ['アイコン', 'icon'],
-    ['絵文字', 'emoji'],
-    ['タグ', 'tags'],
-    ['説明', 'description'],
-    ['100g価格', 'price100g'],
-  ],
-  項目: [
-    ['ID', 'id'],
-    ['項目名', 'name'],
-    ['種類', 'kind'],
-    ['段階の数', 'levels'],
-    ['小さい側の名前', 'endLow'],
-    ['大きい側の名前', 'endHigh'],
-    ['表示のしかた', 'display'],
-    ['グループ', 'group'],
-    ['カードに出す', 'onCard'],
-    ['詳細に出す', 'onDetail'],
-    ['更新番号', 'revision'],
-  ],
-  区分け: [
-    ['ID', 'id'],
-    ['項目', 'item'],
-    ['区分けの名前', 'name'],
-    ['から', 'from'],
-    ['まで', 'to'],
-    ['更新番号', 'revision'],
-  ],
-  絞り込み: [
-    ['ID', 'id'],
-    ['名前', 'label'],
-    ['対象', 'target'],
-    ['使う', 'enabled'],
-    ['更新番号', 'revision'],
-  ],
-  並べ替え: [
-    ['ID', 'id'],
-    ['名前', 'label'],
-    ['対象', 'target'],
-    ['向き', 'direction'],
-    ['使う', 'enabled'],
-    ['更新番号', 'revision'],
-  ],
-  文言: [
-    ['場所', 'place'],
-    ['文言', 'text'],
-    ['更新番号', 'revision'],
-  ],
-  DB: [
-    ['状態', 'status'],
-    ['受付番号', 'orderNo'],
-    ['受付日時', 'receivedAt'],
-    ['名前', 'name'],
-    ['受け取り方法', 'delivery'],
-    ['豆代', 'subtotal'],
-    ['送料', 'shipping'],
-    ['合計', 'total'],
-    ['合計g', 'grams'],
-    ['明細', 'summary'],
-    ['お気に入り', 'favoriteNames'],
-    ['備考', 'note'],
-    ['リクエストID', 'requestId'],
-    ['端末ID', 'deviceId'],
-    ['お気に入りの豆の ID', 'favoriteIds'],
-  ],
-  注文明細: [
-    ['受付番号', 'orderNo'],
-    ['受付日時', 'receivedAt'],
-    ['名前', 'name'],
-    ['豆ID', 'productId'],
-    ['豆名', 'productName'],
-    ['量g', 'grams'],
-    ['100g価格', 'price100g'],
-    ['小計', 'lineTotal'],
-    ['項目の値', 'values'],
-  ],
-  お客さん: [
-    ['注文の名前', 'orderName'],
-    ['集計に使う名前', 'mergedName'],
-    ['確認', 'confirmed'],
-    ['候補の理由', 'reason'],
-    ['最初の注文', 'firstOrderedAt'],
-    ['注文回数', 'orderCount'],
-  ],
-  _公開の履歴: [
-    ['公開日時', 'publishedAt'],
-    ['形式のバージョン', 'schemaVersion'],
-    ['メニューのバージョン', 'catalogVersion'],
-    ['内容1', 'content'],
-  ],
-  _記録: [
-    ['日時', 'at'],
-    ['種類', 'kind'],
-    ['受付番号', 'orderNo'],
-    ['内容', 'content'],
-  ],
+// _リスト の候補を、定義の元（タブ、列、条件）から作る。タブごとの行は、見出しの文字で値を引く。
+type HeaderRows = Record<string, Record<string, unknown>[]>;
+const candidates = (list: ListDef, rows: HeaderRows): unknown[] => {
+  const out: unknown[] = [...list.builtins];
+  for (const src of list.sources)
+    for (const row of rows[src.tab] ?? []) {
+      if (src.where && row[src.where.header] !== src.where.equals) continue;
+      const v = row[src.header];
+      if (v !== '' && v !== undefined && !out.includes(v)) out.push(v);
+    }
+  return out;
+};
+/** 行の型の欄名の行を、タブの定義を通して、見出しの文字の行にする。 */
+const byHeader = (tab: string, seeds: object[]): Record<string, unknown>[] =>
+  seeds.map((seed) =>
+    Object.fromEntries(
+      getTab(tab)
+        .columns.filter((c) => typeof c.field === 'string' && c.field in seed)
+        .map((c) => [c.header, (seed as Record<string, unknown>)[c.field as string]]),
+    ),
+  );
+const initialRows: HeaderRows = {
+  項目: byHeader('項目', INITIAL_ROWS.items),
+  カテゴリ: byHeader('カテゴリ', INITIAL_ROWS.categories),
 };
 
 const TABLE_TABS = [
@@ -236,39 +154,36 @@ const TABLE_TABS = [
   '_公開の履歴',
   '_記録',
 ];
-const NON_TABLE_TABS = ['_公開データ', '_コード', '_リスト', 'ダッシュボード'];
 
 describe('T2-2 スプレッドシート構成の定義', () => {
   describe('シナリオアウトライン: 設計書のタブが定義にある', () => {
-    const NAMES = [
-      '豆',
-      'ダッシュボード',
-      'DB',
-      '設定',
-      'カテゴリ',
-      '受け取り方法',
-      '項目',
-      '選択肢',
-      '区分け',
-      '絞り込み',
-      '並べ替え',
-      '文言',
-      'お客さん',
-      '注文明細',
-      '_公開データ',
-      '_公開の履歴',
-      '_記録',
-      '_リスト',
-    ];
-    it.each(NAMES)('定義にタブ「%s」がある', (name) => {
-      expect(TABS.map((t) => t.name)).toContain(name);
-    });
-    it('設計書 §2.13 の _コード もある', () => {
-      expect(TABS.map((t) => t.name)).toContain('_コード');
+    it('設計書 §2 のタブと _コード が、定義にある', () => {
+      expect(TABS.map((t) => t.name)).toEqual(
+        expect.arrayContaining([
+          '豆',
+          'ダッシュボード',
+          'DB',
+          '設定',
+          'カテゴリ',
+          '受け取り方法',
+          '項目',
+          '選択肢',
+          '区分け',
+          '絞り込み',
+          '並べ替え',
+          '文言',
+          'お客さん',
+          '注文明細',
+          '_公開データ',
+          '_公開の履歴',
+          '_記録',
+          '_リスト',
+          '_コード',
+        ]),
+      );
     });
     it('タブの名前に重なりがない', () => {
       const names = TABS.map((t) => t.name);
-      expect(names.length).toBeGreaterThan(0);
       expect(new Set(names).size).toBe(names.length);
     });
   });
@@ -279,23 +194,20 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       expect(TABS.some((t) => t.name.includes('管理'))).toBe(false);
       const exported = Object.keys(schema).join(' ');
       expect(exported).not.toMatch(/button|ボタン|status|weekly|mobile|checkbox/i);
-      // 設定タブの行に、管理タブの上の段の設定（毎週の設定）が混ざらない
-      expect(SETTING_ROWS.length).toBeGreaterThan(0);
     });
   });
 
   describe('シナリオ: 行を表として持つタブの見出しは1行目にあり、表でないタブは見出しの行を持たない', () => {
-    it.each(TABLE_TABS)('表のタブ「%s」の見出しは1行目', (name) => {
-      expect(getTab(name).headerRow).toBe(1);
+    it('見出しが1行目にあるのは表の15タブで、ほかは見出しの行も列も持たない', () => {
+      expect(sorted(TABS.filter((t) => t.headerRow === 1).map((t) => t.name))).toEqual(
+        sorted(TABLE_TABS),
+      );
+      for (const t of TABS.filter((x) => x.headerRow === null)) {
+        expect(t.columns, t.name).toEqual([]);
+      }
     });
-    it('表として持つタブは15', () => {
-      expect(TABS.filter((t) => t.headerRow === 1)).toHaveLength(15);
-    });
-    it.each(NON_TABLE_TABS)('表でないタブ「%s」は見出しの行を持たない', (name) => {
-      expect(getTab(name).headerRow).toBeNull();
-    });
-    it('見出しの行は保護する', () => {
-      for (const name of TABLE_TABS) expect(getTab(name).headerProtected).toBe(true);
+    it('見出しの行は、表のタブだけが保護する', () => {
+      for (const t of TABS) expect(t.headerProtected, t.name).toBe(t.headerRow === 1);
     });
   });
 
@@ -324,50 +236,59 @@ describe('T2-2 スプレッドシート構成の定義', () => {
   });
 
   describe('シナリオ: 6つのタブに、ID の列が先頭にある', () => {
-    const ID_TABS = ['カテゴリ', '受け取り方法', '項目', '区分け', '絞り込み', '並べ替え'];
-    it.each(ID_TABS)('「%s」は先頭の列が ID で、保護して灰色にする', (name) => {
-      const first = nth(getTab(name).columns, 0);
-      expect(first.header).toBe('ID');
-      expect(first.field).toBe('id');
-      expect(first.managed).toBe(true);
+    it('ID の列があるタブは ID_PREFIXES のタブと同じで、どのタブも ID が先頭の保護する列', () => {
+      const withId = TABS.filter((t) =>
+        t.columns.some((c) => c.header === 'ID' || c.field === 'id'),
+      );
+      expect(sorted(withId.map((t) => t.name))).toEqual(sorted(Object.keys(ID_PREFIXES)));
+      for (const t of withId) {
+        const first = nth(t.columns, 0);
+        expect([first.header, first.field, first.managed], t.name).toEqual(['ID', 'id', true]);
+      }
     });
     it('ID の先頭の英字は、豆が b で、ほかの6つは1文字の英小文字で、すべて違う', () => {
       expect(ID_PREFIXES['豆']).toBe('b');
       const all = Object.values(ID_PREFIXES);
-      expect(all).toHaveLength(7);
       for (const p of all) expect(p).toMatch(/^[a-z]$/);
-      expect(new Set(all).size).toBe(7);
-    });
-    it('ID の形式は豆に合わせ、先頭の英字の後ろは英小文字と数字の8文字', () => {
-      expect(ID_FORMAT.bodyLength).toBe(8);
-      expect(ID_FORMAT.bodyChars).toBe('0-9a-z');
+      expect(new Set(all).size).toBe(all.length);
     });
   });
 
   describe('シナリオ: 文言、設定、選択肢のタブには、ID の列がない', () => {
-    it.each(['文言', '設定', '選択肢'])('「%s」に ID の列がない', (name) => {
-      expect(getTab(name).columns.some((c) => c.header === 'ID' || c.field === 'id')).toBe(false);
+    it('3つのタブに ID の列がない', () => {
+      for (const name of ['文言', '設定', '選択肢'])
+        expect(getTab(name).columns.some((c) => c.header === 'ID' || c.field === 'id')).toBe(false);
     });
   });
 
   describe('シナリオ: 豆タブの ID は先頭の列で、更新番号は ID の隣にある', () => {
-    it('ID が先頭、更新番号がその隣で、どちらも保護して灰色にする', () => {
-      const id = nth(getTab('豆').columns, 0);
-      const rev = nth(getTab('豆').columns, 1);
-      expect(id.header).toBe('ID');
-      expect(rev.header).toBe('更新番号');
-      expect(id.managed).toBe(true);
-      expect(rev.managed).toBe(true);
+    it('更新番号の列があるのは9タブで、すべて保護する。位置は、豆が ID の隣、ほかは最後', () => {
+      const withRevision = TABS.filter((t) => t.columns.some((c) => c.field === 'revision'));
+      expect(sorted(withRevision.map((t) => t.name))).toEqual(
+        sorted([
+          '豆',
+          '設定',
+          'カテゴリ',
+          '受け取り方法',
+          '項目',
+          '区分け',
+          '絞り込み',
+          '並べ替え',
+          '文言',
+        ]),
+      );
+      for (const t of withRevision) {
+        const i = t.columns.findIndex((c) => c.field === 'revision');
+        const c = nth(t.columns, i);
+        expect([c.header, c.managed], t.name).toEqual(['更新番号', true]);
+        expect(i, t.name).toBe(t.name === '豆' ? 1 : t.columns.length - 1);
+      }
     });
   });
 
   describe('シナリオ: 設定タブは、設定名、値、説明、更新番号の列を持ち、更新番号は行ごとにある', () => {
     it('列は、設定名、値、説明、更新番号の順で、項目の列はない', () => {
       expect(headersOf('設定')).toEqual(['設定名', '値', '説明', '更新番号']);
-      expect(headersOf('設定')).not.toContain('項目');
-    });
-    it('設定名、説明、更新番号は保護する（値は保護しない）', () => {
-      expect(managedHeaders('設定')).toEqual(['設定名', '説明', '更新番号']);
     });
     it('SettingsRow の更新番号は、設定ごとに持つ形になる（仮の案 revisions。types.ts を直す）', () => {
       expectTypeOf<SettingsRow>().toHaveProperty('revisions');
@@ -375,23 +296,10 @@ describe('T2-2 スプレッドシート構成の定義', () => {
   });
 
   describe('シナリオ: 設定タブに、受付中、受付停止の文言、お知らせがある', () => {
-    const NAMES = [
-      '受付中',
-      '受付停止の文言',
-      'お知らせ',
-      '案内文',
-      '種類数の上限',
-      '合計の上限g',
-      '1種類の最小g',
-      '1種類の上限g',
-      '刻みg',
-      '1杯あたりg',
-      'お気に入りを使う',
-      '集計の期間',
-      '通知先メール',
-    ];
-    it('設定の行は13で、この順', () => {
-      expect(SETTING_ROWS.map((r) => r.name)).toEqual(NAMES);
+    it('設定の行に、受付中、受付停止の文言、お知らせがあり、設定名が重ならない', () => {
+      const names = SETTING_ROWS.map((r) => r.name);
+      expect(names).toEqual(expect.arrayContaining(['受付中', '受付停止の文言', 'お知らせ']));
+      expect(new Set(names).size).toBe(names.length);
     });
     it('設定の行の欄名は、SettingsRow の値の欄と1対1', () => {
       const keys = allKeys<Omit<SettingsRow, 'revision' | 'revisions'>>({
@@ -409,148 +317,82 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         aggregationPeriod: true,
         notifyEmail: true,
       });
-      expect(SETTING_ROWS.map((r) => r.field).sort()).toEqual([...keys].sort());
+      expect(sorted(SETTING_ROWS.map((r) => r.field))).toEqual(sorted(keys));
     });
-    it('値の入力（設計書 §2.1）', () => {
-      const inputs = Object.fromEntries(SETTING_ROWS.map((r) => [r.name, r.input]));
-      expect(inputs).toEqual({
-        受付中: 'checkbox',
-        受付停止の文言: 'multilineText',
-        お知らせ: 'multilineText',
-        案内文: 'multilineText',
-        種類数の上限: 'integer',
-        合計の上限g: 'integer',
-        '1種類の最小g': 'integer',
-        '1種類の上限g': 'integer',
-        刻みg: 'integer',
-        '1杯あたりg': 'integer',
-        お気に入りを使う: 'checkbox',
-        集計の期間: 'dropdown',
-        通知先メール: 'email',
-      });
-      expect(SETTING_ROWS.find((r) => r.name === '集計の期間')?.options).toEqual([
-        '全期間',
-        '直近4週',
-        '直近12週',
-        '直近52週',
-      ]);
+    it('入力の種類に合った既定値と説明がある（選択式は候補があり、既定値は候補の1つ）', () => {
+      for (const r of SETTING_ROWS) {
+        expect(r.description, r.name).not.toBe('');
+        if (r.input === 'checkbox') expect(typeof r.defaultValue, r.name).toBe('boolean');
+        else if (r.input === 'integer') expect(Number.isInteger(r.defaultValue), r.name).toBe(true);
+        else expect(typeof r.defaultValue, r.name).toBe('string');
+        if (r.input === 'dropdown') expect(r.options, r.name).toContain(r.defaultValue);
+        else expect(r.options, r.name).toBeUndefined();
+      }
+    });
+    it('量の既定値は、1種類の最小 ≦ 1種類の上限 ≦ 合計の上限で、刻みで割り切れる', () => {
+      const d = Object.fromEntries(SETTING_ROWS.map((r) => [r.field, r.defaultValue])) as Record<
+        string,
+        number
+      >;
+      expect(d['minGrams']).toBeLessThanOrEqual(d['maxGramsPerItem'] as number);
+      expect(d['maxGramsPerItem']).toBeLessThanOrEqual(d['maxTotalGrams'] as number);
+      for (const k of ['minGrams', 'maxGramsPerItem', 'maxTotalGrams'])
+        expect((d[k] as number) % (d['stepGrams'] as number), k).toBe(0);
     });
   });
 
   describe('シナリオ: 選択肢タブは、1行目が項目名、2行目が更新番号、3行目から下が候補である', () => {
-    it('1行目が項目名、2行目が更新番号、候補は3行目から下で、列の数に上限はない', () => {
-      expect(OPTIONS_TAB).toEqual({
-        headerRow: 1,
-        revisionRow: 2,
-        firstOptionRow: 3,
-        maxColumns: null,
-        revisionRowManaged: true,
-      });
+    it('1行目、2行目、3行目の順で、候補は3行目から下。列の数に上限はない', () => {
+      expect(OPTIONS_TAB.headerRow).toBe(1);
+      expect(OPTIONS_TAB.revisionRow).toBe(2);
+      expect(OPTIONS_TAB.firstOptionRow).toBe(3);
+      expect(OPTIONS_TAB.maxColumns).toBeNull();
     });
   });
 
   describe('シナリオ: ほかのタブの更新番号は、定義の最後の列にある', () => {
-    it.each(['カテゴリ', '受け取り方法', '項目', '区分け', '絞り込み', '並べ替え', '文言'])(
-      '「%s」は更新番号が最後の列で、保護して灰色にする',
-      (name) => {
-        const cols = getTab(name).columns;
-        const last = nth(cols, cols.length - 1);
-        expect(last.header).toBe('更新番号');
-        expect(last.managed).toBe(true);
-      },
-    );
+    it('（豆タブのシナリオの、更新番号の位置のテストで、9タブの位置をまとめて確認している）', () => {
+      for (const name of [
+        'カテゴリ',
+        '受け取り方法',
+        '項目',
+        '区分け',
+        '絞り込み',
+        '並べ替え',
+        '文言',
+      ]) {
+        const last = nth(getTab(name).columns, getTab(name).columns.length - 1);
+        expect(last.header, name).toBe('更新番号');
+      }
+    });
   });
 
   describe('シナリオ: 注文の状態と名寄せの確定は更新番号の対象にしない', () => {
     it.each(['DB', 'お客さん'])('「%s」に更新番号の列がない', (name) => {
       expect(getTab(name).columns.length).toBeGreaterThan(0);
-      expect(headersOf(name)).not.toContain('更新番号');
       expect(getTab(name).columns.some((c) => c.field === 'revision')).toBe(false);
     });
   });
 
   describe('シナリオ: 複数選択の項目の列に、プルダウンの入力規則がない', () => {
     const ITEMS: ItemRow[] = [
-      {
-        id: 'i0',
-        name: '焙煎度',
-        kind: '段階評価',
-        levels: 7,
-        endLow: '浅',
-        endHigh: '深',
-        display: 'ドット',
-        group: '',
-        onCard: true,
-        onDetail: true,
-        revision: 1,
-      },
-      {
-        id: 'i1',
-        name: '味わい',
-        kind: '選択式（複数選択）',
-        levels: null,
-        endLow: '',
-        endHigh: '',
-        display: 'チップ',
-        group: '',
-        onCard: false,
-        onDetail: true,
-        revision: 1,
-      },
-      {
-        id: 'i2',
-        name: '産地',
-        kind: '選択式（単一選択）',
-        levels: null,
-        endLow: '',
-        endHigh: '',
-        display: 'チップ',
-        group: '',
-        onCard: false,
-        onDetail: true,
-        revision: 1,
-      },
-      {
-        id: 'i3',
-        name: 'デカフェ風',
-        kind: '有無',
-        levels: null,
-        endLow: '',
-        endHigh: '',
-        display: 'チップ',
-        group: '',
-        onCard: false,
-        onDetail: true,
-        revision: 1,
-      },
+      mkItem(),
+      mkItem({ id: 'i1', name: '味わい', kind: '選択式（複数選択）', levels: null }),
+      mkItem({ id: 'i2', name: '産地', kind: '選択式（単一選択）', levels: null }),
+      mkItem({ id: 'i3', name: 'デカフェ風', kind: '有無', levels: null }),
     ];
     // 選択肢タブの1行目。産地は2列目
     const OPTION_HEADERS = ['味わい', '産地'];
 
-    it('項目の行と同じ数、同じ順の列ができる（見出しは項目名）', () => {
-      expect(beanItemColumns(ITEMS, OPTION_HEADERS).map((c) => c.header)).toEqual([
-        '焙煎度',
-        '味わい',
-        '産地',
-        'デカフェ風',
-      ]);
-    });
-    it('項目の列の欄名は、{ field: values, item: 項目名 } の形', () => {
+    it('項目の行と同じ数、同じ順の列ができる。見出しは項目名で、欄名は { field: values, item: 項目名 }', () => {
       const cols = beanItemColumns(ITEMS, OPTION_HEADERS);
-      expect(cols.map((c) => c.field)).toEqual([
-        { field: 'values', item: '焙煎度' },
-        { field: 'values', item: '味わい' },
-        { field: 'values', item: '産地' },
-        { field: 'values', item: 'デカフェ風' },
-      ]);
+      expect(cols.map((c) => c.header)).toEqual(ITEMS.map((i) => i.name));
+      expect(cols.map((c) => c.field)).toEqual(
+        ITEMS.map((i) => ({ field: 'values', item: i.name })),
+      );
     });
-    it('単一選択で、選択肢タブに列がないときは、入力規則なし', () => {
-      const c = nth(beanItemColumns(ITEMS, ['味わい']), 2);
-      expect(c.validation).toEqual({ type: 'none' });
-    });
-    it('段階の数が null の段階評価は、入力規則なし', () => {
-      const c = nth(beanItemColumns([{ ...nth(ITEMS, 0), levels: null }], []), 0);
-      expect(c.validation).toEqual({ type: 'none' });
+    it('項目が0件なら、列も0件', () => {
+      expect(beanItemColumns([], [])).toEqual([]);
     });
     it('複数選択の列は、プルダウンがなく、値は改行で区切った文字', () => {
       const c = nth(beanItemColumns(ITEMS, OPTION_HEADERS), 1);
@@ -564,33 +406,36 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         source: { kind: 'optionsColumn', item: '産地', column: 2, firstRow: 3 },
       });
     });
-    it('段階評価の列は、1から段階の数までの数のプルダウン', () => {
-      const c = nth(beanItemColumns(ITEMS, OPTION_HEADERS), 0);
-      expect(c.validation).toEqual({
-        type: 'dropdown',
-        source: { kind: 'integers', from: 1, to: 7 },
-      });
-      expect(c.valueType).toBe('integer');
+    it('選択肢タブの見出しの前後の空白は無視して、列を探す', () => {
+      const c = nth(beanItemColumns(ITEMS, [' 味わい', '産地　']), 2);
+      expect(c.validation).toMatchObject({ source: { column: 2 } });
     });
-    it('段階の数が下限の3と上限の10でも、その数までのプルダウンになる', () => {
-      const low = beanItemColumns([{ ...nth(ITEMS, 0), levels: 3 }], []);
-      const high = beanItemColumns([{ ...nth(ITEMS, 0), levels: 10 }], []);
-      expect(nth(low, 0).validation).toEqual({
-        type: 'dropdown',
-        source: { kind: 'integers', from: 1, to: 3 },
-      });
-      expect(nth(high, 0).validation).toEqual({
-        type: 'dropdown',
-        source: { kind: 'integers', from: 1, to: 10 },
+    it('単一選択で、選択肢タブに列がないときは、入力規則なし', () => {
+      expect(nth(beanItemColumns(ITEMS, ['味わい']), 2).validation).toEqual({ type: 'none' });
+    });
+    it('段階評価の列は、1から段階の数までの数のプルダウン（段階の数が下限の3と上限の10でも）', () => {
+      const dd = (levels: number) => nth(beanItemColumns([mkItem({ levels })], []), 0).validation;
+      for (const levels of [3, 7, 10])
+        expect(dd(levels)).toEqual({
+          type: 'dropdown',
+          source: { kind: 'integers', from: 1, to: levels },
+        });
+      expect(nth(beanItemColumns(ITEMS, OPTION_HEADERS), 0).valueType).toBe('integer');
+    });
+    it('段階の数が null の段階評価は、入力規則なし', () => {
+      expect(nth(beanItemColumns([mkItem({ levels: null })], []), 0).validation).toEqual({
+        type: 'none',
       });
     });
-    it('有無の列は、チェックボックス', () => {
+    it('有無の列は、チェックボックスの真偽の列', () => {
       const c = nth(beanItemColumns(ITEMS, OPTION_HEADERS), 3);
       expect(c.validation).toEqual({ type: 'checkbox' });
       expect(c.valueType).toBe('boolean');
     });
-    it('項目が0件なら、列も0件', () => {
-      expect(beanItemColumns([], [])).toEqual([]);
+    it('豆の項目の列は、項目の列を保護せず、段階評価だけ必須にする', () => {
+      const cols = beanItemColumns(ITEMS, OPTION_HEADERS);
+      expect(cols.map((c) => c.required)).toEqual([true, false, false, false]);
+      expect(cols.some((c) => c.managed)).toBe(false);
     });
   });
 
@@ -609,47 +454,31 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         source: { kind: 'list', list: 'categories' },
       });
     });
-    it('categories の候補は、カテゴリタブの名前から、取扱終了のカテゴリを除く', () => {
-      expect(getList('categories')).toMatchObject({
-        builtins: [],
-        sources: [
-          { tab: 'カテゴリ', header: '名前', where: { header: '取扱終了', equals: false } },
-        ],
-      });
+    it('categories の候補は、取扱終了でないカテゴリの名前だけ', () => {
+      const rows: HeaderRows = {
+        カテゴリ: byHeader('カテゴリ', [
+          { name: 'A', discontinued: false },
+          { name: 'B', discontinued: true },
+          { name: 'C', discontinued: false },
+        ]),
+      };
+      expect(candidates(getList('categories'), rows)).toEqual(['A', 'C']);
     });
-    it('icons は、タブから集めず、組み込みもない（公開のときに一覧を書く）', () => {
-      expect(getList('icons')).toMatchObject({ builtins: [], sources: [] });
-    });
-    it('scaleItems は、項目タブの種類が段階評価の行の項目名だけ', () => {
-      expect(getList('scaleItems')).toMatchObject({
-        builtins: [],
-        sources: [{ tab: '項目', header: '項目名', where: { header: '種類', equals: '段階評価' } }],
-      });
-    });
-    it('filterTargets は、組み込み（カテゴリ、デカフェ、お気に入り）に、すべての項目名とグループの名前を足す', () => {
-      const l = getList('filterTargets');
-      expect(l.builtins).toEqual(['カテゴリ', 'デカフェ', 'お気に入り']);
-      expect(l.sources).toEqual([
-        { tab: '項目', header: '項目名' },
-        { tab: '項目', header: 'グループ' },
+    it('候補は、同じ値を最初の1つだけ残し、空欄を除く', () => {
+      const rows: HeaderRows = {
+        項目: byHeader('項目', [
+          { name: 'x', group: 'G' },
+          { name: 'y', group: 'G' },
+          { name: 'z', group: '' },
+        ]),
+      };
+      expect(candidates(getList('filterTargets'), rows)).toEqual([
+        ...getList('filterTargets').builtins,
+        'x',
+        'y',
+        'z',
+        'G',
       ]);
-    });
-    it('sortTargets は、組み込み（おすすめ順、価格、新着）に、段階評価の項目名を足す', () => {
-      const l = getList('sortTargets');
-      expect(l.builtins).toEqual(['おすすめ順', '価格', '新着']);
-      expect(l.sources).toEqual([
-        { tab: '項目', header: '項目名', where: { header: '種類', equals: '段階評価' } },
-      ]);
-    });
-    it('組み込みの候補の文字は定数にあり、_リスト の組み込みと同じ', () => {
-      expect([...FILTER_BUILTIN_TARGETS]).toEqual(['カテゴリ', 'デカフェ', 'お気に入り']);
-      expect([...SORT_BUILTIN_TARGETS]).toEqual(['おすすめ順', '価格', '新着']);
-      expect(getList('filterTargets').builtins).toEqual([...FILTER_BUILTIN_TARGETS]);
-      expect(getList('sortTargets').builtins).toEqual([...SORT_BUILTIN_TARGETS]);
-    });
-    it('_リスト の列は、リストごとに違う', () => {
-      expect(LISTS.length).toBe(5);
-      expect(new Set(LISTS.map((l) => l.column)).size).toBe(LISTS.length);
     });
     it('元のタブと列の見出しは、定義にあるタブの列を指す', () => {
       for (const l of LISTS)
@@ -658,13 +487,28 @@ describe('T2-2 スプレッドシート構成の定義', () => {
           if (src.where) expect(headersOf(src.tab), `${l.name} の条件`).toContain(src.where.header);
         }
     });
+    it('_リスト の列は、リストごとに違う', () => {
+      expect(new Set(LISTS.map((l) => l.column)).size).toBe(LISTS.length);
+    });
     it('列のプルダウンが指す _リスト の名前は、すべて定義にある', () => {
       const names = new Set(LISTS.map((l) => l.name));
-      expect(names.size).toBeGreaterThan(0);
-      for (const t of TABS)
-        for (const c of t.columns)
-          if (c.validation.type === 'dropdown' && c.validation.source.kind === 'list')
-            expect(names).toContain(c.validation.source.list);
+      let used = 0;
+      for (const { tab, col } of allColumns())
+        if (col.validation.type === 'dropdown' && col.validation.source.kind === 'list') {
+          expect(names, `${tab.name}の${col.header}`).toContain(col.validation.source.list);
+          used += 1;
+        }
+      expect(used).toBeGreaterThan(0);
+    });
+    it('定義にある _リスト は、どれかの列のプルダウンに使われている（アイコンは公開のときに書く）', () => {
+      const used = new Set(
+        allColumns().flatMap(({ col }) =>
+          col.validation.type === 'dropdown' && col.validation.source.kind === 'list'
+            ? [col.validation.source.list]
+            : [],
+        ),
+      );
+      expect(sorted(LISTS.map((l) => l.name))).toEqual(sorted([...used]));
     });
   });
 
@@ -675,54 +519,31 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       expect(t.color).toBe('blue');
       expect(t.protection).toBe('sheet');
     });
-    it('_公開の履歴の列は、公開日時、形式のバージョン、メニューのバージョン、内容1', () => {
-      expect(headersOf('_公開の履歴')).toEqual([
-        '公開日時',
-        '形式のバージョン',
-        'メニューのバージョン',
-        '内容1',
-      ]);
-    });
-    it('_記録の列は、日時、種類、受付番号、内容', () => {
-      expect(headersOf('_記録')).toEqual(['日時', '種類', '受付番号', '内容']);
-    });
     it('_公開の履歴の欄は PublishHistoryEntry と対応する', () => {
-      const keys = allKeys<PublishHistoryEntry>({
-        publishedAt: true,
-        schemaVersion: true,
-        catalogVersion: true,
-        content: true,
-      });
-      expect(
-        getTab('_公開の履歴')
-          .columns.map((c) => c.field)
-          .sort(),
-      ).toEqual([...keys].sort());
+      expectFieldsMatch(
+        '_公開の履歴',
+        allKeys<PublishHistoryEntry>({
+          publishedAt: true,
+          schemaVersion: true,
+          catalogVersion: true,
+          content: true,
+        }),
+      );
+    });
+    it('_公開の履歴の見出しは、historyHeaders(1) と同じ', () => {
+      expect(headersOf('_公開の履歴')).toEqual(historyHeaders(1));
     });
   });
 
   describe('シナリオ: 公開の履歴は、内容が5万字を超えたら右の列に分け、直近50回だけ残す', () => {
-    it('1つのセルは5万字まで、分けるときは4万5千字ずつ', () => {
-      expect(CELL_LIMITS).toEqual({ maxChars: 50000, chunkChars: 45000 });
-    });
     it('残す回数は直近50回', () => {
       expect(PUBLISH_HISTORY.keep).toBe(50);
     });
-    it('見出しは、内容1、内容2、…と右に足す', () => {
-      expect(historyHeaders(1)).toEqual([
-        '公開日時',
-        '形式のバージョン',
-        'メニューのバージョン',
-        '内容1',
-      ]);
-      expect(historyHeaders(3)).toEqual([
-        '公開日時',
-        '形式のバージョン',
-        'メニューのバージョン',
-        '内容1',
-        '内容2',
-        '内容3',
-      ]);
+    it('見出しは、固定の3列の右に、内容1、内容2、…と足す', () => {
+      const h = historyHeaders(3);
+      expect(h.slice(0, 3)).toEqual(historyHeaders(1).slice(0, 3));
+      expect(h.slice(3)).toEqual(['内容1', '内容2', '内容3']);
+      expect(historyHeaders(0)).toEqual(historyHeaders(1));
     });
     it('50回までは消さず、51回目で古い1行を消す', () => {
       expect(excessRowCount(0, 50)).toBe(0);
@@ -733,33 +554,31 @@ describe('T2-2 スプレッドシート構成の定義', () => {
   });
 
   describe('シナリオ: 送信失敗の記録は200行までで、メールアドレスと例外の文を書かない', () => {
-    it('残す行数は200行', () => {
+    it('残す行数は200行で、内容にメールアドレスと例外の文を書かない', () => {
       expect(ERROR_LOG.keep).toBe(200);
-      expect(excessRowCount(200, ERROR_LOG.keep)).toBe(0);
-      expect(excessRowCount(201, ERROR_LOG.keep)).toBe(1);
-    });
-    it('種類は今は「通知メール」だけで、内容にメールアドレスと例外の文を書かない', () => {
-      expect(ERROR_LOG.kinds).toEqual(['通知メール']);
-      expect([...ERROR_LOG.contentExcludes].sort()).toEqual(['emailAddress', 'exceptionMessage']);
+      expect(ERROR_LOG.contentExcludes).toEqual(
+        expect.arrayContaining(['emailAddress', 'exceptionMessage']),
+      );
     });
   });
 
   describe('シナリオ: _公開データ に、メニュー、バージョン、公開日時、公開中のサーバー用の設定を置く', () => {
-    it('A1 がメニュー、B1 がバージョン、C1 が公開日時、D1 がサーバー用の設定で、あふれた分は A2 から下', () => {
-      expect(PUBLISHED_DATA_CELLS).toEqual({
-        menu: 'A1',
-        version: 'B1',
-        publishedAt: 'C1',
-        serverSettings: 'D1',
-        menuOverflowStart: 'A2',
-      });
+    it('4つのセルは重ならず、あふれた分は、メニューのセルの下に続ける', () => {
+      const { menu, version, publishedAt, serverSettings, menuOverflowStart } =
+        PUBLISHED_DATA_CELLS;
+      const four = [menu, version, publishedAt, serverSettings];
+      for (const c of [...four, menuOverflowStart]) expect(c).toMatch(/^[A-Z]+[0-9]+$/);
+      expect(new Set(four).size).toBe(4);
+      const m = /^([A-Z]+)([0-9]+)$/.exec(menu);
+      const o = /^([A-Z]+)([0-9]+)$/.exec(menuOverflowStart);
+      expect(o?.[1]).toBe(m?.[1]);
+      expect(Number(o?.[2])).toBeGreaterThan(Number(m?.[2]));
     });
     it('5万字ちょうどは、分けない', () => {
       expect(splitIntoCells('a'.repeat(50000))).toEqual(['a'.repeat(50000)]);
     });
     it('5万1字は、4万5千字と5001字に分ける', () => {
-      const parts = splitIntoCells('a'.repeat(50001));
-      expect(parts.map((p) => p.length)).toEqual([45000, 5001]);
+      expect(splitIntoCells('a'.repeat(50001)).map((p) => p.length)).toEqual([45000, 5001]);
     });
     it('9万字は2つ、9万1字は3つに分ける', () => {
       expect(splitIntoCells('a'.repeat(90000)).map((p) => p.length)).toEqual([45000, 45000]);
@@ -789,188 +608,114 @@ describe('T2-2 スプレッドシート構成の定義', () => {
 
   describe('シナリオ: 普段見えるタブが決まっていて、ほかのタブは隠れている', () => {
     it('普段見えるタブは、豆、ダッシュボード、DB で、ほかは隠れている', () => {
-      expect(TABS.length).toBeGreaterThan(0);
-      expect(
-        TABS.filter((t) => !t.hidden)
-          .map((t) => t.name)
-          .sort(),
-      ).toEqual(['DB', 'ダッシュボード', '豆'].sort());
+      expect(sorted(TABS.filter((t) => !t.hidden).map((t) => t.name))).toEqual(
+        sorted(['DB', 'ダッシュボード', '豆']),
+      );
     });
   });
 
   describe('シナリオ: タブの色が種類で分かれている', () => {
-    const BROWN = ['豆', 'ダッシュボード', 'DB'];
-    const GRAY = [
-      '設定',
-      'カテゴリ',
-      '受け取り方法',
-      '項目',
-      '選択肢',
-      '区分け',
-      '絞り込み',
-      '並べ替え',
-      '文言',
-      'お客さん',
-    ];
-    const BLUE = ['注文明細', '_公開データ', '_公開の履歴', '_記録', '_リスト', '_コード'];
-    it.each(BROWN)('「%s」は茶', (n) => expect(getTab(n).color).toBe('brown'));
-    it.each(GRAY)('「%s」は灰', (n) => expect(getTab(n).color).toBe('gray'));
-    it.each(BLUE)('「%s」は青', (n) => expect(getTab(n).color).toBe('blue'));
-    it('アイコン一覧がタブにあるなら青（定義は T7-3 まで決まらない）', () => {
-      const t = TABS.find((x) => x.name === 'アイコン一覧');
-      if (t) expect(t.color).toBe('blue');
-      expect(TABS.length).toBeGreaterThan(0);
+    it('種類と色が対応し、隠れるのは普段見えるタブ以外', () => {
+      const colorOf = { visible: 'brown', ownerInput: 'gray', scriptWritten: 'blue' } as const;
+      for (const t of TABS) {
+        expect(t.color, t.name).toBe(colorOf[t.kind]);
+        expect(t.hidden, t.name).toBe(t.kind !== 'visible');
+      }
     });
-    it('種類は、色と合う', () => {
-      expect(TABS.length).toBeGreaterThan(0);
-      const kindOf = { brown: 'visible', gray: 'ownerInput', blue: 'scriptWritten' } as const;
-      for (const t of TABS) expect(t.kind).toBe(kindOf[t.color]);
+    it('オーナーが入力する隠すタブは10で、注文明細と _ で始まるタブは、スクリプトが書く', () => {
+      expect(sorted(TABS.filter((t) => t.kind === 'ownerInput').map((t) => t.name))).toEqual(
+        sorted([
+          '設定',
+          'カテゴリ',
+          '受け取り方法',
+          '項目',
+          '選択肢',
+          '区分け',
+          '絞り込み',
+          '並べ替え',
+          '文言',
+          'お客さん',
+        ]),
+      );
+      for (const t of TABS.filter((x) => x.name === '注文明細' || x.name.startsWith('_')))
+        expect(t.kind, t.name).toBe('scriptWritten');
+    });
+    it('色の名前は、すべて色のコードを持つ', () => {
+      for (const t of TABS) expect(COLOR_CODES, t.name).toHaveProperty(t.color);
+      for (const c of Object.values(CONDITIONAL_FORMAT_COLORS))
+        if (c !== '') expect(COLOR_CODES).toHaveProperty(c);
+      const codes = Object.values(COLOR_CODES);
+      for (const c of codes) expect(c).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(new Set(codes).size).toBe(codes.length);
     });
   });
 
   describe('シナリオ: _コード、_公開の履歴、_記録 は、タブがそろっているかの判定に含めない', () => {
     it('3つは対象に含めず、ほかのタブは対象に含める', () => {
-      expect(TABS.length).toBeGreaterThan(0);
       const out = ['_コード', '_公開の履歴', '_記録'];
-      for (const t of TABS) expect(t.inSetupCheck).toBe(!out.includes(t.name));
+      for (const t of TABS) expect(t.inSetupCheck, t.name).toBe(!out.includes(t.name));
     });
   });
 
   describe('シナリオ: ダッシュボードタブに、名寄せの確認待ちの件数と3つの集計の表が定義されている', () => {
+    const people = () => DASHBOARD.tables.find((t) => t.key === 'people');
+    const peopleOf = (items: ItemRow[]) => dashboardTables(items).find((t) => t.key === 'people');
+
     it('確認待ちの件数は A列で、3つの表は豆ごと、週ごと、人ごとの順（人ごとが右端）', () => {
       expect(DASHBOARD.pendingCountColumn).toBe('A');
       expect(DASHBOARD.tables.map((t) => t.key)).toEqual(['beans', 'weeks', 'people']);
-    });
-    it('豆ごとの表の列', () => {
-      expect(DASHBOARD.tables.find((t) => t.key === 'beans')?.headers).toEqual([
-        '豆名',
-        '注文g',
-        '注文した人数',
-        '2回以上買った人数',
-        'ハートの数',
-      ]);
-    });
-    it('週ごとの表の列', () => {
-      expect(DASHBOARD.tables.find((t) => t.key === 'weeks')?.headers).toEqual([
-        '週の初日',
-        '注文件数',
-        '合計金額',
-        '合計g',
-      ]);
-    });
-    it('人ごとの表の列と、項目ごとに増える列', () => {
-      const t = DASHBOARD.tables.find((x) => x.key === 'people');
-      expect(t?.headers).toEqual([
-        '名前',
-        '注文回数',
-        '最終注文日',
-        '合計g',
-        'よく買う豆',
-        'お気に入り',
-      ]);
-      expect(t?.perItem).toBe(true);
-      expect(DASHBOARD.tables.filter((x) => x.perItem).length).toBe(1);
+      expect(DASHBOARD.tables.filter((t) => t.perItem).map((t) => t.key)).toEqual(['people']);
     });
     it('項目ごとの列の見出しは、項目名から作る（段階評価は「の平均」、選択式は「の上位」、有無は列なし）', () => {
-      const mk = (name: string, kind: ItemRow['kind']): ItemRow => ({
-        id: 'i0',
-        name,
-        kind,
-        levels: kind === '段階評価' ? 5 : null,
-        endLow: '',
-        endHigh: '',
-        display: 'チップ',
-        group: '',
-        onCard: false,
-        onDetail: true,
-        revision: 1,
-      });
+      const fixed = people()?.headers.length ?? 0;
       const tables = dashboardTables([
-        mk('焙煎度', '段階評価'),
-        mk('味わい', '選択式（複数選択）'),
-        mk('産地', '選択式（単一選択）'),
-        mk('デカフェ風', '有無'),
+        mkItem({ name: '焙煎度' }),
+        mkItem({ name: '味わい', kind: '選択式（複数選択）', levels: null }),
+        mkItem({ name: '産地', kind: '選択式（単一選択）', levels: null }),
+        mkItem({ name: 'デカフェ風', kind: '有無', levels: null }),
       ]);
-      const people = tables.find((t) => t.key === 'people');
-      expect(people?.headers.slice(6)).toEqual(['焙煎度の平均', '味わいの上位', '産地の上位']);
-      expect(people?.headers.length).toBe(9);
+      const p = tables.find((t) => t.key === 'people');
+      expect(p?.headers.slice(fixed)).toEqual(['焙煎度の平均', '味わいの上位', '産地の上位']);
     });
     it('項目が0件なら、人ごとの表は固定の列だけ', () => {
-      const people = dashboardTables([]).find((t) => t.key === 'people');
-      expect(people?.headers.length).toBe(6);
-    });
-    it('A列に件数、B列は空け、C列から豆ごとの表。表の間は1列空ける', () => {
-      const t = dashboardTables([]);
-      expect(DASHBOARD.firstTableColumn).toBe(3);
-      expect(t.map((x) => [x.key, x.firstColumn])).toEqual([
-        ['beans', 3],
-        ['weeks', 9],
-        ['people', 14],
-      ]);
-    });
-    it('項目が増えても、豆ごとと週ごとの表の位置は動かない', () => {
-      const item: ItemRow = {
-        id: 'i0',
-        name: '焙煎度',
-        kind: '段階評価',
-        levels: 7,
-        endLow: '',
-        endHigh: '',
-        display: 'ドット',
-        group: '',
-        onCard: true,
-        onDetail: true,
-        revision: 1,
-      };
-      const t = dashboardTables([item, item, item]);
-      expect(t.map((x) => x.firstColumn)).toEqual([3, 9, 14]);
+      expect(peopleOf([])?.headers).toEqual(people()?.headers);
     });
     it('種類が空欄の項目は、人ごとの表に列を作らない', () => {
-      const item: ItemRow = {
-        id: 'i1',
-        name: '未設定',
-        kind: '',
-        levels: null,
-        endLow: '',
-        endHigh: '',
-        display: 'ドット',
-        group: '',
-        onCard: true,
-        onDetail: true,
-        revision: 1,
-      };
-      const people = dashboardTables([item]).find((t) => t.key === 'people');
-      expect(people?.headers.some((h) => h.startsWith('未設定'))).toBe(false);
+      expect(peopleOf([mkItem({ name: '未設定', kind: '', levels: null })])?.headers).toEqual(
+        people()?.headers,
+      );
+    });
+    it('A列に件数、B列は空け、C列から表を並べる。表の間は1列以上空ける', () => {
+      expect(DASHBOARD.firstTableColumn).toBeGreaterThanOrEqual(3);
+      const t = dashboardTables([]);
+      expect(nth(t, 0).firstColumn).toBe(DASHBOARD.firstTableColumn);
+      for (let i = 1; i < t.length; i++) {
+        const prev = nth(t, i - 1);
+        expect(
+          nth(t, i).firstColumn - (prev.firstColumn + prev.headers.length),
+        ).toBeGreaterThanOrEqual(1);
+      }
+    });
+    it('項目が増えても、豆ごとと週ごとの表の位置は動かない', () => {
+      const cols = (items: ItemRow[]) => dashboardTables(items).map((x) => x.firstColumn);
+      expect(cols([mkItem(), mkItem(), mkItem()])).toEqual(cols([]));
     });
     it('グラフの範囲は列全体', () => {
       expect(DASHBOARD.chartRange).toBe('wholeColumn');
     });
-    it('ダッシュボードは見出しの行を持たない', () => {
-      expect(getTab('ダッシュボード').headerRow).toBeNull();
-    });
   });
 
   describe('シナリオ: 項目タブの列名は「グループ」で、名前のほかに情報を持たない', () => {
-    it('列に「グループ」があり、「まとめ」の列はない', () => {
+    it('列に「グループ」があり、「まとめ」の列はなく、グループのためのタブもない', () => {
       expect(headersOf('項目')).toContain('グループ');
       expect(headersOf('項目')).not.toContain('まとめ');
-    });
-    it('グループのためのタブはない', () => {
-      expect(TABS.length).toBeGreaterThan(0);
       expect(TABS.some((t) => t.name.includes('グループ'))).toBe(false);
     });
   });
 
   describe('シナリオ: お客さんタブの列名は「集計に使う名前」である', () => {
-    it('列は、注文の名前、集計に使う名前、確認、候補の理由、最初の注文、注文回数', () => {
-      expect(headersOf('お客さん')).toEqual([
-        '注文の名前',
-        '集計に使う名前',
-        '確認',
-        '候補の理由',
-        '最初の注文',
-        '注文回数',
-      ]);
+    it('「集計に使う名前」の列があり、「まとめる名前」の列はない', () => {
+      expect(headersOf('お客さん')).toContain('集計に使う名前');
       expect(headersOf('お客さん')).not.toContain('まとめる名前');
     });
   });
@@ -978,40 +723,27 @@ describe('T2-2 スプレッドシート構成の定義', () => {
   describe('シナリオ: 文言タブに「既定」の列がない', () => {
     it('列は、場所、文言、更新番号で、「既定」の列はない', () => {
       expect(headersOf('文言')).toEqual(['場所', '文言', '更新番号']);
-      expect(headersOf('文言')).not.toContain('既定');
     });
-    it('場所の列は保護する', () => {
-      expect(getCol('文言', '場所').managed).toBe(true);
-    });
-    it('仮: 文言の行は設計書 §2.9 の5行', () => {
-      expect(TEXT_ROWS).toEqual([
-        { place: '見出し', defaultText: 'COFFEE MENU' },
-        { place: 'タグライン', defaultText: '丁寧に焙煎した、豆のある暮らし' },
-        { place: '注文フォームの見出し', defaultText: 'ご注文はこちら' },
-        { place: '注文ボタン', defaultText: 'この内容で注文する' },
-        { place: '完了の文', defaultText: '内容を確認したら、LINEで連絡します。' },
-      ]);
+    it('文言の行は、場所が重ならず、既定の文言が空でない文字', () => {
+      expect(new Set(TEXT_ROWS.map((r) => r.place)).size).toBe(TEXT_ROWS.length);
+      for (const r of TEXT_ROWS) expect(r.defaultText, r.place).not.toBe('');
     });
   });
 
   describe('シナリオ: DB タブに、お気に入りの豆の ID の列がある', () => {
-    it('右端に、リクエストID、端末ID、お気に入りの豆の ID の列があり、非表示', () => {
+    it('右端に、リクエストID、端末ID、お気に入りの豆の ID の列があり、この3つだけが非表示', () => {
       const cols = getTab('DB').columns;
-      const tail = cols.slice(-3);
-      expect(tail.map((c) => c.header)).toEqual(['リクエストID', '端末ID', 'お気に入りの豆の ID']);
-      for (const c of tail) expect(c.hidden).toBe(true);
-      expect(cols.slice(0, -3).some((c) => c.hidden)).toBe(false);
+      expect(cols.slice(-3).map((c) => c.header)).toEqual([
+        'リクエストID',
+        '端末ID',
+        'お気に入りの豆の ID',
+      ]);
+      expect(cols.filter((c) => c.hidden)).toHaveLength(3);
     });
     it('お気に入りの豆の ID は改行で区切り、明細とお気に入り（豆名）は「、」で区切る', () => {
       expect(getCol('DB', 'お気に入りの豆の ID').separator).toBe('\n');
       expect(getCol('DB', '明細').separator).toBe('、');
       expect(getCol('DB', 'お気に入り').separator).toBe('、');
-    });
-    it('状態は、新規、確認済み、渡し済み、キャンセルのプルダウン', () => {
-      expect(getCol('DB', '状態').validation).toEqual({
-        type: 'dropdown',
-        source: { kind: 'values', values: ['新規', '確認済み', '渡し済み', 'キャンセル'] },
-      });
     });
     it('OrderRow に、お気に入りの豆の ID の欄（favoriteIds）を足す（types.ts を直す）', () => {
       expectTypeOf<OrderRow>().toHaveProperty('favoriteIds');
@@ -1021,320 +753,221 @@ describe('T2-2 スプレッドシート構成の定義', () => {
 
   describe('シナリオ: 列と設定の行と文言の行に、「列と行の追加」用の既定値がある', () => {
     it('固定の列は、すべて既定値を持つ', () => {
-      expect(TABS.length).toBeGreaterThan(0);
-      for (const t of TABS)
-        for (const c of t.columns)
-          expect(c.defaultValue, `${t.name}の${c.header}`).not.toBeUndefined();
-    });
-    it('_コード タブは列を持たない', () => {
-      expect(getTab('_コード').columns).toEqual([]);
-    });
-    it('設定の行の既定値は、設計書 §2.1 の例の値', () => {
-      const d = Object.fromEntries(SETTING_ROWS.map((r) => [r.name, r.defaultValue]));
-      expect(d).toMatchObject({
-        受付中: true,
-        お知らせ: '',
-        種類数の上限: 3,
-        合計の上限g: 450,
-        '1種類の最小g': 100,
-        '1種類の上限g': 300,
-        刻みg: 50,
-        '1杯あたりg': 15,
-        お気に入りを使う: true,
-        集計の期間: '全期間',
-        通知先メール: '',
-      });
-      // 仮: 受付停止の文言と案内文は、設計書の例が説明の文なので、文字であることだけを確かめる
-      expect(typeof d['受付停止の文言']).toBe('string');
-      expect(typeof d['案内文']).toBe('string');
-    });
-    it('文言の行の既定値は、すべて文字', () => {
-      expect(TEXT_ROWS.length).toBeGreaterThan(0);
-      for (const r of TEXT_ROWS) expect(typeof r.defaultText).toBe('string');
-    });
-    it('豆タブの「表示」の既定値はオフ', () => {
-      expect(getCol('豆', '表示').defaultValue).toBe(false);
-    });
-    it('チェックボックスの既定値は、列ごとに意味で決める', () => {
-      const on: [string, string][] = [
-        ['受け取り方法', '有効'],
-        ['絞り込み', '使う'],
-        ['並べ替え', '使う'],
-        ['項目', 'カードに出す'],
-        ['項目', '詳細に出す'],
-      ];
-      const off: [string, string][] = [
-        ['豆', '表示'],
-        ['豆', '売り切れ'],
-        ['豆', 'NEW'],
-        ['豆', '取扱終了'],
-        ['カテゴリ', 'デカフェ'],
-        ['カテゴリ', '取扱終了'],
-        ['お客さん', '確認'],
-      ];
-      for (const [t, h] of on) expect(getCol(t, h).defaultValue, `${t}の${h}`).toBe(true);
-      for (const [t, h] of off) expect(getCol(t, h).defaultValue, `${t}の${h}`).toBe(false);
-      // 上に挙げ漏れたチェックボックスの列がない
-      const listed = new Set([...on, ...off].map(([t, h]) => `${t}/${h}`));
-      for (const t of TABS)
-        for (const c of t.columns)
-          if (c.validation.type === 'checkbox')
-            expect(listed, `${t.name}の${c.header}`).toContain(`${t.name}/${c.header}`);
+      expect(allColumns().length).toBeGreaterThan(0);
+      for (const { tab, col } of allColumns())
+        expect(col.defaultValue, `${tab.name}の${col.header}`).not.toBeUndefined();
     });
     it('更新番号は 0、ID は空の文字、文字の列は空の文字', () => {
-      expect(TABS.length).toBeGreaterThan(0);
-      let revisions = 0;
-      let ids = 0;
-      let texts = 0;
-      for (const t of TABS)
-        for (const c of t.columns) {
-          if (c.field === 'revision') {
-            expect(c.defaultValue, `${t.name}の更新番号`).toBe(0);
-            revisions += 1;
-          } else if (c.field === 'id') {
-            expect(c.defaultValue, `${t.name}の ID`).toBe('');
-            ids += 1;
-          } else if (c.valueType === 'text') {
-            expect(c.defaultValue, `${t.name}の${c.header}`).toBe('');
-            texts += 1;
-          }
-        }
-      expect(revisions).toBe(9);
-      expect(ids).toBe(7);
-      expect(texts).toBeGreaterThan(0);
+      for (const { tab, col } of allColumns()) {
+        const at = `${tab.name}の${col.header}`;
+        if (col.field === 'revision') expect(col.defaultValue, at).toBe(0);
+        else if (col.field === 'id') expect(col.defaultValue, at).toBe('');
+        else if (col.valueType === 'text') expect(col.defaultValue, at).toBe('');
+      }
     });
-    it('設定の「受付中」の説明に、公開を押すとアプリに出ることを書く', () => {
-      const r = SETTING_ROWS.find((x) => x.name === '受付中');
-      expect(r?.description).toContain('公開');
+    it('チェックボックスの既定値は、オンにする5列のほかは、すべてオフ', () => {
+      const on = new Set([
+        '受け取り方法/有効',
+        '絞り込み/使う',
+        '並べ替え/使う',
+        '項目/カードに出す',
+        '項目/詳細に出す',
+      ]);
+      const seen = new Set<string>();
+      for (const { tab, col } of allColumns())
+        if (col.validation.type === 'checkbox') {
+          const key = `${tab.name}/${col.header}`;
+          seen.add(key);
+          expect(col.defaultValue, key).toBe(on.has(key));
+        }
+      for (const k of on) expect(seen, k).toContain(k);
     });
   });
 
   describe('シナリオ: タブの列が設計書と一致する', () => {
-    it.each(Object.keys(EXPECTED_COLUMNS))('「%s」の列の名前と順、欄名', (name) => {
-      const cols = getTab(name).columns;
-      expect(cols.map((c) => [c.header, c.field])).toEqual(EXPECTED_COLUMNS[name]);
-    });
-
     it('列の欄名が、行の型の欄と対応する（行の型の欄がすべて列にあり、列にない欄がない）', () => {
-      const fieldsOf = (name: string) =>
-        getTab(name)
-          .columns.map((c) => c.field)
-          .sort();
-      const sorted = (a: string[]) => [...a].sort();
-      expect(fieldsOf('カテゴリ')).toEqual(
-        sorted(
-          allKeys<CategoryRow>({
-            id: true,
-            name: true,
-            price100g: true,
-            decaf: true,
-            icon: true,
-            description: true,
-            discontinued: true,
-            revision: true,
-          }),
-        ),
+      expectFieldsMatch(
+        'カテゴリ',
+        allKeys<CategoryRow>({
+          id: true,
+          name: true,
+          price100g: true,
+          decaf: true,
+          icon: true,
+          description: true,
+          discontinued: true,
+          revision: true,
+        }),
       );
-      expect(fieldsOf('受け取り方法')).toEqual(
-        sorted(
-          allKeys<DeliveryRow>({
-            id: true,
-            name: true,
-            fee: true,
-            description: true,
-            enabled: true,
-            revision: true,
-          }),
-        ),
+      expectFieldsMatch(
+        '受け取り方法',
+        allKeys<DeliveryRow>({
+          id: true,
+          name: true,
+          fee: true,
+          description: true,
+          enabled: true,
+          revision: true,
+        }),
       );
-      expect(fieldsOf('項目')).toEqual(
-        sorted(
-          allKeys<ItemRow>({
-            id: true,
-            name: true,
-            kind: true,
-            levels: true,
-            endLow: true,
-            endHigh: true,
-            display: true,
-            group: true,
-            onCard: true,
-            onDetail: true,
-            revision: true,
-          }),
-        ),
+      expectFieldsMatch(
+        '項目',
+        allKeys<ItemRow>({
+          id: true,
+          name: true,
+          kind: true,
+          levels: true,
+          endLow: true,
+          endHigh: true,
+          display: true,
+          group: true,
+          onCard: true,
+          onDetail: true,
+          revision: true,
+        }),
       );
-      expect(fieldsOf('区分け')).toEqual(
-        sorted(
-          allKeys<BandRow>({
-            id: true,
-            item: true,
-            name: true,
-            from: true,
-            to: true,
-            revision: true,
-          }),
-        ),
+      expectFieldsMatch(
+        '区分け',
+        allKeys<BandRow>({
+          id: true,
+          item: true,
+          name: true,
+          from: true,
+          to: true,
+          revision: true,
+        }),
       );
-      expect(fieldsOf('絞り込み')).toEqual(
-        sorted(
-          allKeys<FilterRow>({
-            id: true,
-            label: true,
-            target: true,
-            enabled: true,
-            revision: true,
-          }),
-        ),
+      expectFieldsMatch(
+        '絞り込み',
+        allKeys<FilterRow>({ id: true, label: true, target: true, enabled: true, revision: true }),
       );
-      expect(fieldsOf('並べ替え')).toEqual(
-        sorted(
-          allKeys<SortRow>({
-            id: true,
-            label: true,
-            target: true,
-            direction: true,
-            enabled: true,
-            revision: true,
-          }),
-        ),
+      expectFieldsMatch(
+        '並べ替え',
+        allKeys<SortRow>({
+          id: true,
+          label: true,
+          target: true,
+          direction: true,
+          enabled: true,
+          revision: true,
+        }),
       );
-      expect(fieldsOf('文言')).toEqual(
-        sorted(allKeys<TextRow>({ place: true, text: true, revision: true })),
-      );
+      expectFieldsMatch('文言', allKeys<TextRow>({ place: true, text: true, revision: true }));
       // 豆の項目の値（values）は、項目の行から作る列なので、固定の列に含めない
-      expect(fieldsOf('豆')).toEqual(
-        sorted(
-          allKeys<Omit<ProductRow, 'values'>>({
-            id: true,
-            revision: true,
-            visible: true,
-            discontinued: true,
-            soldOut: true,
-            isNew: true,
-            category: true,
-            name: true,
-            icon: true,
-            emoji: true,
-            tags: true,
-            description: true,
-            price100g: true,
-          }),
-        ),
+      expectFieldsMatch(
+        '豆',
+        allKeys<Omit<ProductRow, 'values'>>({
+          id: true,
+          revision: true,
+          visible: true,
+          discontinued: true,
+          soldOut: true,
+          isNew: true,
+          category: true,
+          name: true,
+          icon: true,
+          emoji: true,
+          tags: true,
+          description: true,
+          price100g: true,
+        }),
       );
-      expect(fieldsOf('DB')).toEqual(
-        sorted(
-          allKeys<OrderRow>({
-            status: true,
-            orderNo: true,
-            receivedAt: true,
-            name: true,
-            delivery: true,
-            subtotal: true,
-            shipping: true,
-            total: true,
-            grams: true,
-            summary: true,
-            favoriteNames: true,
-            favoriteIds: true,
-            note: true,
-            requestId: true,
-            deviceId: true,
-          }),
-        ),
+      expectFieldsMatch(
+        'DB',
+        allKeys<OrderRow>({
+          status: true,
+          orderNo: true,
+          receivedAt: true,
+          name: true,
+          delivery: true,
+          subtotal: true,
+          shipping: true,
+          total: true,
+          grams: true,
+          summary: true,
+          favoriteNames: true,
+          favoriteIds: true,
+          note: true,
+          requestId: true,
+          deviceId: true,
+        }),
       );
-      expect(fieldsOf('注文明細')).toEqual(
-        sorted(
-          allKeys<OrderLineRow>({
-            orderNo: true,
-            receivedAt: true,
-            name: true,
-            productId: true,
-            productName: true,
-            grams: true,
-            price100g: true,
-            lineTotal: true,
-            values: true,
-          }),
-        ),
+      expectFieldsMatch(
+        '注文明細',
+        allKeys<OrderLineRow>({
+          orderNo: true,
+          receivedAt: true,
+          name: true,
+          productId: true,
+          productName: true,
+          grams: true,
+          price100g: true,
+          lineTotal: true,
+          values: true,
+        }),
       );
-      expect(fieldsOf('お客さん')).toEqual(
-        sorted(
-          allKeys<CustomerRow>({
-            orderName: true,
-            mergedName: true,
-            confirmed: true,
-            reason: true,
-            firstOrderedAt: true,
-            orderCount: true,
-          }),
-        ),
+      expectFieldsMatch(
+        'お客さん',
+        allKeys<CustomerRow>({
+          orderName: true,
+          mergedName: true,
+          confirmed: true,
+          reason: true,
+          firstOrderedAt: true,
+          orderCount: true,
+        }),
       );
     });
-
-    it('値の型（設計書の整数、チェックボックス、日時）', () => {
-      const vt = (tab: string, h: string) => getCol(tab, h).valueType;
-      expect(vt('カテゴリ', '100g価格')).toBe('integer');
-      expect(vt('カテゴリ', 'デカフェ')).toBe('boolean');
-      expect(vt('受け取り方法', '料金')).toBe('integer');
-      expect(vt('受け取り方法', '有効')).toBe('boolean');
-      expect(vt('豆', '100g価格')).toBe('integer');
-      expect(vt('豆', '更新番号')).toBe('integer');
-      expect(vt('豆', '名前')).toBe('text');
-      expect(vt('項目', '段階の数')).toBe('integer');
-      expect(vt('区分け', 'から')).toBe('integer');
-      expect(vt('絞り込み', '使う')).toBe('boolean');
-      expect(vt('DB', '受付日時')).toBe('datetime');
-      expect(vt('DB', '合計')).toBe('integer');
-      expect(vt('お客さん', '確認')).toBe('boolean');
-      expect(vt('お客さん', '注文回数')).toBe('integer');
-      expect(vt('_公開の履歴', '公開日時')).toBe('datetime');
-    });
-
-    it('入力規則（チェックボックスとプルダウン）', () => {
-      const v = (tab: string, h: string) => getCol(tab, h).validation;
-      const checkbox = { type: 'checkbox' };
-      expect(v('カテゴリ', 'デカフェ')).toEqual(checkbox);
-      expect(v('受け取り方法', '有効')).toEqual(checkbox);
-      expect(v('豆', '表示')).toEqual(checkbox);
-      expect(v('豆', '売り切れ')).toEqual(checkbox);
-      expect(v('豆', 'NEW')).toEqual(checkbox);
-      expect(v('項目', 'カードに出す')).toEqual(checkbox);
-      expect(v('項目', '詳細に出す')).toEqual(checkbox);
-      expect(v('絞り込み', '使う')).toEqual(checkbox);
-      expect(v('並べ替え', '使う')).toEqual(checkbox);
-      expect(v('お客さん', '確認')).toEqual(checkbox);
-      expect(v('項目', '種類')).toEqual({
-        type: 'dropdown',
-        source: {
-          kind: 'values',
-          values: ['段階評価', '選択式（単一選択）', '選択式（複数選択）', '有無'],
-        },
-      });
-      expect(v('項目', '段階の数')).toEqual({
-        type: 'dropdown',
-        source: { kind: 'integers', from: 3, to: 10 },
-      });
-      expect(v('項目', '表示のしかた')).toEqual({
-        type: 'dropdown',
-        source: { kind: 'values', values: ['ドット', '豆アイコン', 'バー', 'チップ'] },
-      });
-      expect(v('並べ替え', '向き')).toEqual({
-        type: 'dropdown',
-        source: { kind: 'values', values: ['小さい順', '大きい順'] },
-      });
-      // 候補の出どころが _リスト のプルダウン（アイコン、区分けの項目、絞り込みと並べ替えの対象）
-      for (const [tab, h] of [
-        ['豆', 'アイコン'],
-        ['カテゴリ', 'アイコン'],
-        ['区分け', '項目'],
-        ['絞り込み', '対象'],
-        ['並べ替え', '対象'],
-      ] as const) {
-        const val = v(tab, h);
-        expect(val.type, `${tab}の${h}`).toBe('dropdown');
-        if (val.type === 'dropdown') expect(val.source.kind, `${tab}の${h}`).toBe('list');
+    it('1つのタブの中で、見出しも欄名も重ならない', () => {
+      for (const t of TABS) {
+        expect(new Set(t.columns.map((c) => c.header)).size, t.name).toBe(t.columns.length);
+        expect(new Set(t.columns.map((c) => c.field)).size, t.name).toBe(t.columns.length);
       }
+    });
+    it('チェックボックスの列は真偽の列で、数のプルダウンの列は整数の列', () => {
+      for (const { tab, col } of allColumns()) {
+        const at = `${tab.name}の${col.header}`;
+        expect(col.validation.type === 'checkbox', at).toBe(col.valueType === 'boolean');
+        if (col.validation.type === 'dropdown' && col.validation.source.kind === 'integers')
+          expect(col.valueType, at).toBe('integer');
+      }
+    });
+    it('値のプルダウンの候補は、行の型の選べる値と同じ（種類、表示のしかた、向き、状態）', () => {
+      const kinds = allKeys<Record<ItemKindLabel, unknown>>({
+        段階評価: true,
+        '選択式（単一選択）': true,
+        '選択式（複数選択）': true,
+        有無: true,
+      });
+      const displays = allKeys<Record<DisplayLabel, unknown>>({
+        ドット: true,
+        豆アイコン: true,
+        バー: true,
+        チップ: true,
+      });
+      const directions = allKeys<Record<Exclude<SortDirectionLabel, ''>, unknown>>({
+        小さい順: true,
+        大きい順: true,
+      });
+      const statuses = allKeys<Record<OrderStatus, unknown>>({
+        新規: true,
+        確認済み: true,
+        渡し済み: true,
+        キャンセル: true,
+      });
+      expect(sorted(dropdownValues('項目', '種類'))).toEqual(sorted(kinds));
+      expect(sorted(dropdownValues('項目', '表示のしかた'))).toEqual(sorted(displays));
+      expect(sorted(dropdownValues('並べ替え', '向き'))).toEqual(sorted(directions));
+      expect(sorted(dropdownValues('DB', '状態'))).toEqual(sorted(statuses));
+    });
+    it('段階の数と区分けの「から」「まで」は、数のプルダウンで、区分けは段階の数の上限まで選べる', () => {
+      const range = (tab: string, h: string) => {
+        const v = getCol(tab, h).validation;
+        if (v.type !== 'dropdown' || v.source.kind !== 'integers') throw new Error(`${tab}/${h}`);
+        return v.source;
+      };
+      const levels = range('項目', '段階の数');
+      for (const h of ['から', 'まで']) expect(range('区分け', h).to, h).toBe(levels.to);
     });
   });
 
@@ -1342,67 +975,43 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     it('警告つきの保護で、灰色に塗る', () => {
       expect(PROTECTION_STYLE).toEqual({ warningOnly: true, fill: 'gray' });
     });
-    it('スクリプトが管理する列（設計書 §2.0〜§2.11）', () => {
-      expect(managedHeaders('豆')).toEqual(['ID', '更新番号']);
-      expect(managedHeaders('カテゴリ')).toEqual(['ID', '更新番号']);
-      expect(managedHeaders('受け取り方法')).toEqual(['ID', '更新番号']);
-      expect(managedHeaders('区分け')).toEqual(['ID', '更新番号']);
-      expect(managedHeaders('絞り込み')).toEqual(['ID', '更新番号']);
-      expect(managedHeaders('並べ替え')).toEqual(['ID', '更新番号']);
-      expect(managedHeaders('項目')).toEqual(['ID', '項目名', '更新番号']);
-      expect(managedHeaders('文言')).toEqual(['場所', '更新番号']);
-      expect(managedHeaders('お客さん')).toEqual([
-        '注文の名前',
-        '候補の理由',
-        '最初の注文',
-        '注文回数',
-      ]);
-      expect(getCol('お客さん', '集計に使う名前').managed).toBe(false);
-      expect(getCol('お客さん', '確認').managed).toBe(false);
+    it('スクリプトだけが書くタブは、タブ全体を保護する。ダッシュボードは保護せず、ほかは見出しと管理する列だけ', () => {
+      for (const t of TABS) {
+        const expected =
+          t.kind === 'scriptWritten'
+            ? 'sheet'
+            : t.name === 'ダッシュボード'
+              ? 'none'
+              : 'headerAndManagedColumns';
+        expect(t.protection, t.name).toBe(expected);
+      }
     });
-    it('スクリプトだけが書く隠すタブは、タブ全体を保護する', () => {
-      for (const n of ['_公開データ', '_公開の履歴', '_記録', '_リスト', '_コード'])
-        expect(getTab(n).protection, n).toBe('sheet');
+    it('ID と更新番号はスクリプトが管理する列で、項目名、場所、設定の名前と説明も管理する', () => {
+      for (const { tab, col } of allColumns())
+        if (col.field === 'id' || col.field === 'revision')
+          expect(col.managed, `${tab.name}の${col.header}`).toBe(true);
+      for (const [tab, h] of [
+        ['項目', '項目名'],
+        ['文言', '場所'],
+        ['設定', '設定名'],
+        ['設定', '説明'],
+      ] as const)
+        expect(getCol(tab, h).managed, `${tab}の${h}`).toBe(true);
     });
-    it('注文明細はタブ全体を保護する', () => {
-      expect(getTab('注文明細').protection).toBe('sheet');
-    });
-    it('見出しを保護するのは表のタブだけで、表でないタブは見出しの保護を持たない', () => {
-      for (const n of TABLE_TABS) expect(getTab(n).headerProtected, n).toBe(true);
-      for (const n of NON_TABLE_TABS) expect(getTab(n).headerProtected, n).toBe(false);
-    });
-    it('設定、選択肢、お客さん、DB は、見出しの行と管理する列だけを保護する', () => {
-      for (const n of ['設定', '選択肢', 'お客さん', 'DB'])
-        expect(getTab(n).protection, n).toBe('headerAndManagedColumns');
-    });
-    it('ダッシュボードは保護しない', () => {
-      expect(getTab('ダッシュボード').protection).toBe('none');
-    });
-    it('設定タブは、設定名、説明、更新番号を管理する列にし、値は直せる', () => {
-      expect(managedHeaders('設定')).toEqual(['設定名', '説明', '更新番号']);
-      expect(getCol('設定', '値').managed).toBe(false);
-    });
-    it('選択肢タブの2行目（更新番号）を保護して灰色にする', () => {
-      expect(OPTIONS_TAB.revisionRow).toBe(2);
-      expect(OPTIONS_TAB.revisionRowManaged).toBe(true);
+    it('オーナーが直す列は保護しない（設定の値、文言、お客さんの集計に使う名前と確認）', () => {
+      for (const [tab, h] of [
+        ['設定', '値'],
+        ['文言', '文言'],
+        ['お客さん', '集計に使う名前'],
+        ['お客さん', '確認'],
+      ] as const)
+        expect(getCol(tab, h).managed, `${tab}の${h}`).toBe(false);
     });
     it('DB は、状態以外の列をスクリプトが管理する列にする', () => {
-      const cols = getTab('DB').columns;
-      expect(cols.length).toBe(15);
-      for (const c of cols) expect(c.managed, c.header).toBe(c.header !== '状態');
+      for (const c of getTab('DB').columns) expect(c.managed, c.header).toBe(c.header !== '状態');
     });
-    it('オーナーが入力する表のタブは、見出しの行と管理する列だけを保護する', () => {
-      for (const n of [
-        'カテゴリ',
-        '受け取り方法',
-        '項目',
-        '区分け',
-        '絞り込み',
-        '並べ替え',
-        '文言',
-        '豆',
-      ])
-        expect(getTab(n).protection, n).toBe('headerAndManagedColumns');
+    it('選択肢タブの2行目（更新番号）を保護して灰色にする', () => {
+      expect(OPTIONS_TAB.revisionRowManaged).toBe(true);
     });
   });
 
@@ -1410,10 +1019,19 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     it('必須の空欄は薄い赤、使わない欄は灰色', () => {
       expect(CONDITIONAL_FORMAT_COLORS).toEqual({ requiredBlank: 'lightRed', unused: 'gray' });
     });
-    it('豆の名前は必須', () => {
+    it('豆の名前は必須で、ID と更新番号は必須にしない', () => {
       expect(getCol('豆', '名前').required).toBe(true);
+      for (const { tab, col } of allColumns())
+        if (col.field === 'id' || col.field === 'revision')
+          expect(col.required, `${tab.name}の${col.header}`).toBe(false);
     });
-    it('項目の段階の数と両端の名前は、種類が段階評価のときだけ使う', () => {
+    it('使わない欄の条件が見る欄は、同じタブにある。項目の段階の数と両端の名前は、段階評価のときだけ使う', () => {
+      for (const { tab, col } of allColumns())
+        if (col.unusedWhen)
+          expect(
+            tab.columns.map((c) => c.field),
+            `${tab.name}の${col.header}`,
+          ).toContain(col.unusedWhen.field);
       for (const h of ['段階の数', '小さい側の名前', '大きい側の名前'])
         expect(getCol('項目', h).unusedWhen, h).toEqual({
           field: 'kind',
@@ -1448,113 +1066,83 @@ describe('T2-2 スプレッドシート構成の定義', () => {
   });
 
   describe('シナリオ: 初期の行が現行の設定を再現する', () => {
-    it('6項目が、設計書の種類、段階の数、両端の名前、表示のしかた、グループで入っている', () => {
-      const scale = (
-        name: string,
-        levels: number,
-        endLow: string,
-        endHigh: string,
-        display: ItemRow['display'],
-        group: string,
-        onCard: boolean,
-      ) => ({
-        name,
-        kind: '段階評価',
-        levels,
-        endLow,
-        endHigh,
-        display,
-        group,
-        onCard,
-        onDetail: true,
-      });
-      expect(INITIAL_ROWS.items).toEqual([
-        scale('焙煎度', 7, '浅', '深', 'ドット', '', true),
-        scale('甘味', 5, '弱', '強', '豆アイコン', '味のバランス', false),
-        scale('酸味', 5, '弱', '強', '豆アイコン', '味のバランス', false),
-        scale('コク', 5, '弱', '強', '豆アイコン', '味のバランス', false),
-        scale('香り', 5, '弱', '強', '豆アイコン', '味のバランス', false),
-        {
-          name: '味わい',
-          kind: '選択式（複数選択）',
-          levels: null,
-          endLow: '',
-          endHigh: '',
-          display: 'チップ',
-          group: '',
-          onCard: false,
-          onDetail: true,
-        },
-      ]);
+    const items = INITIAL_ROWS.items;
+    const itemNames = items.map((i) => i.name);
+    const scaleItems = items.filter((i) => i.kind === '段階評価');
+
+    it('初期の項目は6つで、項目名が重ならず、種類と表示のしかたと段階の数が列の入力規則に合う', () => {
+      expect(items).toHaveLength(6);
+      expect(new Set(itemNames).size).toBe(items.length);
+      const lv = getCol('項目', '段階の数').validation;
+      if (lv.type !== 'dropdown' || lv.source.kind !== 'integers') throw new Error('段階の数');
+      for (const i of items) {
+        expect(dropdownValues('項目', '種類'), i.name).toContain(i.kind);
+        expect(dropdownValues('項目', '表示のしかた'), i.name).toContain(i.display);
+        if (i.kind === '段階評価') {
+          expect(i.levels, i.name).toBeGreaterThanOrEqual(lv.source.from);
+          expect(i.levels, i.name).toBeLessThanOrEqual(lv.source.to);
+        } else expect(i.levels, i.name).toBeNull();
+      }
     });
-    it('区分け、絞り込み、並べ替え', () => {
-      expect(INITIAL_ROWS.bands).toEqual([
-        { item: '焙煎度', name: '浅め', from: 1, to: 2 },
-        { item: '焙煎度', name: '中', from: 3, to: 4 },
-        { item: '焙煎度', name: '深め', from: 5, to: 7 },
-      ]);
-      expect(INITIAL_ROWS.filters).toEqual([
-        { label: 'デカフェのみ', target: 'デカフェ', enabled: true },
-        { label: 'お気に入り', target: 'お気に入り', enabled: true },
-        { label: '焙煎度', target: '焙煎度', enabled: true },
-        { label: '味のバランス', target: '味のバランス', enabled: true },
-        { label: '味わい', target: '味わい', enabled: true },
-        { label: 'カテゴリ', target: 'カテゴリ', enabled: false },
-      ]);
-      expect(INITIAL_ROWS.sorts).toEqual([
-        { label: 'おすすめ順', target: 'おすすめ順', direction: '', enabled: true },
-        { label: '浅煎りから', target: '焙煎度', direction: '小さい順', enabled: true },
-        { label: '深煎りから', target: '焙煎度', direction: '大きい順', enabled: true },
-        { label: '酸味が強い順', target: '酸味', direction: '大きい順', enabled: false },
-        { label: '価格が安い順', target: '価格', direction: '小さい順', enabled: false },
-        { label: 'NEW を先に', target: '新着', direction: '大きい順', enabled: false },
-      ]);
+    it('初期の行の欄名は、対応するタブの列にある（ID と更新番号は、スクリプトが振る）', () => {
+      const check = (tab: string, seeds: object[]) => {
+        const fields = getTab(tab)
+          .columns.map((c) => c.field)
+          .filter((f) => f !== 'id' && f !== 'revision');
+        for (const s of seeds)
+          expect(sorted(Object.keys(s)), tab).toEqual(sorted(fields as string[]));
+      };
+      check('カテゴリ', INITIAL_ROWS.categories);
+      check('受け取り方法', INITIAL_ROWS.deliveries);
+      check('項目', INITIAL_ROWS.items);
+      check('区分け', INITIAL_ROWS.bands);
+      check('絞り込み', INITIAL_ROWS.filters);
+      check('並べ替え', INITIAL_ROWS.sorts);
     });
-    it('カテゴリと受け取り方法', () => {
-      expect(INITIAL_ROWS.categories).toEqual([
-        {
-          name: 'STANDARD',
-          price100g: 500,
-          decaf: false,
-          icon: '',
-          description: '',
-          discontinued: false,
-        },
-        {
-          name: 'SPECIAL',
-          price100g: 600,
-          decaf: false,
-          icon: '',
-          description: '',
-          discontinued: false,
-        },
-        {
-          name: 'DECAF カフェインレス',
-          price100g: 650,
-          decaf: true,
-          icon: '',
-          description: '',
-          discontinued: false,
-        },
-      ]);
-      expect(INITIAL_ROWS.deliveries).toEqual([
-        { name: '手渡し', fee: 0, description: '', enabled: true },
-        { name: '郵送', fee: 300, description: '住所はLINEで伺います', enabled: true },
-      ]);
+    it('区分けは、段階評価の項目について、1から段階の数までを、重ならず隙間なく分ける', () => {
+      const allowed = candidates(getList('scaleItems'), initialRows);
+      for (const b of INITIAL_ROWS.bands) expect(allowed, b.name).toContain(b.item);
+      for (const item of scaleItems) {
+        const bands = INITIAL_ROWS.bands
+          .filter((b) => b.item === item.name)
+          .sort((a, b) => (a.from ?? 0) - (b.from ?? 0));
+        if (bands.length === 0) continue;
+        expect(nth(bands, 0).from, item.name).toBe(1);
+        expect(nth(bands, bands.length - 1).to, item.name).toBe(item.levels);
+        for (let i = 1; i < bands.length; i++)
+          expect(nth(bands, i).from, item.name).toBe((nth(bands, i - 1).to ?? 0) + 1);
+        for (const b of bands) expect(b.from ?? 0, b.name).toBeLessThanOrEqual(b.to ?? 0);
+      }
+    });
+    it('絞り込みと並べ替えの対象は、_リスト の候補にある。並べ替えの向きは、列の候補にある', () => {
+      const filterTargets = candidates(getList('filterTargets'), initialRows);
+      for (const f of INITIAL_ROWS.filters) expect(filterTargets, f.label).toContain(f.target);
+      const sortTargets = candidates(getList('sortTargets'), initialRows);
+      for (const s of INITIAL_ROWS.sorts) {
+        expect(sortTargets, s.label).toContain(s.target);
+        if (s.direction !== '')
+          expect(dropdownValues('並べ替え', '向き'), s.label).toContain(s.direction);
+      }
+    });
+    it('選択肢タブの初期の列は、選択式の項目と同じで、候補は空（オーナーが入れる）', () => {
+      const choice = items.filter((i) => i.kind.startsWith('選択式')).map((i) => i.name);
+      expect(INITIAL_ROWS.options.map((o) => o.item)).toEqual(choice);
+      for (const o of INITIAL_ROWS.options) expect(o.options, o.item).toEqual([]);
+    });
+    it('名前が重ならず、料金が0以上。デカフェのカテゴリがある', () => {
+      for (const rows of [
+        INITIAL_ROWS.categories.map((c) => c.name),
+        INITIAL_ROWS.deliveries.map((d) => d.name),
+        INITIAL_ROWS.filters.map((f) => f.label),
+        INITIAL_ROWS.sorts.map((s) => s.label),
+      ])
+        expect(new Set(rows).size).toBe(rows.length);
+      for (const c of INITIAL_ROWS.categories) expect(c.price100g, c.name).toBeGreaterThan(0);
+      for (const d of INITIAL_ROWS.deliveries) expect(d.fee, d.name).toBeGreaterThanOrEqual(0);
+      expect(INITIAL_ROWS.categories.some((c) => c.decaf)).toBe(true);
     });
     it('豆の初期データは置かない', () => {
-      expect(Object.keys(INITIAL_ROWS).sort()).toEqual([
-        'bands',
-        'categories',
-        'deliveries',
-        'filters',
-        'items',
-        'options',
-        'sorts',
-      ]);
-    });
-    it('選択肢タブの初期の列は、味わいだけで、候補は空（オーナーが入れる）', () => {
-      expect(INITIAL_ROWS.options).toEqual([{ item: '味わい', options: [] }]);
+      expect(Object.keys(INITIAL_ROWS)).not.toContain('products');
     });
   });
 
@@ -1562,86 +1150,6 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     it('表示の列の既定値はオフ（豆の行を足すときの値の元）', () => {
       expect(getCol('豆', '表示').defaultValue).toBe(false);
       expect(getCol('豆', '表示').validation).toEqual({ type: 'checkbox' });
-    });
-  });
-
-  describe('決定: 必須の列（空欄を薄い赤にする）', () => {
-    const REQUIRED: Record<string, string[]> = {
-      豆: ['カテゴリ', '名前'],
-      カテゴリ: ['名前', '100g価格'],
-      受け取り方法: ['名前', '料金'],
-      項目: ['項目名', '種類'],
-      区分け: ['項目', '区分けの名前', 'から', 'まで'],
-      絞り込み: ['名前', '対象'],
-      並べ替え: ['名前', '対象'],
-    };
-    it.each(Object.keys(REQUIRED))('「%s」の必須の列', (name) => {
-      const req = getTab(name)
-        .columns.filter((c) => c.required)
-        .map((c) => c.header);
-      expect(req).toEqual(REQUIRED[name]);
-    });
-    it.each(['設定', 'DB', '注文明細', 'お客さん', '文言', '_公開の履歴', '_記録'])(
-      '「%s」に必須の列はない',
-      (name) => {
-        expect(getTab(name).columns.length).toBeGreaterThan(0);
-        expect(getTab(name).columns.some((c) => c.required)).toBe(false);
-      },
-    );
-    it('豆の項目の列は、段階評価だけ必須で、選択式と有無は必須にしない', () => {
-      const mk = (name: string, kind: ItemRow['kind']): ItemRow => ({
-        id: 'x',
-        name,
-        kind,
-        levels: kind === '段階評価' ? 5 : null,
-        endLow: '',
-        endHigh: '',
-        display: '',
-        group: '',
-        onCard: false,
-        onDetail: false,
-        revision: 1,
-      });
-      const cols = beanItemColumns(
-        [
-          mk('a', '段階評価'),
-          mk('b', '選択式（単一選択）'),
-          mk('c', '選択式（複数選択）'),
-          mk('d', '有無'),
-        ],
-        ['b', 'c'],
-      );
-      expect(cols.map((c) => c.required)).toEqual([true, false, false, false]);
-    });
-  });
-
-  describe('決定: 区分けの「から」「まで」は1〜10の整数のプルダウン', () => {
-    it.each(['から', 'まで'])('「%s」', (h) => {
-      expect(getCol('区分け', h).validation).toEqual({
-        type: 'dropdown',
-        source: { kind: 'integers', from: 1, to: 10 },
-      });
-    });
-  });
-
-  describe('決定: 色の名前から色のコードへの対応は1か所にある', () => {
-    it('4つの名前が、重ならない # 付きの16進の色になる', () => {
-      expect(Object.keys(COLOR_CODES).sort()).toEqual(['blue', 'brown', 'gray', 'lightRed']);
-      const codes = Object.values(COLOR_CODES);
-      for (const c of codes) expect(c).toMatch(/^#[0-9a-fA-F]{6}$/);
-      expect(new Set(codes).size).toBe(4);
-    });
-  });
-
-  describe('決定: ダッシュボードの置き方', () => {
-    it('表の見出しは1行目、表と表の間は1列空ける。件数は A1 に見出し、A2 に値', () => {
-      expect(DASHBOARD.headerRow).toBe(1);
-      expect(DASHBOARD.gapColumns).toBe(1);
-      expect(DASHBOARD.pendingCount).toEqual({
-        label: '名寄せの確認待ち',
-        labelCell: 'A1',
-        valueCell: 'A2',
-      });
     });
   });
 
@@ -1653,15 +1161,6 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       expectTypeOf<BandRow>().toHaveProperty('id');
       expectTypeOf<FilterRow>().toHaveProperty('id');
       expectTypeOf<SortRow>().toHaveProperty('id');
-    });
-    it('types.ts のコメントに、古い名前と「T2-2 で決める」が残らない', () => {
-      const text = readFileSync(resolve(__dirname, '../../shared/types.ts'), 'utf8');
-      expect(/まとめの名前|まとめる名前|T2-2 で決める|2行目から下の候補/.test(text)).toBe(false);
-    });
-    it('revision のコメントは、0 以上（保存した行は 1 以上）の意味', () => {
-      const text = readFileSync(resolve(__dirname, '../../shared/types.ts'), 'utf8');
-      expect(text).not.toContain('1から始まり');
-      expect(text).toContain('0 以上');
     });
   });
 });
