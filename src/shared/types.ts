@@ -27,7 +27,7 @@ export type ScaleItem = {
   /** 小さい側と大きい側の名前（「浅」「深」）。 */
   ends: [string, string];
   display: 'dots' | 'beans' | 'bar';
-  /** まとめの名前。同じ名前の項目を1つのブロックで出す。ないときは欄ごと省く。 */
+  /** グループの名前。同じ名前の項目を1つのブロックで出す。ないときは欄ごと省く。 */
   group?: string;
   onCard: boolean;
   onDetail: boolean;
@@ -188,7 +188,7 @@ export type OrderResult =
 // revision は更新番号（1から始まり、管理画面の保存ごとに1増える整数）。
 // ---------------------------------------------------------------------------
 
-/** 設定タブ。項目と値の行を、1つの値にまとめて読んだもの。 */
+/** 設定タブ。設定名と値の行を、1つの値にまとめて読んだもの。 */
 export type SettingsRow = {
   accepting: boolean;
   closedMessage: string;
@@ -204,13 +204,15 @@ export type SettingsRow = {
   aggregationPeriod: AggregationPeriod | '';
   /** 注文の通知メールの宛先。空なら送らない。Catalog には入れず、公開のときに PublishedServerSettings へ写す。 */
   notifyEmail: string;
-  /** 仮: 設定全体で1つ。単位（全体か行ごとか）は T2-2 で決める。 */
-  revision: number;
+  /** 更新番号。設定の行ごとに持つ（設計書 §2.0）。キーは、この型の値の欄名。 */
+  revisions: Record<Exclude<keyof SettingsRow, 'revisions'>, number>;
 };
 
 export type AggregationPeriod = '全期間' | '直近4週' | '直近12週' | '直近52週';
 
 export type CategoryRow = {
+  /** 行の ID。スクリプトが振る。まだ振っていない行は ''。 */
+  id: string;
   name: string;
   price100g: number | null;
   decaf: boolean;
@@ -250,6 +252,8 @@ export type ItemKindLabel = '段階評価' | '選択式（単一選択）' | '�
 export type DisplayLabel = 'ドット' | '豆アイコン' | 'バー' | 'チップ';
 
 export type ItemRow = {
+  /** 行の ID。スクリプトが振る。まだ振っていない行は ''。 */
+  id: string;
   name: string;
   kind: ItemKindLabel | '';
   /** 段階の数。段階評価以外は null。 */
@@ -259,7 +263,7 @@ export type ItemRow = {
   /** 大きい側の名前。段階評価以外は ''。 */
   endHigh: string;
   display: DisplayLabel | '';
-  /** まとめの名前。なければ ''。 */
+  /** グループの名前。なければ ''。 */
   group: string;
   onCard: boolean;
   onDetail: boolean;
@@ -270,13 +274,15 @@ export type ItemRow = {
 export type OptionColumn = {
   /** 1行目の項目名。 */
   item: string;
-  /** 2行目から下の候補。上からの順。空のセルは含めない。 */
+  /** 3行目から下の候補。上からの順。空のセルは含めない。 */
   options: string[];
-  /** 仮: 列ごとに持つ。単位（列ごとか表ごとか）は T2-2 で決める。 */
+  /** 更新番号。列ごとに持ち、2行目に置く（設計書 §2.0）。 */
   revision: number;
 };
 
 export type BandRow = {
+  /** 行の ID。スクリプトが振る。まだ振っていない行は ''。 */
+  id: string;
   item: string;
   name: string;
   from: number | null;
@@ -285,8 +291,10 @@ export type BandRow = {
 };
 
 export type FilterRow = {
+  /** 行の ID。スクリプトが振る。まだ振っていない行は ''。 */
+  id: string;
   label: string;
-  /** 組み込みの候補（カテゴリ、デカフェ、お気に入り）か、項目名か、まとめの名前。 */
+  /** 組み込みの候補（カテゴリ、デカフェ、お気に入り）か、項目名か、グループの名前。 */
   target: string;
   enabled: boolean;
   revision: number;
@@ -295,6 +303,8 @@ export type FilterRow = {
 export type SortDirectionLabel = '小さい順' | '大きい順' | '';
 
 export type SortRow = {
+  /** 行の ID。スクリプトが振る。まだ振っていない行は ''。 */
+  id: string;
   label: string;
   /** おすすめ順、価格、新着、または段階評価の項目名。 */
   target: string;
@@ -313,6 +323,8 @@ export type TextRow = {
 };
 
 export type DeliveryRow = {
+  /** 行の ID。スクリプトが振る。まだ振っていない行は ''。 */
+  id: string;
   name: string;
   fee: number | null;
   description: string;
@@ -339,8 +351,10 @@ export type OrderRow = {
   grams: number;
   /** 一覧用の文字列。 */
   summary: string;
-  /** ハートを付けた豆の名前。セルの書き方は T2-2 で決める。 */
+  /** ハートを付けた豆の名前。シートには「、」で区切った表示用の文字列で書く。 */
   favoriteNames: string[];
+  /** ハートを付けた豆の ID。シートには改行で区切って書く（右端の非表示の列）。 */
+  favoriteIds: string[];
   note: string;
   requestId: string;
   deviceId: string;
@@ -364,7 +378,7 @@ export type OrderLineRow = {
 export type CustomerRow = {
   /** 注文に書かれた名前。 */
   orderName: string;
-  /** まとめる名前。 */
+  /** 集計に使う名前。 */
   mergedName: string;
   confirmed: boolean;
   /** スクリプトが書く候補の理由。 */
@@ -379,7 +393,7 @@ export type CustomerRow = {
 
 /**
  * 公開中の、サーバーだけが読む設定。お客さんの画面に埋め込む Catalog とは別に置く。
- * 公開のときに、設定の行から写す。doGet と getCatalog は画面に渡さない。セルの置き場は T2-2 で決める。
+ * 公開のときに、設定の行から写す。doGet と getCatalog は画面に渡さない。セルの置き場は `_公開データ` の D1（設計書 §2.13）。
  */
 export type PublishedServerSettings = {
   /** 注文の通知メールの宛先。空なら送らない。 */
@@ -387,7 +401,7 @@ export type PublishedServerSettings = {
 };
 
 // ---------------------------------------------------------------------------
-// 公開の履歴（設計書 §2.13）。置き場と何回分を残すかは T2-2 で決める
+// 公開の履歴（設計書 §2.13）。置き場は `_公開の履歴` タブで、直近50回を残す
 // ---------------------------------------------------------------------------
 
 export type PublishHistoryEntry = {

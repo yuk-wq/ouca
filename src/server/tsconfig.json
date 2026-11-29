@@ -5,5 +5,5 @@
     "types": ["google-apps-script"]
   },
   "include": ["**/*.ts", "../shared/**/*.ts"],
-  "exclude": ["../shared/**/*.test.ts"]
+  "exclude": ["**/*.test.ts", "../shared/**/*.test.ts"]
 }

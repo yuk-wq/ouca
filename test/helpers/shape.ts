@@ -234,7 +234,11 @@ export const catalog: Check = obj<Catalog>({
 
 const rowCommon = { revision: int };
 
+/** カテゴリなど6つのタブの行の ID（先頭の英字は1文字。形式は豆の ID に合わせる）。 */
+export const ROW_ID = /^[a-z][0-9a-z]{8}$/;
+
 export const categoryRow: Check = obj<CategoryRow>({
+  id: (v, p) => (v === '' ? [] : pattern(ROW_ID)(v, p)),
   name: str,
   price100g: nullable(int),
   decaf: bool,
