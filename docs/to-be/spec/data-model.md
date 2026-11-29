@@ -90,7 +90,7 @@
 |---|---|---|---|---|
 | `schemaVersion` | | | | `SCHEMA_VERSION` |
 | `version`、`publishedAt` | | | | 公開のたびに新しく作る |
-| `settings` | SettingsRow | 1つ | | 限度の5つの数は `limits` にまとめる。`notifyEmail`、`aggregationPeriod`、`revision` は含めない |
+| `settings` | SettingsRow | 1つ | | 限度の5つの数は `limits` にまとめる。`notifyEmail`、`aggregationPeriod`、`revision` は含めない。`notifyEmail` は Catalog と別の `PublishedServerSettings` に写す |
 | `texts` | TextRow | `text` が空でない行 | 行の順 | `place` をキー、`text` を値にする |
 | `categories` | CategoryRow | `discontinued` が false の行 | 行の順 | `icon` が `''` なら null。`revision` は含めない |
 | `deliveries` | DeliveryRow | `enabled` が true の行 | 行の順 | `enabled` と `revision` は含めない |
@@ -151,7 +151,7 @@
 | 取扱終了の豆は表示にならず、`products` に含まれない | `discontinued` が true で `visible` が false | `discontinued` が true で `visible` が true |
 | 取扱終了にしていない豆のカテゴリは、取扱終了でない | | 豆 A（取扱終了でない）のカテゴリが取扱終了 |
 | `products` は豆の表の行の順で、非表示の豆と取扱終了の豆を含まない | 行が A、B（非表示）、C のとき A、C | |
-| `products` が0件でも Catalog は型として有効（画面は豆が0件の表示を持つ） | `products` が `[]` | 表示中の豆が0件の公開は、公開時の検証（設計書 §2.14）が止める。0件の Catalog が公開されるのは、受付停止の画面を確認するための手元のモックだけ |
+| `products` が0件でも Catalog は型として有効（画面は豆が0件の表示を持つ） | `products` が `[]` | 表示中の豆が0件の公開は、公開時の検証（設計書 §2.14）が止める。0件の Catalog は、豆が0件の画面を確認するための手元のモック（`empty.json`）にだけある |
 | 受付停止（`accepting` が false）でも `products` は豆を含む | `accepting` が false で、豆が8件 | |
 | 豆の ID は `^b[0-9a-z]{8}$`。豆の表の全行で重ならない | `b7k2m9q4x`、`b00000000`、`bzzzzzzzz` | 空（まだ振っていない行のときだけ有効）、`b7k2m9q4`（7文字）、`b7k2m9q4xx`（9文字）、`B7k2m9q4x`、`a7k2m9q4x` |
 | 項目名は重ならない。`values` のキーは `items` の項目名と同じ | | |
