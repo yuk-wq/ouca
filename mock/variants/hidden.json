@@ -21,17 +21,17 @@
   ],
   "products": [
     {
-      "id": "bk4p9s3ye",
+      "id": "bd9j2w6sg",
       "visible": true,
       "discontinued": false,
       "soldOut": false,
       "isNew": false,
       "category": "STANDARD",
       "name": "エチオピア イルガチェフェ ハルスケ",
-      "icon": "",
+      "icon": "bean",
       "emoji": "☕",
-      "tags": "",
-      "description": "",
+      "tags": "フローラル・ベリー",
+      "description": "やわらかなフローラル。",
       "price100g": null,
       "values": {
         "焙煎度": 3,
@@ -44,7 +44,7 @@
       "revision": 1
     },
     {
-      "id": "b8h1j5l7n",
+      "id": "bv1k4q8tn",
       "visible": false,
       "discontinued": false,
       "soldOut": false,
@@ -67,13 +67,13 @@
       "revision": 2
     },
     {
-      "id": "bw0e3u6ct",
+      "id": "bs8f5c3ym",
       "visible": true,
       "discontinued": false,
       "soldOut": false,
       "isNew": false,
       "category": "SPECIAL",
-      "name": "ケニア キリニャガ",
+      "name": "ケニア ンゴゴイニ",
       "icon": "",
       "emoji": "☕",
       "tags": "",
@@ -90,7 +90,7 @@
       "revision": 1
     },
     {
-      "id": "b5m2c8v4p",
+      "id": "bx2a7e4ud",
       "visible": false,
       "discontinued": false,
       "soldOut": false,
@@ -301,15 +301,15 @@
     ],
     "products": [
       {
-        "id": "bk4p9s3ye",
+        "id": "bd9j2w6sg",
         "category": "STANDARD",
         "name": "エチオピア イルガチェフェ ハルスケ",
-        "icon": null,
+        "icon": "bean",
         "emoji": "☕",
         "isNew": false,
         "soldOut": false,
-        "tags": "",
-        "description": "",
+        "tags": "フローラル・ベリー",
+        "description": "やわらかなフローラル。",
         "price100g": 500,
         "values": {
           "焙煎度": 3,
@@ -321,9 +321,9 @@
         }
       },
       {
-        "id": "bw0e3u6ct",
+        "id": "bs8f5c3ym",
         "category": "SPECIAL",
-        "name": "ケニア キリニャガ",
+        "name": "ケニア ンゴゴイニ",
         "icon": null,
         "emoji": "☕",
         "isNew": false,

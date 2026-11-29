@@ -5,7 +5,7 @@
 /** 形式のバージョン（Catalog.schemaVersion）の今の値。古い形式の公開データを読み分けるために使う。 */
 export const SCHEMA_VERSION = 1;
 
-/** ISO 8601 の日時の文字列。+09:00 付き（例 2026-11-21T09:30:00+09:00）。シートの Date との変換は読み書きの層の仕事。 */
+/** ISO 8601 の日時の文字列。+09:00 付き（例 2026-11-21T09:30:00+09:00）。シートの Date との変換は、シートを読み書きする処理の仕事。 */
 export type IsoDateTime = string;
 
 /**
@@ -182,6 +182,9 @@ export type OrderResult =
 // ---------------------------------------------------------------------------
 // シートの行の型。見出しで列を探して読んだ後の値（生のセルの配列ではない）。
 // 空のセルは、文字は ''、数は null、真偽は false で表す。
+// オーナーが入力する欄は、空欄を表せる型にする（数は number | null、プルダウンは '' を含む）。
+// 空欄は公開時の検証（T3-3）が、必須の空欄として見つける。
+// スクリプトが書く欄（注文、注文明細、revision）は空欄を持たない。
 // revision は更新番号（1から始まり、管理画面の保存ごとに1増える整数）。
 // ---------------------------------------------------------------------------
 
@@ -191,15 +194,15 @@ export type SettingsRow = {
   closedMessage: string;
   notice: string;
   guide: string;
-  maxTypes: number;
-  maxTotalGrams: number;
-  minGrams: number;
-  maxGramsPerItem: number;
-  stepGrams: number;
-  gramsPerCup: number;
+  maxTypes: number | null;
+  maxTotalGrams: number | null;
+  minGrams: number | null;
+  maxGramsPerItem: number | null;
+  stepGrams: number | null;
+  gramsPerCup: number | null;
   favoritesEnabled: boolean;
-  aggregationPeriod: AggregationPeriod;
-  /** 注文の通知メールの宛先。空なら送らない。Catalog には入れない。 */
+  aggregationPeriod: AggregationPeriod | '';
+  /** 注文の通知メールの宛先。空なら送らない。Catalog には入れず、公開のときに PublishedServerSettings へ写す。 */
   notifyEmail: string;
   /** 仮: 設定全体で1つ。単位（全体か行ごとか）は T2-2 で決める。 */
   revision: number;
@@ -209,7 +212,7 @@ export type AggregationPeriod = '全期間' | '直近4週' | '直近12週' | '�
 
 export type CategoryRow = {
   name: string;
-  price100g: number;
+  price100g: number | null;
   decaf: boolean;
   /** アイコンセットの名前。空は ''。 */
   icon: string;
@@ -248,14 +251,14 @@ export type DisplayLabel = 'ドット' | '豆アイコン' | 'バー' | 'チッ�
 
 export type ItemRow = {
   name: string;
-  kind: ItemKindLabel;
+  kind: ItemKindLabel | '';
   /** 段階の数。段階評価以外は null。 */
   levels: number | null;
   /** 小さい側の名前。段階評価以外は ''。 */
   endLow: string;
   /** 大きい側の名前。段階評価以外は ''。 */
   endHigh: string;
-  display: DisplayLabel;
+  display: DisplayLabel | '';
   /** まとめの名前。なければ ''。 */
   group: string;
   onCard: boolean;
@@ -276,8 +279,8 @@ export type OptionColumn = {
 export type BandRow = {
   item: string;
   name: string;
-  from: number;
-  to: number;
+  from: number | null;
+  to: number | null;
   revision: number;
 };
 
@@ -311,7 +314,7 @@ export type TextRow = {
 
 export type DeliveryRow = {
   name: string;
-  fee: number;
+  fee: number | null;
   description: string;
   enabled: boolean;
   revision: number;
@@ -373,6 +376,15 @@ export type CustomerRow = {
 // ---------------------------------------------------------------------------
 // 公開の履歴（設計書 §2.13）。置き場と何回分を残すかは T2-2 で決める
 // ---------------------------------------------------------------------------
+
+/**
+ * 公開中の、サーバーだけが読む設定。お客さんの画面に埋め込む Catalog とは別に置く。
+ * 公開のときに、設定の行から写す。doGet と getCatalog は画面に渡さない。セルの置き場は T2-2 で決める。
+ */
+export type PublishedServerSettings = {
+  /** 注文の通知メールの宛先。空なら送らない。 */
+  notifyEmail: string;
+};
 
 export type PublishHistoryEntry = {
   publishedAt: IsoDateTime;

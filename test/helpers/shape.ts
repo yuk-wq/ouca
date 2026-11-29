@@ -1,10 +1,16 @@
-// モックの JSON が src/shared/types.ts の型に合うかを確かめる、テストだけで使う関数。
-// JSON は読み込むと kind などが string に広がり、型の注記では確かめられない。
+// モックの JSON が src/shared/types.ts の型に合うかを確認する、テストだけで使う関数。
+// JSON は読み込むと kind などが string に広がり、型の注記では確認できない。
 // これは公開時の検証（T3-3）ではない。src/ には置かない。
-// obj<T>() に渡す欄の一覧は { [K in keyof T]-?: Check } なので、型に欄を足したのに
-// ここを直し忘れると、型チェックで落ちる。知らない欄があれば誤りにする。
+// 型と結び付くのは次の2つだけ。
+// - 欄の名前。obj<T>() に渡す欄の一覧は { [K in keyof T]-?: Check } なので、型に欄を足したのに
+//   ここを直し忘れると、型チェックで落ちる。知らない欄があれば誤りにする
+// - リテラルの候補（kind、display、dir など）。literalsOf<型>()([...]) で、候補の一覧と型の union が
+//   双方向で一致することを型で確認する（足りなくても、余っても、型チェックで落ちる）
+// 値の型（文字、数、真偽、範囲）は手で書いた確認で、型から自動では作らない。
 import type {
   Catalog,
+  FilterTarget,
+  OrderStatus,
   CatalogCategory,
   CatalogDelivery,
   CatalogFilter,
@@ -62,6 +68,32 @@ export const pattern =
   (v, p) =>
     typeof v === 'string' && re.test(v) ? [] : [`${p}: ${re} に合わない（${String(v)}）`];
 
+/** 候補の一覧が型の union と一致するときだけ通る（足りない候補、余る候補があると型チェックで落ちる）。 */
+const literalsOf =
+  <U extends string>() =>
+  <const A extends readonly U[]>(
+    values: A & ([Exclude<U, A[number]>] extends [never] ? unknown : never),
+  ): A =>
+    values;
+
+export const SCALE_DISPLAYS = literalsOf<ScaleItem['display']>()(['dots', 'beans', 'bar']);
+export const CHOICE_KINDS = literalsOf<ChoiceItem['kind']>()(['single', 'multi']);
+export const CHOICE_DISPLAYS = literalsOf<ChoiceItem['display']>()(['chips']);
+export const SORT_DIRS = literalsOf<CatalogSort['dir']>()(['asc', 'desc']);
+export const FILTER_TYPES = literalsOf<FilterTarget['type']>()([
+  'category',
+  'decaf',
+  'favorite',
+  'item',
+  'group',
+]);
+export const ORDER_STATUSES = literalsOf<OrderStatus>()([
+  '新規',
+  '確認済み',
+  '渡し済み',
+  'キャンセル',
+]);
+
 export const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(\+09:00)$/;
 export const iso: Check = pattern(ISO_DATETIME);
 
@@ -105,15 +137,15 @@ const scaleItem = obj<ScaleItem>({
     Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string')
       ? []
       : [`${p}: 文字2つの配列でない`],
-  display: literal('dots', 'beans', 'bar'),
+  display: literal(...SCALE_DISPLAYS),
   group: optional(str),
   bands: arrayOf(obj<ScaleItem['bands'][number]>({ name: str, from: int, to: int })),
 });
 const choiceItem = obj<ChoiceItem>({
   ...common,
-  kind: literal('single', 'multi'),
+  kind: literal(...CHOICE_KINDS),
   options: arrayOf(str),
-  display: literal('chips'),
+  display: literal(...CHOICE_DISPLAYS),
 });
 const flagItem = obj<FlagItem>({ ...common, kind: literal('flag') });
 
@@ -127,6 +159,9 @@ export const item: Check = (v, p) => {
 
 const filterTarget: Check = (v, p) => {
   if (!isObj(v)) return [`${p}: オブジェクトでない`];
+  if (!(FILTER_TYPES as readonly unknown[]).includes(v.type)) {
+    return [`${p}.type: 絞り込みの対象でない（${String(v.type)}）`];
+  }
   switch (v.type) {
     case 'category':
     case 'decaf':
@@ -137,7 +172,7 @@ const filterTarget: Check = (v, p) => {
     case 'group':
       return obj<{ type: string; group: string }>({ type: str, group: str })(v, p);
     default:
-      return [`${p}.type: 絞り込みの対象でない（${String(v.type)}）`];
+      return [];
   }
 };
 
@@ -177,7 +212,7 @@ export const catalog: Check = obj<Catalog>({
     obj<CatalogSort>({
       label: str,
       key: pattern(/^(recommended|price|new|item:.+)$/),
-      dir: literal('asc', 'desc'),
+      dir: literal(...SORT_DIRS),
     }),
   ),
   products: arrayOf(
@@ -201,7 +236,7 @@ const rowCommon = { revision: int };
 
 export const categoryRow: Check = obj<CategoryRow>({
   name: str,
-  price100g: int,
+  price100g: nullable(int),
   decaf: bool,
   icon: str,
   description: str,

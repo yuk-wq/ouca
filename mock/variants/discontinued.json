@@ -37,10 +37,10 @@
       "isNew": false,
       "category": "STANDARD",
       "name": "エチオピア イルガチェフェ ウォッシュド",
-      "icon": "",
+      "icon": "bean",
       "emoji": "🍊",
-      "tags": "",
-      "description": "",
+      "tags": "柑橘・爽やか・甘い余韻",
+      "description": "明るい柑橘の酸味。",
       "price100g": null,
       "values": {
         "焙煎度": 3,
@@ -53,7 +53,7 @@
       "revision": 5
     },
     {
-      "id": "b3n8w1c5d",
+      "id": "bm4t8y2ke",
       "visible": false,
       "discontinued": true,
       "soldOut": false,
@@ -76,7 +76,7 @@
       "revision": 7
     },
     {
-      "id": "b9x4t6h2j",
+      "id": "bc6u1x9pf",
       "visible": false,
       "discontinued": true,
       "soldOut": false,
@@ -99,7 +99,7 @@
       "revision": 2
     },
     {
-      "id": "bq5r7v0za",
+      "id": "bh3z7n5ra",
       "visible": true,
       "discontinued": false,
       "soldOut": false,
@@ -107,9 +107,9 @@
       "category": "SPECIAL",
       "name": "ケニア キリニャガ",
       "icon": "",
-      "emoji": "☕",
-      "tags": "",
-      "description": "",
+      "emoji": "🍅",
+      "tags": "チェリー・トマトの甘さ",
+      "description": "熟したチェリーのような果実味。",
       "price100g": 650,
       "values": {
         "焙煎度": 3,
@@ -122,7 +122,7 @@
       "revision": 2
     },
     {
-      "id": "b2d6f8g1m",
+      "id": "b3n8w1c5d",
       "visible": true,
       "discontinued": false,
       "soldOut": true,
@@ -336,12 +336,12 @@
         "id": "b7k2m9q4x",
         "category": "STANDARD",
         "name": "エチオピア イルガチェフェ ウォッシュド",
-        "icon": null,
+        "icon": "bean",
         "emoji": "🍊",
         "isNew": false,
         "soldOut": false,
-        "tags": "",
-        "description": "",
+        "tags": "柑橘・爽やか・甘い余韻",
+        "description": "明るい柑橘の酸味。",
         "price100g": 500,
         "values": {
           "焙煎度": 3,
@@ -353,15 +353,15 @@
         }
       },
       {
-        "id": "bq5r7v0za",
+        "id": "bh3z7n5ra",
         "category": "SPECIAL",
         "name": "ケニア キリニャガ",
         "icon": null,
-        "emoji": "☕",
+        "emoji": "🍅",
         "isNew": true,
         "soldOut": false,
-        "tags": "",
-        "description": "",
+        "tags": "チェリー・トマトの甘さ",
+        "description": "熟したチェリーのような果実味。",
         "price100g": 650,
         "values": {
           "焙煎度": 3,
@@ -373,7 +373,7 @@
         }
       },
       {
-        "id": "b2d6f8g1m",
+        "id": "b3n8w1c5d",
         "category": "STANDARD",
         "name": "インド × ブラジル ブレンド",
         "icon": null,

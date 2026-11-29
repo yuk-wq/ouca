@@ -21,6 +21,7 @@ import {
   type OrderResult,
   type OrderRow,
   type OrderStatus,
+  type PublishedServerSettings,
   type ProductRow,
   type PublishHistoryEntry,
   type ScaleItem,
@@ -30,6 +31,7 @@ import {
 } from '../src/shared/types';
 import { APP_VERSION } from '../src/shared/version';
 import {
+  ORDER_STATUSES,
   PRODUCT_ID,
   catalog as checkCatalog,
   categoryRow as checkCategoryRow,
@@ -80,9 +82,14 @@ function expectedProducts(m: RowsMock) {
       id: r.id,
       category: r.category,
       name: r.name,
-      price100g: r.price100g ?? price.get(r.category),
-      soldOut: r.soldOut,
+      icon: r.icon === '' ? null : r.icon,
+      emoji: r.emoji,
       isNew: r.isNew,
+      soldOut: r.soldOut,
+      tags: r.tags,
+      description: r.description,
+      price100g: r.price100g ?? price.get(r.category),
+      values: r.values,
     }));
 }
 
@@ -207,6 +214,7 @@ describe('シナリオ: 型が設計書の API と一致する', () => {
       | 'deviceId'
     >();
     expectTypeOf<OrderStatus>().toEqualTypeOf<'新規' | '確認済み' | '渡し済み' | 'キャンセル'>();
+    expect([...ORDER_STATUSES]).toEqual(['新規', '確認済み', '渡し済み', 'キャンセル']);
     expect(true).toBe(true);
   });
 });
@@ -247,6 +255,23 @@ describe('シナリオ: 現行メニューから作ったモックが型に合�
     expect(mock.categories.map((c) => [c.name, c.price100g])).toEqual(
       raw.cats.map((c) => [c.cat, c.price]),
     );
+  });
+
+  it('設定は現行の値（上限、刻み、送料、お知らせ）のまま', () => {
+    const r = raw as unknown as {
+      maxTypes: number;
+      maxGrams: number;
+      minGrams: number;
+      step: number;
+      shipping: number;
+      notice: string;
+    };
+    expect(mock.settings.limits.maxTypes).toBe(r.maxTypes);
+    expect(mock.settings.limits.maxTotalGrams).toBe(r.maxGrams);
+    expect(mock.settings.limits.minGrams).toBe(r.minGrams);
+    expect(mock.settings.limits.stepGrams).toBe(r.step);
+    expect(mock.deliveries.find((d) => d.name === '郵送')?.fee).toBe(r.shipping);
+    expect(mock.settings.notice).toBe(r.notice);
   });
 
   it('項目は設計書 §2.4 の初期の内容', () => {
@@ -334,6 +359,22 @@ describe('シナリオアウトライン: 変化をつけたモックが型に�
     expect(Math.max(...Object.values(c.texts).map((t) => t.length))).toBeGreaterThanOrEqual(60);
   });
 
+  it('文字として出すかの確認用に、改行、タグ、数式、先頭の引用符を含む', () => {
+    const c = catalogVariant('long-text');
+    const fields = [
+      c.settings.notice,
+      c.settings.guide,
+      c.settings.closedMessage,
+      ...c.products.map((p) => p.description),
+    ];
+    for (const f of fields) {
+      expect(f).toContain('\n');
+      expect(f).toContain('<b>');
+      expect(f).toContain('=SUM(A1)');
+      expect(f.startsWith("'")).toBe(true);
+    }
+  });
+
   it('取扱終了の豆と取扱終了のカテゴリがある', () => {
     const m = loadRows('mock/variants/discontinued.json');
     expect(m.products.some((p) => p.discontinued)).toBe(true);
@@ -418,14 +459,7 @@ describe('シナリオ: モックの段階の値はすべて 1 から levels の
 describe('シナリオ: products は、おすすめ順で並び、非表示の豆と取扱終了の豆を含まない', () => {
   it.each(ROWS_VARIANTS)('%s: 行の順に並び、非表示と取扱終了を除く', (name) => {
     const m = loadRows(`mock/variants/${name}.json`);
-    const got = m.catalog.products.map((p) => ({
-      id: p.id,
-      category: p.category,
-      name: p.name,
-      price100g: p.price100g,
-      soldOut: p.soldOut,
-      isNew: p.isNew,
-    }));
+    const got = m.catalog.products;
     expect(got).toEqual(expectedProducts(m));
   });
 
@@ -462,6 +496,21 @@ describe('シナリオ: products は、おすすめ順で並び、非表示の�
   it('取扱終了の豆は表示にならない（visible が false）', () => {
     const m = loadRows('mock/variants/discontinued.json');
     for (const r of m.products.filter((r) => r.discontinued)) expect(r.visible).toBe(false);
+  });
+
+  it('行の icon が空なら null、あれば同じ名前になる（両方の行がある）', () => {
+    for (const name of ROWS_VARIANTS) {
+      const m = loadRows(`mock/variants/${name}.json`);
+      const shown = m.products.filter((r) => r.visible && !r.discontinued);
+      expect(
+        shown.some((r) => r.icon === ''),
+        name,
+      ).toBe(true);
+      expect(
+        shown.some((r) => r.icon !== ''),
+        name,
+      ).toBe(true);
+    }
   });
 
   it('100g価格が空（null）なら、カテゴリの価格になる。値があればその値', () => {
@@ -536,7 +585,7 @@ describe('シナリオ: 設定の型に、受付中、受付停止の文言、�
     >();
     expectTypeOf<SettingsRow['accepting']>().toEqualTypeOf<boolean>();
     expectTypeOf<SettingsRow['aggregationPeriod']>().toEqualTypeOf<
-      '全期間' | '直近4週' | '直近12週' | '直近52週'
+      '全期間' | '直近4週' | '直近12週' | '直近52週' | ''
     >();
     expect(true).toBe(true);
   });
@@ -544,6 +593,55 @@ describe('シナリオ: 設定の型に、受付中、受付停止の文言、�
   it('メール宛先は、アプリに送る Catalog の設定に入っていない', () => {
     expectTypeOf<Catalog['settings']>().not.toHaveProperty('notifyEmail');
     expectTypeOf<Catalog['settings']>().not.toHaveProperty('aggregationPeriod');
+    expect(true).toBe(true);
+  });
+});
+
+describe('公開中の通知先メール（PublishedServerSettings）', () => {
+  it('notifyEmail だけを持つ。Catalog には入らない', () => {
+    expectTypeOf<PublishedServerSettings>().toEqualTypeOf<{ notifyEmail: string }>();
+    expectTypeOf<keyof Catalog['settings']>().not.toEqualTypeOf<'notifyEmail'>();
+    const s: PublishedServerSettings = { notifyEmail: '' };
+    expect(s.notifyEmail).toBe('');
+  });
+});
+
+describe('空欄の表し方（オーナーが入力する欄）', () => {
+  it('数の欄は number | null', () => {
+    expectTypeOf<CategoryRow['price100g']>().toEqualTypeOf<number | null>();
+    expectTypeOf<DeliveryRow['fee']>().toEqualTypeOf<number | null>();
+    expectTypeOf<BandRow['from']>().toEqualTypeOf<number | null>();
+    expectTypeOf<BandRow['to']>().toEqualTypeOf<number | null>();
+    expectTypeOf<ItemRow['levels']>().toEqualTypeOf<number | null>();
+    expectTypeOf<ProductRow['price100g']>().toEqualTypeOf<number | null>();
+    for (const k of [
+      'maxTypes',
+      'maxTotalGrams',
+      'minGrams',
+      'maxGramsPerItem',
+      'stepGrams',
+      'gramsPerCup',
+    ] as const) {
+      expectTypeOf<SettingsRow[typeof k]>().toEqualTypeOf<number | null>();
+    }
+    expect(true).toBe(true);
+  });
+
+  it('プルダウンの文字の欄は、空文字を含む', () => {
+    expectTypeOf<ItemRow['kind']>().toEqualTypeOf<
+      '段階評価' | '選択式（単一選択）' | '選択式（複数選択）' | '有無' | ''
+    >();
+    expectTypeOf<ItemRow['display']>().toEqualTypeOf<
+      'ドット' | '豆アイコン' | 'バー' | 'チップ' | ''
+    >();
+    expectTypeOf<SortRow['direction']>().toEqualTypeOf<'小さい順' | '大きい順' | ''>();
+    expect(true).toBe(true);
+  });
+
+  it('スクリプトが書く欄は空欄を持たない', () => {
+    expectTypeOf<OrderRow['total']>().toEqualTypeOf<number>();
+    expectTypeOf<OrderLineRow['grams']>().toEqualTypeOf<number>();
+    expectTypeOf<ProductRow['revision']>().toEqualTypeOf<number>();
     expect(true).toBe(true);
   });
 });
@@ -592,6 +690,29 @@ describe('豆の ID の形式', () => {
       const ids = loadRows(`mock/variants/${name}.json`).products.map((r) => r.id);
       for (const id of ids) expect(id).toMatch(PRODUCT_ID);
       expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+});
+
+describe('モックの間の豆の ID', () => {
+  it('同じ ID は、すべてのモックを通して同じ豆の名前を指し、同じ名前は同じ ID を持つ', () => {
+    const pairs: [string, string, string][] = []; // [id, name, 出どころ]
+    for (const [name, c] of allCatalogs())
+      for (const p of c.products) pairs.push([p.id, p.name, name]);
+    for (const name of ROWS_VARIANTS) {
+      for (const r of loadRows(`mock/variants/${name}.json`).products)
+        pairs.push([r.id, r.name, name]);
+    }
+    const byId = new Map<string, string>();
+    const byName = new Map<string, string>();
+    for (const [id, n, from] of pairs) {
+      expect(byId.get(id) ?? n, `${from}: ${id}`).toBe(n);
+      byId.set(id, n);
+    }
+    // 名前は long-text で伸ばしているので、名前から ID は、同じ名前の間だけ見る
+    for (const [id, n, from] of pairs) {
+      expect(byName.get(n) ?? id, `${from}: ${n}`).toBe(id);
+      byName.set(n, id);
     }
   });
 });
