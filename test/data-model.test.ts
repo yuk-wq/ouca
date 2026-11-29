@@ -169,6 +169,7 @@ describe('シナリオ: 型が設計書の API と一致する', () => {
   it('シートの各行の型がある', () => {
     // 型が import できて、更新番号以外の欄が決まっていることを、代入で確かめる。
     const row: CategoryRow = {
+      id: 'c00000001',
       name: 'a',
       price100g: 1,
       decaf: false,
@@ -209,6 +210,7 @@ describe('シナリオ: 型が設計書の API と一致する', () => {
       | 'grams'
       | 'summary'
       | 'favoriteNames'
+      | 'favoriteIds'
       | 'note'
       | 'requestId'
       | 'deviceId'
@@ -545,7 +547,7 @@ describe('シナリオ: 管理画面が書く行に更新番号がある', () =>
     expectTypeOf<FilterRow['revision']>().toEqualTypeOf<number>();
     expectTypeOf<SortRow['revision']>().toEqualTypeOf<number>();
     expectTypeOf<TextRow['revision']>().toEqualTypeOf<number>();
-    expectTypeOf<SettingsRow['revision']>().toEqualTypeOf<number>();
+    expectTypeOf<SettingsRow['revisions']['accepting']>().toEqualTypeOf<number>();
     expect(true).toBe(true);
   });
 
@@ -581,7 +583,7 @@ describe('シナリオ: 設定の型に、受付中、受付停止の文言、�
       | 'favoritesEnabled'
       | 'aggregationPeriod'
       | 'notifyEmail'
-      | 'revision'
+      | 'revisions'
     >();
     expectTypeOf<SettingsRow['accepting']>().toEqualTypeOf<boolean>();
     expectTypeOf<SettingsRow['aggregationPeriod']>().toEqualTypeOf<

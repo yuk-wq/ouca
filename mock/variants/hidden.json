@@ -1,6 +1,7 @@
 {
   "categories": [
     {
+      "id": "c00000000",
       "name": "STANDARD",
       "price100g": 500,
       "decaf": false,
@@ -10,6 +11,7 @@
       "revision": 1
     },
     {
+      "id": "c00000001",
       "name": "SPECIAL",
       "price100g": 600,
       "decaf": false,
