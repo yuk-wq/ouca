@@ -5,6 +5,7 @@ _work/
 docs/
 .claude/
 package-lock.json
+AGENTS.md
 CLAUDE.md
 README.md
 spikes/*/gas/Page.html

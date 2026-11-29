@@ -314,6 +314,12 @@ describe('対象の集め方', () => {
     const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
     expect(files.sort()).toEqual(['README.md', 'docs/to-be/design.md', 'docs/to-be/spec/a.md']);
   });
+  it('リポジトリ直下の AGENTS.md を対象に含む', () => {
+    const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
+    writeFileSync(join(root, 'AGENTS.md'), '');
+    const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
+    expect(files).toEqual(['AGENTS.md']);
+  });
   it('spec の下のフォルダの文書も対象に含む', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
     mkdirSync(join(root, 'docs/to-be/spec/sub'), { recursive: true });
