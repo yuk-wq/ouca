@@ -1,0 +1,345 @@
+{
+  "categories": [
+    {
+      "name": "STANDARD",
+      "price100g": 500,
+      "decaf": false,
+      "icon": "",
+      "description": "",
+      "discontinued": false,
+      "revision": 1
+    },
+    {
+      "name": "SPECIAL",
+      "price100g": 600,
+      "decaf": false,
+      "icon": "",
+      "description": "",
+      "discontinued": false,
+      "revision": 1
+    }
+  ],
+  "products": [
+    {
+      "id": "bk4p9s3ye",
+      "visible": true,
+      "discontinued": false,
+      "soldOut": false,
+      "isNew": false,
+      "category": "STANDARD",
+      "name": "エチオピア イルガチェフェ ハルスケ",
+      "icon": "",
+      "emoji": "☕",
+      "tags": "",
+      "description": "",
+      "price100g": null,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 3,
+        "コク": 3,
+        "香り": 3,
+        "味わい": []
+      },
+      "revision": 1
+    },
+    {
+      "id": "b8h1j5l7n",
+      "visible": false,
+      "discontinued": false,
+      "soldOut": false,
+      "isNew": false,
+      "category": "STANDARD",
+      "name": "準備中の豆（非表示）",
+      "icon": "",
+      "emoji": "☕",
+      "tags": "",
+      "description": "",
+      "price100g": null,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 3,
+        "コク": 3,
+        "香り": 3,
+        "味わい": []
+      },
+      "revision": 2
+    },
+    {
+      "id": "bw0e3u6ct",
+      "visible": true,
+      "discontinued": false,
+      "soldOut": false,
+      "isNew": false,
+      "category": "SPECIAL",
+      "name": "ケニア キリニャガ",
+      "icon": "",
+      "emoji": "☕",
+      "tags": "",
+      "description": "",
+      "price100g": 620,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 3,
+        "コク": 3,
+        "香り": 3,
+        "味わい": []
+      },
+      "revision": 1
+    },
+    {
+      "id": "b5m2c8v4p",
+      "visible": false,
+      "discontinued": false,
+      "soldOut": false,
+      "isNew": true,
+      "category": "SPECIAL",
+      "name": "来週の新作（非表示）",
+      "icon": "",
+      "emoji": "☕",
+      "tags": "",
+      "description": "",
+      "price100g": null,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 3,
+        "コク": 3,
+        "香り": 3,
+        "味わい": []
+      },
+      "revision": 3
+    }
+  ],
+  "catalog": {
+    "schemaVersion": 1,
+    "version": "20261121-1100",
+    "publishedAt": "2026-11-21T09:00:00+09:00",
+    "settings": {
+      "accepting": true,
+      "closedMessage": "現在、ご注文の受付を停止しています。",
+      "notice": "",
+      "guide": "豆は注文を受けてから焙煎します。お届けまで数日いただきます。",
+      "limits": {
+        "maxTypes": 3,
+        "maxTotalGrams": 450,
+        "minGrams": 100,
+        "maxGramsPerItem": 300,
+        "stepGrams": 50
+      },
+      "gramsPerCup": 15,
+      "favoritesEnabled": true
+    },
+    "texts": {
+      "見出し": "COFFEE MENU",
+      "タグライン": "丁寧に焙煎した、豆のある暮らし",
+      "注文フォームの見出し": "ご注文はこちら",
+      "注文ボタン": "この内容で注文する",
+      "完了の文": "内容を確認したら、LINEで連絡します。"
+    },
+    "categories": [
+      {
+        "name": "STANDARD",
+        "price100g": 500,
+        "decaf": false,
+        "icon": null,
+        "description": ""
+      },
+      {
+        "name": "SPECIAL",
+        "price100g": 600,
+        "decaf": false,
+        "icon": null,
+        "description": ""
+      }
+    ],
+    "deliveries": [
+      {
+        "name": "手渡し",
+        "fee": 0,
+        "description": ""
+      },
+      {
+        "name": "郵送",
+        "fee": 300,
+        "description": "住所はLINEで伺います"
+      }
+    ],
+    "items": [
+      {
+        "name": "焙煎度",
+        "kind": "scale",
+        "levels": 7,
+        "ends": ["浅", "深"],
+        "display": "dots",
+        "onCard": true,
+        "onDetail": true,
+        "bands": [
+          {
+            "name": "浅め",
+            "from": 1,
+            "to": 2
+          },
+          {
+            "name": "中",
+            "from": 3,
+            "to": 4
+          },
+          {
+            "name": "深め",
+            "from": 5,
+            "to": 7
+          }
+        ]
+      },
+      {
+        "name": "甘味",
+        "kind": "scale",
+        "levels": 5,
+        "ends": ["弱", "強"],
+        "display": "beans",
+        "group": "味のバランス",
+        "onCard": false,
+        "onDetail": true,
+        "bands": []
+      },
+      {
+        "name": "酸味",
+        "kind": "scale",
+        "levels": 5,
+        "ends": ["弱", "強"],
+        "display": "beans",
+        "group": "味のバランス",
+        "onCard": false,
+        "onDetail": true,
+        "bands": []
+      },
+      {
+        "name": "コク",
+        "kind": "scale",
+        "levels": 5,
+        "ends": ["弱", "強"],
+        "display": "beans",
+        "group": "味のバランス",
+        "onCard": false,
+        "onDetail": true,
+        "bands": []
+      },
+      {
+        "name": "香り",
+        "kind": "scale",
+        "levels": 5,
+        "ends": ["弱", "強"],
+        "display": "beans",
+        "group": "味のバランス",
+        "onCard": false,
+        "onDetail": true,
+        "bands": []
+      },
+      {
+        "name": "味わい",
+        "kind": "multi",
+        "options": ["フルーティー", "柑橘", "フローラル", "チョコ・ナッツ", "はちみつ・キャラメル"],
+        "display": "chips",
+        "onCard": false,
+        "onDetail": true
+      }
+    ],
+    "filters": [
+      {
+        "label": "デカフェのみ",
+        "target": {
+          "type": "decaf"
+        }
+      },
+      {
+        "label": "お気に入り",
+        "target": {
+          "type": "favorite"
+        }
+      },
+      {
+        "label": "焙煎度",
+        "target": {
+          "type": "item",
+          "item": "焙煎度"
+        }
+      },
+      {
+        "label": "味のバランス",
+        "target": {
+          "type": "group",
+          "group": "味のバランス"
+        }
+      },
+      {
+        "label": "味わい",
+        "target": {
+          "type": "item",
+          "item": "味わい"
+        }
+      }
+    ],
+    "sorts": [
+      {
+        "label": "おすすめ順",
+        "key": "recommended",
+        "dir": "asc"
+      },
+      {
+        "label": "浅煎りから",
+        "key": "item:焙煎度",
+        "dir": "asc"
+      },
+      {
+        "label": "深煎りから",
+        "key": "item:焙煎度",
+        "dir": "desc"
+      }
+    ],
+    "products": [
+      {
+        "id": "bk4p9s3ye",
+        "category": "STANDARD",
+        "name": "エチオピア イルガチェフェ ハルスケ",
+        "icon": null,
+        "emoji": "☕",
+        "isNew": false,
+        "soldOut": false,
+        "tags": "",
+        "description": "",
+        "price100g": 500,
+        "values": {
+          "焙煎度": 3,
+          "甘味": 3,
+          "酸味": 3,
+          "コク": 3,
+          "香り": 3,
+          "味わい": []
+        }
+      },
+      {
+        "id": "bw0e3u6ct",
+        "category": "SPECIAL",
+        "name": "ケニア キリニャガ",
+        "icon": null,
+        "emoji": "☕",
+        "isNew": false,
+        "soldOut": false,
+        "tags": "",
+        "description": "",
+        "price100g": 620,
+        "values": {
+          "焙煎度": 3,
+          "甘味": 3,
+          "酸味": 3,
+          "コク": 3,
+          "香り": 3,
+          "味わい": []
+        }
+      }
+    ]
+  }
+}

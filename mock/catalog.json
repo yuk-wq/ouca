@@ -1,0 +1,356 @@
+{
+  "schemaVersion": 1,
+  "version": "20261121-0900",
+  "publishedAt": "2026-11-21T09:00:00+09:00",
+  "settings": {
+    "accepting": true,
+    "closedMessage": "現在、ご注文の受付を停止しています。",
+    "notice": "",
+    "guide": "豆は注文を受けてから焙煎します。お届けまで数日いただきます。",
+    "limits": {
+      "maxTypes": 3,
+      "maxTotalGrams": 450,
+      "minGrams": 100,
+      "maxGramsPerItem": 300,
+      "stepGrams": 50
+    },
+    "gramsPerCup": 15,
+    "favoritesEnabled": true
+  },
+  "texts": {
+    "見出し": "COFFEE MENU",
+    "タグライン": "丁寧に焙煎した、豆のある暮らし",
+    "注文フォームの見出し": "ご注文はこちら",
+    "注文ボタン": "この内容で注文する",
+    "完了の文": "内容を確認したら、LINEで連絡します。"
+  },
+  "categories": [
+    {
+      "name": "STANDARD",
+      "price100g": 500,
+      "decaf": false,
+      "icon": null,
+      "description": ""
+    },
+    {
+      "name": "SPECIAL",
+      "price100g": 600,
+      "decaf": false,
+      "icon": null,
+      "description": ""
+    },
+    {
+      "name": "DECAF カフェインレス",
+      "price100g": 650,
+      "decaf": true,
+      "icon": null,
+      "description": ""
+    }
+  ],
+  "deliveries": [
+    {
+      "name": "手渡し",
+      "fee": 0,
+      "description": ""
+    },
+    {
+      "name": "郵送",
+      "fee": 300,
+      "description": "住所はLINEで伺います"
+    }
+  ],
+  "items": [
+    {
+      "name": "焙煎度",
+      "kind": "scale",
+      "levels": 7,
+      "ends": ["浅", "深"],
+      "display": "dots",
+      "onCard": true,
+      "onDetail": true,
+      "bands": [
+        {
+          "name": "浅め",
+          "from": 1,
+          "to": 2
+        },
+        {
+          "name": "中",
+          "from": 3,
+          "to": 4
+        },
+        {
+          "name": "深め",
+          "from": 5,
+          "to": 7
+        }
+      ]
+    },
+    {
+      "name": "甘味",
+      "kind": "scale",
+      "levels": 5,
+      "ends": ["弱", "強"],
+      "display": "beans",
+      "group": "味のバランス",
+      "onCard": false,
+      "onDetail": true,
+      "bands": []
+    },
+    {
+      "name": "酸味",
+      "kind": "scale",
+      "levels": 5,
+      "ends": ["弱", "強"],
+      "display": "beans",
+      "group": "味のバランス",
+      "onCard": false,
+      "onDetail": true,
+      "bands": []
+    },
+    {
+      "name": "コク",
+      "kind": "scale",
+      "levels": 5,
+      "ends": ["弱", "強"],
+      "display": "beans",
+      "group": "味のバランス",
+      "onCard": false,
+      "onDetail": true,
+      "bands": []
+    },
+    {
+      "name": "香り",
+      "kind": "scale",
+      "levels": 5,
+      "ends": ["弱", "強"],
+      "display": "beans",
+      "group": "味のバランス",
+      "onCard": false,
+      "onDetail": true,
+      "bands": []
+    },
+    {
+      "name": "味わい",
+      "kind": "multi",
+      "options": ["フルーティー", "柑橘", "フローラル", "チョコ・ナッツ", "はちみつ・キャラメル"],
+      "display": "chips",
+      "onCard": false,
+      "onDetail": true
+    }
+  ],
+  "filters": [
+    {
+      "label": "デカフェのみ",
+      "target": {
+        "type": "decaf"
+      }
+    },
+    {
+      "label": "お気に入り",
+      "target": {
+        "type": "favorite"
+      }
+    },
+    {
+      "label": "焙煎度",
+      "target": {
+        "type": "item",
+        "item": "焙煎度"
+      }
+    },
+    {
+      "label": "味のバランス",
+      "target": {
+        "type": "group",
+        "group": "味のバランス"
+      }
+    },
+    {
+      "label": "味わい",
+      "target": {
+        "type": "item",
+        "item": "味わい"
+      }
+    }
+  ],
+  "sorts": [
+    {
+      "label": "おすすめ順",
+      "key": "recommended",
+      "dir": "asc"
+    },
+    {
+      "label": "浅煎りから",
+      "key": "item:焙煎度",
+      "dir": "asc"
+    },
+    {
+      "label": "深煎りから",
+      "key": "item:焙煎度",
+      "dir": "desc"
+    }
+  ],
+  "products": [
+    {
+      "id": "b7k2m9q4x",
+      "category": "STANDARD",
+      "name": "エチオピア イルガチェフェ ウォッシュド",
+      "icon": null,
+      "emoji": "🍊",
+      "isNew": false,
+      "soldOut": false,
+      "tags": "柑橘・爽やか・甘い余韻",
+      "description": "オレンジを思わせる明るい柑橘の酸味に紫蘇のような爽やかさが重なる。余韻には心地よい甘みが広がる、デイリーに楽しみたい一杯。",
+      "price100g": 500,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 4,
+        "コク": 3,
+        "香り": 3,
+        "味わい": ["柑橘"]
+      }
+    },
+    {
+      "id": "b3n8w1c5d",
+      "category": "STANDARD",
+      "name": "インド × ブラジル ブレンド",
+      "icon": null,
+      "emoji": "🍫",
+      "isNew": false,
+      "soldOut": false,
+      "tags": "ダークチョコ・濃厚・ほろ苦",
+      "description": "ダークチョコのような濃厚なコクと、まろやかな甘み。アナエロビック・ハニー製法という希少な製法で仕上げた、個性豊かなインド産ロブスタを使用。ロブスタ特有の香りは穏やかで、深煎りならではのほろ苦さと厚みのあるボディを楽しめます。",
+      "price100g": 500,
+      "values": {
+        "焙煎度": 6,
+        "甘味": 3,
+        "酸味": 1,
+        "コク": 5,
+        "香り": 2,
+        "味わい": ["チョコ・ナッツ"]
+      }
+    },
+    {
+      "id": "b9x4t6h2j",
+      "category": "STANDARD",
+      "name": "エチオピア イルガチェフェ ハルスケ ナチュラル",
+      "icon": null,
+      "emoji": "🍒",
+      "isNew": false,
+      "soldOut": false,
+      "tags": "フローラル・ベリー・キャラメル",
+      "description": "やわらかなフローラルに、ベリーやゆずのやさしい酸味。後半はキャラメルのような甘みが広がる、ほっこり落ち着く一杯。",
+      "price100g": 500,
+      "values": {
+        "焙煎度": 4,
+        "甘味": 4,
+        "酸味": 3,
+        "コク": 3,
+        "香り": 4,
+        "味わい": ["フローラル", "フルーティー", "はちみつ・キャラメル"]
+      }
+    },
+    {
+      "id": "bq5r7v0za",
+      "category": "STANDARD",
+      "name": "ブラジル ビスタアレグレ農園 ナチュラル",
+      "icon": null,
+      "emoji": "🍯",
+      "isNew": true,
+      "soldOut": false,
+      "tags": "はちみつ・ほろ苦・やさしい果実味",
+      "description": "ほろ苦さの中に、はちみつのような甘みとやさしい果実味。自然と共に育ったナチュラルならではの柔らかな余韻が続きます。",
+      "price100g": 500,
+      "values": {
+        "焙煎度": 6,
+        "甘味": 3,
+        "酸味": 2,
+        "コク": 5,
+        "香り": 3,
+        "味わい": ["はちみつ・キャラメル", "フルーティー"]
+      }
+    },
+    {
+      "id": "b2d6f8g1m",
+      "category": "SPECIAL",
+      "name": "エチオピア イルガチェフェ チェルベサ ナチュラル",
+      "icon": null,
+      "emoji": "🫐",
+      "isNew": false,
+      "soldOut": false,
+      "tags": "グレープフルーツ・ジューシー・バニラ",
+      "description": "ベリーの華やかな果実味に、グレープフルーツのようなジューシーな酸。バニラビーンズを思わせるやわらかな甘みが、心地よく続きます。標高1,900〜2,200mの高地で、農薬・化学肥料に頼らず育った在来種。なめらかな口当たりと、酸と甘さの美しいバランスを楽しめる、最上級グレードの特別なナチュラルです。",
+      "price100g": 600,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 3,
+        "酸味": 5,
+        "コク": 3,
+        "香り": 5,
+        "味わい": ["柑橘", "フルーティー"]
+      }
+    },
+    {
+      "id": "bk4p9s3ye",
+      "category": "SPECIAL",
+      "name": "ケニア キリニャガ マルキア ウォッシュ AA",
+      "icon": null,
+      "emoji": "🍅",
+      "isNew": true,
+      "soldOut": false,
+      "tags": "チェリー・トマトの甘さ・厚みのある飲みごたえ",
+      "description": "熟したチェリーのような果実味に、フルーツトマトを思わせるやさしい甘さ。中煎りで甘さが豊かに引き出され、厚みのある飲みごたえ。「マルキア」とはスワヒリ語で「女王」の意味。豊かな甘さと優雅な香りで厳選された、その名にふさわしい一杯。",
+      "price100g": 600,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 4,
+        "酸味": 4,
+        "コク": 3,
+        "香り": 5,
+        "味わい": ["フルーティー"]
+      }
+    },
+    {
+      "id": "b8h1j5l7n",
+      "category": "DECAF カフェインレス",
+      "name": "エチオピア デカフェ",
+      "icon": null,
+      "emoji": "🍊",
+      "isNew": false,
+      "soldOut": false,
+      "tags": "みかん・フルーティー",
+      "description": "みかんのようなやさしい酸味と甘み。冷めるにつれて、ベリーやピーチのような果実感が広がります。フルーティーさを楽しめる貴重なデカフェ。",
+      "price100g": 650,
+      "values": {
+        "焙煎度": 3,
+        "甘味": 2,
+        "酸味": 4,
+        "コク": 1,
+        "香り": 3,
+        "味わい": ["柑橘", "フルーティー"]
+      }
+    },
+    {
+      "id": "bw0e3u6ct",
+      "category": "DECAF カフェインレス",
+      "name": "ブラジル デカフェ",
+      "icon": null,
+      "emoji": "🍠",
+      "isNew": false,
+      "soldOut": false,
+      "tags": "ナッツ・焼き芋・酸味控えめ",
+      "description": "ナッツの香ばしさに、焼きさつまいものような甘さとビターチョコのほのかな苦み。デカフェ特有のクセも少なく、ほっこりと飲めます。酸味が苦手な方におすすめです。",
+      "price100g": 650,
+      "values": {
+        "焙煎度": 5,
+        "甘味": 2,
+        "酸味": 1,
+        "コク": 4,
+        "香り": 2,
+        "味わい": ["チョコ・ナッツ"]
+      }
+    }
+  ]
+}

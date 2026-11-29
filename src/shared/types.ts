@@ -1,0 +1,385 @@
+// データモデルの型。画面、サーバー、シートの読み書きで共有する（設計書 §3、仕様 docs/to-be/spec/data-model.md）。
+// 型の定義はここだけに書く。仕様の文書は意味、取りうる値、不変条件、例を書く。
+// 値の範囲の検証（範囲外の値を誤りにするなど）は公開時の検証（T3-3）の仕事で、ここには置かない。
+
+/** 形式のバージョン（Catalog.schemaVersion）の今の値。古い形式の公開データを読み分けるために使う。 */
+export const SCHEMA_VERSION = 1;
+
+/** ISO 8601 の日時の文字列。+09:00 付き（例 2026-11-21T09:30:00+09:00）。シートの Date との変換は読み書きの層の仕事。 */
+export type IsoDateTime = string;
+
+/**
+ * 豆の項目の値。段階評価は 1〜levels の整数（空は null）、
+ * 選択式は選ばれた候補の配列（単一選択は 0 件か 1 件。空は []）、有無は真偽（空は false）。
+ */
+export type ItemValue = number | string[] | boolean | null;
+
+// ---------------------------------------------------------------------------
+// Catalog（アプリに出すメニュー。公開で作り、_公開データに置く。設計書 §3.1）
+// ---------------------------------------------------------------------------
+
+/** 段階評価の項目。1〜levels の数で表す（焙煎度 1〜7 など）。 */
+export type ScaleItem = {
+  name: string;
+  kind: 'scale';
+  /** 段階の数（3〜10）。 */
+  levels: number;
+  /** 小さい側と大きい側の名前（「浅」「深」）。 */
+  ends: [string, string];
+  display: 'dots' | 'beans' | 'bar';
+  /** まとめの名前。同じ名前の項目を1つのブロックで出す。ないときは欄ごと省く。 */
+  group?: string;
+  onCard: boolean;
+  onDetail: boolean;
+  /** 絞り込みの区分け。使わない項目は空の配列。 */
+  bands: { name: string; from: number; to: number }[];
+};
+
+/** 選択式の項目。single は1つ、multi は複数選ぶ。 */
+export type ChoiceItem = {
+  name: string;
+  kind: 'single' | 'multi';
+  /** 候補。上からの順が表示順。 */
+  options: string[];
+  display: 'chips';
+  onCard: boolean;
+  onDetail: boolean;
+};
+
+/** 有無の項目。チェックボックスで表す。 */
+export type FlagItem = {
+  name: string;
+  kind: 'flag';
+  onCard: boolean;
+  onDetail: boolean;
+};
+
+export type Item = ScaleItem | ChoiceItem | FlagItem;
+
+/** 絞り込みの対象。 */
+export type FilterTarget =
+  | { type: 'category' }
+  | { type: 'decaf' }
+  | { type: 'favorite' }
+  | { type: 'item'; item: string }
+  | { type: 'group'; group: string };
+
+/** 並べ替えの対象。recommended は豆の表の行の順。item:項目名 は段階評価の項目。 */
+export type SortKey = 'recommended' | 'price' | 'new' | `item:${string}`;
+
+export type CatalogSettings = {
+  /** 受付中か。false なら画面は豆を出さず、受付停止の文言を出す。 */
+  accepting: boolean;
+  /** 受付停止の画面に出す文。 */
+  closedMessage: string;
+  /** お知らせ。空なら出さない。 */
+  notice: string;
+  /** 「ご注文の前に」の案内文。 */
+  guide: string;
+  limits: {
+    maxTypes: number;
+    maxTotalGrams: number;
+    minGrams: number;
+    maxGramsPerItem: number;
+    stepGrams: number;
+  };
+  /** 1杯あたりのグラム数。 */
+  gramsPerCup: number;
+  favoritesEnabled: boolean;
+};
+
+export type CatalogCategory = {
+  name: string;
+  price100g: number;
+  decaf: boolean;
+  /** アイコンセットの名前。アイコンなしは null。 */
+  icon: string | null;
+  description: string;
+};
+
+export type CatalogDelivery = { name: string; fee: number; description: string };
+
+export type CatalogFilter = { label: string; target: FilterTarget };
+
+export type CatalogSort = { label: string; key: SortKey; dir: 'asc' | 'desc' };
+
+export type CatalogProduct = {
+  /** 豆の ID（形式は仕様の「豆の ID」）。 */
+  id: string;
+  /** カテゴリの名前。Catalog.categories にある名前を指す。 */
+  category: string;
+  name: string;
+  /** アイコンセットの名前。空は null（既定のアイコン）。 */
+  icon: string | null;
+  emoji: string;
+  isNew: boolean;
+  soldOut: boolean;
+  tags: string;
+  description: string;
+  /** 100g の価格。豆の価格が空ならカテゴリの価格を入れて渡す。 */
+  price100g: number;
+  /** 項目名から値。キーは Catalog.items の項目名と同じ。 */
+  values: Record<string, ItemValue>;
+};
+
+export type Catalog = {
+  /** 形式のバージョン。今は SCHEMA_VERSION。 */
+  schemaVersion: number;
+  /** メニューのバージョン。公開ごとに変わる。 */
+  version: string;
+  publishedAt: IsoDateTime;
+  settings: CatalogSettings;
+  /** 文言（場所 → 文）。空の行は含めない。 */
+  texts: Record<string, string>;
+  /** 取扱終了のカテゴリを含めない。行の順。 */
+  categories: CatalogCategory[];
+  /** 有効な受け取り方法だけ。行の順。 */
+  deliveries: CatalogDelivery[];
+  /** 項目タブの順。 */
+  items: Item[];
+  /** 使う絞り込みだけ。行の順。 */
+  filters: CatalogFilter[];
+  /** 使う並べ替えだけ。先頭が初期の並び。 */
+  sorts: CatalogSort[];
+  /** おすすめ順（豆の表の行の順）。非表示の豆と取扱終了の豆を含まない。受付停止中も含む。 */
+  products: CatalogProduct[];
+};
+
+// ---------------------------------------------------------------------------
+// 注文（設計書 §3.2）。住所と日時（手渡し）の欄はない（D-2）
+// ---------------------------------------------------------------------------
+
+export type OrderRequest = {
+  /** 画面が送信ごとに作る UUID。 */
+  requestId: string;
+  /** 画面のシステムのバージョン（APP_VERSION の値そのまま。例 1.3.0。v は付けない）。 */
+  systemVersion: string;
+  /** 画面が使っているメニューのバージョン。 */
+  catalogVersion: string;
+  name: string;
+  /** 受け取り方法の名前。 */
+  delivery: string;
+  note: string;
+  lines: { productId: string; grams: number }[];
+  /** ハートを付けた豆の ID。 */
+  favorites: string[];
+  /** 端末ごとの匿名の ID。 */
+  deviceId: string;
+};
+
+export type OrderResult =
+  | { ok: true; orderNo: string; subtotal: number; shipping: number; total: number; grams: number }
+  | {
+      ok: false;
+      code: 'CLOSED' | 'INVALID' | 'SOLD_OUT' | 'LIMIT' | 'BUSY';
+      message: string;
+      productIds?: string[];
+    }
+  | { ok: false; code: 'CHANGED'; message: string; catalog: Catalog }
+  /** systemVersion がサーバーのシステムのバージョンと違う。画面は再読み込みを促す。 */
+  | { ok: false; code: 'OUTDATED'; message: string };
+
+// ---------------------------------------------------------------------------
+// シートの行の型。見出しで列を探して読んだ後の値（生のセルの配列ではない）。
+// 空のセルは、文字は ''、数は null、真偽は false で表す。
+// revision は更新番号（1から始まり、管理画面の保存ごとに1増える整数）。
+// ---------------------------------------------------------------------------
+
+/** 設定タブ。項目と値の行を、1つの値にまとめて読んだもの。 */
+export type SettingsRow = {
+  accepting: boolean;
+  closedMessage: string;
+  notice: string;
+  guide: string;
+  maxTypes: number;
+  maxTotalGrams: number;
+  minGrams: number;
+  maxGramsPerItem: number;
+  stepGrams: number;
+  gramsPerCup: number;
+  favoritesEnabled: boolean;
+  aggregationPeriod: AggregationPeriod;
+  /** 注文の通知メールの宛先。空なら送らない。Catalog には入れない。 */
+  notifyEmail: string;
+  /** 仮: 設定全体で1つ。単位（全体か行ごとか）は T2-2 で決める。 */
+  revision: number;
+};
+
+export type AggregationPeriod = '全期間' | '直近4週' | '直近12週' | '直近52週';
+
+export type CategoryRow = {
+  name: string;
+  price100g: number;
+  decaf: boolean;
+  /** アイコンセットの名前。空は ''。 */
+  icon: string;
+  description: string;
+  /** もう扱わないカテゴリ。取扱終了にしていない豆が使っているカテゴリは取扱終了にできない。 */
+  discontinued: boolean;
+  revision: number;
+};
+
+export type ProductRow = {
+  /** 豆の ID。まだ振っていない行は ''。 */
+  id: string;
+  /** 表示。オフならメニューに出さない。 */
+  visible: boolean;
+  /** もう扱わない豆。取扱終了の豆は表示にできない。 */
+  discontinued: boolean;
+  soldOut: boolean;
+  isNew: boolean;
+  category: string;
+  name: string;
+  /** アイコンセットの名前。空は ''。 */
+  icon: string;
+  emoji: string;
+  tags: string;
+  description: string;
+  /** 100g価格。空なら null（カテゴリの価格を使う）。 */
+  price100g: number | null;
+  /** 項目名から値（豆の表の項目の列）。 */
+  values: Record<string, ItemValue>;
+  revision: number;
+};
+
+/** 項目タブの「種類」「表示のしかた」は、シートの選択肢の文字のまま持つ。 */
+export type ItemKindLabel = '段階評価' | '選択式（単一選択）' | '選択式（複数選択）' | '有無';
+export type DisplayLabel = 'ドット' | '豆アイコン' | 'バー' | 'チップ';
+
+export type ItemRow = {
+  name: string;
+  kind: ItemKindLabel;
+  /** 段階の数。段階評価以外は null。 */
+  levels: number | null;
+  /** 小さい側の名前。段階評価以外は ''。 */
+  endLow: string;
+  /** 大きい側の名前。段階評価以外は ''。 */
+  endHigh: string;
+  display: DisplayLabel;
+  /** まとめの名前。なければ ''。 */
+  group: string;
+  onCard: boolean;
+  onDetail: boolean;
+  revision: number;
+};
+
+/** 選択肢タブの1列（1つの選択式の項目の候補）。 */
+export type OptionColumn = {
+  /** 1行目の項目名。 */
+  item: string;
+  /** 2行目から下の候補。上からの順。空のセルは含めない。 */
+  options: string[];
+  /** 仮: 列ごとに持つ。単位（列ごとか表ごとか）は T2-2 で決める。 */
+  revision: number;
+};
+
+export type BandRow = {
+  item: string;
+  name: string;
+  from: number;
+  to: number;
+  revision: number;
+};
+
+export type FilterRow = {
+  label: string;
+  /** 組み込みの候補（カテゴリ、デカフェ、お気に入り）か、項目名か、まとめの名前。 */
+  target: string;
+  enabled: boolean;
+  revision: number;
+};
+
+export type SortDirectionLabel = '小さい順' | '大きい順' | '';
+
+export type SortRow = {
+  label: string;
+  /** おすすめ順、価格、新着、または段階評価の項目名。 */
+  target: string;
+  /** おすすめ順は ''。 */
+  direction: SortDirectionLabel;
+  enabled: boolean;
+  revision: number;
+};
+
+export type TextRow = {
+  /** 場所（見出し、タグライン、注文ボタンなど）。保護された列。 */
+  place: string;
+  /** 空なら画面の既定の文言を使う。 */
+  text: string;
+  revision: number;
+};
+
+export type DeliveryRow = {
+  name: string;
+  fee: number;
+  description: string;
+  enabled: boolean;
+  revision: number;
+};
+
+/** DB タブの状態。シートに書く値のまま。 */
+export type OrderStatus = '新規' | '確認済み' | '渡し済み' | 'キャンセル';
+
+/** DB タブ（注文の一覧）の1行。更新番号の対象にしない（受付番号で探して書く）。住所と日時（手渡し）の欄はない。 */
+export type OrderRow = {
+  status: OrderStatus;
+  /** 受付番号（年月日 + その日の連番。例 261121-03）。 */
+  orderNo: string;
+  receivedAt: IsoDateTime;
+  name: string;
+  /** 受け取り方法の名前。 */
+  delivery: string;
+  /** 豆代。 */
+  subtotal: number;
+  shipping: number;
+  total: number;
+  grams: number;
+  /** 一覧用の文字列。 */
+  summary: string;
+  /** ハートを付けた豆の名前。セルの書き方は T2-2 で決める。 */
+  favoriteNames: string[];
+  note: string;
+  requestId: string;
+  deviceId: string;
+};
+
+/** 注文明細タブの1行。豆名、価格、項目の値は注文時点の値。 */
+export type OrderLineRow = {
+  orderNo: string;
+  receivedAt: IsoDateTime;
+  name: string;
+  productId: string;
+  productName: string;
+  grams: number;
+  price100g: number;
+  /** 小計。 */
+  lineTotal: number;
+  values: Record<string, ItemValue>;
+};
+
+/** お客さんタブ（名寄せ）の1行。更新番号の対象にしない（後から書いた方を残す）。 */
+export type CustomerRow = {
+  /** 注文に書かれた名前。 */
+  orderName: string;
+  /** まとめる名前。 */
+  mergedName: string;
+  confirmed: boolean;
+  /** スクリプトが書く候補の理由。 */
+  reason: string;
+  firstOrderedAt: IsoDateTime;
+  orderCount: number;
+};
+
+// ---------------------------------------------------------------------------
+// 公開の履歴（設計書 §2.13）。置き場と何回分を残すかは T2-2 で決める
+// ---------------------------------------------------------------------------
+
+export type PublishHistoryEntry = {
+  publishedAt: IsoDateTime;
+  /** 公開した Catalog の形式のバージョン。 */
+  schemaVersion: number;
+  /** 公開したメニューのバージョン。 */
+  catalogVersion: string;
+  /** 公開した Catalog の JSON の文字列。古い形式は今の Catalog の型で表せないので、文字列で持つ。 */
+  content: string;
+};

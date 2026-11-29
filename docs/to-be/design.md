@@ -376,7 +376,7 @@ flowchart LR
 
 - `_公開データ`
   - A1 に公開済みメニューの JSON、B1 にメニューのバージョン（`catalogVersion`）、C1 に公開日時。1セルは5万字まで。超える場合は複数のセルに分ける
-  - 公開のたびに、公開の履歴（公開日時、公開した内容、形式のバージョン `schemaVersion`）を残す。置き場と、何回分を残すかは T2-2 で決める。履歴から戻す操作は、最初のリリースには入れない
+  - 公開のたびに、公開の履歴（公開日時、公開した内容、形式のバージョン `schemaVersion`）を残す。型は `PublishHistoryEntry`（`src/shared/types.ts`）で、公開した内容は `Catalog` の JSON の文字列で持つ（古い形式の内容を今の型で表せないため）。置き場と、何回分を残すかは T2-2 で決める。履歴から戻す操作は、最初のリリースには入れない
 - `_リスト`
   - プルダウンの候補を数式でまとめる
 - `_コード`
@@ -461,7 +461,7 @@ flowchart TB
 
 ## 3. API
 
-型は `src/shared/types.ts` に置き、画面とサーバーで共有する。`google.script.run` は Date を含む値を返せないので、戻り値はすべて JSON 文字列にし、画面で parse する。
+型は `src/shared/types.ts` に置き、画面とサーバーで共有する。型の正本はコードで、下の型は要点を写したもの。各項目の意味、取りうる値、シートの行から `Catalog` への写し方は `docs/to-be/spec/data-model.md`（T2-1）に書く。`google.script.run` は Date を含む値を返せないので、戻り値はすべて JSON 文字列にし、画面で parse する。
 
 ### 3.1 getCatalog(): string（Catalog の JSON）
 
@@ -478,7 +478,8 @@ type FilterTarget =
   | { type: 'item'; item: string } | { type: 'group'; group: string };
 
 type Catalog = {
-  version: string;                 // 公開ごとに変わる
+  schemaVersion: number;           // 形式のバージョン。古い形式の公開データを読み分ける（§2.14）
+  version: string;                 // メニューのバージョン。公開ごとに変わる
   publishedAt: string;             // ISO 形式の文字列
   settings: {
     accepting: boolean; closedMessage: string; notice: string; guide: string;
@@ -486,20 +487,21 @@ type Catalog = {
     gramsPerCup: number; favoritesEnabled: boolean;
   };
   texts: Record<string, string>;   // 文言タブ（空の行は含めない。画面が既定の文言を持つ）
-  categories: { name: string; price100g: number; decaf: boolean; icon: string | null; description: string }[];
-  deliveries: { name: string; fee: number; description: string }[];
+  categories: { name: string; price100g: number; decaf: boolean; icon: string | null; description: string }[];  // 取扱終了のカテゴリを含めない
+  deliveries: { name: string; fee: number; description: string }[];  // 有効なものだけ
   items: Item[];                   // 項目タブの順
-  filters: { label: string; target: FilterTarget }[];
+  filters: { label: string; target: FilterTarget }[];  // 使うものだけ
   sorts: { label: string; key: 'recommended' | 'price' | 'new' | `item:${string}`; dir: 'asc' | 'desc' }[];  // 先頭が初期値
   products: {
     id: string; category: string; name: string; icon: string | null; emoji: string; isNew: boolean; soldOut: boolean;
     tags: string; description: string; price100g: number;
     values: Record<string, number | string[] | boolean | null>;   // 項目名 → 値
-  }[];                             // おすすめ順。非表示の豆は含めない
+  }[];                             // おすすめ順。非表示の豆と取扱終了の豆は含めない。受付停止中も含める
 };
 ```
 
 - 項目を足しても型は変わらない。画面は `items` を見て、種類と表示のしかたに合う部品で描く
+- 受付停止中（`accepting` が false）も `products` に豆を含める。画面は `accepting` が false なら豆を出さない。管理画面の未公開の変更と公開の前の変更点は、下書きと公開中のメニューを比べて出すので、豆を抜くと受付を再開する公開で全部の豆が変わったように見えるため（T2-1 で決めた）
 - `doGet` は `_公開データ` の JSON を HTML に埋め込む。画面は埋め込みを使い、ない場合だけ `getCatalog()` を呼ぶ
 
 ### 3.2 placeOrder(reqJson: string): string（OrderResult の JSON）
@@ -507,6 +509,7 @@ type Catalog = {
 ```ts
 type OrderRequest = {
   requestId: string;               // 画面が送信ごとに作る UUID
+  systemVersion: string;           // 画面のシステムのバージョン（`APP_VERSION` のまま。例 1.3.0）
   catalogVersion: string;          // 画面が使っているメニューのバージョン
   name: string; delivery: string; note: string;  // 住所と日時の欄はない（LINE で聞く。§2.10）
   lines: { productId: string; grams: number }[];
@@ -516,11 +519,13 @@ type OrderRequest = {
 type OrderResult =
   | { ok: true; orderNo: string; subtotal: number; shipping: number; total: number; grams: number }
   | { ok: false; code: 'CLOSED' | 'INVALID' | 'SOLD_OUT' | 'LIMIT' | 'BUSY'; message: string; productIds?: string[] }
-  | { ok: false; code: 'CHANGED'; message: string; catalog: Catalog };
+  | { ok: false; code: 'CHANGED'; message: string; catalog: Catalog }
+  | { ok: false; code: 'OUTDATED'; message: string };  // システムのバージョンが違う。画面は再読み込みを促す
 ```
 
 サーバーの処理
 1. `requestId` をキャッシュで探し、あれば前回の結果を返す
+   - その後、ロックを取る前に `systemVersion` をサーバーのシステムのバージョンと比べ、違えば `OUTDATED` を返す（画面のバージョンの確認。`docs/to-be/delivery-flow.md` §5.2）。食い違う画面の注文にロックを使わせないため
 2. `LockService.getScriptLock()` を取る（取れなければ `BUSY`）
 3. キャッシュになければ、DB タブのリクエストID列を TextFinder で探し、あれば前回の結果を返す
 4. 入力を検証する
