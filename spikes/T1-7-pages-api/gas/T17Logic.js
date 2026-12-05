@@ -11,6 +11,7 @@ const T17_RID = /^[A-Za-z0-9-]{16,64}$/;
 const T17_BUILD = /^[A-Za-z0-9]{1,64}$/;
 const T17_MAX = { short: 64, value: 200, detail: 1000 };
 const T17_FIRST_LIMIT_MS = 3000;
+const T17_MAX_FACTS = 50;
 
 const T17_IMPACTS = {
   'P1/読める':
@@ -85,12 +86,13 @@ function t17ParseRequest_(contents) {
 function t17Mask_(text) {
   return String(text)
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '(メール)')
-    .replace(/https?:\/\/([^/\s?#]+)[^\s]*/g, '$1');
+    .replace(/https?:\/\/([^/\s?#"\\<>]+)[^\s"\\<>]*/g, '$1');
 }
 
 // report の事実を検証し、書く行の配列か、拒否の理由を返す。1つでも拒否すれば、行は返さない
 function t17CheckFacts_(facts, receivedAt) {
-  if (!Array.isArray(facts) || facts.length === 0) return { ok: false, error: 'facts-invalid' };
+  if (!Array.isArray(facts) || facts.length === 0 || facts.length > T17_MAX_FACTS)
+    return { ok: false, error: 'facts-invalid' };
   const rows = [];
   for (const f of facts) {
     if (f === null || typeof f !== 'object' || Array.isArray(f))
@@ -312,7 +314,8 @@ function t17Summarize_(rows) {
   }
 
   const failed = page.filter(
-    (r) => r.fact === 'call' && r.value === 'network-error' && r.op !== 'ping-json',
+    (r) =>
+      r.fact === 'call' && r.value === 'network-error' && r.op !== 'ping-json' && r.op !== 'throw',
   );
   if (failed.length === 0)
     results.push(t17Result_('P2-err', '', '該当なし', 'network-error の通信: 0'));
@@ -338,5 +341,24 @@ function t17Summarize_(rows) {
     results.push(t17Result_('P5-entry-missing', '', verdict, 'entry.load の行: ' + missing.length));
   }
 
-  return { build, droppedPageRows, results, timings };
+  // メインのセッションが、シートを見ずに判断できるよう、失敗した通信の詳細を出す
+  const failedCalls = page
+    .filter((r) => r.fact === 'call' && (r.value !== 'ok' || r.op === 'throw'))
+    .map((r) => {
+      const detail = {};
+      for (const k of [
+        'status',
+        'type',
+        'redirected',
+        'host',
+        'contentType',
+        'error',
+        'bodyHead',
+      ]) {
+        if (r.json[k] !== undefined) detail[k] = r.json[k];
+      }
+      return { browser: r.device, op: r.op, n: r.json.n, value: r.value, detail };
+    });
+
+  return { build, droppedPageRows, results, timings, failedCalls };
 }

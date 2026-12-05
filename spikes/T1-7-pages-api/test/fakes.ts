@@ -116,6 +116,8 @@ export function createWorld(opts: Opts = {}) {
       textCols: new Set<number>(),
       valueAt: (row: number, col: number) => s.cells.get(`${row},${col}`) ?? '',
       getName: () => name,
+      getMaxRows: () => 1000,
+      insertRowsAfter: () => {},
       getRange: (a: any, c?: number, nr?: number, nc?: number) => {
         if (typeof a === 'string') {
           const p = parseA1(a);
@@ -169,7 +171,9 @@ export function createWorld(opts: Opts = {}) {
       if (id !== SPREADSHEET_ID) throw new Error('スプレッドシートが見つからない: ' + id);
       return ss;
     },
-    flush: () => {},
+    flush: () => {
+      calls.push('flush');
+    },
     getUi: () => ({
       createMenu: (name: string) => {
         const m = { name, items: [] as [string, string][] };

@@ -217,6 +217,21 @@ describe('ロック', () => {
     expect(write).toBeGreaterThan(wait);
     expect(release).toBeGreaterThan(write);
   });
+  it('書く範囲を書式なしテキストにしてから書き、flush の後にロックを放す', () => {
+    const { w, post } = setup();
+    post({ op: 'ping', rid: RID(1), text: 'a' });
+    const at = (pred: (c: string) => boolean) => w.calls.findIndex(pred);
+    const wait = at((c: string) => c === 'lock.wait');
+    const format = at((c: string) => c.startsWith(`format:${LOG}!`) && c.endsWith(':@'));
+    const write = at(isLogWrite);
+    const flush = at((c: string) => c === 'flush');
+    const release = at((c: string) => c === 'lock.release');
+    expect(wait).toBeGreaterThanOrEqual(0);
+    expect(format).toBeGreaterThan(wait);
+    expect(write).toBeGreaterThan(format);
+    expect(flush).toBeGreaterThan(write);
+    expect(release).toBeGreaterThan(flush);
+  });
   it('report でも、ロックを取って放す', () => {
     const { w, post } = setup();
     post({ op: 'report', facts: [pageFact()] });

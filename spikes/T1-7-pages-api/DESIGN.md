@@ -41,9 +41,9 @@ Issue #88。メインのセッションが書く、検証コードの設計。�
 | P2 doPost が1回だけ動く                               | 1回だけ               | 画面が `ok`、`echo-mismatch`、`not-json`、`http-error` と記録したすべての rid で、サーバーの `received` の行が1つ                                                | 設計書 §3.2 のまま                                                                                                                                                                                                                                                                                                                    |
 |                                                       | 2回以上               | どれかの rid で、`received` の行が2つ以上                                                                                                                        | `placeOrder` の本文に送信ごとの ID を持たせ、サーバーが同じ ID の注文を1回だけ受け付ける。設計書 §3.2 に書き、T4-4 の仕様に入れる                                                                                                                                                                                                     |
 |                                                       | サーバーに行がない    | 画面が `ok` と記録した rid に、`received` の行がない                                                                                                             | ログの書き方を見直し、検証をやり直す                                                                                                                                                                                                                                                                                                  |
-| P2-err 応答を読めなかった通信                         | doPost は動いた       | 画面が `network-error` と記録した rid（`ping-json` を除く）に、`received` の行がある                                                                             | 応答を読めなくても注文が入り得る。お客さんが送り直すと二重になるので、「2回以上」と同じ対応をする                                                                                                                                                                                                                                     |
+| P2-err 応答を読めなかった通信                         | doPost は動いた       | 画面が `network-error` と記録した rid（`ping-json` と `throw` を除く。`throw` は意図して例外を出すので数えない）に、`received` の行がある                        | 応答を読めなくても注文が入り得る。お客さんが送り直すと二重になるので、「2回以上」と同じ対応をする                                                                                                                                                                                                                                     |
 |                                                       | doPost は動かなかった | 同じ rid に、`received` の行がない                                                                                                                               | 送り直しても二重にならない。設計書 §3.2 のまま                                                                                                                                                                                                                                                                                        |
-|                                                       | 該当なし              | `network-error` の通信がない（`ping-json` を除く）                                                                                                               | なし                                                                                                                                                                                                                                                                                                                                  |
+|                                                       | 該当なし              | `network-error` の通信がない（`ping-json` と `throw` を除く）                                                                                                    | なし                                                                                                                                                                                                                                                                                                                                  |
 | P3 例外を捕まえて JSON で返す                         | JSON で読める         | `caught` の通信が `ok`（応答の `ok` が false で、`error` がある）                                                                                                | 設計書 §3.3 のまま（ローダーが例外を捕まえて JSON で返す）                                                                                                                                                                                                                                                                            |
 |                                                       | 読めない              | `caught` の通信が `ok` でない                                                                                                                                    | P1 の「読めない」と同じに扱う                                                                                                                                                                                                                                                                                                         |
 | P3-throw 例外を捕まえないときに返るもの               | HTML が返る           | `throw` の通信が `not-json` か `http-error`（応答は読めたが JSON でない）。status、`Content-Type`、本文の先頭300字を記録する                                     | ローダーがすべての例外を捕まえる決まり（§3.3）を残す。画面の API 層は、JSON として読めない応答を「通信の失敗」と同じに扱う（T5-1）                                                                                                                                                                                                    |
@@ -79,7 +79,9 @@ P5、P5-snap、P5-missing の判定は、ワークフローの `deploy-check.mjs
 
 - 送り元は `server` か `page`
 - 端末、ビルド、rid、操作、事実は、それぞれ64字まで。端末、操作、事実は、決めた一覧の値だけを受け付ける。ビルドは英数字だけ、rid は英数字と `-` の16字以上
-- 値は200字まで、詳細は1000字まで。メールアドレスを伏せ、URL はホスト名だけにする（T1-3 の伏せ方と同じ考え方）
+- 値は200字まで、詳細は1000字まで。メールアドレスを伏せ、URL はホスト名だけにする（T1-3 の伏せ方と同じ考え方）。詳細の JSON は、伏せた後も JSON として読める形を保つ
+- 1回の `report` で送れる事実は50件まで。超えたら拒否する
+- 行を書くときは、書く範囲を書式なしテキストにしてから書き、`SpreadsheetApp.flush()` の後にロックを放す
 - `doPost` は誰でも呼べるので、決めた一覧にない行と、長すぎる値は、行を書かずに拒否する（切って書くのでなく、拒否する）
 
 | 送り元   | 事実           | 操作                                                            | 値                                                                        | 詳細                                                                                                                                                                                                                                                                                          |
@@ -121,7 +123,7 @@ P5、P5-snap、P5-missing の判定は、ワークフローの `deploy-check.mjs
 
 ### 3.3 まとめ（`summary` の応答）
 
-`{build, droppedPageRows, results: [{scenario, browser, verdict, basis, impact}], timings: [{browser, first: {max, median}, later: {median, max}, serverMsMedian}]}`。`verdict` と `impact` は §2 の表の文と同じ。`basis` は判定に使った行の数と、足りない事実。端末の種類に関わらないシナリオ（P2、P2-err、P5-entry-missing）の `browser` は空にする。
+`{build, droppedPageRows, results: [{scenario, browser, verdict, basis, impact}], timings: [{browser, first: {max, median}, later: {median, max}, serverMsMedian}], failedCalls: [{browser, op, n, value, detail}]}`。`failedCalls` は、値が `ok` でない `call` の行の詳細（status、type、redirected、host、contentType、error、bodyHead）と、`throw` の通信の行のすべて。メインのセッションは、シートを見ずに、P1 の「回によって違う」と P3-throw を判断できる。`verdict` と `impact` は §2 の表の文と同じ。`basis` は判定に使った行の数と、足りない事実。端末の種類に関わらないシナリオ（P2、P2-err、P5-entry-missing）の `browser` は空にする。
 
 ## 4. ファイルの構成と関数
 
@@ -142,7 +144,7 @@ P5、P5-snap、P5-missing の判定は、ワークフローの `deploy-check.mjs
 
 ### 4.1 サーバー
 
-一番外側の名前は、`doPost`、`onOpen` と、`t17` で始まり末尾が `_` の関数だけにする（T1-6 とまとめて送るため。§6）。
+一番外側の名前は、`doPost`、`onOpen` と、`t17` で始まり末尾が `_` の関数と、`T17_` で始まる定数だけにする（T1-6 とまとめて送るため。§6）。
 
 | 関数                                | すること                                                                                                                         |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -225,7 +227,7 @@ Web アプリの中では `getActiveSpreadsheet()` が null になる（T1-4）�
 
 ### 5.4 つながり（`wiring.test.ts`）
 
-- `gas/` の一番外側の名前が、README の「入口の一覧」の表と同じ。`doPost`、`onOpen` のほかは、`t17` で始まり末尾が `_`
+- README の「入口の一覧」の表（`doPost`、`onOpen`、`t17Setup_`）が、末尾 `_` でない一番外側の関数とメニューの項目の関数を合わせたものと同じ。ほかの一番外側の名前は、`t17` で始まり末尾が `_` の関数か、`T17_` で始まる定数
 - `gas/` のファイル名が `T17` で始まる（`appsscript.json` を除く）
 - メニューの `addItem` の関数名が、一番外側の関数として存在する
 - 画面とサーバーで、操作の一覧、事実の一覧、端末の種類の一覧、`call` の値の一覧が同じ
@@ -238,7 +240,6 @@ Web アプリの中では `getActiveSpreadsheet()` が null になる（T1-4）�
 - `judgePath`: `present`、`missing-404`、`fallback-html`、`other`（`Content-Type` の違い、バージョンの文字がない）
 - `judgeDeployments`: P5、P5-snap、P5-missing の判定ごとに少なくとも1件
 - `build-pages.mjs` をダミーの URL で一時フォルダに動かし、§4.2 のファイルがそろい、`/v1/index.html` が `./probe.js` を読み込み、`/v1/probe.js` に `v1` とダミーの URL が入っている。`T17_API_URL` が形に合わないと止まる
-- ワークフローの YAML で、`secrets.` が `wrangler-action` の `with` の中にだけ出る。`permissions` が `contents: read` だけ。`uses:` がコミットの ID で固定されている
 
 ## 6. T1-6 とまとめる
 

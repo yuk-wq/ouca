@@ -130,6 +130,19 @@ describe('t17Mask_', () => {
   });
 });
 
+describe('t17Mask_ と JSON', () => {
+  it('JSON の中の URL を伏せても、JSON として読め、ほかの値が残る', () => {
+    const detail = '{"n":1,"ms":500,"bodyHead":"see https://x.example/a?q=1"}';
+    const masked = ctx.t17Mask_(detail);
+    const parsed = JSON.parse(masked);
+    expect(parsed.n).toBe(1);
+    expect(parsed.ms).toBe(500);
+    expect(parsed.bodyHead).toContain('x.example');
+    expect(masked).not.toContain('/a?q=1');
+    expect(JSON.parse(ctx.t17Mask_('{"u":"https://x.example/a","v":1}')).v).toBe(1);
+  });
+});
+
 // ---------------------------------------------------------------- t17CheckFacts_
 
 describe('t17CheckFacts_', () => {
@@ -211,6 +224,11 @@ describe('t17CheckFacts_', () => {
     expect(detail).not.toContain('someone.dummy');
     expect(detail).not.toContain('AKfyDUMMY123');
     expect(detail).toContain('script.google.com');
+  });
+  it('事実は50件まで。51件は拒否する', () => {
+    const many = (n: number) => Array.from({ length: n }, () => fact());
+    expect(check(many(50)).ok).toBe(true);
+    expect(check(many(51)).ok).toBe(false);
   });
   it('facts が配列でないときと、空の配列を拒否する', () => {
     expect(f('t17CheckFacts_')('x', 't').ok).toBe(false);
@@ -343,6 +361,10 @@ describe('P2-err 応答を読めなかった通信', () => {
   it('サーバーの行がなければ「doPost は動かなかった」', () => {
     const rows = [call(SAFARI, RID(1), 'ping', 'network-error')];
     expectVerdict(summarize(rows), 'P2-err', '', 'doPost は動かなかった');
+  });
+  it('throw の network-error は、サーバーに行があっても数えず「該当なし」', () => {
+    const rows = [call(SAFARI, RID(1), 'throw', 'network-error'), server(RID(1), 'throw')];
+    expectVerdict(summarize(rows), 'P2-err', '', '該当なし');
   });
   it('ping-json の network-error は数えず、ほかになければ「該当なし」', () => {
     const rows = [call(SAFARI, RID(1), 'ping-json', 'network-error'), server(RID(1), 'ping-json')];
@@ -486,5 +508,25 @@ describe('P6 応答時間', () => {
   });
   it('1回目の通信がなければ「確認していない」', () => {
     expectVerdict(summarize([later(1, 100)]), 'P6', SAFARI, '確認していない');
+  });
+});
+
+describe('failedCalls', () => {
+  it('値が ok でない call と、throw の通信の詳細を出す', () => {
+    const rows = [
+      ...okCall(SAFARI, 1),
+      call(SAFARI, RID(2), 'ping', 'http-error', { n: 3, status: 500, bodyHead: '<html>' }),
+      call(SAFARI, RID(3), 'throw', 'ok', { n: 4, status: 200 }),
+    ];
+    const failed = summarize(rows).failedCalls;
+    expect(failed).toHaveLength(2);
+    expect(failed[0]).toMatchObject({ browser: SAFARI, op: 'ping', n: 3, value: 'http-error' });
+    expect(failed[0].detail.status).toBe(500);
+    expect(failed[0].detail.bodyHead).toBe('<html>');
+    expect(failed[1]).toMatchObject({ op: 'throw', value: 'ok' });
+  });
+  it('失敗がなければ空の配列', () => {
+    expect(summarize([...okCall(SAFARI, 1)]).failedCalls).toEqual([]);
+    expect(summarize([]).failedCalls).toEqual([]);
   });
 });

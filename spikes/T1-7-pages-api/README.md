@@ -7,6 +7,7 @@ Issue #88。設計は `DESIGN.md`。
 
 ## PC の操作
 
+- Cloudflare の準備が済んでいる（Pages のプロジェクト `ouca-coffee`、本番のブランチは `main`、リポジトリの secrets の `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`）
 1. `npm run push:spike -- T1-7-pages-api` を実行する
 2. スプレッドシートを開き直し、メニュー「T1-7 検証」の「準備」を押して承認する
 3. Apps Script の「デプロイ」から Web アプリのデプロイを作る（実行ユーザーは「自分」、アクセスできるユーザーは「全員」）。既存のデプロイがあれば、新しいバージョンにする。`/exec` で終わる URL を控える
@@ -38,7 +39,6 @@ T1-6 の手順書から参照される節。この節だけで完結する。
 | `doPost`      | Web アプリ（API）           | 画面の `fetch`（誰でも呼べる）      |
 | `onOpen`      | シンプルトリガー            | スプレッドシートを開いたとき        |
 | `t17Setup_`   | メニュー「準備」            | メニュー                            |
-| `t17Summarize_` | 内部の関数（純粋関数）    | `doPost` の `summary`               |
 
 `doPost` は、`DESIGN.md` §3.2 の7つの操作だけを受け付け、決まりに合わない本文は行を書かずに拒否する。
 

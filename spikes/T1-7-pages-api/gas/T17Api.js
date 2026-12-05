@@ -24,12 +24,19 @@ function t17Now_() {
   return new Date().toISOString();
 }
 
-// ロックを取って行を書き、必ず放す
+// ロックを取り、書く範囲を書式なしテキストにして書き、flush の後で必ず放す
 function t17Append_(sheet, rows) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, T17_HEADER.length).setValues(rows);
+    const start = sheet.getLastRow() + 1;
+    const need = start + rows.length - 1;
+    if (need > sheet.getMaxRows())
+      sheet.insertRowsAfter(sheet.getMaxRows(), need - sheet.getMaxRows());
+    const range = sheet.getRange(start, 1, rows.length, T17_HEADER.length);
+    range.setNumberFormat('@');
+    range.setValues(rows);
+    SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
   }

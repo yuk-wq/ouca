@@ -31,10 +31,13 @@ describe('入口の一覧', () => {
     expect(section).not.toBe('');
     expect(listed.length).toBeGreaterThanOrEqual(3);
   });
-  it('末尾 _ でない一番外側の関数は、doPost と onOpen だけで、README の表と同じ', () => {
-    const outer = outerNames.filter((n) => !n.endsWith('_')).sort();
-    expect(outer).toEqual(['doPost', 'onOpen']);
-    expect(listed.filter((n) => !n.endsWith('_')).sort()).toEqual(outer);
+  it('README の表は、末尾 _ でない一番外側の関数とメニューの項目の関数を合わせたものと同じ', () => {
+    ctx.onOpen({});
+    const menu = w.menus.find((m: any) => m.name === MENU_NAME);
+    const fromMenu = menu!.items.map(([, fn]: [string, string]) => fn);
+    const outer = outerNames.filter((n) => !n.endsWith('_'));
+    expect([...new Set([...outer, ...fromMenu])].sort()).toEqual([...listed].sort());
+    expect(outer.sort()).toEqual(['doPost', 'onOpen']);
   });
   it('そのほかの一番外側の名前は、t17 で始まり末尾が _', () => {
     const rest = outerNames.filter((n) => n !== 'doPost' && n !== 'onOpen');
