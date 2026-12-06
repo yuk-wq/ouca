@@ -1,11 +1,10 @@
 // 入口の一覧の決まりの確かめと、一番外側の関数の生成（docs/to-be/design.md §3.3）。
 // 一覧は { name, kind } の配列。kind ごとに、末尾 _ の有無と名前の制限が決まる。
 const KINDS = {
-  webapp: { underscore: false, names: ['doGet'] },
+  webapp: { underscore: false, names: ['doGet', 'doPost'] },
   api: { underscore: false },
-  admin: { underscore: false, names: ['adminCall'] },
-  simpleTrigger: { underscore: false, names: ['onOpen', 'onEdit'] },
-  ownerButton: { underscore: false },
+  admin: { underscore: false, names: ['adminCall', 'adminUpload'] },
+  simpleTrigger: { underscore: false, names: ['onOpen'] },
   ownerMenu: { underscore: true },
   installedTrigger: { underscore: true },
 };
