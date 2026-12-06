@@ -1,0 +1,68 @@
+name: spike-t17-pages
+
+# T1-7 の技術検証。画面を Cloudflare Pages に出し、デプロイの後にパスの検証を行う。
+on:
+  push:
+    branches: [spike/88-T1-7-pages-api]
+    paths:
+      - 'spikes/T1-7-pages-api/**'
+      - '.github/workflows/spike-t17-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spike-t17-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # リポジトリの変数 T17_API_URL が空のときは動かさない
+    if: ${{ vars.T17_API_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: ビルドの ID を決める
+        id: build
+        run: echo "id=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: 画面のファイルを作る（A は v1 だけ、B は v2 だけ、C は v1 と v2）
+        env:
+          T17_API_URL: ${{ vars.T17_API_URL }}
+          T17_BUILD: ${{ steps.build.outputs.id }}
+        run: |
+          node spikes/T1-7-pages-api/build-pages.mjs --out _site/a --versions v1
+          node spikes/T1-7-pages-api/build-pages.mjs --out _site/b --versions v2
+          node spikes/T1-7-pages-api/build-pages.mjs --out _site/c --versions v1,v2
+      - name: A を出す
+        id: deploy-a
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy _site/a --project-name=ouca-coffee --branch=spike-t17
+      - name: B を出す
+        id: deploy-b
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy _site/b --project-name=ouca-coffee --branch=spike-t17
+      - name: C を出す
+        id: deploy-c
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy _site/c --project-name=ouca-coffee --branch=spike-t17
+      - name: デプロイの検証
+        env:
+          DEPLOY_A: ${{ steps.deploy-a.outputs.deployment-url }}
+          DEPLOY_B: ${{ steps.deploy-b.outputs.deployment-url }}
+          DEPLOY_C: ${{ steps.deploy-c.outputs.deployment-url }}
+        run: node spikes/T1-7-pages-api/check-deploy.mjs
