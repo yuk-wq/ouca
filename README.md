@@ -25,22 +25,26 @@ OUCA/
 
 ## コマンド
 
-`npm run dev`、`npm test`、`npm run build`、`npm run push:test` など。内容は `docs/to-be/delivery-flow.md` §6.1。`npm run typecheck` で型、`npm run format:check` で書式を確認する。`push:test` は `.clasp.test.example.json` を `.clasp.test.json` にコピーし、テスト用スクリプトの ID を書いてから使う。
+`npm run dev`、`npm test`、`npm run build`、`npm run push:test` など。内容は `docs/to-be/delivery-flow.md` §6.1。`npm run typecheck` で型、`npm run format:check` で書式を確認する。`push:test` を使う前に、`.clasp.test.example.json` を `.clasp.test.json` にコピーし、テスト用スクリプトの ID を書く。
 
 ## 文書
 
 新設計（`docs/to-be/`）
-- `work-plan.md`: ワークプラン。フェーズ、タスクと担当（Opus / Sonnet）と Issue の対応、依頼文の型、開発者とオーナーに決めてもらうこと。タスクの中身と状態は GitHub の Issue で管理する。作業はここから始める
+- `work-plan.md`
+  - ワークプラン。フェーズ、タスクと担当（Opus / Sonnet）と Issue の対応、依頼文の型、開発者とオーナーに決めてもらうこと。タスクの中身と状態は GitHub の Issue で管理する。作業はここから始める
 - `design.md`: 設計書。シート、API、画面、お気に入りと好みの分析、アイコン
-- `admin-requirements.md`: 管理画面（Web ページ）の要件定義。決まった内容は `design.md` に書き戻してある
-- `delivery-flow.md`: 実装、オーナーへの受け渡し（テンプレートのコピー、リリースの取り込み）、更新とメニューの公開の流れ。開発者は本番のデータに触れない
+- `admin-requirements.md`
+  - 管理画面（Web ページ）の要件定義。決まった内容は `design.md` に書き戻してある
+- `delivery-flow.md`
+  - 実装、オーナーへの受け渡し（テンプレートのコピー、リリースの取り込み）、更新とメニューの公開の流れ。開発者は本番のデータに触れない
 - `spikes.md`: 技術検証（フェーズ1）の結果。確認したこと、結果、設計への影響
 - `glossary.md`: 用語集。各文書の冒頭の「用語」の表の説明の元
 
 現行（`docs/as-is/`）
 - `site-analysis.md`: 現行サイトの仕組みと問題点
 - `data-model.md`: 現行のデータの構成図
-- `requests-to-developer.md`: 現行の開発者への要請（作り直しの方針により、大半は新設計に取り入れた）
+- `requests-to-developer.md`
+  - 現行の開発者への要請（作り直しの方針により、大半は新設計に取り入れた）
 
 作業用（`_work/`）
 - `raw/`: 現行サイトから取得した HTML、メニューデータ、差分、画面
