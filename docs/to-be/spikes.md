@@ -619,6 +619,9 @@ Android、ログインしていないブラウザ、B が既定で A も入っ�
 
 ### 操作の中で分かったこと
 
+- Web アプリの中では、`SpreadsheetApp.getActiveSpreadsheet()` が null になった。検証コードは、準備で保存した ID で `openById` で開いた（`spikes/T1-4-webapp/gas/Code.js` と `spikes/T1-3-sheet-features/gas/Common.js` に同じ処理がある）
+  - 設計への影響: Web アプリの経路は、初期設定で保存した ID で開く。ID がなければ拒否する（設計書 §3.3、§3.4）。メニュー OUCA とトリガーは `getActive()` のままでよい（T1-3）
+  - T1-6（#58）のレビューでも同じ指摘が出た
 - GAS は、送るときの構文の確かめで、文字列の中にそのまま書いた U+2028、U+2029 を受け付けず、「Unexpected token ILLEGAL」で送れなかった。エスケープ（` `）で書く。`spikes/T1-4-webapp/test/wiring.test.ts` で、送るファイルにそのまま書いていないことを確かめる
 - メモ帳に「exec:」の見出しを付けた行ごとアドレス欄に貼ると、Chrome は URL として開かず、Google の検索にかけた。手順書では、見出しを URL と別の行に書く
 
