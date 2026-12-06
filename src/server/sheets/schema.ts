@@ -192,14 +192,14 @@ export const LISTS: ListDef[] = [
   { name: 'icons', column: 'B', builtins: [], sources: [] },
   /** 項目タブのうち、種類が段階評価の項目名。区分けの項目と、並べ替えの対象に使う。 */
   { name: 'scaleItems', column: 'C', builtins: [], sources: [SCALE_ITEM_SOURCE] },
-  /** 組み込みの候補（カテゴリ、デカフェ、お気に入り）に、すべての項目名とグループの名前を足したもの。 */
+  /** 組み込みの候補（カテゴリ、デカフェ、お気に入り）に、すべての項目名と、段階評価の項目のグループの名前を足したもの。 */
   {
     name: 'filterTargets',
     column: 'D',
     builtins: FILTER_BUILTIN_TARGETS,
     sources: [
       { tab: '項目', header: '項目名' },
-      { tab: '項目', header: 'グループ' },
+      { tab: '項目', header: 'グループ', where: SCALE_ITEM_SOURCE.where },
     ],
   },
   /** おすすめ順、価格、新着に、段階評価の項目名を足したもの。 */
@@ -613,6 +613,8 @@ export const DASHBOARD: {
   /** 表と表の間に空ける列の数。 */
   gapColumns: number;
   pendingCount: { label: string; labelCell: string; valueCell: string };
+  /** 最後に更新した日時。A列の、名寄せの確認待ちの件数の下。 */
+  updatedAt: { label: string; labelCell: string; valueCell: string };
   /** 項目名に付けて、人ごとの表の増える列の見出しにする語。有無の項目は列を持たない。 */
   itemHeaderSuffix: { scale: string; choice: string };
 } = {
@@ -635,6 +637,7 @@ export const DASHBOARD: {
   headerRow: 1,
   gapColumns: 1,
   pendingCount: { label: '名寄せの確認待ち', labelCell: 'A1', valueCell: 'A2' },
+  updatedAt: { label: '最後に更新した日時', labelCell: 'A4', valueCell: 'A5' },
   itemHeaderSuffix: { scale: 'の平均', choice: 'の上位' },
 };
 
@@ -839,7 +842,7 @@ export const TABS: TabDef[] = [
         validation: pick({ kind: 'values', values: DISPLAYS }),
         unusedWhen: notFlag,
       }),
-      col('グループ', 'group'),
+      col('グループ', 'group', 'text', { unusedWhen: onlyScale }),
       check('カードに出す', 'onCard', { defaultValue: true }),
       check('詳細に出す', 'onDetail', { defaultValue: true }),
       revCol(),

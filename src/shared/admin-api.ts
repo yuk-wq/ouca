@@ -149,7 +149,11 @@ export type AdminRejection =
   | { ok: false; code: 'DRAFT_CHANGED'; detail: string }
   /** 画面のバージョンの確認で違った。モジュールの操作だけが返す。 */
   | { ok: false; code: 'OUTDATED'; detail: string }
-  /** 入力の誤り。保存先の行が0行、2行以上のときも、この形で返す（validation.md §3）。 */
+  /**
+   * 入力の誤り。保存先の行が0行、2行以上のときも、この形で返す（validation.md §3）。
+   * 名前で探す保存（saveSettings、saveText、saveOptions）の保存先の0行、2行以上と、renameGroup の `to` が項目名か組み込みの候補と同じとき、confirmCustomer の注文の名前が2行以上のときも返す。
+   * 保存の操作で、places が空の誤りがあるときは、保存先の行が0行（画面は再読み込みのボタンを出す。validation.md §3）。
+   */
   | { ok: false; code: 'INVALID'; detail: string; errors: ValidationError[] }
   /** 知らない操作の名前。 */
   | { ok: false; code: 'UNKNOWN_OP'; detail: string }
@@ -170,7 +174,7 @@ export type LoaderRejection = Extract<
 >;
 
 // ---------------------------------------------------------------------------
-// ローダーの処理（細部と名前は仮。T4-7（#32）で決める）
+// ローダーの処理（`result` の名前と細部は、T4-7（#32）と T4-9（#61）で決める）
 // ---------------------------------------------------------------------------
 
 export type LoaderOpMap = {
@@ -280,25 +284,27 @@ export type HomeData = {
   /** 最終公開日時。公開したことがなければ null。 */
   publishedAt: IsoDateTime | null;
   hasUnpublishedChanges: boolean;
-  /** 今週の初日（YYYY-MM-DD。月曜。仮）。 */
+  /** 今週の初日（YYYY-MM-DD。月曜）。 */
   weekStartedOn: string;
+  /** 今週の注文の件数。キャンセルの注文を除く。 */
   weekOrderCount: number;
+  /** 今週の金額。キャンセルの注文を除く。 */
   weekTotal: number;
   /** 状態が「新規」の注文の件数。 */
   newOrderCount: number;
   /** 直近7日の、通知メールの送信の失敗の件数。 */
   notifyFailures7d: number;
-  /** 名寄せの確認待ちの件数。 */
+  /** 名寄せの確認待ちの件数（ダッシュボードにも出す）。 */
   pendingMergeCount: number;
 };
 
-/** 注文の一覧の1件。端末ID と requestId は画面に渡さない。 */
+/** 注文の一覧の1件。端末ID、requestId、お気に入りの豆の ID は画面に渡さない。 */
 export type AdminOrder = Omit<OrderRow, 'requestId' | 'deviceId' | 'favoriteIds'> & {
   lines: Pick<OrderLineRow, 'productName' | 'grams' | 'price100g' | 'lineTotal'>[];
 };
 
 export type DashboardData = {
-  /** 最後に更新した日時。まだ更新していなければ null。 */
+  /** 最後に更新した日時（ダッシュボードタブの A列のセル。schema.ts の `DASHBOARD.updatedAt`）。まだ更新していなければ null。 */
   updatedAt: IsoDateTime | null;
   byProduct: {
     productName: string;
@@ -394,7 +400,7 @@ export type ModuleOpMap = {
     args: { from: string | null; to: string | null; status: OrderStatus | null };
     data: { orders: AdminOrder[]; truncated: boolean };
   };
-  /** 注文の状態の変更。受付番号で探し、更新番号を持たない。 */
+  /** 注文の状態の変更。受付番号で探し、更新番号を持たない。受付番号が見つからないときは BAD_REQUEST。 */
   setOrderStatus: {
     args: { orderNo: string; status: OrderStatus };
     data: { orderNo: string; status: OrderStatus };
@@ -403,7 +409,7 @@ export type ModuleOpMap = {
   getDashboard: { args: Record<string, never>; data: DashboardData };
   refreshDashboard: { args: Record<string, never>; data: DashboardData };
   listCustomers: { args: Record<string, never>; data: { customers: CustomerRow[] } };
-  /** 名寄せの確定。注文の名前で探し、更新番号を持たない。 */
+  /** 名寄せの確定。注文の名前で探し、更新番号を持たない。お客さんタブに0行のときは BAD_REQUEST、2行以上のときは INVALID。 */
   confirmCustomer: {
     args: { orderName: string; mergedName: string; confirmed: boolean };
     data: { customer: CustomerRow };
@@ -420,8 +426,15 @@ export type ModuleOpMap = {
       texts: TextRow[];
     };
   };
+  /**
+   * 項目1行の保存。項目を足すと、豆タブの列を作り（選択式なら選択肢タブの列も作る）、rewrittenTabs に `豆`（と `選択肢`）を入れる。
+   * saveProduct の fields.values にない項目の列には触れない。
+   */
   saveItem: { args: SaveRowArgs<RowFields<ItemRow>>; data: SaveRowData };
-  /** グループの名前の変更。from のグループに属していた項目の行（読んだときの ID と更新番号すべて）が、今と一致するときだけ書き換える。 */
+  /**
+   * グループの名前の変更。from のグループに属していた項目の行（読んだときの ID と更新番号すべて）が、今と一致するときだけ書き換える。
+   * to が空（前後の空白を取り除いて判断）なら BAD_REQUEST、to が項目名か組み込みの候補と同じなら INVALID、既にあるグループの名前ならまとまる（許す）。
+   */
   renameGroup: {
     args: { from: string; to: string; items: RowTarget[] };
     data: { revisions: Record<string, number>; rewrittenTabs: ValidatedTab[] };
@@ -442,7 +455,7 @@ export type ModuleOpMap = {
   deleteBand: { args: RowTarget; data: { id: string } };
   saveFilter: { args: SaveRowArgs<RowFields<FilterRow>>; data: SaveRowData };
   saveSort: { args: SaveRowArgs<RowFields<SortRow>>; data: SaveRowData };
-  /** 文言の保存。場所で探す。text が空なら既定の文言を使う。 */
+  /** 文言の保存。場所で探す（0行、2行以上は INVALID）。text が空なら既定の文言を使う。 */
   saveText: {
     args: { place: string; revision: number; text: string };
     data: { revision: number };

@@ -301,3 +301,12 @@ describe('ローダーとモジュールの取り決め', () => {
     expect(doc).toContain(`\`${DO_GET_PAGE.param}=${DO_GET_PAGE.admin}\``);
   });
 });
+
+describe('シナリオ: 注文の一覧は、端末に結び付く値を返さない', () => {
+  it('モックの注文に、requestId、deviceId、favoriteIds がない', () => {
+    const order = moduleData.listOrders.orders[0];
+    expect(order).toBeDefined();
+    for (const key of ['requestId', 'deviceId', 'favoriteIds'])
+      expect(key in (order ?? {}), key).toBe(false);
+  });
+});
