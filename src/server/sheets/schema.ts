@@ -713,6 +713,10 @@ const revCol = (): ColumnDef =>
 const ITEM_KINDS = ['段階評価', '選択式（単一選択）', '選択式（複数選択）', '有無'] as const;
 const DISPLAYS = ['ドット', '豆アイコン', 'バー', 'チップ'] as const;
 const onlyScale = { field: 'kind', notEqualTo: ['段階評価'] } as const;
+const notFlag = {
+  field: 'kind',
+  notEqualTo: ITEM_KINDS.filter((k) => k !== '有無'),
+} as const;
 
 const KIND_COLOR: Record<TabKind, TabColor> = {
   visible: 'brown',
@@ -833,6 +837,7 @@ export const TABS: TabDef[] = [
       col('大きい側の名前', 'endHigh', 'text', { unusedWhen: onlyScale }),
       col('表示のしかた', 'display', 'text', {
         validation: pick({ kind: 'values', values: DISPLAYS }),
+        unusedWhen: notFlag,
       }),
       col('グループ', 'group'),
       check('カードに出す', 'onCard', { defaultValue: true }),
