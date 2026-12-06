@@ -410,9 +410,11 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       for (const { tab, col } of jsonCols)
         expect(col.validation, `${tab.name}の${col.header}`).toEqual({ type: 'none' });
     });
-    it('列の欄名は、すべて文字列（項目ごとの列を作る形がない）', () => {
-      for (const { tab, col } of allColumns())
-        expect(typeof col.field, `${tab.name}の${col.header}`).toBe('string');
+    it('行の型でオブジェクトの欄（values）を持つ列は、すべて valueType が json', () => {
+      const objectFields = allColumns().filter(({ col }) => col.field === 'values');
+      expect(objectFields.length).toBeGreaterThan(1);
+      for (const { tab, col } of objectFields)
+        expect(col.valueType, `${tab.name}の${col.header}`).toBe('json');
     });
   });
 

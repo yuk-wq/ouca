@@ -43,7 +43,7 @@ export type TabColor = 'brown' | 'gray' | 'blue';
 /** sheet: タブ全体を保護する。headerAndManagedColumns: 見出しの行とスクリプトが管理する列だけを保護する。 */
 export type TabProtection = 'sheet' | 'headerAndManagedColumns' | 'none';
 
-/** json: セルの文字を JSON として読み書きする欄（豆タブの「項目の値」）。 */
+/** json: セルの文字を JSON として読み書きする欄（オブジェクトを持つ欄。豆タブと注文明細の「項目の値」）。 */
 export type ValueType = 'text' | 'integer' | 'boolean' | 'datetime' | 'json';
 
 /** プルダウンの候補の出どころ。 */
@@ -851,7 +851,7 @@ export const TABS: TabDef[] = [
       col('量g', 'grams', 'integer'),
       col('100g価格', 'price100g', 'integer'),
       col('小計', 'lineTotal', 'integer'),
-      col('項目の値', 'values', 'text', { hidden: true }),
+      col('項目の値', 'values', 'json', { hidden: true }),
     ],
   }),
   tab('_公開データ', 'scriptWritten', { table: false, protection: 'sheet' }),

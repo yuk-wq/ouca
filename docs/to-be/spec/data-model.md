@@ -94,7 +94,7 @@
 | 有無 | `true` か `false` | キーを書かない、または `false` |
 
 - セル全体が空のときは `{}` と同じに読む（すべての項目が空）
-- セルの文字が JSON として読めない、または JSON のオブジェクトでないとき、`ProductRow.values` は `{}` にする。公開時の検証は、読む前のセルの文字を使って誤りにする（`validation.md` §2.7。渡し方は T3-3 で決める）。値の形が項目の種類に合わないキーも、読む処理は直さずに渡し、検証が見つける
+- セルの文字が JSON として読めない、または JSON のオブジェクトでないとき、`ProductRow.values` は `{}` にする。公開時の検証は、読む前のセルの文字を使って誤りにする（`validation.md` §2.7。渡し方は T3-3 で決める）。値の形の判定は、検証に渡すセルの文字（`validation.md` §1.1）で行う。`ItemValue` は `number | string[] | boolean | null` なので、`"ナッツ"`、`["ナッツ",1]`、`"true"`、`"4"` のような、項目の種類に合わない値は型で持てない。型に合わない値を読むときの扱いは T3-3（公開時の検証）で決める
 - 項目タブにない ID のキーは、`ProductRow.values` に含めるが、`Catalog` を作るときと、管理画面が読むときは無視する（誤りにしない）
 - 公開時の検証（T3-3、Issue #18）が、必須の空欄、範囲外の値、候補にない値を誤りにする。この文書の例の「誤り」はその検証が見つける値を示すだけ
 
@@ -130,7 +130,7 @@
 
 | 元 | 写し方 |
 |---|---|
-| `ProductRow.values` のキーが、ItemRow の `id` と同じ | キーを、その ItemRow の `item`（項目名）にする。値はそのまま |
+| `ProductRow.values` のキーが、ItemRow の `id` と同じ | キーを、その ItemRow の `name`（項目名）にする。値は、null を種類ごとの空の値（段階評価は null、選択式は `[]`、有無は false）にし、選択式の各文字は前後の空白を取り除く |
 | `ProductRow.values` のキーが、どの ItemRow の `id` とも違う | 含めない（無視する。誤りにしない） |
 | ItemRow にあり、`ProductRow.values` にキーがない | 空の値を入れる。段階評価は null、選択式は `[]`、有無は false（豆ごとにすべての項目を持つ） |
 
@@ -213,8 +213,8 @@
 | `mock/variants/empty.json` | 豆が0件。画面の確認用で、公開できる内容ではない（公開時の検証が止める） |
 | `mock/variants/long-text.json` | お知らせ、案内文、受付停止の文言、豆の名前と説明、絞り込みの名前、候補の名前、文言が長い。お知らせ、案内文、受付停止の文言、豆の説明は、改行、`<b>`、`=SUM(A1)`、先頭の `'` を含む。画面が文字として出すか（タグや数式にならないか）を、手元で確認するため |
 | `mock/variants/item-kinds.json` | 単一選択（産地）と有無（オーガニック）の項目を足した。型は変えていない |
-| `mock/variants/discontinued.json` | 取扱終了の豆とカテゴリがある。`categories`（CategoryRow）、`products`（ProductRow）、そこから作った `catalog` の組 |
-| `mock/variants/hidden.json` | 非表示の豆がある。同じ組の形 |
+| `mock/variants/discontinued.json` | 取扱終了の豆とカテゴリがある。`categories`（CategoryRow）、`items`（ItemRow）、`products`（ProductRow）、そこから作った `catalog` の組。`products[].values` のキーは項目の ID。項目タブにない ID のキーを持つ豆が1件ある（`catalog` には含めない） |
+| `mock/variants/hidden.json` | 非表示の豆がある。同じ組の形（`items` を含む。`products[].values` のキーは項目の ID。項目タブにない ID のキーを持つ豆が1件ある） |
 
 - 味わいの値は現行の `tags` の語から、明らかに当てはまる候補だけを選んだ。候補は フルーティー、柑橘、フローラル、チョコ・ナッツ、はちみつ・キャラメル の5つ。例 「柑橘・爽やか・甘い余韻」は `['柑橘']`、「ナッツ・焼き芋・酸味控えめ」は `['チョコ・ナッツ']`
 - 現行の `desc` は `description`、`price` は豆の `price100g`、`cat` は `category`、`order` は行の順に写した。現行の `order` の欠番（6）は行の順に影響しない。非表示の豆は現行のデータにないので、`hidden.json` にだけ置く
@@ -229,7 +229,7 @@
 | `revision` を読む処理（0以上の整数でなければ 0 として読む）と、保存した行が1以上であることの確認 | T3-3（Issue #18） |
 | 豆の ID を振る処理と、使った ID の記録の持ち方 | 後のタスク（T3 以降） |
 | 範囲外の値などを誤りにする検証 | T3-3（Issue #18） |
-| 豆タブの「項目の値」のセルを `ProductRow.values`（キーは項目の ID）に読む処理。JSON として読めないとき、検証へセルの文字を渡す形 | T3-3（Issue #18）と読む処理 |
+| 豆タブの「項目の値」のセルを `ProductRow.values`（キーは項目の ID）に読む処理。JSON として読めないとき、検証へセルの文字を渡す形。`ItemValue` の型に合わない値（文字、真偽の文字列、数を含む選択式の配列など）を読むときの扱い | T3-3（Issue #18）と読む処理 |
 | `OUTDATED` を返す処理と、画面が再読み込みを促す処理 | T4-4（Issue #29）、T4-7（Issue #32） |
 | getCatalog に systemVersion の引数を足すか（画面のバージョンの確認） | #87 で、確認の対象外と決めた（用語集の「画面のバージョンの確認」。入口のページがシステムのバージョンを送れない） |
 | 公開時の検証の誤りに行番号を出すため、行の型と別に行番号を持つ形 | `docs/to-be/spec/validation.md` §1.1 で決めた（行の型の配列と、同じ添字の行番号の配列）。細部は T3-3（Issue #18） |
