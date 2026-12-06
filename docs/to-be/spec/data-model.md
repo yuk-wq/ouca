@@ -213,7 +213,7 @@
 | `mock/variants/empty.json` | 豆が0件。画面の確認用で、公開できる内容ではない（公開時の検証が止める） |
 | `mock/variants/long-text.json` | お知らせ、案内文、受付停止の文言、豆の名前と説明、絞り込みの名前、候補の名前、文言が長い。お知らせ、案内文、受付停止の文言、豆の説明は、改行、`<b>`、`=SUM(A1)`、先頭の `'` を含む。画面が文字として出すか（タグや数式にならないか）を、手元で確認するため |
 | `mock/variants/item-kinds.json` | 単一選択（産地）と有無（オーガニック）の項目を足した。型は変えていない |
-| `mock/variants/discontinued.json` | 取扱終了の豆とカテゴリがある。`categories`（CategoryRow）、`items`（ItemRow）、`products`（ProductRow）、そこから作った `catalog` の組。`products[].values` のキーは項目の ID。項目タブにない ID のキーを持つ豆が1件ある（`catalog` には含めない） |
+| `mock/variants/discontinued.json` | 取扱終了の豆とカテゴリがある。`categories`（CategoryRow）、`items`（ItemRow）、`products`（ProductRow）、そこから作った `catalog` の組。`products[].values` のキーは項目の ID。キーがない項目を持つ豆が1件ある（`catalog` では種類ごとの空の値） |
 | `mock/variants/hidden.json` | 非表示の豆がある。同じ組の形（`items` を含む。`products[].values` のキーは項目の ID。項目タブにない ID のキーを持つ豆が1件ある） |
 
 - 味わいの値は現行の `tags` の語から、明らかに当てはまる候補だけを選んだ。候補は フルーティー、柑橘、フローラル、チョコ・ナッツ、はちみつ・キャラメル の5つ。例 「柑橘・爽やか・甘い余韻」は `['柑橘']`、「ナッツ・焼き芋・酸味控えめ」は `['チョコ・ナッツ']`
