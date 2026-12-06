@@ -1,0 +1,536 @@
+// 管理画面の手元の確認用のモック。操作ごとの封筒と成功の例、拒否の例、境界の例。
+// 型（src/shared/admin-api.ts）に合うことは、satisfies と npm run typecheck で確認する。
+// 値はダミー。メールアドレスと個人名を含めない。
+import type {
+  AdminRejection,
+  HomeData,
+  LoaderOp,
+  LoaderOpMap,
+  LoaderRequest,
+  ModuleOp,
+  ModuleOpMap,
+  ModuleRequest,
+  ProductFields,
+  PublishChanges,
+  RejectionCode,
+} from '../../src/shared/admin-api';
+import type {
+  BandRow,
+  CategoryRow,
+  CustomerRow,
+  DeliveryRow,
+  FilterRow,
+  ItemRow,
+  OptionColumn,
+  ProductRow,
+  SettingsRow,
+  SortRow,
+  TextRow,
+} from '../../src/shared/types';
+
+const V = '1.3.0';
+
+const product: ProductRow = {
+  id: 'b7k2m9q4x',
+  visible: true,
+  discontinued: false,
+  soldOut: false,
+  isNew: true,
+  category: 'STANDARD',
+  name: 'ケニア',
+  icon: '',
+  emoji: '',
+  tags: '',
+  description: 'ベリーのような酸味',
+  price100g: null,
+  values: { 焙煎度: 5, 味わい: ['柑橘'] },
+  revision: 3,
+};
+const { id: _id, revision: _rev, ...productFields } = product;
+const newProductFields: ProductFields = { ...productFields, name: '新しい豆', visible: false };
+
+const categories: CategoryRow[] = [
+  {
+    id: 'c3h8k2m5p',
+    name: 'STANDARD',
+    price100g: 500,
+    decaf: false,
+    icon: '',
+    description: '',
+    discontinued: false,
+    revision: 1,
+  },
+];
+const deliveries: DeliveryRow[] = [
+  { id: 'd4j7n1q6r', name: '手渡し', fee: 0, description: '', enabled: true, revision: 1 },
+];
+const items: ItemRow[] = [
+  {
+    id: 'i2k9m4p7s',
+    name: '焙煎度',
+    kind: '段階評価',
+    levels: 7,
+    endLow: '浅',
+    endHigh: '深',
+    display: 'ドット',
+    group: '',
+    onCard: true,
+    onDetail: true,
+    revision: 1,
+  },
+];
+const optionColumns: OptionColumn[] = [
+  { item: '味わい', options: ['柑橘', 'ナッツ'], revision: 2 },
+];
+const bands: BandRow[] = [
+  { id: 'a5m8q2t6w', item: '焙煎度', name: '浅め', from: 1, to: 2, revision: 1 },
+];
+const filters: FilterRow[] = [
+  { id: 'f6n3r9u2x', label: 'デカフェのみ', target: 'デカフェ', enabled: true, revision: 1 },
+];
+const sorts: SortRow[] = [
+  {
+    id: 's7p4t1w8y',
+    label: 'おすすめ順',
+    target: 'おすすめ順',
+    direction: '',
+    enabled: true,
+    revision: 1,
+  },
+];
+const texts: TextRow[] = [{ place: '見出し', text: '', revision: 1 }];
+const settings: SettingsRow = {
+  accepting: true,
+  closedMessage: '現在、ご注文の受付を停止しています。',
+  notice: '',
+  guide: '',
+  maxTypes: 3,
+  maxTotalGrams: 450,
+  minGrams: 100,
+  maxGramsPerItem: 300,
+  stepGrams: 50,
+  gramsPerCup: 15,
+  favoritesEnabled: true,
+  aggregationPeriod: '全期間',
+  notifyEmail: '',
+  revisions: {
+    accepting: 1,
+    closedMessage: 1,
+    notice: 1,
+    guide: 1,
+    maxTypes: 1,
+    maxTotalGrams: 1,
+    minGrams: 1,
+    maxGramsPerItem: 1,
+    stepGrams: 1,
+    gramsPerCup: 1,
+    favoritesEnabled: 1,
+    aggregationPeriod: 1,
+    notifyEmail: 1,
+  },
+};
+const customer: CustomerRow = {
+  orderName: '佐藤花子',
+  mergedName: '佐藤',
+  confirmed: true,
+  reason: '同じ端末から「佐藤」の注文あり',
+  firstOrderedAt: '2026-12-05T10:00:00+09:00',
+  orderCount: 1,
+};
+const home: HomeData = {
+  systemVersion: V,
+  draftAccepting: true,
+  publishedAccepting: true,
+  publishedAt: '2026-11-21T09:00:00+09:00',
+  hasUnpublishedChanges: true,
+  weekStartedOn: '2026-11-30',
+  weekOrderCount: 4,
+  weekTotal: 6200,
+  newOrderCount: 2,
+  notifyFailures7d: 0,
+  pendingMergeCount: 1,
+};
+const changes: PublishChanges = {
+  firstPublish: false,
+  nowVisible: [{ id: 'b7k2m9q4x', name: 'ケニア' }],
+  nowHidden: [],
+  nowSoldOut: [],
+  noLongerSoldOut: [],
+  priceChanges: [{ kind: 'category', name: 'STANDARD', before: 500, after: 550 }],
+  accepting: null,
+  otherChanged: false,
+};
+const dashboard = {
+  updatedAt: '2026-12-06T09:00:00+09:00',
+  byProduct: [{ productName: 'ケニア', grams: 400, buyers: 3, repeatBuyers: 1, hearts: 2 }],
+  byWeek: [{ weekStartedOn: '2026-11-30', orderCount: 4, total: 6200, grams: 1200 }],
+  byPerson: [
+    {
+      name: '佐藤',
+      orderCount: 4,
+      lastOrderedOn: '2026-12-05',
+      grams: 800,
+      topProducts: ['ケニア'],
+      favorites: ['ケニア'],
+      scaleAverages: { 焙煎度: 4.2 },
+      choiceTops: { 味わい: [{ option: '柑橘', percent: 60 }] },
+    },
+  ],
+  pendingMergeCount: 1,
+};
+const HASH = 'a3f1c9d2e7b84a5069d1c2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d';
+const saved = { id: 'b7k2m9q4x', revision: 4, rewrittenTabs: [] };
+const order = {
+  status: '新規' as const,
+  orderNo: '261205-01',
+  receivedAt: '2026-12-05T10:00:00+09:00',
+  name: '佐藤',
+  delivery: '手渡し',
+  subtotal: 1500,
+  shipping: 0,
+  total: 1500,
+  grams: 300,
+  summary: 'ケニア 300g',
+  favoriteNames: ['ケニア'],
+  note: '',
+  lines: [{ productName: 'ケニア', grams: 300, price100g: 500, lineTotal: 1500 }],
+};
+const none = {} as Record<string, never>;
+
+// ---------------------------------------------------------------------------
+// ローダーの処理（封筒は systemVersion を持たない）
+// ---------------------------------------------------------------------------
+
+export const loaderRequests = {
+  getSystemVersion: { op: 'getSystemVersion', args: none },
+  checkSystemUpdate: { op: 'checkSystemUpdate', args: none },
+  applySystemUpdate: { op: 'applySystemUpdate', args: { expectedVersion: '1.4.0' } },
+  rollbackSystem: { op: 'rollbackSystem', args: none },
+} satisfies { [K in LoaderOp]: LoaderRequest<K> };
+
+export const loaderData = {
+  getSystemVersion: {
+    systemVersion: V,
+    activeSlot: 'A',
+    canRollback: false,
+    usingInitialCode: false,
+    lastUpdatedAt: null,
+    stoppedAt: null,
+  },
+  checkSystemUpdate: {
+    result: 'available',
+    latestVersion: '1.4.0',
+    notes: '絞り込みの見た目を変更しました',
+  },
+  applySystemUpdate: { result: 'updated', version: '1.4.0' },
+  rollbackSystem: { result: 'rolledBack', version: V },
+} satisfies { [K in LoaderOp]: LoaderOpMap[K]['data'] };
+
+// ---------------------------------------------------------------------------
+// モジュールの操作（封筒は systemVersion を持つ）
+// ---------------------------------------------------------------------------
+
+export const moduleRequests = {
+  getHome: { op: 'getHome', systemVersion: V, args: none },
+  listProducts: { op: 'listProducts', systemVersion: V, args: none },
+  saveProduct: {
+    op: 'saveProduct',
+    systemVersion: V,
+    args: { id: 'b7k2m9q4x', revision: 3, fields: productFields },
+  },
+  setProductFlags: {
+    op: 'setProductFlags',
+    systemVersion: V,
+    args: { id: 'b7k2m9q4x', revision: 3, flags: { soldOut: true } },
+  },
+  getSettings: { op: 'getSettings', systemVersion: V, args: none },
+  saveSettings: {
+    op: 'saveSettings',
+    systemVersion: V,
+    args: { changes: { accepting: { value: false, revision: 1 } } },
+  },
+  saveCategory: {
+    op: 'saveCategory',
+    systemVersion: V,
+    args: {
+      id: 'c3h8k2m5p',
+      revision: 1,
+      fields: {
+        name: 'STANDARD',
+        price100g: 550,
+        decaf: false,
+        icon: '',
+        description: '',
+        discontinued: false,
+      },
+    },
+  },
+  saveDelivery: {
+    op: 'saveDelivery',
+    systemVersion: V,
+    args: {
+      id: null,
+      revision: null,
+      fields: { name: '郵送', fee: 300, description: '', enabled: true },
+    },
+  },
+  reorderRows: {
+    op: 'reorderRows',
+    systemVersion: V,
+    args: {
+      tab: '豆',
+      before: [
+        { id: 'b7k2m9q4x', revision: 3 },
+        { id: 'b3n8x1c5d', revision: 1 },
+      ],
+      after: ['b3n8x1c5d', 'b7k2m9q4x'],
+    },
+  },
+  previewPublish: { op: 'previewPublish', systemVersion: V, args: none },
+  publish: { op: 'publish', systemVersion: V, args: { draftHash: HASH } },
+  listOrders: {
+    op: 'listOrders',
+    systemVersion: V,
+    args: { from: null, to: null, status: null },
+  },
+  setOrderStatus: {
+    op: 'setOrderStatus',
+    systemVersion: V,
+    args: { orderNo: '261205-01', status: '確認済み' },
+  },
+  getDashboard: { op: 'getDashboard', systemVersion: V, args: none },
+  refreshDashboard: { op: 'refreshDashboard', systemVersion: V, args: none },
+  listCustomers: { op: 'listCustomers', systemVersion: V, args: none },
+  confirmCustomer: {
+    op: 'confirmCustomer',
+    systemVersion: V,
+    args: { orderName: '佐藤花子', mergedName: '佐藤', confirmed: true },
+  },
+  getDisplaySettings: { op: 'getDisplaySettings', systemVersion: V, args: none },
+  saveItem: {
+    op: 'saveItem',
+    systemVersion: V,
+    args: {
+      id: null,
+      revision: null,
+      fields: {
+        name: '甘味',
+        kind: '段階評価',
+        levels: 5,
+        endLow: '弱',
+        endHigh: '強',
+        display: '豆アイコン',
+        group: '味のバランス',
+        onCard: false,
+        onDetail: true,
+      },
+    },
+  },
+  saveOptions: {
+    op: 'saveOptions',
+    systemVersion: V,
+    args: { item: '味わい', revision: 2, options: ['柑橘', 'ナッツ', 'チョコ'] },
+  },
+  saveBand: {
+    op: 'saveBand',
+    systemVersion: V,
+    args: {
+      id: 'a5m8q2t6w',
+      revision: 1,
+      fields: { item: '焙煎度', name: '浅め', from: 1, to: 3 },
+    },
+  },
+  deleteBand: { op: 'deleteBand', systemVersion: V, args: { id: 'a5m8q2t6w', revision: 1 } },
+  saveFilter: {
+    op: 'saveFilter',
+    systemVersion: V,
+    args: {
+      id: 'f6n3r9u2x',
+      revision: 1,
+      fields: { label: 'デカフェのみ', target: 'デカフェ', enabled: false },
+    },
+  },
+  saveSort: {
+    op: 'saveSort',
+    systemVersion: V,
+    args: {
+      id: null,
+      revision: null,
+      fields: { label: '価格が安い順', target: '価格', direction: '小さい順', enabled: true },
+    },
+  },
+  saveText: {
+    op: 'saveText',
+    systemVersion: V,
+    args: { place: '見出し', revision: 1, text: 'COFFEE MENU' },
+  },
+} satisfies { [K in ModuleOp]: ModuleRequest<K> };
+
+export const moduleData = {
+  getHome: home,
+  listProducts: { products: [product], items, optionColumns, categories },
+  saveProduct: saved,
+  setProductFlags: { ...saved, revision: 4 },
+  getSettings: { settings, categories, deliveries },
+  saveSettings: { revisions: { accepting: 2 } },
+  saveCategory: { id: 'c3h8k2m5p', revision: 2, rewrittenTabs: ['豆'] },
+  saveDelivery: { id: 'd5k8p2s7t', revision: 1, rewrittenTabs: [] },
+  reorderRows: { order: ['b3n8x1c5d', 'b7k2m9q4x'] },
+  previewPublish: { draftHash: HASH, changes },
+  publish: {
+    publishedAt: '2026-12-06T10:00:00+09:00',
+    catalogVersion: '20261206-1000',
+    productCount: 8,
+  },
+  listOrders: { orders: [order], truncated: false },
+  setOrderStatus: { orderNo: '261205-01', status: '確認済み' },
+  getDashboard: dashboard,
+  refreshDashboard: dashboard,
+  listCustomers: { customers: [customer] },
+  confirmCustomer: { customer },
+  getDisplaySettings: { items, optionColumns, bands, filters, sorts, texts },
+  saveItem: { id: 'i8q3t6w9z', revision: 1, rewrittenTabs: [] },
+  saveOptions: { revision: 3, rewrittenTabs: [] },
+  saveBand: { id: 'a5m8q2t6w', revision: 2, rewrittenTabs: [] },
+  deleteBand: { id: 'a5m8q2t6w' },
+  saveFilter: { id: 'f6n3r9u2x', revision: 2, rewrittenTabs: [] },
+  saveSort: { id: 's9r2v5y8b', revision: 1, rewrittenTabs: [] },
+  saveText: { revision: 2 },
+} satisfies { [K in ModuleOp]: ModuleOpMap[K]['data'] };
+
+// ---------------------------------------------------------------------------
+// 拒否の例。理由ごとに1つ以上
+// ---------------------------------------------------------------------------
+
+export const rejections: { [C in RejectionCode]: (AdminRejection & { code: C })[] } = {
+  NOT_OWNER: [{ ok: false, code: 'NOT_OWNER', detail: 'owner check failed' }],
+  CONFLICT: [
+    {
+      ok: false,
+      code: 'CONFLICT',
+      detail: 'revision changed before save',
+      currentRevisions: { b7k2m9q4x: 4 },
+    },
+    {
+      ok: false,
+      code: 'CONFLICT',
+      detail: 'setting revision changed before save',
+      currentRevisions: { 受付中: 2 },
+    },
+  ],
+  BUSY: [{ ok: false, code: 'BUSY', detail: 'lock not acquired' }],
+  DRAFT_CHANGED: [{ ok: false, code: 'DRAFT_CHANGED', detail: 'draft hash differs' }],
+  OUTDATED: [{ ok: false, code: 'OUTDATED', detail: 'screen 1.2.0, server 1.3.0' }],
+  INVALID: [
+    {
+      ok: false,
+      code: 'INVALID',
+      detail: 'validation errors',
+      errors: [
+        {
+          tab: '豆',
+          places: [{ row: 5, rowId: 'b7k2m9q4x' }],
+          column: '焙煎度',
+          message: '豆 5行目『ケニア』焙煎度が空です',
+        },
+      ],
+    },
+    {
+      ok: false,
+      code: 'INVALID',
+      detail: 'target row not found',
+      errors: [
+        {
+          tab: '豆',
+          places: [],
+          column: null,
+          message:
+            '保存できませんでした。保存先の行が豆タブに見つかりません。画面を再読み込みして、もう一度操作してください。',
+        },
+      ],
+    },
+  ],
+  UNKNOWN_OP: [{ ok: false, code: 'UNKNOWN_OP', detail: 'op not in list' }],
+  BAD_REQUEST: [{ ok: false, code: 'BAD_REQUEST', detail: 'argument is not a JSON string' }],
+};
+
+// ---------------------------------------------------------------------------
+// 境界の例
+// ---------------------------------------------------------------------------
+
+export const boundaries = {
+  /** 豆が0件。 */
+  noProducts: {
+    ok: true,
+    data: { products: [], items: [], optionColumns: [], categories: [] },
+  } satisfies { ok: true; data: ModuleOpMap['listProducts']['data'] },
+  /** 空欄。説明と100g価格が空の豆を保存する。価格の空欄はカテゴリの価格を使う。 */
+  blankFields: {
+    op: 'saveProduct',
+    systemVersion: V,
+    args: {
+      id: null,
+      revision: null,
+      fields: { ...newProductFields, description: '', tags: '', price100g: null, values: {} },
+    },
+  } satisfies ModuleRequest<'saveProduct'>,
+  /** 新しい豆の保存。表示しない状態で保存され、豆の ID と更新番号を返す。 */
+  createdProduct: {
+    ok: true,
+    data: { id: 'b4h7k1n6q', revision: 1, rewrittenTabs: [] },
+  } satisfies {
+    ok: true;
+    data: ModuleOpMap['saveProduct']['data'];
+  },
+  /** 先に別の保存があった。更新番号が3から4に変わっていた。 */
+  conflict: rejections.CONFLICT[0]!,
+  /** 注文が0件。 */
+  noOrders: { ok: true, data: { orders: [], truncated: false } } satisfies {
+    ok: true;
+    data: ModuleOpMap['listOrders']['data'];
+  },
+  /** 初めての公開。公開中のメニューがない。 */
+  firstPublish: {
+    ok: true,
+    data: {
+      draftHash: HASH,
+      changes: {
+        firstPublish: true,
+        nowVisible: [{ id: 'b7k2m9q4x', name: 'ケニア' }],
+        nowHidden: [],
+        nowSoldOut: [],
+        noLongerSoldOut: [],
+        priceChanges: [],
+        accepting: { before: null, after: true },
+        otherChanged: true,
+      },
+    },
+  } satisfies { ok: true; data: ModuleOpMap['previewPublish']['data'] },
+  /** 変更点が何もない確認。 */
+  noChanges: {
+    ok: true,
+    data: {
+      draftHash: HASH,
+      changes: {
+        firstPublish: false,
+        nowVisible: [],
+        nowHidden: [],
+        nowSoldOut: [],
+        noLongerSoldOut: [],
+        priceChanges: [],
+        accepting: null,
+        otherChanged: false,
+      },
+    },
+  } satisfies { ok: true; data: ModuleOpMap['previewPublish']['data'] },
+  /** 戻す先がない（テンプレートのコピーの直後など）。 */
+  nothingToRollBack: {
+    ok: true,
+    data: { result: 'nothingToRollBack' },
+  } satisfies { ok: true; data: LoaderOpMap['rollbackSystem']['data'] },
+  /** 更新の照合で違った。 */
+  updateMismatch: {
+    ok: true,
+    data: { result: 'mismatch', expectedVersion: '1.4.0', fetchedVersion: '1.3.0' },
+  } satisfies { ok: true; data: LoaderOpMap['applySystemUpdate']['data'] },
+};
