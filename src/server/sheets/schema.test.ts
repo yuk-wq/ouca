@@ -482,9 +482,9 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     it('候補は、同じ値を最初の1つだけ残し、空欄を除く', () => {
       const rows: HeaderRows = {
         項目: byHeader('項目', [
-          { name: 'x', group: 'G' },
-          { name: 'y', group: 'G' },
-          { name: 'z', group: '' },
+          { name: 'x', kind: '段階評価', group: 'G' },
+          { name: 'y', kind: '段階評価', group: 'G' },
+          { name: 'z', kind: '段階評価', group: '' },
         ]),
       };
       expect(candidates(getList('filterTargets'), rows)).toEqual([
@@ -498,8 +498,8 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     it('組み込みと同じ値は、集めた値から除き、組み込みの1つだけを残す', () => {
       const rows: HeaderRows = {
         項目: byHeader('項目', [
-          { name: 'デカフェ', group: '' },
-          { name: 'x', group: 'お気に入り' },
+          { name: 'デカフェ', kind: '段階評価', group: '' },
+          { name: 'x', kind: '段階評価', group: 'お気に入り' },
         ]),
       };
       expect(candidates(getList('filterTargets'), rows)).toEqual([
@@ -517,6 +517,22 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         ],
       };
       expect(candidates(getList('categories'), rows)).toEqual(['A', 'B', 'D']);
+    });
+    it('絞り込みの候補のグループの名前は、段階評価の項目の行からだけ取る（項目名は種類を問わない）', () => {
+      const rows: HeaderRows = {
+        項目: byHeader('項目', [
+          { name: 'x', kind: '段階評価', group: 'G1' },
+          { name: 'y', kind: '選択式（複数選択）', group: 'G2' },
+          { name: 'z', kind: '有無', group: 'G3' },
+        ]),
+      };
+      expect(candidates(getList('filterTargets'), rows)).toEqual([
+        ...getList('filterTargets').builtins,
+        'x',
+        'y',
+        'z',
+        'G1',
+      ]);
     });
     it('値は前後の空白（全角を含む）を取り除いて比べ、空白だけの値は候補に入れない', () => {
       const rows: HeaderRows = {
@@ -747,6 +763,25 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     it('項目が増えても、豆ごとと週ごとの表の位置は動かない', () => {
       const cols = (items: ItemRow[]) => dashboardTables(items).map((x) => x.firstColumn);
       expect(cols([mkItem(), mkItem(), mkItem()])).toEqual(cols([]));
+    });
+    it('最後に更新した日時は A列で、名寄せの確認待ちの件数の下にあり、ほかのセルと表に重ならない', () => {
+      const parse = (cell: string): { col: string; row: number } => {
+        const m = /^([A-Z]+)(\d+)$/.exec(cell);
+        if (!m) throw new Error(`セルの形が違う: ${cell}`);
+        return { col: m[1] ?? '', row: Number(m[2]) };
+      };
+      const { pendingCount, updatedAt } = DASHBOARD;
+      const cells = [
+        pendingCount.labelCell,
+        pendingCount.valueCell,
+        updatedAt.labelCell,
+        updatedAt.valueCell,
+      ];
+      expect(new Set(cells).size).toBe(cells.length);
+      for (const c of cells) expect(parse(c).col).toBe(DASHBOARD.pendingCountColumn);
+      expect(parse(updatedAt.labelCell).row).toBeGreaterThan(parse(pendingCount.valueCell).row);
+      expect(parse(updatedAt.valueCell).row).toBeGreaterThan(parse(updatedAt.labelCell).row);
+      expect(updatedAt.label.length).toBeGreaterThan(0);
     });
     it('グラフの範囲は列全体', () => {
       expect(DASHBOARD.chartRange).toBe('wholeColumn');
@@ -1171,6 +1206,13 @@ describe('T2-2 スプレッドシート構成の定義', () => {
           field: 'kind',
           notEqualTo: ['段階評価'],
         });
+    });
+    it('項目のグループは、段階評価でないときだけ使わない欄になる（グループは段階評価の項目にだけ付ける）', () => {
+      const { unusedWhen } = getCol('項目', 'グループ');
+      expect(unusedWhen?.field).toBe('kind');
+      const kinds = dropdownValues('項目', '種類');
+      const used = kinds.filter((k) => unusedWhen?.notEqualTo.includes(k));
+      expect(used).toEqual(['段階評価']);
     });
     it('使わない欄の条件に書いた値は、見る欄のプルダウンの候補にある', () => {
       for (const { tab, col } of allColumns()) {
