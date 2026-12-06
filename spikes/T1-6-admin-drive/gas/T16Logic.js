@@ -65,7 +65,8 @@ const T16_IMPACTS = {
     'D1 が「作れない」なら、高度なサービスの Drive をマニフェストに入れる（テンプレートの後に足せない。設計書 §3.4）。D1 と D2 がどちらも「作れない」なら、ドライブ全体の許可を入れるか、写真をあきらめるかを、論点として開発者に報告する',
   'D2/作れない': '同上',
   'D-share/公開できる': 'D3 の公開リンクの方法を使える',
-  'D-share/公開できない': 'D3 の公開リンクの方法は使えない。写真は API で返す方法だけになる',
+  'D-share/公開できない':
+    'D3 の公開リンクの方法は使えない。写真は API で返す方法（`data`）だけになる',
   'D3/公開リンクで出せる':
     '写真は、その方法の URL を画面の `img` に入れて出す。参照元を送らない形（`referrerpolicy="no-referrer"`）でも出せたかを記録し、Cloudflare Pages の画面から読むときの設定にする。設計書 §4、§4.4 に書く',
   'D3/API で返せば出せる':
@@ -162,6 +163,8 @@ function t16ExtractFileId_(text) {
 // 権限がないことを表す例外は denied。文言の見本はテストの中にある。本物の文言は D4 の確認で分かる
 function t16ErrorKind_(message) {
   const m = String(message);
+  // その方法そのものを呼ぶ許可がない例外は、ファイルの権限の問題ではないので error
+  if (/Required permissions/.test(m)) return 'error';
   if (
     /do not have permission|insufficient authentication scopes|access denied|file not found|not found/i.test(
       m,
@@ -186,6 +189,13 @@ function t16ErrText_(name, message) {
   return t16Mask_(text)
     .replace(/[A-Za-z0-9_-]{20,}/g, (tok) => (/[0-9_]/.test(tok) ? '(id)' : tok))
     .slice(0, 300);
+}
+
+// 先頭が PNG の印と一致するか（バイトは符号つきでもよい）
+function t16IsPng_(bytes) {
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (!bytes || bytes.length < sig.length) return false;
+  return sig.every((b, i) => (bytes[i] & 255) === b);
 }
 
 // 高度なサービスの Drive.Files.get(id, {alt: 'media'}) の戻り値（Blob でも文字列でも）を、バイトの配列にする
@@ -441,11 +451,12 @@ function t16Summarize_(rows) {
     results.push(t16Result_('G1', '/dev か空', '種類: ' + first.value));
   else results.push(t16Result_('G1', 'ほかの形', '種類: ' + first.value));
 
-  const noneVisit = visits.find((v) => v.c === 'none' && v.dep);
+  // 2つ目の訪問: c が none の訪問のうち、doget の印が1つ目と違う最初の訪問
+  const noneVisit = first
+    ? visits.find((v) => v.c === 'none' && v.dep && v.dep !== first.json.dep)
+    : undefined;
   if (!first || !noneVisit)
-    results.push(t16Unknown_('G2', '1つ目の menu の行と、c が none の訪問の印'));
-  else if (noneVisit.dep === first.json.dep)
-    results.push(t16Unknown_('G2', 'c が none の訪問の印が1つ目と違うこと'));
+    results.push(t16Unknown_('G2', '1つ目の menu の行と、印が1つ目と違う c が none の訪問'));
   else {
     const after = menus.find((r) => used.indexOf(r) > noneVisit.depIndex);
     if (!after) results.push(t16Unknown_('G2', 'c が none の訪問の後の menu の行'));
@@ -492,9 +503,14 @@ function t16Summarize_(rows) {
   const targets = visits.filter(
     (v) => v.c === 'b' || v.device === 'ios-safari' || v.device === 'ios-line',
   );
-  if (photos.length === 0) results.push(t16Unknown_('D3', 'photo の行'));
-  else if (targets.length === 0)
-    results.push(t16Unknown_('D3', 'c が b か、端末 ios-safari、ios-line の訪問の行'));
+  const missingD3 = [];
+  if (!targets.some((v) => v.c === 'b')) missingD3.push('c が b の訪問');
+  if (!targets.some((v) => v.device === 'ios-safari')) missingD3.push('端末 ios-safari の訪問');
+  if (!targets.some((v) => v.device === 'ios-line')) missingD3.push('端末 ios-line の訪問');
+  const noPhoto = targets.filter((v) => !photos.some((r) => r.vid === v.vid));
+  if (noPhoto.length > 0) missingD3.push('photo の行がない対象の訪問 ' + noPhoto.length + ' 件');
+  if (photos.length === 0) missingD3.push('photo の行');
+  if (missingD3.length > 0) results.push(t16Unknown_('D3', missingD3.join('、')));
   else {
     const works = (method) =>
       targets.every((v) =>

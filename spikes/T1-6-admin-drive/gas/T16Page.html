@@ -53,6 +53,7 @@
         <li>LINE の中で開いた場合は、Safari か Chrome で開き直してください</li>
       </ul>
     </div>
+    <div id="errtext"></div>
     <div id="photos"></div>
     <div id="done"></div>
     <script>
@@ -112,6 +113,10 @@
       function fact(name, value, detail) {
         return { fact: name, value: value, detail: detail || '' };
       }
+      // 失敗の文言を画面にも出す（開発者が控えられる）
+      function showError(err) {
+        el('errtext').textContent = err && err.message ? err.message : String(err);
+      }
       function showGuidance() {
         el('guidance').style.display = 'block';
       }
@@ -139,6 +144,7 @@
           },
           function (err) {
             var timedOut = err && err.message === 'timeout';
+            if (!timedOut) showError(err);
             el('status').textContent = timedOut
               ? '応答がありませんでした'
               : '呼び出しに失敗しました';
@@ -183,69 +189,62 @@
         return 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(id);
       }
 
-      function photosOf(file, id) {
+      function photoFact(file, method, referrer, r) {
+        facts.push(
+          fact(
+            'photo',
+            r.result,
+            JSON.stringify({ file: file, method: method, referrer: referrer, width: r.width }),
+          ),
+        );
+      }
+
+      // 公開できたファイルの ID があるときだけ、公開リンクの方法を試す
+      function linkJobs(file, id) {
         var jobs = [];
         ['lh3', 'thumbnail', 'uc'].forEach(function (method) {
           ['default', 'none'].forEach(function (referrer) {
             jobs.push(
               loadImage(photoUrl(method, id), referrer).then(function (r) {
-                facts.push(
-                  fact(
-                    'photo',
-                    r.result,
-                    JSON.stringify({
-                      file: file,
-                      method: method,
-                      referrer: referrer,
-                      width: r.width,
-                    }),
-                  ),
-                );
+                photoFact(file, method, referrer, r);
               }),
             );
           });
         });
-        jobs.push(
-          withTimeout(callPhoto(JSON.stringify({ file: file })), PHOTO_TIMEOUT_MS)
-            .then(
-              function (raw) {
-                var res = null;
-                try {
-                  res = JSON.parse(raw);
-                } catch (e) {
-                  res = null;
-                }
-                if (!res || res.ok !== true || typeof res.data !== 'string')
-                  return { result: 'error', width: 0 };
-                return loadImage(res.data, 'default');
-              },
-              function (err) {
-                return { result: err && err.message === 'timeout' ? 'timeout' : 'error', width: 0 };
-              },
-            )
-            .then(function (r) {
-              facts.push(
-                fact(
-                  'photo',
-                  r.result,
-                  JSON.stringify({
-                    file: file,
-                    method: 'data',
-                    referrer: 'default',
-                    width: r.width,
-                  }),
-                ),
-              );
-            }),
-        );
         return jobs;
+      }
+
+      // data の方法は、作れたファイルの種類ごとに試す。サーバーが返さなければ試さない（行を書かない）
+      function dataJob(file) {
+        return withTimeout(callPhoto(JSON.stringify({ file: file })), PHOTO_TIMEOUT_MS).then(
+          function (raw) {
+            var res = null;
+            try {
+              res = JSON.parse(raw);
+            } catch (e) {
+              res = null;
+            }
+            if (!res || res.ok !== true || typeof res.data !== 'string') return null;
+            return loadImage(res.data, 'default').then(function (r) {
+              photoFact(file, 'data', 'default', r);
+            });
+          },
+          function (err) {
+            if (err && err.message === 'timeout') {
+              photoFact(file, 'data', 'default', { result: 'timeout', width: 0 });
+            }
+            return null;
+          },
+        );
       }
 
       function run() {
         report([fact('ua', '', navigator.userAgent.slice(0, 200))]).catch(function () {});
         var jobs = [checkAdmin()];
-        if (d.fileDriveapp) jobs = jobs.concat(photosOf('driveapp', d.fileDriveapp));
-        if (d.fileAdvanced) jobs = jobs.concat(photosOf('advanced', d.fileAdvanced));
+        if (d.fileDriveapp) jobs = jobs.concat(linkJobs('driveapp', d.fileDriveapp));
+        if (d.fileAdvanced) jobs = jobs.concat(linkJobs('advanced', d.fileAdvanced));
+        jobs.push(dataJob('driveapp'));
+        jobs.push(dataJob('advanced'));
         Promise.all(jobs)
           .then(function () {
             return withTimeout(report(facts), ADMIN_TIMEOUT_MS);
@@ -260,8 +259,9 @@
               }
               el('done').textContent = res && res.ok === true ? '完了' : '送れませんでした';
             },
-            function () {
+            function (err) {
               el('done').textContent = '送れませんでした';
+              showError(err);
             },
           );
       }

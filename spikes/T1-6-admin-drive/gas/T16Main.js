@@ -4,7 +4,7 @@
 
 const T16_LOG = 'T1-6 検証ログ';
 const T16_PROP_SSID = 'T16_SSID';
-const T16_PROP_SHARED = 'T16_SHARED';
+const T16_PROP_FILES = 'T16_FILES';
 const T16_HEADER = ['日時', '送り元', 'ビルド', 'vid', '開き方', 'URL の形', '事実', '値', '詳細'];
 const T16_DUMMY_VALUE = 'T1-6 のダミーの値';
 const T16_PHOTO_PREFIX = 'data:image/png;base64,';
@@ -156,14 +156,21 @@ function t16UrlFact_(url, from) {
   };
 }
 
-function t16Shared_() {
-  const raw = PropertiesService.getScriptProperties().getProperty(T16_PROP_SHARED);
+// 準備で作れたファイルの ID と、公開できたか。{ driveapp: { id, shared }, advanced: { ... } }
+function t16Files_() {
+  const raw = PropertiesService.getScriptProperties().getProperty(T16_PROP_FILES);
   try {
     const v = JSON.parse(raw || '{}');
     return v !== null && typeof v === 'object' ? v : {};
   } catch (err) {
     return {};
   }
+}
+
+// 公開できたファイルの ID（なければ空）
+function t16SharedId_(files, method) {
+  const x = files[method];
+  return x && x.shared === true && typeof x.id === 'string' ? x.id : '';
 }
 
 // ---------------------------------------------------------------- デプロイの入口
@@ -186,14 +193,14 @@ function doGet(e) {
     t16ServerRow_(vid, c, f, 'doget', auth.verdict, t16DetailJson_(auth.detail)),
     t16ServerRow_(vid, c, f, 'geturl', urlFact.kind, urlFact.detail),
   ]);
-  const shared = t16Shared_();
+  const files = t16Files_();
   const tpl = HtmlService.createTemplateFromFile('T16Page');
   tpl.vid = vid;
   tpl.build = T16_BUILD;
   tpl.c = c;
   tpl.f = f;
-  tpl.fileDriveapp = typeof shared.driveapp === 'string' ? shared.driveapp : '';
-  tpl.fileAdvanced = typeof shared.advanced === 'string' ? shared.advanced : '';
+  tpl.fileDriveapp = t16SharedId_(files, 'driveapp');
+  tpl.fileAdvanced = t16SharedId_(files, 'advanced');
   return tpl
     .evaluate()
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
@@ -246,8 +253,9 @@ function t16Report(arg) {
 function t16PhotoData(arg) {
   const parsed = t16ParsePhotoArg_(arg);
   if (!parsed.ok) return JSON.stringify({ ok: false });
-  const id = t16Shared_()[parsed.file];
-  if (typeof id !== 'string' || id === '') return JSON.stringify({ ok: false });
+  const x = t16Files_()[parsed.file];
+  const id = x && typeof x.id === 'string' ? x.id : '';
+  if (id === '') return JSON.stringify({ ok: false });
   try {
     const bytes = t16ReadBytes_(parsed.file, id);
     return JSON.stringify({ ok: true, data: T16_PHOTO_PREFIX + Utilities.base64Encode(bytes) });
@@ -324,8 +332,10 @@ function t16Setup_() {
   for (const method of T16_FILES) {
     if (!created[method]) continue;
     try {
-      const n = t16ReadBytes_(method, created[method]).length;
-      rows.push(t16NoteRow_('drive.read', 'ok', { method, bytes: n }));
+      const bytes = t16ReadBytes_(method, created[method]);
+      rows.push(
+        t16NoteRow_('drive.read', 'ok', { method, bytes: bytes.length, png: t16IsPng_(bytes) }),
+      );
     } catch (err) {
       rows.push(t16NoteRow_('drive.read', 'error', { method, error: t16Errored_(err).text }));
     }
@@ -333,7 +343,11 @@ function t16Setup_() {
   for (const method of T16_FILES) {
     rows.push(t16TryOpen_('container', method, ss.getId()));
   }
-  PropertiesService.getScriptProperties().setProperty(T16_PROP_SHARED, JSON.stringify(shared));
+  const saved = {};
+  for (const method of T16_FILES) {
+    if (created[method]) saved[method] = { id: created[method], shared: !!shared[method] };
+  }
+  PropertiesService.getScriptProperties().setProperty(T16_PROP_FILES, JSON.stringify(saved));
   t16Append_(sheet, rows);
   t16Notify_('準備ができました。公開できた写真: ' + (Object.keys(shared).join('、') || 'なし'));
 }

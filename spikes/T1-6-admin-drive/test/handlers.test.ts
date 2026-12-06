@@ -331,6 +331,14 @@ describe('t16Report', () => {
     expect(text).not.toContain('secret');
     expect(text).toContain('a.example');
   });
+  it('列全体の書式が新しい行に効かなくても、数式になる値を書式なしテキストのセルとして書く', () => {
+    const { w, report, rows } = setup();
+    // 準備の列全体の書式を外し、書く範囲そのものの書式で数式にならないことを確かめる
+    w.sheetOf(LOG).textCols.clear();
+    report(body([f('client', 'failure', '=1+1')]));
+    expect(rows().some((r) => r[COL.detail] === '=1+1')).toBe(true);
+    expect(w.formulaCells).toEqual([]);
+  });
   it('ロックを取り、flush の後に放す', () => {
     const { w, report } = setup();
     report(body([f('client', 'value')]));
@@ -346,7 +354,7 @@ describe('t16Report', () => {
 describe('t16PhotoData', () => {
   const photo = (g: any, file: unknown) => String(g.t16PhotoData(JSON.stringify({ file })));
   const PREFIX = 'data:image/png;base64,';
-  it('公開できたファイルだけ、data:image/png;base64, で返す。中身は PNG', () => {
+  it('作れたファイルを、data:image/png;base64, で返す。中身は PNG', () => {
     const { g } = setup();
     for (const file of ['driveapp', 'advanced']) {
       const r = photo(g, file);
@@ -356,9 +364,9 @@ describe('t16PhotoData', () => {
       expect([...Buffer.from(b64, 'base64').subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
     }
   });
-  it('公開できていないファイルは返さない', () => {
-    const { g } = setup({ shareFails: ['driveapp'] });
-    expect(photo(g, 'driveapp')).not.toContain('data:');
+  it('作れたファイルなら、公開できなくても返す', () => {
+    const { g } = setup({ shareFails: ['driveapp', 'advanced'] });
+    expect(photo(g, 'driveapp')).toContain(PREFIX);
     expect(photo(g, 'advanced')).toContain(PREFIX);
   });
   it('作れなかったファイル、準備の前、決まりに合わない引数でも、返さずに例外にならない', () => {
@@ -428,6 +436,21 @@ describe('t16Setup_', () => {
     for (const x of facts('drive.read'))
       expect(JSON.parse(x[COL.detail]!).bytes).toBeGreaterThan(0);
   });
+  it('drive.read の詳細に、読んだ中身の先頭が PNG の印と一致したかを書く', () => {
+    const { facts } = setup();
+    for (const x of facts('drive.read')) expect(JSON.parse(x[COL.detail]!).png).toBe(true);
+    const w = createWorld();
+    const orig = w.injected.Drive.Files.get;
+    w.injected.Drive.Files.get = (id: string, params: any) =>
+      params && params.alt === 'media'
+        ? { getBytes: () => [1, 2, 3, 4, 5, 6, 7, 8] }
+        : orig(id, params);
+    w.load(true).t16Setup_();
+    const read = w.logRows().filter((r) => r[COL.fact] === 'drive.read');
+    const adv = read.find((r) => JSON.parse(r[COL.detail]!).method === 'advanced')!;
+    expect(adv[COL.value]).toBe('ok');
+    expect(JSON.parse(adv[COL.detail]!).png).toBe(false);
+  });
   it('作ったファイルは、ルートに、T1-6 検証で始まる名前の PNG。ダミーの画像を持つ', () => {
     const { w } = setup();
     expect(w.files.size).toBe(2);
@@ -470,15 +493,11 @@ describe('t16Setup_', () => {
     ]);
     expect(facts('drive.other').length).toBeGreaterThan(0);
   });
-  it('公開に失敗した方法は、drive.share に error を書き、そのファイルの ID を保存しない', () => {
-    const { w, facts } = setup({ shareFails: ['driveapp'] });
+  it('公開に失敗した方法は、drive.share に error を書く', () => {
+    const { facts } = setup({ shareFails: ['driveapp'] });
     const share = facts('drive.share');
     const driveapp = share.find((x) => JSON.parse(x[COL.detail]!).method === 'driveapp')!;
     expect(driveapp[COL.value]).toBe('error');
-    const values = [...w.props.values()].join('\n');
-    for (const x of w.files.values()) {
-      expect(values.includes((x as any).id), (x as any).method).toBe((x as any).shared);
-    }
   });
   it('公開できたファイルの ID を、プロパティに保存する', () => {
     const { w } = setup();

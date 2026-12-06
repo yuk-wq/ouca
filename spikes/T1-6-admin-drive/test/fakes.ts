@@ -123,7 +123,7 @@ export function createWorld(opts: Opts = {}) {
   ): any {
     const key = (r: number, c: number) => `${r},${c}`;
     const write = (r: number, c: number, v: any) => {
-      if (typeof v === 'string' && v.startsWith('=') && !sheet.textCols.has(c)) {
+      if (typeof v === 'string' && v.startsWith('=') && !sheet.isText(r, c)) {
         formulaCells.push(`${sheet.name}!${r},${c}`);
       }
       sheet.cells.set(key(r, c), v);
@@ -151,7 +151,13 @@ export function createWorld(opts: Opts = {}) {
       },
       setNumberFormat: (fmt: string) => {
         calls.push(`format:${sheet.name}!${a1}:${fmt}`);
-        if (fmt === '@') for (let j = 0; j < nc; j++) sheet.textCols.add(col + j);
+        // 列の範囲（A:I）で呼んだときは列全体、そのほかは、その範囲のセルだけを書式なしテキストにする
+        if (fmt === '@') {
+          if (/^[A-Z]+:[A-Z]+$/.test(a1)) for (let j = 0; j < nc; j++) sheet.textCols.add(col + j);
+          else
+            for (let i = 0; i < nr; i++)
+              for (let j = 0; j < nc; j++) sheet.textCells.add(`${row + i},${col + j}`);
+        }
         return r;
       },
     };
@@ -163,6 +169,8 @@ export function createWorld(opts: Opts = {}) {
       name,
       cells: new Map<string, any>(),
       textCols: new Set<number>(),
+      textCells: new Set<string>(),
+      isText: (r: number, c: number) => s.textCols.has(c) || s.textCells.has(`${r},${c}`),
       valueAt: (row: number, col: number) => s.cells.get(`${row},${col}`) ?? '',
       getName: () => name,
       getMaxRows: () => 1000,
@@ -183,7 +191,7 @@ export function createWorld(opts: Opts = {}) {
         calls.push(`appendRow:${name}`);
         const row = s.getLastRow() + 1;
         values.forEach((v, j) => {
-          if (typeof v === 'string' && v.startsWith('=') && !s.textCols.has(j + 1)) {
+          if (typeof v === 'string' && v.startsWith('=') && !s.isText(row, j + 1)) {
             formulaCells.push(`${name}!${row},${j + 1}`);
           }
           s.cells.set(`${row},${j + 1}`, v);

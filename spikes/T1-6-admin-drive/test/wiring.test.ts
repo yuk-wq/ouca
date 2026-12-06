@@ -124,6 +124,32 @@ describe('T16Page.html', () => {
   });
 });
 
+describe('T16Page.html の失敗の表示と README の手順', () => {
+  const html = readOr(resolve(GAS_DIR, 'T16Page.html'));
+  const readme = readOr(resolve(ROOT, 'README.md'));
+  it('google.script.run の失敗の文言を、textContent で画面に出す（開発者が控えられる）', () => {
+    expect(html).toMatch(/id="errtext"/);
+    expect(html).toMatch(/errtext'\)\.textContent\s*=\s*[^;]*message/);
+    expect(html).toMatch(/String\(err\)/);
+  });
+  it('README は、ほかのファイルを開く手順を、URL を出す手順より前に置く（ダイアログを最後に開く）', () => {
+    const open = readme.indexOf('ほかのファイルを開く');
+    const urls = readme.indexOf('URL を出す');
+    expect(open).toBeGreaterThanOrEqual(0);
+    expect(urls).toBeGreaterThan(open);
+  });
+  it('README の「画面の文言を控える」手順の番号が、最後の手順の送る控えにすべて入っている', () => {
+    const steps = [...readme.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: m[1]!, t: m[2]! }));
+    const noted = steps.filter((x) => x.t.includes('画面の文言を控える')).map((x) => x.n);
+    expect(noted.length).toBeGreaterThanOrEqual(5);
+    const last = steps[steps.length - 1 - 2]!; // 片付けの2手順の前
+    const final = steps.find((x) => x.t.includes('済んだ') && x.t.includes('控え'))!;
+    expect(final).toBeDefined();
+    for (const n of noted) expect(final.t, n).toContain(n);
+    expect(last).toBeDefined();
+  });
+});
+
 describe('一緒に送るファイルを1つの文脈に読み込む', () => {
   it('例外にならない（同じ名前の const などがない）', () => {
     const c = vm.createContext({ ...w.injected });

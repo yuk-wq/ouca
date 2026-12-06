@@ -209,6 +209,11 @@ describe('t16ErrorKind_', () => {
   it('権限がないことを表す例外は denied', () => {
     for (const m of denied) expect(ctx.t16ErrorKind_(m), m).toBe('denied');
   });
+  it('Required permissions を含む例外（その方法そのものを呼ぶ許可がない）は error', () => {
+    const m =
+      'Exception: You do not have permission to call DriveApp.getFileById. Required permissions: https://www.googleapis.com/auth/drive';
+    expect(ctx.t16ErrorKind_(m)).toBe('error');
+  });
   it('ほかの例外は error', () => {
     for (const m of other) expect(ctx.t16ErrorKind_(m), m).toBe('error');
   });
@@ -714,6 +719,15 @@ describe('A2 A でないアカウントでは拒否される', () => {
     );
     expectVerdict(s, 'A2', 1);
   });
+  it('ok でなくても client が rejected でない訪問があれば 確認していない', () => {
+    const s = summarize(
+      withSetup(
+        visit({ n: 1, c: 'b', device: PC, admin: 'active-empty' }),
+        visit({ n: 2, c: 'b', device: PC, admin: 'active-empty', client: 'failure' }),
+      ),
+    );
+    expectUnknown(s, 'A2');
+  });
   it('訪問がなければ確認していない', () => {
     expectUnknown(summarize(withSetup(visit({ n: 1, c: 'a', device: SAFARI }))), 'A2');
   });
@@ -833,6 +847,13 @@ describe('G2 デプロイが2つのときの getUrl', () => {
       2,
     );
   });
+  it('1つ目と同じ印の none の訪問が先にあっても、印が違う最初の訪問を2つ目の訪問にして判定する', () => {
+    const same = visit({ n: 8, c: 'none', device: PC, dep: DEP1, admin: 'active-empty' });
+    const s = summarize(
+      withSetup([menuUrl('exec', DEP1)], same, none(DEP2), [menuUrl('exec', DEP2)]),
+    );
+    expectVerdict(s, 'G2', 1);
+  });
   it('none の訪問の前の menu の行は、「その後」に数えない。行がなければ確認していない', () => {
     expectUnknown(summarize(withSetup([menuUrl('exec', DEP1)], none(DEP2))), 'G2');
     expectUnknown(summarize(withSetup([menuUrl('exec', DEP1)])), 'G2');
@@ -915,6 +936,18 @@ describe('D3 写真をアプリに出せる', () => {
       JSON.stringify({ ...JSON.parse(r[8]!), referrer: 'none' }),
     ]);
     expectVerdict(summarize(withSetup(visits(), rows)), 'D3', 0);
+  });
+  it('対象の訪問の3種類（b、ios-safari、ios-line）がそろっていなければ、photo の行がすべて load でも 確認していない', () => {
+    const noLine = [
+      visit({ n: 1, c: 'b', device: PC, admin: 'active-empty' }),
+      visit({ n: 2, c: 'a', device: SAFARI }),
+    ];
+    const rows = [photoRow(1, 'b', 'lh3', 'load'), photoRow(2, 'a', 'lh3', 'load')];
+    expectUnknown(summarize(withSetup(noLine, rows)), 'D3');
+  });
+  it('対象の訪問に photo の行がない訪問があれば 確認していない', () => {
+    const rows = [photoRow(1, 'b', 'lh3', 'load'), photoRow(2, 'a', 'lh3', 'load')];
+    expectUnknown(summarize(withSetup(visits(), rows)), 'D3');
   });
   it('photo の行がなければ確認していない', () => {
     expectUnknown(summarize(withSetup(visits())), 'D3');

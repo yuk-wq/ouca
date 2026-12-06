@@ -49,21 +49,20 @@ if (!plan.ok) {
 
 const scriptId = readTestScriptId(root);
 
-// 集める場合は、一時フォルダにファイルを置いて、そこを送る（成否にかかわらず消す）
+// 集める場合は、一時フォルダにファイルを置いて、そこを送る（写す途中で失敗しても、成否にかかわらず消す）
 const tmpDir = resolve(root, `.spike-push/${name}`);
-let rootDir = plan.rootDir;
-if (plan.mode === 'collect') {
-  rmSync(tmpDir, { recursive: true, force: true });
-  mkdirSync(tmpDir, { recursive: true });
-  for (const f of plan.files) cpSync(resolve(root, f.from), resolve(tmpDir, f.to));
-  rootDir = `.spike-push/${name}`;
-  console.log(`送るファイル: ${plan.files.map((f) => f.to).join('、')}`);
-}
-
-// .clasp*.json は .gitignore 済み。rootDir は設定ファイルのあるフォルダからの相対
 const tmpConfig = resolve(root, '.clasp.spike-tmp.json');
-writeFileSync(tmpConfig, JSON.stringify({ scriptId, rootDir }));
 try {
+  let rootDir = plan.rootDir;
+  if (plan.mode === 'collect') {
+    rmSync(tmpDir, { recursive: true, force: true });
+    mkdirSync(tmpDir, { recursive: true });
+    for (const f of plan.files) cpSync(resolve(root, f.from), resolve(tmpDir, f.to));
+    rootDir = `.spike-push/${name}`;
+    console.log(`送るファイル: ${plan.files.map((f) => f.to).join('、')}`);
+  }
+  // .clasp*.json は .gitignore 済み。rootDir は設定ファイルのあるフォルダからの相対
+  writeFileSync(tmpConfig, JSON.stringify({ scriptId, rootDir }));
   // --force: マニフェストの上書きを確かめる問いを出さない（spikes 側のマニフェストを正とする）
   const push = spawnSync('npx', ['clasp', '-P', tmpConfig, 'push', '--force'], {
     cwd: root,
