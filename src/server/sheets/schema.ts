@@ -43,28 +43,24 @@ export type TabColor = 'brown' | 'gray' | 'blue';
 /** sheet: タブ全体を保護する。headerAndManagedColumns: 見出しの行とスクリプトが管理する列だけを保護する。 */
 export type TabProtection = 'sheet' | 'headerAndManagedColumns' | 'none';
 
-export type ValueType = 'text' | 'integer' | 'boolean' | 'datetime';
+/** json: セルの文字を JSON として読み書きする欄（オブジェクトを持つ欄。豆タブと注文明細の「項目の値」）。 */
+export type ValueType = 'text' | 'integer' | 'boolean' | 'datetime' | 'json';
 
 /** プルダウンの候補の出どころ。 */
 export type DropdownSource =
   | { kind: 'values'; values: readonly string[] }
   | { kind: 'integers'; from: number; to: number }
   /** `_リスト` タブの名前付きの候補。 */
-  | { kind: 'list'; list: ListName }
-  /** 選択肢タブの1列（firstRow 行目から下）を範囲にする。column は選択肢タブの列の位置（1始まり）。 */
-  | { kind: 'optionsColumn'; item: string; column: number; firstRow: number };
+  | { kind: 'list'; list: ListName };
 
 export type Validation =
   { type: 'none' } | { type: 'checkbox' } | { type: 'dropdown'; source: DropdownSource };
 
-/** 豆タブの項目の列の欄名。項目名ごとに1列で、値は行の型の `values` の中にある。 */
-export type ItemValueField = { field: 'values'; item: string };
-
 export type ColumnDef = {
   /** 見出しの文字。コードはこの文字で列を探す。 */
   header: string;
-  /** src/shared/types.ts の行の型の欄名。豆タブの項目の列だけは ItemValueField。 */
-  field: string | ItemValueField;
+  /** src/shared/types.ts の行の型の欄名。 */
+  field: string;
   valueType: ValueType;
   validation: Validation;
   /** 必須の空欄は薄い赤にする。 */
@@ -92,7 +88,7 @@ export type TabDef = {
   headerProtected: boolean;
   /** 初期設定の「タブがそろっている」判定の対象。 */
   inSetupCheck: boolean;
-  /** 固定の列。選択肢タブ、ダッシュボード、豆タブの項目の列は、ここに含めない。 */
+  /** 固定の列。選択肢タブとダッシュボードは、ここに含めない。 */
   columns: ColumnDef[];
 };
 
@@ -448,72 +444,6 @@ export const INITIAL_ROWS: InitialRows = {
 };
 
 // ---------------------------------------------------------------------------
-// 豆タブの項目の列（項目タブの行から作る）
-// ---------------------------------------------------------------------------
-
-/**
- * 項目タブの行から、豆タブの項目の列の定義を作る。行の順が列の順。
- * optionHeaders は選択肢タブの1行目（項目名）の並び。単一選択の列は、その位置の列を範囲にする。
- */
-export function beanItemColumns(
-  items: readonly ItemRow[],
-  optionHeaders: readonly string[],
-): ColumnDef[] {
-  const options = optionHeaders.map(normalizeHeader);
-  return items.map((item): ColumnDef => {
-    const base = {
-      header: item.name,
-      field: { field: 'values', item: item.name } as const,
-      managed: false,
-    };
-    switch (item.kind) {
-      case '段階評価':
-        return {
-          ...base,
-          valueType: 'integer',
-          required: true,
-          validation:
-            item.levels === null
-              ? { type: 'none' }
-              : { type: 'dropdown', source: { kind: 'integers', from: 1, to: item.levels } },
-        };
-      case '選択式（単一選択）': {
-        const index = options.indexOf(normalizeHeader(item.name));
-        return {
-          ...base,
-          valueType: 'text',
-          required: false,
-          validation:
-            index < 0
-              ? { type: 'none' }
-              : {
-                  type: 'dropdown',
-                  source: {
-                    kind: 'optionsColumn',
-                    item: item.name,
-                    column: index + 1,
-                    firstRow: OPTIONS_TAB.firstOptionRow,
-                  },
-                },
-        };
-      }
-      case '選択式（複数選択）':
-        return {
-          ...base,
-          valueType: 'text',
-          required: false,
-          validation: { type: 'none' },
-          separator: '\n',
-        };
-      case '有無':
-        return { ...base, valueType: 'boolean', required: false, validation: { type: 'checkbox' } };
-      default:
-        return { ...base, valueType: 'text', required: false, validation: { type: 'none' } };
-    }
-  });
-}
-
-// ---------------------------------------------------------------------------
 // 選択肢タブ
 // ---------------------------------------------------------------------------
 
@@ -752,7 +682,6 @@ export const TABS: TabDef[] = [
   tab('豆', 'visible', {
     columns: [
       idCol(),
-      revCol(),
       check('表示', 'visible'),
       check('取扱終了', 'discontinued'),
       check('売り切れ', 'soldOut'),
@@ -767,6 +696,9 @@ export const TABS: TabDef[] = [
       col('タグ', 'tags'),
       col('説明', 'description'),
       col('100g価格', 'price100g', 'integer'),
+      // 項目の ID から値への JSON（設計書 §2.3）。
+      col('項目の値', 'values', 'json', { defaultValue: '' }),
+      revCol(),
     ],
   }),
   tab('ダッシュボード', 'visible', { table: false, protection: 'none' }),
@@ -919,7 +851,7 @@ export const TABS: TabDef[] = [
       col('量g', 'grams', 'integer'),
       col('100g価格', 'price100g', 'integer'),
       col('小計', 'lineTotal', 'integer'),
-      col('項目の値', 'values', 'text', { hidden: true }),
+      col('項目の値', 'values', 'json', { hidden: true }),
     ],
   }),
   tab('_公開データ', 'scriptWritten', { table: false, protection: 'sheet' }),
