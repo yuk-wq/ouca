@@ -147,7 +147,7 @@ D4 のまとめには、紐づいたスプレッドシート（対象 `container
 | `t16AdminCall(json)` | 画面の `google.script.run`              | 引数は JSON の文字列 `{"vid": "..."}`。文字列でない引数と、決まりに合わない vid は、行を書かずに拒否する。所有アカウント認証を行い、`admincall` の行を書く。通れば `{"ok": true, "value": "T1-6 のダミーの値"}`、通らなければ `{"ok": false, "error": "forbidden"}` を JSON の文字列で返す（区分も、メールアドレスも返さない） |
 | `t16Report(json)`    | 画面の `google.script.run`              | 画面の事実（`ua`、`client`、`guidance`、`photo`）を検証して行を書く。1つでも拒否するものがあれば、どの行も書かない。1回で送れる事実は40件まで                                                                                                                                                                                  |
 | `t16PhotoData(json)` | 画面の `google.script.run`              | 引数 `{"file": "driveapp"}` か `{"file": "advanced"}`。準備で公開できたファイルの中身を読み、`data:image/png;base64,…` を返す。公開できていないファイルは返さない                                                                                                                                                              |
-| `onOpen()`           | スプレッドシートを開いたとき            | メニュー「検証」を作る。サブメニュー「T1-6」に T1-6 の項目を足し、サブメニュー「T1-7」を `t17AddMenuItems_(サブメニュー)` で足す（§6）                                                                                                                                                                                         |
+| `onOpen()`           | スプレッドシートを開いたとき            | メニュー「検証」を作る。サブメニュー「T1-6」に T1-6 の項目を足し、サブメニュー「T1-7」に、T1-7 の `t17AddMenuItems_` と同じ項目を `t16AddT17MenuItems_` で足す（§6）                                                                                                                                                           |
 | `t16Setup_()`        | メニュー「T1-6 ▸ 準備」                 | スプレッドシートの ID をスクリプトのプロパティに保存し、ログのタブと見出しを作り、列を書式なしテキストにし、`setup` の行を書く。続けて、D1、D2、D-share、`drive.read`、D4（対象 `container`）を行い、結果を短く知らせる                                                                                                        |
 | `t16ShowUrls_()`     | メニュー「T1-6 ▸ URL を出す」           | `getUrl()` を呼んで `geturl` の行を書く。`/exec` の形なら、§2.1 の開き方ごとの URL を作り、ダイアログに番号つきで出す。そうでなければ、`/exec` の URL を貼る欄を出し、貼られた URL から作る（貼られた URL は `geturl` に数えない）                                                                                             |
 | `t16OpenOther_()`    | メニュー「T1-6 ▸ ほかのファイルを開く」 | ファイルの URL か ID を貼る欄を出し、`DriveApp.getFileById(id).getName()` と `Drive.Files.get(id, {fields: 'id'})` を試し、`drive.other`（対象 `manual`）の行を書く                                                                                                                                                            |
@@ -220,7 +220,8 @@ D4 のまとめには、紐づいたスプレッドシート（対象 `container
 - `T16Page.html` の `google.script.run` の関数名が、末尾 `_` でない一番外側の関数として存在する。画面には設計書 §3.3 の3つの案内の文がそのまま入っている
 - 一緒に送るファイル（T1-6 の `gas/` と、`push.json` で足す T1-7 のファイル）を1つの `node:vm` の文脈に順に読み込んでも、例外にならない（同じ名前の `const` などがない）。一番外側の名前に重なりがなく、`onOpen`、`doGet`、`doPost` がちょうど1つずつある
 - `push.json` が足すのは T1-7 の `T17Api.js` と `T17Logic.js` だけで、`T17Menu.js` と `appsscript.json` を含まない
-- `onOpen` が `t17AddMenuItems_` を呼び、メニューの `addItem` の関数名が、一緒に送るファイルの一番外側の関数として存在する
+- メニューの `addItem` の関数名が、一緒に送るファイルの一番外側の関数として存在する
+- T1-7 のサブメニューの項目が、送らない `T17Menu.js` の `t17AddMenuItems_` が足す項目と同じ（`T17Menu.js` だけを別の文脈に読んで比べる）
 - マニフェスト: 権限の範囲が §4.1 の5つと同じで、T1-7 の `appsscript.json` の範囲をすべて含む。webapp の設定が T1-7 と同じ。高度なサービスが Drive の v3 だけ
 - 送るファイルに U+2028、U+2029 をそのまま書いていない（T1-4 で分かった GAS の制限）
 - ダミーの PNG の定数が、PNG の先頭の印を持ち、幅と高さが 64
@@ -241,7 +242,9 @@ D4 のまとめには、紐づいたスプレッドシート（対象 `container
   - 送るコマンドは `npm run push:spike -- T1-6-admin-drive` の1つで済む。ほかのフォルダの送り方は変わらない
   - 送り終わったら、成否にかかわらず一時フォルダを消す
 - `push.json` の形は `{"include": [{"from": "spikes/T1-7-pages-api/gas", "files": ["T17Api.js", "T17Logic.js"]}]}`
-- `onOpen` は T1-6 の側に置く。T1-7 の `T17Menu.js` は送らず、T1-6 の `onOpen` が `t17AddMenuItems_` を呼ぶ（#58 の 2026-12-05 のコメント）
+- `onOpen` は T1-6 の側に置き、T1-7 の `T17Menu.js` は送らない（#58 の 2026-12-05 のコメント）
+  - `t17AddMenuItems_` は `onOpen` と同じ `T17Menu.js` にあるので、T1-6 の `onOpen` からは呼べない。コメントの「`t17AddMenuItems_(menu)` を呼ぶ」は、T1-6 の `t16AddT17MenuItems_` が同じ項目を足す形に変える
+  - T1-7 のコードは変えない。項目がずれないことは `wiring.test.ts` で確認する
 - マニフェストは T1-6 の `gas/appsscript.json` だけを送る。T1-7 が要る範囲（スプレッドシートとメニュー）と webapp の設定を含める（§4.1）
 - T1-6 に `doPost` を置かない。T1-7 の `doPost` の `summary` と、T1-6 の `doGet` の `t16=summary` は、同じデプロイの URL で読める
 - このブランチは、T1-7 のブランチ（`spike/88-T1-7-pages-api`）を取り込んでいる。#88 の PR を先に `main` に入れ、その後に T1-6 の PR を作る

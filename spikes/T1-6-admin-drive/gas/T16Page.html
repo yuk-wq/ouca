@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <base target="_top" />
+    <meta charset="utf-8" />
+    <title>T1-6 検証</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        margin: 16px;
+        line-height: 1.6;
+      }
+      #status {
+        font-size: 28px;
+        font-weight: bold;
+        margin: 16px 0;
+      }
+      #guidance {
+        display: none;
+        border: 1px solid #888;
+        padding: 8px 12px;
+      }
+      #guidance li {
+        margin: 8px 0;
+      }
+      #photos img {
+        width: 48px;
+        height: 48px;
+        margin: 2px;
+        border: 1px solid #ccc;
+      }
+      #done {
+        font-size: 40px;
+        font-weight: bold;
+        margin: 16px 0;
+      }
+    </style>
+  </head>
+  <body
+    data-vid="<?= vid ?>"
+    data-build="<?= build ?>"
+    data-c="<?= c ?>"
+    data-f="<?= f ?>"
+    data-file-driveapp="<?= fileDriveapp ?>"
+    data-file-advanced="<?= fileAdvanced ?>"
+  >
+    <div id="status">調べています</div>
+    <div id="guidance">
+      <!-- prettier-ignore -->
+      <ul>
+        <li>このページは、お店のスプレッドシートを持っている Google アカウントでログインしたときだけ使えます</li>
+        <li>Google アカウントを複数使っている場合は、そのアカウントで最初にログインしたブラウザ（PC なら管理画面用の Chrome のプロフィール）で開いてください</li>
+        <li>LINE の中で開いた場合は、Safari か Chrome で開き直してください</li>
+      </ul>
+    </div>
+    <div id="photos"></div>
+    <div id="done"></div>
+    <script>
+      // 判断は持たせない。DOM の更新と、サーバーの関数の呼び出しだけを行う
+      var d = document.body.dataset;
+      var vid = d.vid;
+      var build = d.build;
+      var facts = [];
+      var ADMIN_TIMEOUT_MS = 20000;
+      var PHOTO_TIMEOUT_MS = 15000;
+
+      function el(id) {
+        return document.getElementById(id);
+      }
+
+      function callAdmin(arg) {
+        return new Promise(function (resolve, reject) {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .t16AdminCall(arg);
+        });
+      }
+      function callReport(arg) {
+        return new Promise(function (resolve, reject) {
+          google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).t16Report(arg);
+        });
+      }
+      function callPhoto(arg) {
+        return new Promise(function (resolve, reject) {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(reject)
+            .t16PhotoData(arg);
+        });
+      }
+      function withTimeout(promise, ms) {
+        return new Promise(function (resolve, reject) {
+          var timer = setTimeout(function () {
+            reject(new Error('timeout'));
+          }, ms);
+          promise.then(
+            function (v) {
+              clearTimeout(timer);
+              resolve(v);
+            },
+            function (e) {
+              clearTimeout(timer);
+              reject(e);
+            },
+          );
+        });
+      }
+      function report(list) {
+        return callReport(JSON.stringify({ vid: vid, build: build, c: d.c, f: d.f, facts: list }));
+      }
+      function fact(name, value, detail) {
+        return { fact: name, value: value, detail: detail || '' };
+      }
+      function showGuidance() {
+        el('guidance').style.display = 'block';
+      }
+
+      function checkAdmin() {
+        var arg = JSON.stringify({ vid: vid, c: d.c, f: d.f });
+        return withTimeout(callAdmin(arg), ADMIN_TIMEOUT_MS).then(
+          function (raw) {
+            var res = null;
+            try {
+              res = JSON.parse(raw);
+            } catch (e) {
+              res = null;
+            }
+            if (res && res.ok === true) {
+              el('status').textContent = '認証が通った';
+              facts.push(fact('client', 'value'));
+              facts.push(fact('guidance', 'none'));
+            } else {
+              el('status').textContent = '認証が通りませんでした';
+              showGuidance();
+              facts.push(fact('client', 'rejected'));
+              facts.push(fact('guidance', 'shown'));
+            }
+          },
+          function (err) {
+            var timedOut = err && err.message === 'timeout';
+            el('status').textContent = timedOut
+              ? '応答がありませんでした'
+              : '呼び出しに失敗しました';
+            showGuidance();
+            facts.push(
+              fact(
+                'client',
+                timedOut ? 'timeout' : 'failure',
+                timedOut ? '' : String(err && err.message ? err.message : err).slice(0, 300),
+              ),
+            );
+            facts.push(fact('guidance', 'shown'));
+          },
+        );
+      }
+
+      function loadImage(src, referrer) {
+        return new Promise(function (resolve) {
+          var img = document.createElement('img');
+          if (referrer === 'none') img.referrerPolicy = 'no-referrer';
+          var timer = setTimeout(function () {
+            resolve({ result: 'timeout', width: 0 });
+          }, PHOTO_TIMEOUT_MS);
+          img.onload = function () {
+            clearTimeout(timer);
+            resolve({ result: 'load', width: img.naturalWidth });
+          };
+          img.onerror = function () {
+            clearTimeout(timer);
+            resolve({ result: 'error', width: 0 });
+          };
+          img.src = src;
+          el('photos').appendChild(img);
+        });
+      }
+
+      function photoUrl(method, id) {
+        if (method === 'lh3')
+          return 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(id);
+        if (method === 'thumbnail')
+          return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w400';
+        return 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(id);
+      }
+
+      function photosOf(file, id) {
+        var jobs = [];
+        ['lh3', 'thumbnail', 'uc'].forEach(function (method) {
+          ['default', 'none'].forEach(function (referrer) {
+            jobs.push(
+              loadImage(photoUrl(method, id), referrer).then(function (r) {
+                facts.push(
+                  fact(
+                    'photo',
+                    r.result,
+                    JSON.stringify({
+                      file: file,
+                      method: method,
+                      referrer: referrer,
+                      width: r.width,
+                    }),
+                  ),
+                );
+              }),
+            );
+          });
+        });
+        jobs.push(
+          withTimeout(callPhoto(JSON.stringify({ file: file })), PHOTO_TIMEOUT_MS)
+            .then(
+              function (raw) {
+                var res = null;
+                try {
+                  res = JSON.parse(raw);
+                } catch (e) {
+                  res = null;
+                }
+                if (!res || res.ok !== true || typeof res.data !== 'string')
+                  return { result: 'error', width: 0 };
+                return loadImage(res.data, 'default');
+              },
+              function (err) {
+                return { result: err && err.message === 'timeout' ? 'timeout' : 'error', width: 0 };
+              },
+            )
+            .then(function (r) {
+              facts.push(
+                fact(
+                  'photo',
+                  r.result,
+                  JSON.stringify({
+                    file: file,
+                    method: 'data',
+                    referrer: 'default',
+                    width: r.width,
+                  }),
+                ),
+              );
+            }),
+        );
+        return jobs;
+      }
+
+      function run() {
+        report([fact('ua', '', navigator.userAgent.slice(0, 200))]).catch(function () {});
+        var jobs = [checkAdmin()];
+        if (d.fileDriveapp) jobs = jobs.concat(photosOf('driveapp', d.fileDriveapp));
+        if (d.fileAdvanced) jobs = jobs.concat(photosOf('advanced', d.fileAdvanced));
+        Promise.all(jobs)
+          .then(function () {
+            return withTimeout(report(facts), ADMIN_TIMEOUT_MS);
+          })
+          .then(
+            function (raw) {
+              var res = null;
+              try {
+                res = JSON.parse(raw);
+              } catch (e) {
+                res = null;
+              }
+              el('done').textContent = res && res.ok === true ? '完了' : '送れませんでした';
+            },
+            function () {
+              el('done').textContent = '送れませんでした';
+            },
+          );
+      }
+      run();
+    </script>
+  </body>
+</html>

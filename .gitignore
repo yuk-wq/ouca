@@ -12,3 +12,6 @@ coverage/
 
 # 技術検証の出力
 spikes/*/out/
+
+# T1-6 などの検証コードを送るときの一時フォルダ
+.spike-push/
