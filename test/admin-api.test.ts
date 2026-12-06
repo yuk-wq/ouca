@@ -40,14 +40,14 @@ const hasKey = (v: unknown, key: string): boolean =>
   !!v && typeof v === 'object' && (key in v || Object.values(v).some((x) => hasKey(x, key)));
 
 describe('シナリオ: 管理画面の要件の操作が、一覧にすべてある', () => {
-  it('すべての操作に、呼び出しの JSONの例と成功の例がある', () => {
+  it('すべての操作に、呼び出しの JSON の例と成功の例がある', () => {
     expect(Object.keys(loaderRequests).sort()).toEqual([...LOADER_OPS].sort());
     expect(Object.keys(loaderData).sort()).toEqual([...LOADER_OPS].sort());
     expect(Object.keys(moduleRequests).sort()).toEqual([...MODULE_OPS].sort());
     expect(Object.keys(moduleData).sort()).toEqual([...MODULE_OPS].sort());
   });
 
-  it('呼び出しの JSONの例の op が、鍵の操作の名前と同じ', () => {
+  it('呼び出しの JSON の例の op が、鍵の操作の名前と同じ', () => {
     for (const [name, req] of Object.entries({ ...loaderRequests, ...moduleRequests })) {
       expect(req.op).toBe(name);
     }
@@ -157,7 +157,7 @@ describe('シナリオ: 保存の操作が更新番号を受け取る', () => {
     'saveText',
   ] as const;
 
-  it('保存の操作の呼び出しの JSONの例は、読んだときの更新番号を持つ', () => {
+  it('保存の操作の呼び出しの JSON の例は、読んだときの更新番号を持つ', () => {
     for (const op of saveOps) expect(hasKey(moduleRequests[op].args, 'revision'), op).toBe(true);
   });
 
@@ -213,7 +213,7 @@ describe('シナリオ: 変更点の確認が下書きを表す値を返し、�
 });
 
 describe('シナリオ: 画面のバージョンの確認は、モジュールの操作だけに行う', () => {
-  it('モジュールの操作の呼び出しの JSONの例は systemVersion を持ち、ローダーの処理の呼び出しの JSONの例は持たない', () => {
+  it('モジュールの操作の呼び出しの JSON の例は systemVersion を持ち、ローダーの処理の呼び出しの JSON の例は持たない', () => {
     for (const req of Object.values(moduleRequests))
       expect(req.systemVersion).toMatch(/^\d+\.\d+\.\d+$/);
     for (const req of Object.values(loaderRequests)) expect('systemVersion' in req).toBe(false);
@@ -222,9 +222,9 @@ describe('シナリオ: 画面のバージョンの確認は、モジュール�
   it('型でも、モジュールの操作は systemVersion が要り、ローダーの処理は持てない', () => {
     const mod = (r: ModuleRequest<'getHome'>) => r;
     const loader = (r: LoaderRequest<'getSystemVersion'>) => r;
-    // @ts-expect-error モジュールの操作の呼び出しの JSONに systemVersion がない
+    // @ts-expect-error モジュールの操作の呼び出しの JSON に systemVersion がない
     const a = mod({ op: 'getHome', args: {} });
-    // @ts-expect-error ローダーの処理の呼び出しの JSONに systemVersion は置けない
+    // @ts-expect-error ローダーの処理の呼び出しの JSON に systemVersion は置けない
     const b = loader({ op: 'getSystemVersion', systemVersion: '1', args: {} });
     expect([a, b]).toHaveLength(2);
   });

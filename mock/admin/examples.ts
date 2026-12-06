@@ -1,4 +1,4 @@
-// 管理画面の手元の確認用のモック。操作ごとの呼び出しの JSONと成功の例、拒否の例、境界の例。
+// 管理画面の手元の確認用のモック。操作ごとの呼び出しの JSON と成功の例、拒否の例、境界の例。
 // 型（src/shared/admin-api.ts）に合うことは、satisfies と npm run typecheck で確認する。
 // ダミーの名前だけを使う。メールアドレスを含めない。
 import type {
@@ -198,7 +198,7 @@ const order = {
 const none = {} as Record<string, never>;
 
 // ---------------------------------------------------------------------------
-// ローダーの処理（呼び出しの JSONは systemVersion を持たない）
+// ローダーの処理（呼び出しの JSON は systemVersion を持たない）
 // ---------------------------------------------------------------------------
 
 export const loaderRequests = {
@@ -227,7 +227,7 @@ export const loaderData = {
 } satisfies { [K in LoaderOp]: LoaderOpMap[K]['data'] };
 
 // ---------------------------------------------------------------------------
-// モジュールの操作（呼び出しの JSONは systemVersion を持つ）
+// モジュールの操作（呼び出しの JSON は systemVersion を持つ）
 // ---------------------------------------------------------------------------
 
 export const moduleRequests = {
@@ -404,7 +404,7 @@ export const moduleData = {
   getDisplaySettings: { items, optionColumns, bands, filters, sorts, texts },
   saveItem: { id: 'i8q3t6w9z', revision: 1, rewrittenTabs: [] },
   saveOptions: { revision: 3, rewrittenTabs: ['豆'] },
-  renameGroup: { revisions: { i2k9m4p7s: 2 }, rewrittenTabs: ['項目'] },
+  renameGroup: { revisions: { i2k9m4p7s: 2 }, rewrittenTabs: ['項目', '絞り込み'] },
   saveBand: { id: 'a5m8q2t6w', revision: 2, rewrittenTabs: [] },
   deleteBand: { id: 'a5m8q2t6w' },
   saveFilter: { id: 'f6n3r9u2x', revision: 2, rewrittenTabs: [] },

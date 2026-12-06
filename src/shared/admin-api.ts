@@ -228,7 +228,7 @@ export type SaveRowArgs<Fields> =
 
 /**
  * 行を保存した結果。rewrittenTabs は、名前の変更で書き換えた（更新番号も上げた）ほかのタブ。画面は読み直す。
- * 項目名の変更は豆、選択肢、区分け、絞り込み、並べ替え。カテゴリ名の変更は豆。候補の名前の変更と削除は豆。グループ名の変更は項目。
+ * 項目名の変更は豆、選択肢、区分け、絞り込み、並べ替え。カテゴリ名の変更は豆。候補の名前の変更と削除は豆。グループ名の変更は項目と絞り込み。
  */
 export type SaveRowData = { id: string; revision: number; rewrittenTabs: ValidatedTab[] };
 
