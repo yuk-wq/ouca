@@ -1,0 +1,457 @@
+// 管理画面の操作の型。`adminCall`、`adminUpload` の引数と返り値、拒否する理由（設計書 §3.3）。
+// 型の定義はここだけに書く。仕様の文書 docs/to-be/spec/admin-api.md は意味、例、決めたことを書く。
+// 画面（T5-4〜T5-6）とサーバー（T4-8、T4-9）が同じ型を前提にする。
+import type { IdTab } from '../server/sheets/schema';
+import type {
+  BandRow,
+  CategoryRow,
+  CustomerRow,
+  DeliveryRow,
+  FilterRow,
+  IsoDateTime,
+  ItemRow,
+  OptionColumn,
+  OrderLineRow,
+  OrderRow,
+  OrderStatus,
+  ProductRow,
+  SettingsRow,
+  SortRow,
+  TextRow,
+  ValidationError,
+  ValidatedTab,
+} from './types';
+
+// ---------------------------------------------------------------------------
+// 操作の名前の一覧
+// ---------------------------------------------------------------------------
+
+/** ローダーの処理。`adminCall` が、モジュールを読み込む前に振り分ける。画面のバージョンの確認は行わない。 */
+export const LOADER_OPS = [
+  'getSystemVersion',
+  'checkSystemUpdate',
+  'applySystemUpdate',
+  'rollbackSystem',
+] as const;
+
+/** モジュールの操作。モジュールを読み込んで呼ぶ。画面のバージョンの確認を行う。 */
+export const MODULE_OPS = [
+  // ホーム
+  'getHome',
+  // 豆
+  'listProducts',
+  'saveProduct',
+  'setProductFlags',
+  // 設定、カテゴリ、受け取り方法
+  'getSettings',
+  'saveSettings',
+  'saveCategory',
+  'saveDelivery',
+  // 並び替え（豆、カテゴリ、受け取り方法、項目、区分け、絞り込み、並べ替え）
+  'reorderRows',
+  // 公開
+  'previewPublish',
+  'publish',
+  // 注文
+  'listOrders',
+  'setOrderStatus',
+  // ダッシュボードと名寄せ
+  'getDashboard',
+  'refreshDashboard',
+  'listCustomers',
+  'confirmCustomer',
+  // 表示設定
+  'getDisplaySettings',
+  'saveItem',
+  'renameGroup',
+  'saveOptions',
+  'saveBand',
+  'deleteBand',
+  'saveFilter',
+  'saveSort',
+  'saveText',
+] as const;
+
+/** `adminCall` が受け付ける操作の名前の全体。ローダーの処理とモジュールの操作の和。 */
+export const ADMIN_OPS = [...LOADER_OPS, ...MODULE_OPS] as const;
+
+/** `adminUpload` が受け付ける操作の名前。今は使う操作がない（豆の写真を足すときに使う）。 */
+export const UPLOAD_OPS = [] as const;
+
+export type LoaderOp = (typeof LOADER_OPS)[number];
+export type ModuleOp = (typeof MODULE_OPS)[number];
+export type AdminOp = (typeof ADMIN_OPS)[number];
+export type UploadOp = (typeof UPLOAD_OPS)[number];
+
+/** 拒否する理由の code の全体。 */
+export const REJECTION_CODES = [
+  'NOT_OWNER',
+  'CONFLICT',
+  'BUSY',
+  'DRAFT_CHANGED',
+  'OUTDATED',
+  'INVALID',
+  'UNKNOWN_OP',
+  'BAD_REQUEST',
+  'FAILED',
+] as const;
+
+// ---------------------------------------------------------------------------
+// ローダーとモジュールの取り決め（doGet の引数と、バンドルの中の管理画面の HTML の名前）
+// ---------------------------------------------------------------------------
+
+/** doGet の引数（`e.parameter`）。page=admin が管理画面、page=recovery が復旧用のページ。それ以外と引数なしは、アプリの経路。 */
+export const DO_GET_PAGE = { param: 'page', admin: 'admin', recovery: 'recovery' } as const;
+
+/** バンドル（delivery-flow.md §6.2）の中の、管理画面の HTML のファイル名。 */
+export const BUNDLE_ADMIN_HTML = 'admin';
+
+/** `adminUpload(form)` の form の隠した入力欄の名前。 */
+export const UPLOAD_FIELDS = { op: 'op', systemVersion: 'systemVersion' } as const;
+
+// ---------------------------------------------------------------------------
+// 呼び出しの JSON と返り値
+// ---------------------------------------------------------------------------
+
+type OpIO = { args: unknown; data: unknown };
+
+/** モジュールの操作の呼び出しの JSON（`adminCall` に渡す JSON の文字列の中身）。画面のシステムのバージョン（v は付けない）を持つ。 */
+export type ModuleRequest<Op extends ModuleOp = ModuleOp> = {
+  [K in Op]: { op: K; systemVersion: string; args: ModuleOpMap[K]['args'] };
+}[Op];
+
+/** ローダーの処理の呼び出しの JSON。画面のシステムのバージョンを持たない。 */
+export type LoaderRequest<Op extends LoaderOp = LoaderOp> = {
+  [K in Op]: { op: K; args: LoaderOpMap[K]['args'] };
+}[Op];
+
+/** `adminUpload` の form の隠した入力欄。今は使う操作がないので、UploadOp は never。 */
+export type UploadFormFields = { op: UploadOp; systemVersion: string };
+
+export type ModuleResponse<Op extends ModuleOp = ModuleOp> =
+  { [K in Op]: { ok: true; data: ModuleOpMap[K]['data'] } }[Op] | AdminRejection;
+
+export type LoaderResponse<Op extends LoaderOp = LoaderOp> =
+  { [K in Op]: { ok: true; data: LoaderOpMap[K]['data'] } }[Op] | LoaderRejection;
+
+// ---------------------------------------------------------------------------
+// 拒否する理由。すべて開発者向けの短い説明 detail を持つ（画面に出さない。メールアドレスを含めない）
+// ---------------------------------------------------------------------------
+
+export type AdminRejection =
+  /** 所有アカウント認証が通らない。 */
+  | { ok: false; code: 'NOT_OWNER'; detail: string }
+  /** 先に別の保存があった。保存しようとした行ごとの今の更新番号を返す。キーは行の ID（設定は欄名 SettingName、文言は場所、選択肢は項目名）。 */
+  | { ok: false; code: 'CONFLICT'; detail: string; currentRevisions: Record<string, number> }
+  /** ロックが取れない。 */
+  | { ok: false; code: 'BUSY'; detail: string }
+  /** 下書きの照合で違った。 */
+  | { ok: false; code: 'DRAFT_CHANGED'; detail: string }
+  /** 画面のバージョンの確認で違った。モジュールの操作だけが返す。 */
+  | { ok: false; code: 'OUTDATED'; detail: string }
+  /** 入力の誤り。保存先の行が0行、2行以上のときも、この形で返す（validation.md §3）。 */
+  | { ok: false; code: 'INVALID'; detail: string; errors: ValidationError[] }
+  /** 知らない操作の名前。 */
+  | { ok: false; code: 'UNKNOWN_OP'; detail: string }
+  /** 引数が文字列でない、JSON として読めない、呼び出しの JSON や args の形が違う。 */
+  | { ok: false; code: 'BAD_REQUEST'; detail: string }
+  /**
+   * モジュールまたはローダーの処理が例外を出した、モジュールを読み込めない。`adminCall` は例外を投げず、これを返す。
+   * detail は固定の文（例外の種類と、止まった操作の名前だけ）。例外の文をそのまま入れない（メールアドレスが入り得る）。
+   */
+  | { ok: false; code: 'FAILED'; detail: string };
+
+export type RejectionCode = AdminRejection['code'];
+
+/** ローダーの処理が返す共通の拒否。画面のバージョンの確認をしないので OUTDATED を返さず、更新番号も下書きも入力も持たない。 */
+export type LoaderRejection = Extract<
+  AdminRejection,
+  { code: 'NOT_OWNER' | 'BUSY' | 'UNKNOWN_OP' | 'BAD_REQUEST' | 'FAILED' }
+>;
+
+// ---------------------------------------------------------------------------
+// ローダーの処理（細部と名前は仮。T4-7（#32）で決める）
+// ---------------------------------------------------------------------------
+
+export type LoaderOpMap = {
+  getSystemVersion: {
+    args: Record<string, never>;
+    data: {
+      /** 稼働中のシステムのバージョン（v は付けない）。 */
+      systemVersion: string;
+      /** 稼働中の保存場所。稼働バンドルの指定がないときは null。 */
+      activeSlot: 'A' | 'B' | null;
+      /** 戻す先があるか。 */
+      canRollback: boolean;
+      /** 初期のコードで動いているか（`_コード` タブが読めないとき）。 */
+      usingInitialCode: boolean;
+      /** 最後に更新した日時。更新したことがなければ null。 */
+      lastUpdatedAt: IsoDateTime | null;
+      /** 止まった場所。止まっていなければ null。 */
+      stoppedAt: string | null;
+    };
+  };
+  checkSystemUpdate: {
+    args: Record<string, never>;
+    data:
+      | { result: 'available'; latestVersion: string; notes: string }
+      | { result: 'same'; version: string }
+      | { result: 'failed'; reason: 'FETCH_FAILED' | 'BAD_BUNDLE' };
+  };
+  applySystemUpdate: {
+    /** 確認したシステムのバージョン。取り直したバンドルのバージョンと違えば、何も変えずに拒否する（更新の照合）。 */
+    args: { expectedVersion: string };
+    data:
+      | { result: 'updated'; version: string }
+      /** 取り直したバンドルが稼働中と同じ。「既に vX.Y.Z です」。足りない分の列と行の追加は行う。 */
+      | { result: 'same'; version: string }
+      /** 更新の照合で違った。 */
+      | { result: 'mismatch'; expectedVersion: string; fetchedVersion: string }
+      | { result: 'failed'; reason: 'FETCH_FAILED' | 'BAD_BUNDLE'; stoppedAt: string };
+  };
+  rollbackSystem: {
+    args: Record<string, never>;
+    data: { result: 'rolledBack'; version: string } | { result: 'nothingToRollBack' };
+  };
+};
+
+// ---------------------------------------------------------------------------
+// モジュールの操作の補助の型
+// ---------------------------------------------------------------------------
+
+/** 行の ID と、読んだときの更新番号。 */
+export type RowTarget = { id: string; revision: number };
+
+/** 行を保存する操作の引数。id と revision が null なら新しい行。 */
+export type SaveRowArgs<Fields> =
+  { id: null; revision: null; fields: Fields } | { id: string; revision: number; fields: Fields };
+
+/**
+ * 行を保存した結果。rewrittenTabs は、名前の変更で書き換えた（更新番号も上げた）ほかのタブ。画面は読み直す。
+ * 項目名の変更は豆、選択肢、区分け、絞り込み、並べ替え。カテゴリ名の変更は豆。候補の名前の変更と削除は豆。グループ名の変更は項目と絞り込み。
+ */
+export type SaveRowData = { id: string; revision: number; rewrittenTabs: ValidatedTab[] };
+
+export type RowFields<R extends { id: string; revision: number }> = Omit<R, 'id' | 'revision'>;
+
+export type ProductFields = RowFields<ProductRow>;
+
+export type SettingsFields = Omit<SettingsRow, 'revisions'>;
+export type SettingName = keyof SettingsFields;
+
+/** 並び替えの対象のタブ。行の ID を持つ7つのタブ（schema.ts の IdTab と同じ）。 */
+export type ReorderableTab = IdTab;
+
+export type ProductRef = { id: string; name: string };
+
+export type PriceChange = {
+  kind: 'product' | 'category' | 'delivery';
+  name: string;
+  before: number;
+  after: number;
+};
+
+/** 前回の公開からの変更点。初めての公開（公開中のメニューがない）では、before を持つ欄は空になる。 */
+export type PublishChanges = {
+  /** 公開中のメニューがないか。 */
+  firstPublish: boolean;
+  /** 表示になる豆。 */
+  nowVisible: ProductRef[];
+  /** 表示でなくなる豆（取扱終了を含む）。 */
+  nowHidden: ProductRef[];
+  /** 売り切れになる豆。 */
+  nowSoldOut: ProductRef[];
+  /** 売り切れが外れる豆。 */
+  noLongerSoldOut: ProductRef[];
+  /** 価格の変更（豆の100g価格、カテゴリの100g価格、受け取り方法の料金）。 */
+  priceChanges: PriceChange[];
+  /** 受付中の変更。変わらないときは null。 */
+  accepting: { before: boolean | null; after: boolean } | null;
+  /** 上の欄に当たらない変更（文言、説明、項目など）があるか。 */
+  otherChanged: boolean;
+};
+
+export type HomeData = {
+  systemVersion: string;
+  /** 下書きの受付中。 */
+  draftAccepting: boolean;
+  /** 公開中の受付中。公開したことがなければ null。 */
+  publishedAccepting: boolean | null;
+  /** 最終公開日時。公開したことがなければ null。 */
+  publishedAt: IsoDateTime | null;
+  hasUnpublishedChanges: boolean;
+  /** 今週の初日（YYYY-MM-DD。月曜。仮）。 */
+  weekStartedOn: string;
+  weekOrderCount: number;
+  weekTotal: number;
+  /** 状態が「新規」の注文の件数。 */
+  newOrderCount: number;
+  /** 直近7日の、通知メールの送信の失敗の件数。 */
+  notifyFailures7d: number;
+  /** 名寄せの確認待ちの件数。 */
+  pendingMergeCount: number;
+};
+
+/** 注文の一覧の1件。端末ID と requestId は画面に渡さない。 */
+export type AdminOrder = Omit<OrderRow, 'requestId' | 'deviceId' | 'favoriteIds'> & {
+  lines: Pick<OrderLineRow, 'productName' | 'grams' | 'price100g' | 'lineTotal'>[];
+};
+
+export type DashboardData = {
+  /** 最後に更新した日時。まだ更新していなければ null。 */
+  updatedAt: IsoDateTime | null;
+  byProduct: {
+    productName: string;
+    grams: number;
+    buyers: number;
+    repeatBuyers: number;
+    hearts: number;
+  }[];
+  byWeek: { weekStartedOn: string; orderCount: number; total: number; grams: number }[];
+  byPerson: {
+    name: string;
+    orderCount: number;
+    lastOrderedOn: string;
+    grams: number;
+    topProducts: string[];
+    favorites: string[];
+    /** 段階評価の項目名から、量で重み付けした平均。 */
+    scaleAverages: Record<string, number>;
+    /** 選択式の項目名から、上位の候補と割合（0〜100）。 */
+    choiceTops: Record<string, { option: string; percent: number }[]>;
+  }[];
+  pendingMergeCount: number;
+};
+
+// ---------------------------------------------------------------------------
+// モジュールの操作ごとの引数 args と、成功のときの data
+// ---------------------------------------------------------------------------
+
+export type ModuleOpMap = {
+  getHome: { args: Record<string, never>; data: HomeData };
+
+  listProducts: {
+    args: Record<string, never>;
+    data: {
+      /** 取扱終了を含む、豆の表の行の順（おすすめ順）。画面は取扱終了を初期の表示から外す。 */
+      products: ProductRow[];
+      items: ItemRow[];
+      optionColumns: OptionColumn[];
+      categories: CategoryRow[];
+    };
+  };
+  /** 豆を1つ保存する。id が null なら新しい豆で、表示しない状態で保存し、豆の ID を振る（R-13）。 */
+  saveProduct: { args: SaveRowArgs<ProductFields>; data: SaveRowData };
+  /** 表示、売り切れ、NEW の切り替え。1つの豆の1回の保存。 */
+  setProductFlags: {
+    args: {
+      id: string;
+      revision: number;
+      flags: { visible?: boolean; soldOut?: boolean; isNew?: boolean };
+    };
+    data: SaveRowData;
+  };
+
+  getSettings: {
+    args: Record<string, never>;
+    data: { settings: SettingsRow; categories: CategoryRow[]; deliveries: DeliveryRow[] };
+  };
+  /** 設定の画面の保存。変えた設定だけを、読んだときの更新番号つきで送る。 */
+  saveSettings: {
+    args: {
+      changes: { [K in SettingName]?: { value: SettingsFields[K]; revision: number } };
+    };
+    data: { revisions: Partial<Record<SettingName, number>> };
+  };
+  saveCategory: { args: SaveRowArgs<RowFields<CategoryRow>>; data: SaveRowData };
+  saveDelivery: { args: SaveRowArgs<RowFields<DeliveryRow>>; data: SaveRowData };
+
+  /**
+   * 並び替えの保存。before は読んだときの並びの行の ID と更新番号の組すべて、after は新しい並びの行の ID。
+   * 今の並びと更新番号がすべて一致するときだけ並べ替える。更新番号は上げない。
+   */
+  reorderRows: {
+    args: { tab: ReorderableTab; before: RowTarget[]; after: string[] };
+    data: { order: string[] };
+  };
+
+  /** 変更点の確認。検証の誤りがあれば INVALID で返す。 */
+  previewPublish: {
+    args: Record<string, never>;
+    data: { draftHash: string; changes: PublishChanges };
+  };
+  /** 公開。previewPublish が返した draftHash を送る。今の下書きと違えば DRAFT_CHANGED。公開でも検証をやり直す。 */
+  publish: {
+    args: { draftHash: string };
+    data: { publishedAt: IsoDateTime; catalogVersion: string; productCount: number };
+  };
+
+  /**
+   * 注文の一覧。from と to は日付（YYYY-MM-DD。その日を含む）。両方 null なら直近8週間。
+   * from だけが null なら to までの全期間、to だけが null なら from から今まで。新しい順に最大100件。
+   */
+  listOrders: {
+    args: { from: string | null; to: string | null; status: OrderStatus | null };
+    data: { orders: AdminOrder[]; truncated: boolean };
+  };
+  /** 注文の状態の変更。受付番号で探し、更新番号を持たない。 */
+  setOrderStatus: {
+    args: { orderNo: string; status: OrderStatus };
+    data: { orderNo: string; status: OrderStatus };
+  };
+
+  getDashboard: { args: Record<string, never>; data: DashboardData };
+  refreshDashboard: { args: Record<string, never>; data: DashboardData };
+  listCustomers: { args: Record<string, never>; data: { customers: CustomerRow[] } };
+  /** 名寄せの確定。注文の名前で探し、更新番号を持たない。 */
+  confirmCustomer: {
+    args: { orderName: string; mergedName: string; confirmed: boolean };
+    data: { customer: CustomerRow };
+  };
+
+  getDisplaySettings: {
+    args: Record<string, never>;
+    data: {
+      items: ItemRow[];
+      optionColumns: OptionColumn[];
+      bands: BandRow[];
+      filters: FilterRow[];
+      sorts: SortRow[];
+      texts: TextRow[];
+    };
+  };
+  saveItem: { args: SaveRowArgs<RowFields<ItemRow>>; data: SaveRowData };
+  /** グループの名前の変更。from のグループに属していた項目の行（読んだときの ID と更新番号すべて）が、今と一致するときだけ書き換える。 */
+  renameGroup: {
+    args: { from: string; to: string; items: RowTarget[] };
+    data: { revisions: Record<string, number>; rewrittenTabs: ValidatedTab[] };
+  };
+  /**
+   * 選択式の項目の候補1列の保存（足す、並べ替え、名前の変更、消す）。revision は列の更新番号。
+   * previousName が null なら新しい候補。名前を変えた候補は豆タブの値も書き換え、今の候補のうちどの previousName にも出ないもの（消した候補）は豆タブの値から外す。
+   */
+  saveOptions: {
+    args: {
+      item: string;
+      revision: number;
+      options: { name: string; previousName: string | null }[];
+    };
+    data: { revision: number; rewrittenTabs: ValidatedTab[] };
+  };
+  saveBand: { args: SaveRowArgs<RowFields<BandRow>>; data: SaveRowData };
+  deleteBand: { args: RowTarget; data: { id: string } };
+  saveFilter: { args: SaveRowArgs<RowFields<FilterRow>>; data: SaveRowData };
+  saveSort: { args: SaveRowArgs<RowFields<SortRow>>; data: SaveRowData };
+  /** 文言の保存。場所で探す。text が空なら既定の文言を使う。 */
+  saveText: {
+    args: { place: string; revision: number; text: string };
+    data: { revision: number };
+  };
+};
+
+// 一覧と対応表の鍵が食い違ったら、型チェックで落ちる。
+type Assert<T extends true> = T;
+type SameKeys<A, B> = [keyof A] extends [B] ? ([B] extends [keyof A] ? true : false) : false;
+export type _ModuleOpsMatch = Assert<SameKeys<ModuleOpMap, ModuleOp>>;
+export type _LoaderOpsMatch = Assert<SameKeys<LoaderOpMap, LoaderOp>>;
+export type _OpIO = Assert<ModuleOpMap extends Record<ModuleOp, OpIO> ? true : false>;
