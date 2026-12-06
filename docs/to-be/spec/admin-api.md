@@ -15,25 +15,24 @@
 | 更新番号 | 管理画面が書く行（豆、カテゴリ、設定など）が持つ、保存するたびに1増える数。管理画面は読んだときの更新番号を送り、保存のときに変わっていれば、保存せずに知らせる。PC とスマホで同時に開いたときに、先の保存を上書きしないために使う |
 | 行の ID | 管理画面が保存先の行を探すために、スクリプトが行に振る ID。豆は豆の ID、カテゴリ、受け取り方法、項目、区分け、絞り込み、並べ替えの行は、それぞれのタブの ID の列に置く |
 | 下書き | 管理画面で保存したが、まだ公開していない内容 |
-| 下書きの照合 | 管理画面の「公開」で、変更点の確認の呼び出しが返した下書きを表す値（並びを含む内容のハッシュ。形は T2-5）を公開の呼び出しに送り、今の下書きと比べること。違えば公開せずに、確認からやり直させる。メニュー OUCA の「メニューを公開」は確認の画面がないので、照合しない |
+| 下書きの照合 | 管理画面の「公開」で、変更点の確認の呼び出しが返した下書きを表す値（並びを含む内容のハッシュ。形は `docs/to-be/spec/admin-api.md` §2 の決めたこと）を公開の呼び出しに送り、今の下書きと比べること。違えば公開せずに、確認からやり直させる。メニュー OUCA の「メニューを公開」は確認の画面がないので、照合しない |
 | 更新の照合 | システムを更新の2回目の呼び出しで、1回目に確認したシステムのバージョンと、取り直したバンドルのバージョンを比べ、違えば何も変えずに拒否すること |
 | 画面のバージョンの確認 | 画面が送ったシステムのバージョンとサーバーのシステムのバージョンを比べ、違えば操作を拒否して再読み込みを促すこと。モジュールの操作だけに行い、ローダーの処理（今のシステムのバージョン、システムを更新、前のバージョンに戻す）には行わない。`getCatalog` は、入口のページがシステムのバージョンを送れないので、確認の対象外 |
 | 取扱終了 | もう扱わない豆とカテゴリに付ける区分。注文と集計が豆の ID やカテゴリの名前で結び付くので、削除せずに取扱終了にする。今週メニューに出すかの「表示」とは別。本文では「豆の取扱終了」「カテゴリの取扱終了」のように対象を付けて書き、動詞は「豆を取扱終了にする」と書く |
 | ローダーの処理（この文書の用語） | `adminCall` が、モジュールを読み込む前に振り分ける4つの操作（今のシステムのバージョン、システムを更新の確認と実行、前のバージョンに戻す）。モジュールが壊れていても動く |
 | モジュールの操作（この文書の用語） | `adminCall` が、モジュールを読み込んで呼ぶ操作。ローダーの処理以外のすべて。画面のバージョンの確認を行う |
-| 封筒（この文書の用語） | `adminCall` に渡す JSON の文字列の中身。操作の名前 `op`、引数 `args` を持ち、モジュールの操作はさらに画面のシステムのバージョン `systemVersion` を持つ |
 
 ## 1. 型の置き場
 
 | 内容 | 場所 |
 |---|---|
 | 操作の名前の一覧（ローダーの処理、モジュールの操作、全体、`adminUpload` の一覧） | `src/shared/admin-api.ts` の `LOADER_OPS`、`MODULE_OPS`、`ADMIN_OPS`、`UPLOAD_OPS` |
-| 封筒（`ModuleRequest`、`LoaderRequest`）と返り値（`ModuleResponse`、`LoaderResponse`） | 同上 |
+| 呼び出しの JSON（`adminCall` に渡す JSON の文字列の中身。`ModuleRequest`、`LoaderRequest`）と返り値（`ModuleResponse`、`LoaderResponse`） | 同上 |
 | 操作ごとの引数 `args` と成功の `data` | 同上の `ModuleOpMap`、`LoaderOpMap`（操作の名前から引ける対応表） |
 | 拒否する理由 | 同上の `AdminRejection`、`LoaderRejection`、`REJECTION_CODES` |
 | 入力の誤り（`ValidationError`、`ValidatedTab`、`ErrorPlace`） | `src/shared/types.ts`（`docs/to-be/spec/validation.md` §1.1 の形。`validateMenu` が返し、`INVALID` が持つ。`ValidatedTab` は、`schema.test.ts` がタブの名前の文字列を `schema.ts` の外に置くことを禁じているので、今は `TabName` と同じ。9つへの絞り込みは T3-3） |
 | doGet の引数、バンドルの管理画面の HTML の名前、`adminUpload` の入力欄の名前 | `DO_GET_PAGE`、`BUNDLE_ADMIN_HTML`、`UPLOAD_FIELDS`（同上） |
-| 手元の確認用のモック | `mock/admin/examples.ts`。操作ごとの封筒と成功の例、拒否の例、境界の例。`satisfies` で型に合わせ、`npm run typecheck` で確認する |
+| 手元の確認用のモック | `mock/admin/examples.ts`。操作ごとの呼び出しの JSON と成功の例、拒否の例、境界の例。`satisfies` で型に合わせ、`npm run typecheck` で確認する |
 | 確認のテスト | `test/admin-api.test.ts`。型、モック、この文書が食い違わないことだけを確認する。実装のテストは T4-0、T4-8、T4-9 |
 
 行の型（`ProductRow`、`SettingsRow` など）は `docs/to-be/spec/data-model.md` のとおり。読む操作の返り値は行の型をそのまま使い、更新番号 `revision` を含む。保存の引数は、行の型から `id` と `revision` を除いた欄（`fields`）に、`id` と `revision` を別に添える。
@@ -42,31 +41,36 @@
 
 | 決めたこと | 理由 |
 |---|---|
-| 操作の名前の一覧を、ローダーの処理 `LOADER_OPS` とモジュールの操作 `MODULE_OPS` の2つの配列に分け、全体 `ADMIN_OPS` をその和にする。`adminCall` は、一覧の自分の鍵だけを見て（`Object.hasOwn` など）、知らない名前を `UNKNOWN_OP` で拒否する | 設計書 §3.3。ローダーの処理をモジュールの前に振り分けるため、分かれていないと決められない。操作を足すときは `MODULE_OPS` に足すだけで、ローダーの振り分けの規則は変わらない |
-| 封筒は、モジュールの操作が `{ op, systemVersion, args }`、ローダーの処理が `{ op, args }`（`systemVersion` を持たない）にする | 画面のバージョンの確認はモジュールの操作だけに行う。復旧用のページは、画面とサーバーのシステムのバージョンが違っても、更新と戻しができなければならない |
-| `adminCall` の順序は、所有アカウント認証、引数が文字列か、JSON として読めるか、封筒の形、操作の名前が一覧にあるか、ローダーの処理なら実行、モジュールの操作ならモジュールを読み込んで画面のバージョンの確認、`args` の形、実行とする | 認証を先にし、所有アカウント以外には、操作の名前が一覧にあるかも知らせない（`NOT_OWNER` だけを返す）。モジュールを読み込む前に振り分けるので、モジュールが壊れていてもローダーの処理が動く |
-| 拒否する理由は8つ（`NOT_OWNER`、`CONFLICT`、`BUSY`、`DRAFT_CHANGED`、`OUTDATED`、`INVALID`、`UNKNOWN_OP`、`BAD_REQUEST`）。すべて、画面に出さない短い説明 `detail` を持ち、メールアドレスを含めない | Issue の7つに、引数が文字列でない、JSON として読めない、形が違うときの `BAD_REQUEST` を足した。知らない操作の名前と、形の誤りは、画面が直せない誤りで、扱いが違うので分けた |
+| 操作の名前の一覧を、ローダーの処理 `LOADER_OPS` とモジュールの操作 `MODULE_OPS` の2つの配列に分け、全体 `ADMIN_OPS` をその和にする。`adminCall` は、`op` が文字列で、`ADMIN_OPS.includes(op)` が真のときだけ、一覧にあるとみなす。知らない名前は `UNKNOWN_OP` で拒否する。振り分けの表は `Object.create(null)` か `Map` にし、表を引く前に一覧と照らす | 設計書 §3.3。配列に `Object.hasOwn` を使うと `length` や `0` が通るので、配列は `includes` で照らす。表を引く前に照らすので、`__proto__` や `toString` も通らない。ローダーの処理をモジュールの前に振り分けるため、分かれていないと決められない。操作を足すときは `MODULE_OPS` に足すだけで、ローダーの振り分けの規則は変わらない |
+| 呼び出しの JSON は、モジュールの操作が `{ op, systemVersion, args }`、ローダーの処理が `{ op, args }`（`systemVersion` を持たない）にする | 画面のバージョンの確認はモジュールの操作だけに行う。復旧用のページは、画面とサーバーのシステムのバージョンが違っても、更新と戻しができなければならない |
+| `adminCall` の順序は、所有アカウント認証、引数が文字列か、JSON として読めるか、呼び出しの JSON の形、操作の名前が一覧にあるか、ローダーの処理なら実行、モジュールの操作ならモジュールを読み込んで画面のバージョンの確認、`args` の形、実行とする。ローダーの処理の `args` の余分な欄（`systemVersion` など）は無視し、モジュールの操作の `args` の余分な欄も無視する（`BAD_REQUEST` にしない） | 認証を先にし、所有アカウント以外には、操作の名前が一覧にあるかも知らせない（`NOT_OWNER` だけを返す）。モジュールを読み込む前に振り分けるので、モジュールが壊れていてもローダーの処理が動く。余分な欄を無視するのは、画面とサーバーのバージョンがずれたときに、新しい欄で操作が止まらないようにするため |
+| 拒否する理由は9つ（`NOT_OWNER`、`CONFLICT`、`BUSY`、`DRAFT_CHANGED`、`OUTDATED`、`INVALID`、`UNKNOWN_OP`、`BAD_REQUEST`、`FAILED`）。すべて、画面に出さない短い説明 `detail` を持ち、メールアドレスを含めない | Issue の7つに、引数が文字列でない、JSON として読めない、形が違うときの `BAD_REQUEST` と、例外のときの `FAILED` を足した。知らない操作の名前と、形の誤りは、画面が直せない誤りで、扱いが違うので分けた |
+| `adminCall` は、モジュールが例外を出したとき、モジュールを読み込めないとき、ローダーの処理が例外を出したときに、例外を投げず `FAILED` を JSON で返す。`detail` には例外の文をそのまま入れず、例外の種類と止まった操作の名前だけの固定の文を入れる。`LoaderRejection` にも `FAILED` を含める | `doPost` と同じ考え方。例外のまま返すと、画面がエラーの中身を読めず、GAS の例外の文にメールアドレスが入り得る |
 | `OUTDATED` はモジュールの操作だけが返す。`LoaderRejection` には含めない | 画面のバージョンの確認の対象がモジュールの操作だけなので |
-| ローダーの処理だけに固有の失敗（更新の照合で違った、リリースを取得できない、バンドルの形が違う、戻す先がない、既に同じシステムのバージョン）は、共通の8つに混ぜず、その処理の `data` の `result` で表す。名前と細部は仮で、T4-7（#32）で決める | 共通の8つは、モジュールの操作も使う。ローダーの処理にしかない失敗を混ぜると、モジュールの操作が返せない理由が増える |
+| ローダーの処理だけに固有の失敗（更新の照合で違った、リリースを取得できない、バンドルの形が違う、戻す先がない、既に同じシステムのバージョン）は、共通の9つに混ぜず、その処理の `data` の `result` で表す。名前と細部は仮で、T4-7（#32）で決める | 共通の9つは、モジュールの操作も使う。ローダーの処理にしかない失敗を混ぜると、モジュールの操作が返せない理由が増える |
 | 画面の文言は code から選ぶ。`validation.md` §5 の文言を使い、この文書には写さない。`detail` は画面に出さない。`INVALID` の `errors[].message` は、`validateMenu` が作った文言を画面にそのまま出す | 文言を1か所に保つ。サーバーのログと画面の文言を分ける |
-| 下書きを表す値は、ハッシュ `draftHash` にする。入力は、今の下書きから作る公開する内容（Catalog から、公開ごとに変わる `version` と `publishedAt` を除いたものと、`PublishedServerSettings`）を JSON にした文字列。SHA-256（GAS の `Utilities.computeDigest`）の結果を、小文字の16進の64字にする。キーの並びの固定などの細部は T4-8 に渡す | 更新番号の組にしない理由は2つある。並べ替えは更新番号を上げない（設計書 §2.0）。シートを直接直したときも更新番号は変わらない（設計書 §2.0、`admin-requirements.md` §6）。更新番号の組では、確認の後の並べ替えとシートの直接の編集を見逃し、確認していない内容を公開し得る。公開する内容そのもののハッシュなら、結果が変わる変更をすべて見つける |
-| 公開は、変更点の確認 `previewPublish` と公開 `publish` の2つにする。確認は、検証の誤りがあれば `INVALID` で返し、なければ変更点と `draftHash` を返す。公開は `draftHash` を受け取り、今の下書きのハッシュと違えば `DRAFT_CHANGED`。公開でも検証をやり直し、誤りがあれば `INVALID` | 設計書 §2.14 の2回の呼び出し。公開の直前に、確認の後に変わった下書きを見つける |
+| 下書きを表す値は、ハッシュ `draftHash` にする。入力は、今の下書きから作る公開する内容（Catalog から、公開ごとに変わる `version` と `publishedAt` を除いたものと、`PublishedServerSettings`）を JSON にした文字列。SHA-256（GAS の `Utilities.computeDigest`）の結果を、小文字の16進の64字にする。キーの並びの固定などの細部は T4-8 に渡す | 更新番号の組にしない理由は2つある。並び替えは更新番号を上げない（設計書 §2.0）。シートを直接直したときも更新番号は変わらない（設計書 §2.0、`admin-requirements.md` §6）。更新番号の組では、確認の後の並び替えとシートの直接の編集を見逃し、確認していない内容を公開し得る。公開する内容そのもののハッシュなら、結果が変わる変更をすべて見つける |
+| 公開は、変更点の確認 `previewPublish` と公開 `publish` の2つにする。確認は、ほかの読む操作と同じく、空の ID を短いロックで振ってから読む（ロックが取れなければ `BUSY`）。検証の誤りがあれば `INVALID` で返し、なければ変更点と `draftHash` を返す。公開は `draftHash` を受け取り、読む、検証（ロックの外。誤りがあれば `INVALID`）、Catalog を作る、ハッシュを照合（今の下書きと違えば `DRAFT_CHANGED`）、ロックを取る、照合に使った Catalog をそのまま書く、の順にする。公開のときに空の ID の行があれば、確認のときの内容と違うので、照合で `DRAFT_CHANGED` になり、確認からやり直す | 設計書 §2.14 の2回の呼び出し。公開の直前に、確認の後に変わった下書きを見つける。検証を照合より先にするのは、誤りのある下書きから Catalog を作れるとは限らないため。照合に使った Catalog をそのまま書くので、照合の後に下書きが変わっても、確認していない内容を公開しない |
 | 変更点は、表示になる豆、表示でなくなる豆（取扱終了を含む）、売り切れになる豆、売り切れが外れる豆、価格の変更（豆、カテゴリ、送料）、受付中の変更を持つ。それらに当たらない変更の有無は `otherChanged`（仮） | `admin-requirements.md` R-5 の例を、画面が出せる形にした。文言や説明だけの変更でも、確認の画面が「変更なし」と出さないように `otherChanged` を足した |
 | 保存は操作ごと（豆1つ、設定の1画面、カテゴリ1行、受け取り方法1行、項目1行、区分け1行、絞り込み1行、並べ替え1行、選択肢の1列、文言1行）にする。読む操作は、画面ごとに必要な行をまとめて1回で返す | `admin-requirements.md` §9。保存の途中で閉じても、ほかのデータは壊れない。1回の通信に0.6〜0.9秒かかるので、読むときは通信を減らす |
-| 設定の保存 `saveSettings` は、変えた設定だけを、読んだときの更新番号つきで送る。`CONFLICT` の `currentRevisions` の鍵は設定名（受付中など）にする | 設定は行ごとに更新番号を持つ（設計書 §2.0）。画面が変えていない設定の更新番号で、ほかの画面の保存を止めない |
-| 並び替えの保存 `reorderRows` は、読んだときの並びの行の ID と更新番号の組をすべて（`before`）と、新しい並びの行の ID（`after`）を送る。今の並びと更新番号がすべて一致するときだけ並べ替え、更新番号は上げない | 設計書 §2.0、`validation.md` §5。取扱終了の豆も含める |
+| 設定の保存 `saveSettings` は、変えた設定だけを、読んだときの更新番号つきで送る。`CONFLICT` の `currentRevisions` の鍵は欄名（`SettingName`。例 `accepting`）にする | 設定は行ごとに更新番号を持つ（設計書 §2.0）。画面が変えていない設定の更新番号で、ほかの画面の保存を止めない |
+| 並び替えの保存 `reorderRows` は、読んだときの並びの行の ID と更新番号の組をすべて（`before`）と、新しい並びの行の ID（`after`）を送る。今の並びと更新番号がすべて一致するときだけ並び替え、更新番号は上げない | 設計書 §2.0、`validation.md` §5。取扱終了の豆も含める |
 | 保存の手順は、ロックの外で検証、ロックを取る、ロックの中で更新番号と行の ID だけを確認、書く、ロックを外す。ロックが取れなければ `BUSY` | `validation.md` §3、`admin-requirements.md` §9。ロックを長く持つと、お客さんの注文が拒否される |
 | 保存先の行が0行、2行以上のときは、`INVALID` で返す。`errors` の1件は `validation.md` §3 の形（0行は `places` が空、`column` が null。2行以上は重なる行すべてと `column` が ID）。0行のときは画面が再読み込みを促す | `validation.md` §3 が `ValidationError` と同じ形と決めている |
-| 注文の状態の変更 `setOrderStatus` は、受付番号で探し、更新番号を持たない。受付番号が見つからないときは、`BAD_REQUEST`（仮）で返す | `data-model.md` §2。見つからないのは画面の古さの誤りだが、拒否する理由の8つに専用の code を足さない |
+| 注文の状態の変更 `setOrderStatus` は、受付番号で探し、更新番号を持たない。受付番号が見つからないときは、`BAD_REQUEST`（仮）で返す | `data-model.md` §2。見つからないのは画面の古さの誤りだが、拒否する理由の9つに専用の code を足さない |
 | 新しく足した豆は表示しない状態で保存する。`saveProduct` は、`id` が null のとき、`fields.visible` を無視して false で保存し、豆の ID を振って、新しい `id` と `revision` を返す | R-13。ID の振り方は `data-model.md` §2 |
-| 名前を変えた保存（項目、カテゴリ、グループ、選択肢の候補）は、その名前を使っている行も書き換え、更新番号を上げる。書き換えたタブを `rewrittenTabs` で返し、画面はそのタブを読み直す | 設計書 §2.0。画面が持つ古い更新番号で、次の保存が `CONFLICT` にならないように、読み直しを促す |
+| `CONFLICT` の `currentRevisions` の鍵は、設定は欄名（`SettingName`）、文言は場所、選択肢は項目名、そのほかは行の ID にする。`INVALID` の `column` は `validation.md` のとおり、設定は設定名のまま | 画面が保存の引数と同じ鍵で、どの行が変わったかを見つけられる。`column` は入力欄を探す名前で、validation.md §1.1 が決めている |
+| 名前を変えた保存は、その名前を使っている行も書き換え、更新番号を上げる。書き換えたタブを `rewrittenTabs` で返し、画面はそのタブを読み直す。項目名の変更は豆、選択肢、区分け、絞り込み、並べ替え。カテゴリ名の変更は豆。グループ名の変更は項目。候補の名前の変更と削除は豆 | 設計書 §2.0。画面が持つ古い更新番号で、次の保存が `CONFLICT` にならないように、読み直しを促す |
 | 読む操作が、空の ID を振るために短いロックを取る場合（設計書 §2.0）、ロックが取れなければ `BUSY` を返す | 空の ID を振らずに読むと、保存の時点で ID がない行が出る |
 | 管理画面の HTML にシートの値を埋め込まない。値はすべて `adminCall` で取る。返り値は文字として描画する前提で、HTML を返さない | 設計書 §3.3、`admin-requirements.md` §9 |
 | 今のシステムのバージョンは、復旧用のページが出す稼働中の保存場所、最後に更新した日時、止まった場所も返す。細部は仮で、T4-7 で決める | `admin-requirements.md` §5.9 |
 | 注文の一覧は、端末ID と requestId を返さない（`AdminOrder`） | 画面が使わない個人に結び付く値を、返り値に入れない |
+| 選択肢の保存 `saveOptions` は、候補を `{ name, previousName }` の並びで送る（`previousName` が null なら新しい候補）。名前を変えた候補は、豆タブの値も書き換える。消した候補（今の候補のうち、どの `previousName` にも出てこないもの）は、豆タブの値から外す。単一選択の項目で値が空になった豆は、公開の検証が必須の空欄として見つける。書き換えた豆の行の更新番号を上げ、`rewrittenTabs` に `豆` を入れる | 消した候補を値に残すと、プルダウンにない値として、その候補を持つ豆すべてが公開の検証で止まる。名前を変えただけの候補の値を書き換えないと、同じ理由で止まる |
+| グループの名前の変更は、`saveItem` と別の操作 `renameGroup`（`{ from, to, items }`）にする。`items` は、読んだときにそのグループに属していた項目の行の ID と更新番号すべて。今のグループの行と更新番号がすべて一致するときだけ、項目の行のグループを書き換えて更新番号を上げ、一致しなければ `CONFLICT`。`saveItem` でグループの欄を変えるのは、その項目を別のグループに移すこと | グループは名前のほかに情報を持たず、行がない。名前を変えるには、属するすべての項目の行を書き換える必要がある。1行の保存の更新番号では、別の画面が同じグループに項目を足した場合を見つけられない |
+| ホームの未公開の変更の有無は、下書きから作った公開する内容のハッシュと、公開中の内容（`_公開データ` の Catalog と `PublishedServerSettings` から、同じ規則で作ったもの）のハッシュが違うかで決める。下書きから Catalog を作れないとき（検証の誤りがあるときなど）は「あり」とする | 公開の変更点（`PublishChanges`）が空かどうかでは、文言などの変更を見逃す。同じ規則のハッシュなら、公開する内容が変わる変更をすべて見つける |
 | 項目の削除と、区分け以外の行の削除の操作は作らない。絞り込みと並べ替えは「使う」を外す。項目は消さない（仮） | 要件 §5.8 の「消す」は選択肢だけ。豆タブの列と結び付く項目の削除は、豆の値を失うので、要件にない |
 
-## 3. 封筒と返り値
+## 3. 呼び出しの JSON と返り値
 
 呼び方（画面）
 
@@ -81,8 +85,8 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | 条件 | code |
 |---|---|
 | 所有アカウント認証が通らない（所有アカウントが取れないときも） | `NOT_OWNER` |
-| 引数が文字列でない、JSON として読めない、封筒がオブジェクトでない、`op` が文字列でない、モジュールの操作に `systemVersion` がない、`args` の形が違う | `BAD_REQUEST` |
-| `op` が `ADMIN_OPS` の自分の鍵にない（`toString` などの継承した鍵を含む） | `UNKNOWN_OP` |
+| 引数が文字列でない、JSON として読めない、呼び出しの JSON がオブジェクトでない、モジュールの操作に `systemVersion` がない、`args` の形が違う | `BAD_REQUEST` |
+| `op` が文字列でない、または `ADMIN_OPS.includes(op)` が偽（`length`、`0`、`__proto__`、`toString` を含む）。後者は `UNKNOWN_OP`、前者は `BAD_REQUEST` | `UNKNOWN_OP`、`BAD_REQUEST` |
 | モジュールの操作で、`systemVersion` がサーバーのシステムのバージョンと違う | `OUTDATED` |
 
 ### ローダーとモジュールの取り決め（テンプレートの前に決める）
@@ -97,7 +101,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `adminUpload(form)` の入力欄 | 操作の名前は form の隠した入力欄 `op`、画面のシステムのバージョンは隠した入力欄 `systemVersion`。所有アカウント認証と、一覧の検証は `adminCall` と同じ。今は使う操作がなく、`UPLOAD_OPS` は空（`UploadOp` は never） |
 
 - 引数 `page` で変えてよいのは、返す HTML だけにする。操作は始めない（設計書 §3.3）
-- 管理画面の開き方（所有アカウント認証が通るか、2つ目のデプロイにするか）は、T1-6（#58）の検証の結果で決める。2つ目のデプロイにしても、引数 `page` は同じに使える。操作の一覧と封筒は、この結果に依らない
+- 管理画面の開き方（所有アカウント認証が通るか、2つ目のデプロイにするか）は、T1-6（#58）の検証の結果で決める。2つ目のデプロイにしても、引数 `page` は同じに使える。操作の一覧と呼び出しの JSON は、この結果に依らない
 
 ## 4. 拒否する理由
 
@@ -106,13 +110,14 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | code | 条件 | validation.md §5 の行 | 追加の欄 |
 |---|---|---|---|
 | `NOT_OWNER` | 所有アカウント認証が通らない | 「所有アカウント認証が通らない」の見出しと、3つの案内 | なし |
-| `CONFLICT` | 保存しようとした行の更新番号が、読んだときと違う | 「先に別の保存があった」（再読み込みを促す） | `currentRevisions`（保存しようとした行ごとの今の更新番号。鍵は行の ID、設定は設定名、選択肢は項目名） |
+| `CONFLICT` | 保存しようとした行の更新番号が、読んだときと違う | 「先に別の保存があった」（再読み込みを促す） | `currentRevisions`（保存しようとした行ごとの今の更新番号。鍵は行の ID、設定は欄名、文言は場所、選択肢は項目名） |
 | `BUSY` | ロックが取れない | 「ロックが取れない」 | なし |
 | `DRAFT_CHANGED` | 公開の `draftHash` が、今の下書きのハッシュと違う | 「公開の確認の後に下書きが変わった」 | なし |
 | `OUTDATED` | 画面のシステムのバージョンが違う。モジュールの操作だけ | 「システムのバージョンが違う」（再読み込みを促す） | なし |
 | `INVALID` | 入力の誤り。公開の検証の誤り、保存前の検証の誤り、保存先の行が0行、2行以上 | 「公開の検証で誤りがある」、「保存先の行がない、重なっている」。保存前の検証の誤りは、`errors[].message` をそのまま出す | `errors: ValidationError[]`（入力欄へ移れる。`tab`、`places[].rowId`、`column`） |
 | `UNKNOWN_OP` | 知らない操作の名前 | 「操作の拒否」（再読み込みを促す） | なし |
 | `BAD_REQUEST` | 引数の形の誤り | 「操作の拒否」（再読み込みを促す） | なし |
+| `FAILED` | モジュールかローダーの処理が例外を出した、モジュールを読み込めない。`detail` は固定の文（例外の種類と止まった操作の名前だけ。例外の文を入れない） | validation.md §5 に足す（書き戻し）。まだ行がない | なし |
 
 - 「保存の失敗」（通信に失敗した、応答が JSON として読めない）は、サーバーが返す拒否ではなく、画面が作る。操作の拒否とは別に、画面で扱う
 - `detail` は、サーバーのログと開発者の調査に使う。画面に出さない。所有アカウントのメールアドレスも、呼んだ人のメールアドレスも含めない（設計書 §3.3）
@@ -140,7 +145,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 - 公開したことがなければ、公開中の受付中と最終公開日時は null
 - 今週は、月曜を初日とする（仮）。初日を `weekStartedOn` で返す
-- 未公開の変更の有無は、下書きと公開中のメニューを比べて出す（公開の確認の変更点が空でないとき true）
+- 未公開の変更の有無は、下書きから作った公開する内容のハッシュと、公開中の内容のハッシュが違うかで決める（§2）。下書きから Catalog を作れないときは true
 
 ### 5.3 豆（§5.3）
 
@@ -159,8 +164,8 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `getSettings` | 設定の画面に要るものを1回で返す | なし | 設定の行（設定ごとの `revisions` を含む）、カテゴリ、受け取り方法 | |
-| `saveSettings` | 設定の1画面の保存 | `changes`（変えた設定だけ。設定ごとに `value` と読んだときの `revision`） | 変えた設定の新しい `revisions` | `CONFLICT`（鍵は設定名）、`BUSY`、`INVALID`（最小が上限より大きいなど） |
+| `getSettings` | 設定の画面に要るものを1回で返す | なし | 設定の行（設定ごとの `revisions` を含む）、カテゴリ、受け取り方法 | `BUSY`（空の ID を振るとき） |
+| `saveSettings` | 設定の1画面の保存 | `changes`（変えた設定だけ。設定ごとに `value` と読んだときの `revision`） | 変えた設定の新しい `revisions` | `CONFLICT`（鍵は欄名）、`BUSY`、`INVALID`（最小が上限より大きいなど） |
 | `saveCategory` | カテゴリ1行の追加と編集。取扱終了にするも含む | `id`、`revision`（新しい行は両方 null）、`fields` | `id`、`revision`、`rewrittenTabs`（名前を変えると `豆`） | `CONFLICT`、`BUSY`、`INVALID` |
 | `saveDelivery` | 受け取り方法1行の追加と編集。「有効」を外すも含む | 同上 | 同上 | 同上 |
 | `reorderRows`（`tab` は `カテゴリ`、`受け取り方法`） | 並び替え | 5.9 | 5.9 | 5.9 |
@@ -169,8 +174,8 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `previewPublish` | 変更点の確認。検証し、誤りがなければ変更点と下書きを表す値を返す。何も書かない | なし | `draftHash`、`changes`（`PublishChanges`） | `INVALID`（誤りの一覧、場所つき） |
-| `publish` | 公開。検証をやり直し、下書きの照合を行い、公開の履歴を残す | `draftHash` | `publishedAt`、`catalogVersion`、公開した豆の数 | `DRAFT_CHANGED`、`INVALID`、`BUSY` |
+| `previewPublish` | 変更点の確認。検証し、誤りがなければ変更点と下書きを表す値を返す。何も書かない | なし | `draftHash`、`changes`（`PublishChanges`） | `INVALID`（誤りの一覧、場所つき）、`BUSY`（空の ID を振るとき） |
+| `publish` | 公開。読む、検証、Catalog を作る、下書きの照合、ロックを取る、照合に使った Catalog を書く、の順。公開の履歴を残す | `draftHash` | `publishedAt`、`catalogVersion`、公開した豆の数 | `DRAFT_CHANGED`、`INVALID`、`BUSY` |
 
 - メニュー OUCA の「メニューを公開」は、この2つの操作を使わず、下書きの照合を行わない（設計書 §2.14）
 - 公開の履歴から戻す操作は後（`admin-requirements.md` §7）。足すときは `MODULE_OPS` に足す
@@ -179,7 +184,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `listOrders` | 注文の一覧 | `from`、`to`（日付 YYYY-MM-DD。両方 null なら直近8週間）、`status`（null なら全部） | 新しい順に最大100件の `orders`（受付番号、名前、受け取り方法、明細、合計、備考、お気に入り）と、100件を超えて切ったかの `truncated` | |
+| `listOrders` | 注文の一覧 | `from`、`to`（日付 YYYY-MM-DD。その日を含む。両方 null なら直近8週間。`from` だけが null なら `to` までの全期間、`to` だけが null なら `from` から今まで）、`status`（null なら全部） | 新しい順に最大100件の `orders`（受付番号、名前、受け取り方法、明細、合計、備考、お気に入り）と、100件を超えて切ったかの `truncated` | |
 | `setOrderStatus` | 注文の状態の変更。受付番号で探し、更新番号を持たない | `orderNo`、`status` | 変えた後の `orderNo`、`status` | `BUSY`、`BAD_REQUEST`（受付番号が見つからない。仮） |
 
 ### 5.7 ダッシュボードと名寄せ（§5.7）
@@ -196,8 +201,9 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
 | `getDisplaySettings` | 表示設定の画面に要るものを1回で返す | なし | 項目、選択肢の列、区分け、絞り込み、並べ替え、文言 | `BUSY`（空の ID を振るとき） |
-| `saveItem` | 項目1行の追加と編集 | `id`、`revision`（新しい行は両方 null）、`fields` | `id`、`revision`、`rewrittenTabs`（名前やグループを変えると `豆`、`区分け`、`絞り込み`、`並べ替え`、`選択肢`） | `CONFLICT`、`BUSY`、`INVALID` |
-| `saveOptions` | 選択式の項目の候補1列の保存（足す、並べ替え、名前の変更、消す） | `item`（項目名）、`revision`（列の更新番号）、`options`（新しい候補の並び） | 新しい `revision`、`rewrittenTabs`（名前の変更や消したとき `豆`） | `CONFLICT`（鍵は項目名）、`BUSY`、`INVALID` |
+| `saveItem` | 項目1行の追加と編集 | `id`、`revision`（新しい行は両方 null）、`fields` | `id`、`revision`、`rewrittenTabs`（項目名を変えると `豆`、`選択肢`、`区分け`、`絞り込み`、`並べ替え`） | `CONFLICT`、`BUSY`、`INVALID` |
+| `saveOptions` | 選択式の項目の候補1列の保存（足す、並び替え、名前の変更、消す） | `item`（項目名）、`revision`（列の更新番号）、`options`（新しい候補の並び。各候補は `name` と、元の名前 `previousName`。新しい候補は null） | 新しい `revision`、`rewrittenTabs`（名前の変更や消したとき `豆`） | `CONFLICT`（鍵は項目名）、`BUSY`、`INVALID` |
+| `renameGroup` | グループの名前の変更 | `from`、`to`、`items`（`from` に属していた項目の行の ID と更新番号すべて） | 書き換えた項目の新しい `revisions`（鍵は行の ID）、`rewrittenTabs`（`項目`） | `CONFLICT`（今のグループの行か更新番号が一致しない）、`BUSY` |
 | `saveBand` | 区分け1行の追加と編集 | `id`、`revision`、`fields` | `SaveRowData` | `CONFLICT`、`BUSY`、`INVALID` |
 | `deleteBand` | 区分け1行の削除 | `id`、`revision` | `id` | `CONFLICT`、`BUSY` |
 | `saveFilter` | 絞り込み1行の追加と編集（「使う」の切り替えを含む） | 同上 | `SaveRowData` | `CONFLICT`、`BUSY`、`INVALID` |
@@ -209,7 +215,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `reorderRows` | 豆、カテゴリ、受け取り方法、項目、区分け、絞り込み、並べ替えの並び替え。1つのタブの全行を、1回で並べ替える | `tab`、`before`（読んだときの並びの行の ID と更新番号の組すべて）、`after`（新しい並びの行の ID） | 新しい並び `order` | `CONFLICT`（今の並びか更新番号が一致しない。`currentRevisions` の鍵は行の ID）、`BUSY`、`BAD_REQUEST`（`after` が `before` の行の ID と同じ集合でない） |
+| `reorderRows` | 豆、カテゴリ、受け取り方法、項目、区分け、絞り込み、並べ替えの並び替え。1つのタブの全行を、1回で並び替える | `tab`、`before`（読んだときの並びの行の ID と更新番号の組すべて）、`after`（新しい並びの行の ID） | 新しい並び `order` | `CONFLICT`（今の並びか更新番号が一致しない。`currentRevisions` の鍵は行の ID）、`BUSY`、`BAD_REQUEST`（`after` が `before` の行の ID と同じ集合でない） |
 
 - 並び替えは更新番号を上げない
 - 選択肢の列の並びは、項目の並び替えと別で、`saveOptions` で候補ごと保存する
@@ -224,7 +230,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 ## 6. 例
 
-入力は封筒の `args`（読みやすいよう要点だけ）。手元の確認は `mock/admin/examples.ts`。
+入力は呼び出しの JSON の `args`（読みやすいよう要点だけ）。手元の確認は `mock/admin/examples.ts`。
 
 ### 6.1 保存と並び替え
 
@@ -239,8 +245,16 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | 豆の保存。焙煎度が空欄 | 保存しない。`INVALID`、`errors` に「豆 5行目『ケニア』焙煎度が空です」。ロックを取る前に判定する |
 | 保存先の豆の ID が、豆タブに0行 | `INVALID`。`errors` は1件で、`places` が空、`column` が null。画面は再読み込みを促す |
 | 保存先のカテゴリの ID が、カテゴリタブの3行目と5行目にある | `INVALID`。`places` は3行目と5行目、`column` は ID |
+| 豆の候補の保存。味わいの「ナッツ」を「ナッツ類」に変える（`previousName` は「ナッツ」）。豆 `b7k2m9q4x` の値が「ナッツ」 | 候補を保存し、豆の値を「ナッツ類」に書き換え、その豆の更新番号を上げる。`rewrittenTabs` は `豆` |
+| 候補の保存。味わいの「ナッツ」を、`options` に入れずに消す。豆の値が「ナッツ」だけ | 豆の値から「ナッツ」を外す（複数選択の値は空の配列になる）。`rewrittenTabs` は `豆` |
+| 候補の保存。単一選択の項目の候補を消し、その候補を値にした豆がある | 豆の値が空になる。保存は通り、公開の検証が必須の空欄を見つける |
+| 候補の保存。`revision` が読んだときと違う | `CONFLICT`、`currentRevisions` は `{ 味わい: 3 }` |
+| グループ「味のバランス」を「味わいバランス」に変える。`items` が今のグループの項目すべてと一致 | 項目の行のグループを書き換え、更新番号を上げる。`rewrittenTabs` は `項目` |
+| グループの名前の変更。保存の前に、別の画面が項目を1つ、そのグループに足した | `CONFLICT`（今のグループの行が `items` と一致しない） |
+| 項目の保存で、グループの欄を「味のバランス」から別のグループに変える | その項目だけがグループを移る。ほかの項目は変わらない |
+| 保存の呼び出しで、モジュールが例外を出した | `FAILED`。`detail` は固定の文（例外の種類と操作の名前）。例外の文を入れない |
 | 保存の呼び出しで、ほかの書き込みの処理中のためロックが取れない | `BUSY`。何も書かない |
-| 並び替え。`before` が今の並びと同じ | 並べ替える。更新番号は変わらない |
+| 並び替え。`before` が今の並びと同じ | 並び替える。更新番号は変わらない |
 | 並び替え。保存の前に、別の画面が1行足した | `CONFLICT`（今の並びと一致しない） |
 | 並び替え。`after` に、`before` にない行の ID がある | `BAD_REQUEST` |
 | カテゴリ「STANDARD」の名前を変える | 保存し、そのカテゴリを使う豆の行も書き換え、`rewrittenTabs` は `豆` |
@@ -254,10 +268,13 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `previewPublish`。前回から何も変えていない | 変更点がすべて空で `accepting` が null、`otherChanged` が false。`draftHash` は返す |
 | `previewPublish`。表示中の豆が0件 | `INVALID`、`errors` に「表示中の豆が0件です」（`places` が空） |
 | `publish`（`previewPublish` が返した `draftHash`）。確認の後に、別の画面が豆を1つ非表示にした | `DRAFT_CHANGED`。公開しない |
-| `publish`。確認の後に、別の画面が豆の順だけを並べ替えた | `DRAFT_CHANGED`（更新番号が変わらなくても、ハッシュは変わる） |
+| `publish`。確認の後に、別の画面が豆の順だけを並び替えた | `DRAFT_CHANGED`（更新番号が変わらなくても、ハッシュは変わる） |
 | `publish`。確認の後に、シートを直接直して豆の説明を変えた | `DRAFT_CHANGED` |
 | `publish`。確認の後に何も変わらず、検証の誤りもない | 公開する。`publishedAt`、`catalogVersion` を返す |
-| `publish`。確認の後に、シートを直接直して焙煎度を空にした（ハッシュも変わる） | `DRAFT_CHANGED`（ハッシュの照合が先）。確認からやり直すと、`INVALID` |
+| `publish`。確認の後に、シートを直接直して焙煎度を空にした（ハッシュも変わる） | `INVALID`（検証が照合より先） |
+| `publish`。確認の後に、シートを直接足した豆に空の ID があり、ID を振った | `DRAFT_CHANGED`（確認のときの内容と違う）。確認からやり直す |
+| `publish`。確認の後に下書きが変わり、変わった内容に検証の誤りがある | `INVALID`（検証が先） |
+| `previewPublish`。空の ID を振るためのロックが取れない | `BUSY` |
 
 ### 6.3 注文、ダッシュボード、名寄せ
 
@@ -267,6 +284,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `listOrders`。直近8週間に150件 | 新しい順の100件、`truncated` が true |
 | `setOrderStatus`。`261205-01` を「確認済み」に | 変えて返す。更新番号は要らない |
 | `setOrderStatus`。存在しない受付番号 | `BAD_REQUEST`（仮） |
+| `listProducts`。豆が0件 | `products` が空の配列。`items`、`optionColumns`、`categories` も、シートにあるとおり返す |
 | `refreshDashboard`。注文が0件 | 3つの表が空の配列。`pendingMergeCount` は0 |
 
 ### 6.4 システムの更新と戻し
@@ -284,22 +302,29 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 入力 | 期待する結果 |
 |---|---|
-| 所有アカウントでない人が、`getHome` の封筒を送る | `NOT_OWNER`。`detail` にメールアドレスを含めない |
-| 所有アカウントでない人が、知らない操作の名前の封筒を送る | `NOT_OWNER`（認証が先） |
+| 所有アカウントでない人が、`getHome` の呼び出しの JSON を送る | `NOT_OWNER`。`detail` にメールアドレスを含めない |
+| 所有アカウントでない人が、知らない操作の名前の呼び出しの JSON を送る | `NOT_OWNER`（認証が先） |
 | 引数が文字列でない（オブジェクトを直接渡す） | `BAD_REQUEST` |
 | 引数が `{`（JSON として読めない） | `BAD_REQUEST` |
 | `op` が `toString`（継承した鍵） | `UNKNOWN_OP` |
+| `op` が `length` | `UNKNOWN_OP`（配列の鍵が通らない） |
+| `op` が `0` | `UNKNOWN_OP` |
+| `op` が `__proto__` | `UNKNOWN_OP` |
+| `op` が数、または null | `BAD_REQUEST` |
 | `op` が `deleteEverything` | `UNKNOWN_OP` |
 | モジュールの操作で `systemVersion` がない | `BAD_REQUEST` |
+| ローダーの処理の呼び出しに、余分な欄 `systemVersion` がある | 無視して実行する |
+| モジュールの操作の `args` に、余分な欄がある | 無視して実行する |
+| ローダーの処理が例外を出す、またはモジュールを読み込めない | `FAILED`。例外を投げない |
 | `adminUpload` で、`op` が空（今は操作がない） | `UNKNOWN_OP` |
 
 ## 7. 後のタスクに渡すこと
 
 | 内容 | 決めるところ |
 |---|---|
-| `adminCall`、`adminUpload` の振り分けの枠組み（所有アカウント認証、封筒の検証、一覧の鍵の確認、ローダーの処理の先の振り分け）。この文書の型に合わせる | T4-0（#70） |
+| `adminCall`、`adminUpload` の振り分けの枠組み（所有アカウント認証、呼び出しの JSON の検証、一覧との照合、ローダーの処理の先の振り分け、例外の `FAILED` への変換）。この文書の型に合わせる。ローダーがモジュールに渡すもの（`e`、`getUrl()` など。`admin-requirements.md` §8.1）も、ここで決める | T4-0（#70） |
 | モジュールの操作の実装（保存の手順、更新番号の確認、ロック、検証の呼び出し、`rewrittenTabs`）。`draftHash` の計算（キーの並びの固定、日時の扱い）と下書きと公開中のメニューの比較 | T4-8（#60） |
 | ローダーの処理の返り値の細部（名前、止まった場所の形）。復旧用のページの実装と、3つの案内の文言の実装 | T4-7（#32）、T4-9（#61） |
-| 管理画面の呼び出しの層（封筒を作る、返り値を読む、拒否の code から文言を選ぶ） | T5-4〜T5-6 |
+| 管理画面の呼び出しの層（呼び出しの JSON を作る、返り値を読む、拒否の code から文言を選ぶ） | T5-4〜T5-6 |
 | 管理画面の開き方（所有アカウント認証が通るか、2つ目のデプロイにするか） | T1-6（#58）の結果 |
 | 豆の写真のアップロード操作（`UPLOAD_OPS` に足す） | 写真を足すとき |

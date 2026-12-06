@@ -1,6 +1,7 @@
 // 管理画面の操作の型。`adminCall`、`adminUpload` の引数と返り値、拒否する理由（設計書 §3.3）。
 // 型の定義はここだけに書く。仕様の文書 docs/to-be/spec/admin-api.md は意味、例、決めたことを書く。
 // 画面（T5-4〜T5-6）とサーバー（T4-8、T4-9）が同じ型を前提にする。
+import type { IdTab } from '../server/sheets/schema';
 import type {
   BandRow,
   CategoryRow,
@@ -62,6 +63,7 @@ export const MODULE_OPS = [
   // 表示設定
   'getDisplaySettings',
   'saveItem',
+  'renameGroup',
   'saveOptions',
   'saveBand',
   'deleteBand',
@@ -91,6 +93,7 @@ export const REJECTION_CODES = [
   'INVALID',
   'UNKNOWN_OP',
   'BAD_REQUEST',
+  'FAILED',
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -107,17 +110,17 @@ export const BUNDLE_ADMIN_HTML = 'admin';
 export const UPLOAD_FIELDS = { op: 'op', systemVersion: 'systemVersion' } as const;
 
 // ---------------------------------------------------------------------------
-// 引数の封筒と返り値
+// 呼び出しの JSON と返り値
 // ---------------------------------------------------------------------------
 
 type OpIO = { args: unknown; data: unknown };
 
-/** モジュールの操作の封筒（`adminCall` に渡す JSON の文字列の中身）。画面のシステムのバージョン（v は付けない）を持つ。 */
+/** モジュールの操作の呼び出しの JSON（`adminCall` に渡す JSON の文字列の中身）。画面のシステムのバージョン（v は付けない）を持つ。 */
 export type ModuleRequest<Op extends ModuleOp = ModuleOp> = {
   [K in Op]: { op: K; systemVersion: string; args: ModuleOpMap[K]['args'] };
 }[Op];
 
-/** ローダーの処理の封筒。画面のシステムのバージョンを持たない。 */
+/** ローダーの処理の呼び出しの JSON。画面のシステムのバージョンを持たない。 */
 export type LoaderRequest<Op extends LoaderOp = LoaderOp> = {
   [K in Op]: { op: K; args: LoaderOpMap[K]['args'] };
 }[Op];
@@ -138,7 +141,7 @@ export type LoaderResponse<Op extends LoaderOp = LoaderOp> =
 export type AdminRejection =
   /** 所有アカウント認証が通らない。 */
   | { ok: false; code: 'NOT_OWNER'; detail: string }
-  /** 先に別の保存があった。保存しようとした行ごとの今の更新番号を返す。キーは行の ID（設定は設定名、選択肢は項目名）。 */
+  /** 先に別の保存があった。保存しようとした行ごとの今の更新番号を返す。キーは行の ID（設定は欄名 SettingName、文言は場所、選択肢は項目名）。 */
   | { ok: false; code: 'CONFLICT'; detail: string; currentRevisions: Record<string, number> }
   /** ロックが取れない。 */
   | { ok: false; code: 'BUSY'; detail: string }
@@ -150,15 +153,20 @@ export type AdminRejection =
   | { ok: false; code: 'INVALID'; detail: string; errors: ValidationError[] }
   /** 知らない操作の名前。 */
   | { ok: false; code: 'UNKNOWN_OP'; detail: string }
-  /** 引数が文字列でない、JSON として読めない、封筒や args の形が違う。 */
-  | { ok: false; code: 'BAD_REQUEST'; detail: string };
+  /** 引数が文字列でない、JSON として読めない、呼び出しの JSON や args の形が違う。 */
+  | { ok: false; code: 'BAD_REQUEST'; detail: string }
+  /**
+   * モジュールまたはローダーの処理が例外を出した、モジュールを読み込めない。`adminCall` は例外を投げず、これを返す。
+   * detail は固定の文（例外の種類と、止まった操作の名前だけ）。例外の文をそのまま入れない（メールアドレスが入り得る）。
+   */
+  | { ok: false; code: 'FAILED'; detail: string };
 
 export type RejectionCode = AdminRejection['code'];
 
 /** ローダーの処理が返す共通の拒否。画面のバージョンの確認をしないので OUTDATED を返さず、更新番号も下書きも入力も持たない。 */
 export type LoaderRejection = Extract<
   AdminRejection,
-  { code: 'NOT_OWNER' | 'BUSY' | 'UNKNOWN_OP' | 'BAD_REQUEST' }
+  { code: 'NOT_OWNER' | 'BUSY' | 'UNKNOWN_OP' | 'BAD_REQUEST' | 'FAILED' }
 >;
 
 // ---------------------------------------------------------------------------
@@ -215,9 +223,13 @@ export type LoaderOpMap = {
 export type RowTarget = { id: string; revision: number };
 
 /** 行を保存する操作の引数。id と revision が null なら新しい行。 */
-export type SaveRowArgs<Fields> = { id: string | null; revision: number | null; fields: Fields };
+export type SaveRowArgs<Fields> =
+  { id: null; revision: null; fields: Fields } | { id: string; revision: number; fields: Fields };
 
-/** 行を保存した結果。rewrittenTabs は、名前の変更で書き換えた（更新番号も上げた）ほかのタブ。画面は読み直す。 */
+/**
+ * 行を保存した結果。rewrittenTabs は、名前の変更で書き換えた（更新番号も上げた）ほかのタブ。画面は読み直す。
+ * 項目名の変更は豆、選択肢、区分け、絞り込み、並べ替え。カテゴリ名の変更は豆。候補の名前の変更と削除は豆。グループ名の変更は項目。
+ */
 export type SaveRowData = { id: string; revision: number; rewrittenTabs: ValidatedTab[] };
 
 export type RowFields<R extends { id: string; revision: number }> = Omit<R, 'id' | 'revision'>;
@@ -227,8 +239,8 @@ export type ProductFields = RowFields<ProductRow>;
 export type SettingsFields = Omit<SettingsRow, 'revisions'>;
 export type SettingName = keyof SettingsFields;
 
-/** 並び替えの対象のタブ。ValidatedTab のうち、豆、カテゴリ、受け取り方法、項目、区分け、絞り込み、並べ替えの7つだけが使える。ほかは BAD_REQUEST。 */
-export type ReorderableTab = ValidatedTab;
+/** 並び替えの対象のタブ。行の ID を持つ7つのタブ（schema.ts の IdTab と同じ）。 */
+export type ReorderableTab = IdTab;
 
 export type ProductRef = { id: string; name: string };
 
@@ -374,7 +386,10 @@ export type ModuleOpMap = {
     data: { publishedAt: IsoDateTime; catalogVersion: string; productCount: number };
   };
 
-  /** 注文の一覧。from と to は日付（YYYY-MM-DD）。null のときは直近8週間。新しい順に最大100件。 */
+  /**
+   * 注文の一覧。from と to は日付（YYYY-MM-DD。その日を含む）。両方 null なら直近8週間。
+   * from だけが null なら to までの全期間、to だけが null なら from から今まで。新しい順に最大100件。
+   */
   listOrders: {
     args: { from: string | null; to: string | null; status: OrderStatus | null };
     data: { orders: AdminOrder[]; truncated: boolean };
@@ -406,9 +421,21 @@ export type ModuleOpMap = {
     };
   };
   saveItem: { args: SaveRowArgs<RowFields<ItemRow>>; data: SaveRowData };
-  /** 選択式の項目の候補1列の保存（足す、並べ替え、名前の変更、消す）。revision は列の更新番号。 */
+  /** グループの名前の変更。from のグループに属していた項目の行（読んだときの ID と更新番号すべて）が、今と一致するときだけ書き換える。 */
+  renameGroup: {
+    args: { from: string; to: string; items: RowTarget[] };
+    data: { revisions: Record<string, number>; rewrittenTabs: ValidatedTab[] };
+  };
+  /**
+   * 選択式の項目の候補1列の保存（足す、並べ替え、名前の変更、消す）。revision は列の更新番号。
+   * previousName が null なら新しい候補。名前を変えた候補は豆タブの値も書き換え、今の候補のうちどの previousName にも出ないもの（消した候補）は豆タブの値から外す。
+   */
   saveOptions: {
-    args: { item: string; revision: number; options: string[] };
+    args: {
+      item: string;
+      revision: number;
+      options: { name: string; previousName: string | null }[];
+    };
     data: { revision: number; rewrittenTabs: ValidatedTab[] };
   };
   saveBand: { args: SaveRowArgs<RowFields<BandRow>>; data: SaveRowData };

@@ -1,6 +1,6 @@
-// 管理画面の手元の確認用のモック。操作ごとの封筒と成功の例、拒否の例、境界の例。
+// 管理画面の手元の確認用のモック。操作ごとの呼び出しの JSONと成功の例、拒否の例、境界の例。
 // 型（src/shared/admin-api.ts）に合うことは、satisfies と npm run typecheck で確認する。
-// 値はダミー。メールアドレスと個人名を含めない。
+// ダミーの名前だけを使う。メールアドレスを含めない。
 import type {
   AdminRejection,
   HomeData,
@@ -198,7 +198,7 @@ const order = {
 const none = {} as Record<string, never>;
 
 // ---------------------------------------------------------------------------
-// ローダーの処理（封筒は systemVersion を持たない）
+// ローダーの処理（呼び出しの JSONは systemVersion を持たない）
 // ---------------------------------------------------------------------------
 
 export const loaderRequests = {
@@ -227,7 +227,7 @@ export const loaderData = {
 } satisfies { [K in LoaderOp]: LoaderOpMap[K]['data'] };
 
 // ---------------------------------------------------------------------------
-// モジュールの操作（封筒は systemVersion を持つ）
+// モジュールの操作（呼び出しの JSONは systemVersion を持つ）
 // ---------------------------------------------------------------------------
 
 export const moduleRequests = {
@@ -329,7 +329,20 @@ export const moduleRequests = {
   saveOptions: {
     op: 'saveOptions',
     systemVersion: V,
-    args: { item: '味わい', revision: 2, options: ['柑橘', 'ナッツ', 'チョコ'] },
+    args: {
+      item: '味わい',
+      revision: 2,
+      options: [
+        { name: '柑橘', previousName: '柑橘' },
+        { name: 'ナッツ類', previousName: 'ナッツ' },
+        { name: 'チョコ', previousName: null },
+      ],
+    },
+  },
+  renameGroup: {
+    op: 'renameGroup',
+    systemVersion: V,
+    args: { from: '味のバランス', to: '味わいバランス', items: [{ id: 'i2k9m4p7s', revision: 1 }] },
   },
   saveBand: {
     op: 'saveBand',
@@ -390,7 +403,8 @@ export const moduleData = {
   confirmCustomer: { customer },
   getDisplaySettings: { items, optionColumns, bands, filters, sorts, texts },
   saveItem: { id: 'i8q3t6w9z', revision: 1, rewrittenTabs: [] },
-  saveOptions: { revision: 3, rewrittenTabs: [] },
+  saveOptions: { revision: 3, rewrittenTabs: ['豆'] },
+  renameGroup: { revisions: { i2k9m4p7s: 2 }, rewrittenTabs: ['項目'] },
   saveBand: { id: 'a5m8q2t6w', revision: 2, rewrittenTabs: [] },
   deleteBand: { id: 'a5m8q2t6w' },
   saveFilter: { id: 'f6n3r9u2x', revision: 2, rewrittenTabs: [] },
@@ -415,7 +429,7 @@ export const rejections: { [C in RejectionCode]: (AdminRejection & { code: C })[
       ok: false,
       code: 'CONFLICT',
       detail: 'setting revision changed before save',
-      currentRevisions: { 受付中: 2 },
+      currentRevisions: { accepting: 2 },
     },
   ],
   BUSY: [{ ok: false, code: 'BUSY', detail: 'lock not acquired' }],
@@ -452,6 +466,10 @@ export const rejections: { [C in RejectionCode]: (AdminRejection & { code: C })[
   ],
   UNKNOWN_OP: [{ ok: false, code: 'UNKNOWN_OP', detail: 'op not in list' }],
   BAD_REQUEST: [{ ok: false, code: 'BAD_REQUEST', detail: 'argument is not a JSON string' }],
+  FAILED: [
+    { ok: false, code: 'FAILED', detail: 'module threw an exception: op=saveProduct' },
+    { ok: false, code: 'FAILED', detail: 'module could not be loaded: op=getHome' },
+  ],
 };
 
 // ---------------------------------------------------------------------------
