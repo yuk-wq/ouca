@@ -151,7 +151,7 @@ export type AdminRejection =
   | { ok: false; code: 'OUTDATED'; detail: string }
   /**
    * 入力の誤り。保存先の行が0行、2行以上のときも、この形で返す（validation.md §3）。
-   * 名前で探す保存（saveSettings、saveText、saveOptions）の保存先の0行、2行以上と、renameGroup の `to` が項目名と同じとき、confirmCustomer の注文の名前が2行以上のときも返す。
+   * 名前で探す保存（saveSettings、saveText、saveOptions）の保存先の0行、2行以上と、renameGroup の `to` が項目名か組み込みの候補と同じとき、confirmCustomer の注文の名前が2行以上のときも返す。
    * 保存の操作で、places が空の誤りがあるときは、保存先の行が0行（画面は再読み込みのボタンを出す。validation.md §3）。
    */
   | { ok: false; code: 'INVALID'; detail: string; errors: ValidationError[] }
@@ -433,7 +433,7 @@ export type ModuleOpMap = {
   saveItem: { args: SaveRowArgs<RowFields<ItemRow>>; data: SaveRowData };
   /**
    * グループの名前の変更。from のグループに属していた項目の行（読んだときの ID と更新番号すべて）が、今と一致するときだけ書き換える。
-   * to が空なら BAD_REQUEST、to が項目名と同じなら INVALID、既にあるグループの名前ならまとまる（許す）。
+   * to が空（前後の空白を取り除いて判断）なら BAD_REQUEST、to が項目名か組み込みの候補と同じなら INVALID、既にあるグループの名前ならまとまる（許す）。
    */
   renameGroup: {
     args: { from: string; to: string; items: RowTarget[] };

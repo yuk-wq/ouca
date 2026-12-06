@@ -363,7 +363,7 @@ flowchart LR
 
 - `_公開データ`
   - 公開済みメニューの JSON、メニューのバージョン（`catalogVersion`）、公開日時、公開中のサーバー用の設定（`PublishedServerSettings`。今は通知先メール）の JSON を置く。セルの置き場は `PUBLISHED_DATA_CELLS`、1つのセルに入れる字数と、超えるときの分け方は `CELL_LIMITS`、`splitIntoCells`（`docs/to-be/spec/sheets.md` §1。2026-11-29 決定、#13）
-  - お客さんに出さない公開中の値（通知先メール）は、`Catalog` と別に、サーバーだけが読む公開中の設定（`PublishedServerSettings`。`src/shared/types.ts`）として D1 に置く。`getCatalog` は、これを画面に渡さない。公開の履歴には残さない
+  - お客さんに出さない公開中の値（通知先メール）は、`Catalog` と別に、サーバーだけが読む公開中の設定（`PublishedServerSettings`。`src/shared/types.ts`）として置く（セルは `PUBLISHED_DATA_CELLS`）。`getCatalog` は、これを画面に渡さない。公開の履歴には残さない
 - `_公開の履歴`（非表示、青、保護。2026-11-29 決定、#13）
   - 公開のたびに、公開の履歴（公開日時、形式のバージョン `schemaVersion`、メニューのバージョン、公開した内容）を1回1行で残す。型は `PublishHistoryEntry`（`src/shared/types.ts`）で、公開した内容は `Catalog` の JSON の文字列で持つ（古い形式の内容を今の型で表せないため）
   - 列は公開日時、形式のバージョン、メニューのバージョン、内容。内容が5万字を超えるときは、1つのセルに4万5千字ずつ入れ、見出しを最初の列から「内容1」とし、分けた列を「内容2」「内容3」…として右へ分ける。直近50回を残し、古い行は公開のときに消す
