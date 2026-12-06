@@ -244,7 +244,7 @@ export type ProductRow = {
   description: string;
   /** 100g価格。空なら null（カテゴリの価格を使う）。 */
   price100g: number | null;
-  /** 項目名から値（豆の表の項目の列）。 */
+  /** 項目の ID から値（豆タブの「項目の値」の欄の JSON）。 */
   values: Record<string, ItemValue>;
   revision: number;
 };

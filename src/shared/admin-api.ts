@@ -238,6 +238,10 @@ export type SaveRowData = { id: string; revision: number; rewrittenTabs: Validat
 
 export type RowFields<R extends { id: string; revision: number }> = Omit<R, 'id' | 'revision'>;
 
+/**
+ * values は項目の ID から値への対応。送ったキーだけ書き換え、送らなかったキーは残す。
+ * 値が null のキーは消す（ItemValue の null は空の値を表す）。項目タブにない ID のキーは無視する。
+ */
 export type ProductFields = RowFields<ProductRow>;
 
 export type SettingsFields = Omit<SettingsRow, 'revisions'>;
@@ -427,8 +431,8 @@ export type ModuleOpMap = {
     };
   };
   /**
-   * 項目1行の保存。項目を足すと、豆タブの列を作り（選択式なら選択肢タブの列も作る）、rewrittenTabs に `豆`（と `選択肢`）を入れる。
-   * saveProduct の fields.values にない項目の列には触れない。
+   * 項目1行の保存。豆タブに列を作らず、豆の行も書き換えない（項目名の変更も同じ）。
+   * 選択式の項目を足すと、選択肢タブに列を作り、rewrittenTabs に `選択肢` を入れる（選択式でなければ空）。
    */
   saveItem: { args: SaveRowArgs<RowFields<ItemRow>>; data: SaveRowData };
   /**
