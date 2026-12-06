@@ -1172,6 +1172,18 @@ describe('T2-2 スプレッドシート構成の定義', () => {
           notEqualTo: ['段階評価'],
         });
     });
+    it('使わない欄の条件に書いた値は、見る欄のプルダウンの候補にある', () => {
+      for (const { tab, col } of allColumns()) {
+        if (!col.unusedWhen) continue;
+        const ref = tab.columns.find((c) => c.field === col.unusedWhen?.field);
+        const v = ref?.validation;
+        const label = `${tab.name}の${col.header}`;
+        expect(v?.type === 'dropdown' && v.source.kind === 'values', label).toBe(true);
+        if (v?.type !== 'dropdown' || v.source.kind !== 'values') continue;
+        for (const value of col.unusedWhen.notEqualTo)
+          expect(v.source.values, `${label}: ${value}`).toContain(value);
+      }
+    });
     it('項目の表示のしかたは、有無の項目では使わない（段階評価と選択式では使う）', () => {
       const { unusedWhen } = getCol('項目', '表示のしかた');
       expect(unusedWhen?.field).toBe('kind');
