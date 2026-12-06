@@ -1172,6 +1172,13 @@ describe('T2-2 スプレッドシート構成の定義', () => {
           notEqualTo: ['段階評価'],
         });
     });
+    it('項目の表示のしかたは、有無の項目では使わない（段階評価と選択式では使う）', () => {
+      const { unusedWhen } = getCol('項目', '表示のしかた');
+      expect(unusedWhen?.field).toBe('kind');
+      const kinds = dropdownValues('項目', '種類');
+      const used = kinds.filter((k) => unusedWhen?.notEqualTo.includes(k));
+      expect(sorted(used)).toEqual(sorted(kinds.filter((k) => k !== '有無')));
+    });
   });
 
   describe('シナリオ: 初期設定と公開時の検証が同じ定義を使う', () => {

@@ -17,7 +17,7 @@ const FAKE: Entry[] = [
   { name: 'adminUpload', kind: 'admin' },
   { name: 'onOpen', kind: 'simpleTrigger' },
   { name: 'menuAction_', kind: 'ownerMenu' },
-  { name: 'onEditInstalled_', kind: 'installedTrigger' },
+  { name: 'onTimer_', kind: 'installedTrigger' },
 ];
 
 describe('checkEntries', () => {
@@ -36,7 +36,7 @@ describe('checkEntries', () => {
     ['ownerMenu に _ がない', [{ name: 'menuAction', kind: 'ownerMenu' }], /末尾 _ を付ける/],
     [
       'installedTrigger に _ がない',
-      [{ name: 'onEditInstalled', kind: 'installedTrigger' }],
+      [{ name: 'onTimer', kind: 'installedTrigger' }],
       /末尾 _ を付ける/,
     ],
     ['知らない種類', [{ name: 'foo', kind: 'unknown' }], /知らない種類/],
