@@ -242,7 +242,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     field: 'closedMessage',
     input: 'multilineText',
     description: '受付停止の画面に出す文',
-    defaultValue: '現在、ご注文の受付を停止しています。',
+    defaultValue: '現在、ご注文の受付を停止しています。再開まで、しばらくお待ちください。',
   },
   {
     name: 'お知らせ',
@@ -256,7 +256,8 @@ export const SETTING_ROWS: SettingRowDef[] = [
     field: 'guide',
     input: 'multilineText',
     description: '「ご注文の前に」の本文',
-    defaultValue: 'ご注文の前に、内容をご確認ください。',
+    defaultValue:
+      'ご注文後、内容を確認して LINE でご連絡します。受け取り方法が郵送のときの住所と、手渡しのときの日時は、LINE でお伺いします。',
   },
   {
     name: '種類数の上限',
