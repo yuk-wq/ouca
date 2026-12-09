@@ -1,0 +1,8 @@
+{
+  "include": [
+    {
+      "from": "spikes/T1-7-pages-api/gas",
+      "files": ["T17Api.js", "T17Logic.js"]
+    }
+  ]
+}
