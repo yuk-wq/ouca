@@ -1,0 +1,312 @@
+// T2-5（#59）管理画面の操作の一覧と入出力。型（src/shared/admin-api.ts）、モック（mock/admin/）、
+// 仕様（docs/to-be/spec/admin-api.md）が食い違わないことを確認する。
+// 型の性質は expectTypeOf と @ts-expect-error で確かめる（npm run typecheck で落ちる）。
+// 実装（所有アカウント認証、ロック、更新番号の照合、ハッシュの計算）のテストは T4-0、T4-8、T4-9 で書く。
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import {
+  ADMIN_OPS,
+  BUNDLE_ADMIN_HTML,
+  DO_GET_PAGE,
+  LOADER_OPS,
+  MODULE_OPS,
+  REJECTION_CODES,
+  UPLOAD_FIELDS,
+  UPLOAD_OPS,
+  type AdminRejection,
+  type LoaderRejection,
+  type LoaderRequest,
+  type ModuleOpMap,
+  type ModuleRequest,
+  type RejectionCode,
+  type UploadOp,
+} from '../src/shared/admin-api';
+import {
+  boundaries,
+  loaderData,
+  loaderRequests,
+  moduleData,
+  moduleRequests,
+  rejections,
+} from '../mock/admin/examples';
+
+const root = resolve(__dirname, '..');
+const doc = readFileSync(resolve(root, 'docs/to-be/spec/admin-api.md'), 'utf8');
+const allRejections: AdminRejection[] = Object.values(rejections).flat();
+const strings = (v: unknown): string[] =>
+  typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : [];
+const hasKey = (v: unknown, key: string): boolean =>
+  !!v && typeof v === 'object' && (key in v || Object.values(v).some((x) => hasKey(x, key)));
+
+describe('シナリオ: 管理画面の要件の操作が、一覧にすべてある', () => {
+  it('すべての操作に、呼び出しの JSON の例と成功の例がある', () => {
+    expect(Object.keys(loaderRequests).sort()).toEqual([...LOADER_OPS].sort());
+    expect(Object.keys(loaderData).sort()).toEqual([...LOADER_OPS].sort());
+    expect(Object.keys(moduleRequests).sort()).toEqual([...MODULE_OPS].sort());
+    expect(Object.keys(moduleData).sort()).toEqual([...MODULE_OPS].sort());
+  });
+
+  it('呼び出しの JSON の例の op が、鍵の操作の名前と同じ', () => {
+    for (const [name, req] of Object.entries({ ...loaderRequests, ...moduleRequests })) {
+      expect(req.op).toBe(name);
+    }
+  });
+
+  it('すべての操作の名前が、仕様の文書に書かれている', () => {
+    for (const op of ADMIN_OPS) expect(doc, op).toContain(`\`${op}\``);
+  });
+
+  it('操作の名前に重なりがない', () => {
+    expect(new Set(ADMIN_OPS).size).toBe(ADMIN_OPS.length);
+  });
+});
+
+describe('シナリオ: ローダーの処理が、モジュールの操作と分かれている', () => {
+  it('ローダーの処理とモジュールの操作は重ならず、和が全体の一覧になる', () => {
+    expect(LOADER_OPS.filter((o) => (MODULE_OPS as readonly string[]).includes(o))).toEqual([]);
+    expect([...ADMIN_OPS].sort()).toEqual([...LOADER_OPS, ...MODULE_OPS].sort());
+  });
+
+  it('ローダーの処理は、今のバージョン、システムを更新の確認と実行の2つ、戻すの4つ', () => {
+    expect([...LOADER_OPS]).toEqual([
+      'getSystemVersion',
+      'checkSystemUpdate',
+      'applySystemUpdate',
+      'rollbackSystem',
+    ]);
+  });
+
+  it('システムを更新は、確認の呼び出しと更新の呼び出しに分かれ、更新は確認したバージョンを受け取る', () => {
+    expect(LOADER_OPS).toContain('checkSystemUpdate');
+    expect(LOADER_OPS).toContain('applySystemUpdate');
+    expect(loaderRequests.applySystemUpdate.args.expectedVersion).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+});
+
+describe('シナリオ: 拒否するときの形が、理由ごとに決まっている', () => {
+  it('拒否の理由ごとに、モックが1つ以上ある', () => {
+    expect(Object.keys(rejections).sort()).toEqual([...REJECTION_CODES].sort());
+    for (const code of REJECTION_CODES) expect(rejections[code].length).toBeGreaterThan(0);
+  });
+
+  it('拒否はすべて code と、開発者向けの短い説明 detail を持つ', () => {
+    for (const r of allRejections) {
+      expect(r.ok).toBe(false);
+      expect(typeof r.detail).toBe('string');
+      expect(r.detail.length).toBeGreaterThan(0);
+    }
+    expectTypeOf<AdminRejection['code']>().toEqualTypeOf<RejectionCode>();
+    expectTypeOf<(typeof REJECTION_CODES)[number]>().toEqualTypeOf<RejectionCode>();
+  });
+
+  it('先に別の保存があったときは、今の更新番号を行ごとに返す（設定は欄名）', () => {
+    for (const r of rejections.CONFLICT) {
+      expect(Object.keys(r.currentRevisions).length).toBeGreaterThan(0);
+      for (const n of Object.values(r.currentRevisions)) expect(Number.isInteger(n)).toBe(true);
+    }
+    expect(rejections.CONFLICT.some((r) => 'accepting' in r.currentRevisions)).toBe(true);
+  });
+
+  it('拒否の例にメールアドレス（@）を含む文字列がない', () => {
+    for (const r of allRejections) for (const s of strings(r)) expect(s).not.toContain('@');
+  });
+
+  it('入力の誤りは、入力欄へ移れる場所（tab、places、column）を持つ。保存先の行が0行のときは places が空', () => {
+    for (const r of rejections.INVALID) {
+      expect(r.errors.length).toBeGreaterThan(0);
+      for (const e of r.errors) {
+        expect(typeof e.tab).toBe('string');
+        expect(Array.isArray(e.places)).toBe(true);
+        expect(typeof e.message).toBe('string');
+      }
+    }
+    expect(rejections.INVALID.some((r) => r.errors.some((e) => e.places.length === 0))).toBe(true);
+  });
+
+  it('画面のバージョンの確認の拒否は、ローダーの処理の拒否に含まれない', () => {
+    expectTypeOf<Extract<LoaderRejection, { code: 'OUTDATED' }>>().toEqualTypeOf<never>();
+    expectTypeOf<Extract<AdminRejection, { code: 'OUTDATED' }>>().not.toEqualTypeOf<never>();
+  });
+
+  it('例外のときの FAILED は、ローダーの処理も返せる。detail は固定の文で、例外の文を入れない', () => {
+    expectTypeOf<Extract<LoaderRejection, { code: 'FAILED' }>>().not.toEqualTypeOf<never>();
+    for (const r of rejections.FAILED) expect(r.detail).toMatch(/^[a-z ]+: op=\w+$/);
+  });
+
+  it('仕様の文書に、すべての code が書かれている', () => {
+    for (const code of REJECTION_CODES) expect(doc, code).toContain(`\`${code}\``);
+  });
+});
+
+describe('シナリオ: 保存の操作が更新番号を受け取る', () => {
+  const saveOps = [
+    'saveProduct',
+    'setProductFlags',
+    'saveSettings',
+    'saveCategory',
+    'saveDelivery',
+    'reorderRows',
+    'saveItem',
+    'renameGroup',
+    'saveOptions',
+    'saveBand',
+    'deleteBand',
+    'saveFilter',
+    'saveSort',
+    'saveText',
+  ] as const;
+
+  it('保存の操作の呼び出しの JSON の例は、読んだときの更新番号を持つ', () => {
+    for (const op of saveOps) expect(hasKey(moduleRequests[op].args, 'revision'), op).toBe(true);
+  });
+
+  it('並び替えの保存は、読んだときの並びの行の ID と更新番号の組をすべて受け取る', () => {
+    const { before, after } = moduleRequests.reorderRows.args;
+    expect(before.map((b) => b.id)).toEqual([...after].reverse());
+    for (const b of before) expect(Number.isInteger(b.revision)).toBe(true);
+  });
+
+  it('候補の保存は、名前を変えた候補の元の名前を previousName で送り、新しい候補は null', () => {
+    const { options } = moduleRequests.saveOptions.args;
+    expect(options.some((o) => o.previousName === null)).toBe(true);
+    expect(options.some((o) => o.previousName !== null && o.previousName !== o.name)).toBe(true);
+  });
+
+  it('グループの名前の変更は、そのグループに属していた項目の行の ID と更新番号を送る', () => {
+    const { items } = moduleRequests.renameGroup.args;
+    expect(items.length).toBeGreaterThan(0);
+    for (const i of items) expect(Number.isInteger(i.revision)).toBe(true);
+  });
+
+  it('注文の状態の変更は受付番号で探し、更新番号を持たない', () => {
+    expect(hasKey(moduleRequests.setOrderStatus.args, 'revision')).toBe(false);
+    expect(moduleRequests.setOrderStatus.args.orderNo).toMatch(/^\d{6}-\d{2}$/);
+  });
+
+  it('新しい豆の保存は、振った豆の ID と新しい更新番号を返す', () => {
+    expect(boundaries.createdProduct.data.id).toMatch(/^b[0-9a-z]{8}$/);
+    expect(boundaries.createdProduct.data.revision).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('シナリオ: 保存の操作は、ロックを取れなければ拒否する', () => {
+  it('ロックが取れない理由 BUSY があり、モジュールの操作もローダーの処理も返せる（実装のテストは T4-8）', () => {
+    expect(rejections.BUSY.length).toBeGreaterThan(0);
+    expectTypeOf<Extract<LoaderRejection, { code: 'BUSY' }>>().not.toEqualTypeOf<never>();
+    expectTypeOf<Extract<AdminRejection, { code: 'BUSY' }>>().not.toEqualTypeOf<never>();
+  });
+});
+
+describe('シナリオ: 変更点の確認が下書きを表す値を返し、公開がその値を受け取る', () => {
+  it('確認が返す draftHash は小文字の16進の64字で、公開の引数に同じ値を渡せる', () => {
+    const { draftHash } = moduleData.previewPublish;
+    expect(draftHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(moduleRequests.publish.args.draftHash).toBe(draftHash);
+    expectTypeOf<ModuleOpMap['publish']['args']['draftHash']>().toEqualTypeOf<string>();
+    expectTypeOf<ModuleOpMap['previewPublish']['data']['draftHash']>().toEqualTypeOf<string>();
+  });
+
+  it('値が今の下書きと違うときの拒否 DRAFT_CHANGED がある', () => {
+    expect(rejections.DRAFT_CHANGED.length).toBeGreaterThan(0);
+  });
+});
+
+describe('シナリオ: 画面のバージョンの確認は、モジュールの操作だけに行う', () => {
+  it('モジュールの操作の呼び出しの JSON の例は systemVersion を持ち、ローダーの処理の呼び出しの JSON の例は持たない', () => {
+    for (const req of Object.values(moduleRequests))
+      expect(req.systemVersion).toMatch(/^\d+\.\d+\.\d+$/);
+    for (const req of Object.values(loaderRequests)) expect('systemVersion' in req).toBe(false);
+  });
+
+  it('型でも、モジュールの操作は systemVersion が要り、ローダーの処理は持てない', () => {
+    const mod = (r: ModuleRequest<'getHome'>) => r;
+    const loader = (r: LoaderRequest<'getSystemVersion'>) => r;
+    // @ts-expect-error モジュールの操作の呼び出しの JSON に systemVersion がない
+    const a = mod({ op: 'getHome', args: {} });
+    // @ts-expect-error ローダーの処理の呼び出しの JSON に systemVersion は置けない
+    const b = loader({ op: 'getSystemVersion', systemVersion: '1', args: {} });
+    expect([a, b]).toHaveLength(2);
+  });
+});
+
+describe('シナリオ: 公開の操作が、検証の誤りと変更点を返す', () => {
+  it('確認は、表示になる豆、表示でなくなる豆、売り切れ、売り切れが外れる豆、価格の変更、受付中の変更を返せる', () => {
+    const { changes } = moduleData.previewPublish;
+    for (const key of [
+      'nowVisible',
+      'nowHidden',
+      'nowSoldOut',
+      'noLongerSoldOut',
+      'priceChanges',
+      'accepting',
+    ]) {
+      expect(key in changes, key).toBe(true);
+    }
+    expect(changes.priceChanges[0]).toMatchObject({ kind: 'category' });
+  });
+
+  it('検証の誤りは INVALID の誤りの一覧（場所つき）で返す', () => {
+    expect(rejections.INVALID[0]!.errors[0]).toMatchObject({ tab: '豆', column: '焙煎度' });
+  });
+
+  it('初めての公開（公開中のメニューがない）と、変更点が何もない確認の例がある', () => {
+    expect(boundaries.firstPublish.data.changes.firstPublish).toBe(true);
+    expect(boundaries.firstPublish.data.changes.accepting?.before).toBeNull();
+    const c = boundaries.noChanges.data.changes;
+    expect([c.nowVisible, c.nowHidden, c.nowSoldOut, c.noLongerSoldOut, c.priceChanges]).toEqual([
+      [],
+      [],
+      [],
+      [],
+      [],
+    ]);
+  });
+});
+
+describe('シナリオ: 写真のための入口が、操作の名前を form の隠した入力欄で受け取る', () => {
+  it('操作の名前は隠した入力欄 op、画面のシステムのバージョンは systemVersion で送る', () => {
+    const names = Object.values(UPLOAD_FIELDS);
+    expect(names.every((n) => n.length > 0)).toBe(true);
+    expect(new Set(names).size).toBe(names.length);
+    for (const n of names) expect(doc, n).toContain(`\`${n}\``);
+  });
+
+  it('今は使う操作がない', () => {
+    expect(UPLOAD_OPS).toEqual([]);
+    expectTypeOf<UploadOp>().toEqualTypeOf<never>();
+  });
+});
+
+describe('シナリオ: モックがすべて型に合う', () => {
+  it('モックは JSON にして戻しても同じ（Date、undefined、関数を含まない）', () => {
+    const all = { loaderRequests, loaderData, moduleRequests, moduleData, rejections, boundaries };
+    expect(JSON.parse(JSON.stringify(all))).toEqual(all);
+  });
+
+  it('型に合うことは npm run typecheck が確認する（satisfies）。境界の例が揃う', () => {
+    expect(boundaries.noProducts.data.products).toEqual([]);
+    expect(boundaries.noOrders.data.orders).toEqual([]);
+    expect(boundaries.blankFields.args.fields.description).toBe('');
+    expect(boundaries.conflict.code).toBe('CONFLICT');
+    expect(boundaries.nothingToRollBack.data.result).toBe('nothingToRollBack');
+  });
+});
+
+describe('ローダーとモジュールの取り決め', () => {
+  it('doGet の引数 page が管理画面と復旧用のページを選び、管理画面の HTML の名前が決まっている', () => {
+    expect(DO_GET_PAGE).toEqual({ param: 'page', admin: 'admin', recovery: 'recovery' });
+    expect(BUNDLE_ADMIN_HTML.length).toBeGreaterThan(0);
+    expect(doc).toContain(`\`${BUNDLE_ADMIN_HTML}\``);
+    expect(doc).toContain(`\`${DO_GET_PAGE.param}=${DO_GET_PAGE.admin}\``);
+  });
+});
+
+describe('シナリオ: 注文の一覧は、端末に結び付く値を返さない', () => {
+  it('モックの注文に、requestId、deviceId、favoriteIds がない', () => {
+    const order = moduleData.listOrders.orders[0];
+    expect(order).toBeDefined();
+    for (const key of ['requestId', 'deviceId', 'favoriteIds'])
+      expect(key in (order ?? {}), key).toBe(false);
+  });
+});

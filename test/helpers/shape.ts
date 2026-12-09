@@ -18,6 +18,7 @@ import type {
   CatalogSettings,
   CatalogSort,
   CategoryRow,
+  ItemRow,
   ChoiceItem,
   FlagItem,
   ProductRow,
@@ -248,6 +249,20 @@ export const categoryRow: Check = obj<CategoryRow>({
   ...rowCommon,
 });
 
+export const itemRow: Check = obj<ItemRow>({
+  id: (v, p) => (v === '' ? [] : pattern(ROW_ID)(v, p)),
+  name: str,
+  kind: str,
+  levels: nullable(int),
+  endLow: str,
+  endHigh: str,
+  display: str,
+  group: str,
+  onCard: bool,
+  onDetail: bool,
+  ...rowCommon,
+});
+
 export const productRow: Check = obj<ProductRow>({
   id: (v, p) => (v === '' ? [] : pattern(PRODUCT_ID)(v, p)),
   visible: bool,
@@ -273,12 +288,18 @@ export const publishHistoryEntry: Check = obj<PublishHistoryEntry>({
 });
 
 /** 行のモックと、そこから作った Catalog の組。 */
-export type RowsMock = { categories: CategoryRow[]; products: ProductRow[]; catalog: Catalog };
+export type RowsMock = {
+  categories: CategoryRow[];
+  items: ItemRow[];
+  products: ProductRow[];
+  catalog: Catalog;
+};
 
 export const rowsMock: Check = (v, p) => {
   if (!isObj(v)) return [`${p}: オブジェクトでない`];
   return obj<RowsMock>({
     categories: arrayOf(categoryRow),
+    items: arrayOf(itemRow),
     products: arrayOf(productRow),
     catalog,
   })(v, p);

@@ -2,6 +2,8 @@
 // 型の定義はここだけに書く。仕様の文書は意味、取りうる値、不変条件、例を書く。
 // 値の範囲の検証（範囲外の値を誤りにするなど）は公開時の検証（T3-3）の仕事で、ここには置かない。
 
+import type { TabName } from '../server/sheets/schema';
+
 /** 形式のバージョン（Catalog.schemaVersion）の今の値。古い形式の公開データを読み分けるために使う。 */
 export const SCHEMA_VERSION = 1;
 
@@ -242,7 +244,7 @@ export type ProductRow = {
   description: string;
   /** 100g価格。空なら null（カテゴリの価格を使う）。 */
   price100g: number | null;
-  /** 項目名から値（豆の表の項目の列）。 */
+  /** 項目の ID から値（豆タブの「項目の値」の欄の JSON）。 */
   values: Record<string, ItemValue>;
   revision: number;
 };
@@ -392,8 +394,8 @@ export type CustomerRow = {
 // ---------------------------------------------------------------------------
 
 /**
- * 公開中の、サーバーだけが読む設定。お客さんの画面に埋め込む Catalog とは別に置く。
- * 公開のときに、設定の行から写す。doGet と getCatalog は画面に渡さない。セルの置き場は `_公開データ` の D1（設計書 §2.13）。
+ * 公開中の、サーバーだけが読む設定。お客さんの画面に渡す Catalog とは別に置く。
+ * 公開のときに、設定の行から写す。お客さんの画面に渡す getCatalog の応答には入れない。セルの置き場は `_公開データ` の D1（設計書 §2.13）。
  */
 export type PublishedServerSettings = {
   /** 注文の通知メールの宛先。空なら送らない。 */
@@ -412,4 +414,41 @@ export type PublishHistoryEntry = {
   catalogVersion: string;
   /** 公開した Catalog の JSON の文字列。古い形式は今の Catalog の型で表せないので、文字列で持つ。 */
   content: string;
+};
+
+// ---------------------------------------------------------------------------
+// 検証の誤り（仕様 docs/to-be/spec/validation.md §1.1）。公開時の検証と管理画面の保存前の検証が、
+// 同じ純粋関数 validateMenu（T3-3）で返す。管理画面の操作の拒否（INVALID）も、この型を使う
+// ---------------------------------------------------------------------------
+
+/**
+ * 検証するタブ。validation.md §1.1 では schema.ts の TabName のうち9つ（豆、設定、カテゴリ、受け取り方法、項目、選択肢、区分け、絞り込み、並べ替え）。
+ * schema.test.ts が、schema.ts のほかにタブの名前の文字列を持つことを禁じているので、今は TabName をそのまま使う。
+ * 9つへの絞り込みは、T3-3（#18）が schema.ts 側に検証するタブの一覧を置いて行う。
+ */
+export type ValidatedTab = TabName;
+
+export type ErrorPlace = {
+  /** シートの行の番号。見出しの行が1行目。 */
+  row: number;
+  /** 行の ID。豆は豆の ID。ID を持たない行（設定、選択肢）と、まだ ID を振っていない行は null。 */
+  rowId: string | null;
+};
+
+export type ValidationError = {
+  tab: ValidatedTab;
+  /**
+   * 誤りのある行。重なりのように複数の行にまたがる誤りは、すべての行（行の番号の小さい順）。
+   * タブ全体の誤り（表示中の豆が0件など）は []。
+   */
+  places: ErrorPlace[];
+  /**
+   * 入力欄を探す名前。列の見出しの文字（設定は設定名）。豆の項目の値の誤りは「項目の値」。
+   * 選択肢タブは項目名（1行目の見出し）。タブ全体の誤りは null。
+   */
+  column: string | null;
+  /** 豆の「項目の値」の誤りのときだけ入れる項目の ID。管理画面が入力欄へ移るために使う。 */
+  itemId?: string;
+  /** オーナー向けの文言。文言も検証の関数が作る。 */
+  message: string;
 };

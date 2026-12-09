@@ -41,7 +41,6 @@ import {
   SETTING_ROWS,
   TABS,
   TEXT_ROWS,
-  beanItemColumns,
   dashboardTables,
   excessRowCount,
   findHeaderIndex,
@@ -143,8 +142,8 @@ const byHeader = (tab: string, seeds: object[]): Record<string, unknown>[] =>
   seeds.map((seed) =>
     Object.fromEntries(
       getTab(tab)
-        .columns.filter((c) => typeof c.field === 'string' && c.field in seed)
-        .map((c) => [c.header, (seed as Record<string, unknown>)[c.field as string]]),
+        .columns.filter((c) => c.field in seed)
+        .map((c) => [c.header, (seed as Record<string, unknown>)[c.field]]),
     ),
   );
 const initialRows: HeaderRows = {
@@ -276,8 +275,8 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     });
   });
 
-  describe('シナリオ: 豆タブの ID は先頭の列で、更新番号は ID の隣にある', () => {
-    it('更新番号の列があるのは9タブで、すべて保護する。位置は、豆が ID の隣、ほかは最後', () => {
+  describe('シナリオ: 豆タブの ID は先頭の列で、更新番号は最後の列にある', () => {
+    it('更新番号の列があるのは9タブで、すべて保護する。位置は、すべて最後', () => {
       const withRevision = TABS.filter((t) => t.columns.some((c) => c.field === 'revision'));
       expect(sorted(withRevision.map((t) => t.name))).toEqual(
         sorted([
@@ -296,7 +295,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         const i = t.columns.findIndex((c) => c.field === 'revision');
         const c = nth(t.columns, i);
         expect([c.header, c.managed], t.name).toEqual(['更新番号', true]);
-        expect(i, t.name).toBe(t.name === '豆' ? 1 : t.columns.length - 1);
+        expect(i, t.name).toBe(t.columns.length - 1);
       }
     });
   });
@@ -389,68 +388,33 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     });
   });
 
-  describe('シナリオ: 複数選択の項目の列に、プルダウンの入力規則がない', () => {
-    const ITEMS: ItemRow[] = [
-      mkItem(),
-      mkItem({ id: 'i1', name: '味わい', kind: '選択式（複数選択）', levels: null }),
-      mkItem({ id: 'i2', name: '産地', kind: '選択式（単一選択）', levels: null }),
-      mkItem({ id: 'i3', name: 'デカフェ風', kind: '有無', levels: null }),
-    ];
-    // 選択肢タブの1行目。産地は2列目
-    const OPTION_HEADERS = ['味わい', '産地'];
-
-    it('項目の行と同じ数、同じ順の列ができる。見出しは項目名で、欄名は { field: values, item: 項目名 }', () => {
-      const cols = beanItemColumns(ITEMS, OPTION_HEADERS);
-      expect(cols.map((c) => c.header)).toEqual(ITEMS.map((i) => i.name));
-      expect(cols.map((c) => c.field)).toEqual(
-        ITEMS.map((i) => ({ field: 'values', item: i.name })),
-      );
+  describe('シナリオ: 豆タブの項目の値は、固定の列「項目の値」の1つのセルに JSON で持つ', () => {
+    it('豆タブに、欄名 values、JSON の列「項目の値」があり、ほかの固定の列の後にある', () => {
+      const t = getTab('豆');
+      const i = t.columns.findIndex((c) => c.field === 'values');
+      expect(i).toBeGreaterThanOrEqual(0);
+      const c = nth(t.columns, i);
+      expect(c.header).toBe('項目の値');
+      expect(c.valueType).toBe('json');
+      const others = t.columns.filter((x) => x.field !== 'values' && x.field !== 'revision');
+      for (const o of others) expect(t.columns.indexOf(o), o.header).toBeLessThan(i);
     });
-    it('項目が0件なら、列も0件', () => {
-      expect(beanItemColumns([], [])).toEqual([]);
-    });
-    it('複数選択の列は、プルダウンがなく、値は改行で区切った文字', () => {
-      const c = nth(beanItemColumns(ITEMS, OPTION_HEADERS), 1);
+    it('項目の値の列は、入力規則がなく、必須でなく、スクリプトが管理しない', () => {
+      const c = getCol('豆', '項目の値');
       expect(c.validation).toEqual({ type: 'none' });
-      expect(c.separator).toBe('\n');
+      expect([c.required, c.managed]).toEqual([false, false]);
     });
-    it('単一選択の列は、選択肢タブの候補（3行目から下）を範囲にしたプルダウン', () => {
-      const c = nth(beanItemColumns(ITEMS, OPTION_HEADERS), 2);
-      expect(c.validation).toEqual({
-        type: 'dropdown',
-        source: { kind: 'optionsColumn', item: '産地', column: 2, firstRow: 3 },
-      });
+    it('JSON の列は、すべて入力規則を持たない', () => {
+      const jsonCols = allColumns().filter(({ col }) => col.valueType === 'json');
+      expect(jsonCols.length).toBeGreaterThan(0);
+      for (const { tab, col } of jsonCols)
+        expect(col.validation, `${tab.name}の${col.header}`).toEqual({ type: 'none' });
     });
-    it('選択肢タブの見出しの前後の空白は無視して、列を探す', () => {
-      const c = nth(beanItemColumns(ITEMS, [' 味わい', '産地　']), 2);
-      expect(c.validation).toMatchObject({ source: { column: 2 } });
-    });
-    it('単一選択で、選択肢タブに列がないときは、入力規則なし', () => {
-      expect(nth(beanItemColumns(ITEMS, ['味わい']), 2).validation).toEqual({ type: 'none' });
-    });
-    it('段階評価の列は、1から段階の数までの数のプルダウン（段階の数が下限の3と上限の10でも）', () => {
-      const dd = (levels: number) => nth(beanItemColumns([mkItem({ levels })], []), 0).validation;
-      for (const levels of [3, 7, 10])
-        expect(dd(levels)).toEqual({
-          type: 'dropdown',
-          source: { kind: 'integers', from: 1, to: levels },
-        });
-      expect(nth(beanItemColumns(ITEMS, OPTION_HEADERS), 0).valueType).toBe('integer');
-    });
-    it('段階の数が null の段階評価は、入力規則なし', () => {
-      expect(nth(beanItemColumns([mkItem({ levels: null })], []), 0).validation).toEqual({
-        type: 'none',
-      });
-    });
-    it('有無の列は、チェックボックスの真偽の列', () => {
-      const c = nth(beanItemColumns(ITEMS, OPTION_HEADERS), 3);
-      expect(c.validation).toEqual({ type: 'checkbox' });
-      expect(c.valueType).toBe('boolean');
-    });
-    it('豆の項目の列は、項目の列を保護せず、段階評価だけ必須にする', () => {
-      const cols = beanItemColumns(ITEMS, OPTION_HEADERS);
-      expect(cols.map((c) => c.required)).toEqual([true, false, false, false]);
-      expect(cols.some((c) => c.managed)).toBe(false);
+    it('行の型でオブジェクトの欄（values）を持つ列は、すべて valueType が json', () => {
+      const objectFields = allColumns().filter(({ col }) => col.field === 'values');
+      expect(objectFields.length).toBeGreaterThan(1);
+      for (const { tab, col } of objectFields)
+        expect(col.valueType, `${tab.name}の${col.header}`).toBe('json');
     });
   });
 
@@ -482,9 +446,9 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     it('候補は、同じ値を最初の1つだけ残し、空欄を除く', () => {
       const rows: HeaderRows = {
         項目: byHeader('項目', [
-          { name: 'x', group: 'G' },
-          { name: 'y', group: 'G' },
-          { name: 'z', group: '' },
+          { name: 'x', kind: '段階評価', group: 'G' },
+          { name: 'y', kind: '段階評価', group: 'G' },
+          { name: 'z', kind: '段階評価', group: '' },
         ]),
       };
       expect(candidates(getList('filterTargets'), rows)).toEqual([
@@ -498,8 +462,8 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     it('組み込みと同じ値は、集めた値から除き、組み込みの1つだけを残す', () => {
       const rows: HeaderRows = {
         項目: byHeader('項目', [
-          { name: 'デカフェ', group: '' },
-          { name: 'x', group: 'お気に入り' },
+          { name: 'デカフェ', kind: '段階評価', group: '' },
+          { name: 'x', kind: '段階評価', group: 'お気に入り' },
         ]),
       };
       expect(candidates(getList('filterTargets'), rows)).toEqual([
@@ -517,6 +481,22 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         ],
       };
       expect(candidates(getList('categories'), rows)).toEqual(['A', 'B', 'D']);
+    });
+    it('絞り込みの候補のグループの名前は、段階評価の項目の行からだけ取る（項目名は種類を問わない）', () => {
+      const rows: HeaderRows = {
+        項目: byHeader('項目', [
+          { name: 'x', kind: '段階評価', group: 'G1' },
+          { name: 'y', kind: '選択式（複数選択）', group: 'G2' },
+          { name: 'z', kind: '有無', group: 'G3' },
+        ]),
+      };
+      expect(candidates(getList('filterTargets'), rows)).toEqual([
+        ...getList('filterTargets').builtins,
+        'x',
+        'y',
+        'z',
+        'G1',
+      ]);
     });
     it('値は前後の空白（全角を含む）を取り除いて比べ、空白だけの値は候補に入れない', () => {
       const rows: HeaderRows = {
@@ -748,6 +728,25 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       const cols = (items: ItemRow[]) => dashboardTables(items).map((x) => x.firstColumn);
       expect(cols([mkItem(), mkItem(), mkItem()])).toEqual(cols([]));
     });
+    it('最後に更新した日時は A列で、名寄せの確認待ちの件数の下にあり、ほかのセルと表に重ならない', () => {
+      const parse = (cell: string): { col: string; row: number } => {
+        const m = /^([A-Z]+)(\d+)$/.exec(cell);
+        if (!m) throw new Error(`セルの形が違う: ${cell}`);
+        return { col: m[1] ?? '', row: Number(m[2]) };
+      };
+      const { pendingCount, updatedAt } = DASHBOARD;
+      const cells = [
+        pendingCount.labelCell,
+        pendingCount.valueCell,
+        updatedAt.labelCell,
+        updatedAt.valueCell,
+      ];
+      expect(new Set(cells).size).toBe(cells.length);
+      for (const c of cells) expect(parse(c).col).toBe(DASHBOARD.pendingCountColumn);
+      expect(parse(updatedAt.labelCell).row).toBeGreaterThan(parse(pendingCount.valueCell).row);
+      expect(parse(updatedAt.valueCell).row).toBeGreaterThan(parse(updatedAt.labelCell).row);
+      expect(updatedAt.label.length).toBeGreaterThan(0);
+    });
     it('グラフの範囲は列全体', () => {
       expect(DASHBOARD.chartRange).toBe('wholeColumn');
     });
@@ -901,12 +900,12 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         }),
       );
       expectFieldsMatch('文言', allKeys<TextRow>({ place: true, text: true, revision: true }));
-      // 豆の項目の値（values）は、項目の行から作る列なので、固定の列に含めない
       expectFieldsMatch(
         '豆',
-        allKeys<Omit<ProductRow, 'values'>>({
+        allKeys<ProductRow>({
           id: true,
           revision: true,
+          values: true,
           visible: true,
           discontinued: true,
           soldOut: true,
@@ -985,7 +984,6 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       type Bools<R> = { [K in keyof R as R[K] extends boolean ? K : never]-?: true };
       const expectValueTypes = (tab: string, ints: string[], bools: string[]): void => {
         for (const c of getTab(tab).columns) {
-          if (typeof c.field !== 'string') continue;
           const expected = ints.includes(c.field)
             ? 'integer'
             : bools.includes(c.field)
@@ -1008,8 +1006,8 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       );
       expectValueTypes(
         '豆',
-        exactKeys<Ints<Omit<ProductRow, 'values'>>>()({ price100g: true, revision: true }),
-        exactKeys<Bools<Omit<ProductRow, 'values'>>>()({
+        exactKeys<Ints<ProductRow>>()({ price100g: true, revision: true }),
+        exactKeys<Bools<ProductRow>>()({
           visible: true,
           discontinued: true,
           soldOut: true,
@@ -1171,6 +1169,32 @@ describe('T2-2 スプレッドシート構成の定義', () => {
           field: 'kind',
           notEqualTo: ['段階評価'],
         });
+    });
+    it('項目のグループは、段階評価でないときだけ使わない欄になる（グループは段階評価の項目にだけ付ける）', () => {
+      const { unusedWhen } = getCol('項目', 'グループ');
+      expect(unusedWhen?.field).toBe('kind');
+      const kinds = dropdownValues('項目', '種類');
+      const used = kinds.filter((k) => unusedWhen?.notEqualTo.includes(k));
+      expect(used).toEqual(['段階評価']);
+    });
+    it('使わない欄の条件に書いた値は、見る欄のプルダウンの候補にある', () => {
+      for (const { tab, col } of allColumns()) {
+        if (!col.unusedWhen) continue;
+        const ref = tab.columns.find((c) => c.field === col.unusedWhen?.field);
+        const v = ref?.validation;
+        const label = `${tab.name}の${col.header}`;
+        expect(v?.type === 'dropdown' && v.source.kind === 'values', label).toBe(true);
+        if (v?.type !== 'dropdown' || v.source.kind !== 'values') continue;
+        for (const value of col.unusedWhen.notEqualTo)
+          expect(v.source.values, `${label}: ${value}`).toContain(value);
+      }
+    });
+    it('項目の表示のしかたは、有無の項目では使わない（段階評価と選択式では使う）', () => {
+      const { unusedWhen } = getCol('項目', '表示のしかた');
+      expect(unusedWhen?.field).toBe('kind');
+      const kinds = dropdownValues('項目', '種類');
+      const used = kinds.filter((k) => unusedWhen?.notEqualTo.includes(k));
+      expect(sorted(used)).toEqual(sorted(kinds.filter((k) => k !== '有無')));
     });
   });
 

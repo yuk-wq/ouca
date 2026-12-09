@@ -21,6 +21,86 @@
       "revision": 1
     }
   ],
+  "items": [
+    {
+      "id": "i00000001",
+      "name": "焙煎度",
+      "kind": "段階評価",
+      "levels": 7,
+      "endLow": "浅",
+      "endHigh": "深",
+      "display": "ドット",
+      "group": "",
+      "onCard": true,
+      "onDetail": true,
+      "revision": 1
+    },
+    {
+      "id": "i00000002",
+      "name": "甘味",
+      "kind": "段階評価",
+      "levels": 5,
+      "endLow": "弱",
+      "endHigh": "強",
+      "display": "豆アイコン",
+      "group": "味のバランス",
+      "onCard": false,
+      "onDetail": true,
+      "revision": 1
+    },
+    {
+      "id": "i00000003",
+      "name": "酸味",
+      "kind": "段階評価",
+      "levels": 5,
+      "endLow": "弱",
+      "endHigh": "強",
+      "display": "豆アイコン",
+      "group": "味のバランス",
+      "onCard": false,
+      "onDetail": true,
+      "revision": 1
+    },
+    {
+      "id": "i00000004",
+      "name": "コク",
+      "kind": "段階評価",
+      "levels": 5,
+      "endLow": "弱",
+      "endHigh": "強",
+      "display": "豆アイコン",
+      "group": "味のバランス",
+      "onCard": false,
+      "onDetail": true,
+      "revision": 1
+    },
+    {
+      "id": "i00000005",
+      "name": "香り",
+      "kind": "段階評価",
+      "levels": 5,
+      "endLow": "弱",
+      "endHigh": "強",
+      "display": "豆アイコン",
+      "group": "味のバランス",
+      "onCard": false,
+      "onDetail": true,
+      "revision": 1
+    },
+    {
+      "id": "i00000006",
+      "name": "味わい",
+      "kind": "選択式（複数選択）",
+      "levels": null,
+      "endLow": "",
+      "endHigh": "",
+      "display": "チップ",
+      "group": "",
+      "onCard": false,
+      "onDetail": true,
+      "revision": 1
+    }
+  ],
   "products": [
     {
       "id": "bd9j2w6sg",
@@ -36,12 +116,13 @@
       "description": "やわらかなフローラル。",
       "price100g": null,
       "values": {
-        "焙煎度": 3,
-        "甘味": 3,
-        "酸味": 3,
-        "コク": 3,
-        "香り": 3,
-        "味わい": []
+        "i00000001": 3,
+        "i00000002": 3,
+        "i00000003": 3,
+        "i00000004": 3,
+        "i00000005": 3,
+        "i00000006": [],
+        "i0zzzzzzz": 4
       },
       "revision": 1
     },
@@ -59,12 +140,12 @@
       "description": "",
       "price100g": null,
       "values": {
-        "焙煎度": 3,
-        "甘味": 3,
-        "酸味": 3,
-        "コク": 3,
-        "香り": 3,
-        "味わい": []
+        "i00000001": 3,
+        "i00000002": 3,
+        "i00000003": 3,
+        "i00000004": 3,
+        "i00000005": 3,
+        "i00000006": []
       },
       "revision": 2
     },
@@ -82,12 +163,12 @@
       "description": "",
       "price100g": 620,
       "values": {
-        "焙煎度": 3,
-        "甘味": 3,
-        "酸味": 3,
-        "コク": 3,
-        "香り": 3,
-        "味わい": []
+        "i00000001": 3,
+        "i00000002": 3,
+        "i00000003": 3,
+        "i00000004": 3,
+        "i00000005": 3,
+        "i00000006": []
       },
       "revision": 1
     },
@@ -105,12 +186,12 @@
       "description": "",
       "price100g": null,
       "values": {
-        "焙煎度": 3,
-        "甘味": 3,
-        "酸味": 3,
-        "コク": 3,
-        "香り": 3,
-        "味わい": []
+        "i00000001": 3,
+        "i00000002": 3,
+        "i00000003": 3,
+        "i00000004": 3,
+        "i00000005": 3,
+        "i00000006": []
       },
       "revision": 3
     }
@@ -121,7 +202,7 @@
     "publishedAt": "2026-11-21T09:00:00+09:00",
     "settings": {
       "accepting": true,
-      "closedMessage": "現在、ご注文の受付を停止しています。",
+      "closedMessage": "現在、ご注文の受付を停止しています。再開まで、しばらくお待ちください。",
       "notice": "",
       "guide": "豆は注文を受けてから焙煎します。お届けまで数日いただきます。",
       "limits": {
