@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   BEAN,
   ITEM,
+  addRow,
   baseSheets,
   err,
   patch,
+  rowOf,
   setValues,
   withValues,
 } from '../../../test/helpers/menu-fixtures';
@@ -274,6 +276,53 @@ describe('シナリオ: 取扱終了にしていない豆が、取扱終了の�
         [[2, BEAN.ethiopia]],
         'カテゴリ',
         '豆 2行目『エチオピア』カテゴリ『LIMITED』は取扱終了です',
+      ),
+    ]);
+  });
+});
+
+describe('項目の ID が空の項目（validation.md §2.2）', () => {
+  it('ID が空の段階評価の項目を足すと、取扱終了でない豆の数だけ「空です」の誤りが返り、itemId の欄がない', () => {
+    const s = baseSheets();
+    addRow(s.items, 7, { ...rowOf(s.items, 3), id: '', name: '甘味' });
+    expect(validateMenu(s)).toStrictEqual([
+      err('豆', [[2, BEAN.ethiopia]], '項目の値', '豆 2行目『エチオピア』甘味が空です'),
+      kenya('豆 5行目『ケニア』甘味が空です'),
+    ]);
+  });
+
+  it('取扱終了の豆には、ID が空の段階評価の項目の誤りを出さない', () => {
+    const s = baseSheets();
+    addRow(s.items, 7, { ...rowOf(s.items, 3), id: '', name: '甘味' });
+    patch(s.products, 2, { visible: false, discontinued: true });
+    expect(validateMenu(s)).toStrictEqual([kenya('豆 5行目『ケニア』甘味が空です')]);
+  });
+
+  it('ID が空の選択式と有無の項目は、誤りなし', () => {
+    const s = baseSheets();
+    addRow(s.items, 7, { ...rowOf(s.items, 4), id: '', name: '香り' });
+    addRow(s.items, 8, { ...rowOf(s.items, 6), id: '', name: '有機' });
+    expect(validateMenu(s)).toStrictEqual([]);
+  });
+});
+
+describe('同じ名前のカテゴリが取扱終了と取扱中にある（validation.md §2.1）', () => {
+  it('豆のカテゴリが STANDARD でも「取扱終了です」は出ず、名前の重なりの誤りだけが返る', () => {
+    const s = baseSheets();
+    addRow(s.categories, 5, {
+      ...rowOf(s.categories, 2),
+      id: 'c4d5u6p7l',
+      discontinued: true,
+    });
+    expect(validateMenu(s)).toStrictEqual([
+      err(
+        'カテゴリ',
+        [
+          [2, 'c1s2t3d4a'],
+          [5, 'c4d5u6p7l'],
+        ],
+        '名前',
+        'カテゴリ 2行目と5行目の名前『STANDARD』が重なっています',
       ),
     ]);
   });

@@ -613,3 +613,30 @@ describe('例外', () => {
     expect(() => build(s)).not.toThrow();
   });
 });
+
+describe('選択式の表示のしかたが「チップ」でない入力', () => {
+  it('検証の誤りの例外になる（写し方の前に止まる）', () => {
+    const s = baseSheets();
+    patch(s.items, 4, { display: 'バー' });
+    const errors = validateMenu(s);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(() => build(s)).toThrow(errors[0]!.message);
+  });
+});
+
+describe('項目の ID が空の項目', () => {
+  it('選択式と有無の項目の ID が空でも、空の値（[]、false）でメニューができる', () => {
+    const s = baseSheets();
+    for (const row of [4, 5, 6]) patch(s.items, row, { id: '' });
+    const { values } = build(s).catalog.products[0]!;
+    expect(values['味わい']).toStrictEqual([]);
+    expect(values['産地']).toStrictEqual([]);
+    expect(values['オーガニック']).toBe(false);
+  });
+
+  it('段階評価の項目の ID が空だと、検証の誤りの例外になる', () => {
+    const s = baseSheets();
+    patch(s.items, 3, { id: '' });
+    expect(() => build(s)).toThrow(/酸味が空です/);
+  });
+});

@@ -45,6 +45,25 @@ describe('シナリオ: 想定外のセルの値でも、検証は止まらず�
     expectWellFormed(run(raw));
   });
 
+  it('見出しの行、データの行、選択肢タブの行が穴の空いた配列でも、例外を出さない', () => {
+    const holey = (cells: unknown[]): unknown[] => {
+      const a = new Array(cells.length + 1);
+      cells.forEach((c, i) => {
+        if (i % 2 === 0) a[i] = c;
+      });
+      return a;
+    };
+    const raw: RawMenuSheets = {
+      ...emptyRaw(),
+      products: [holey(headerRowOf('products')), holey(['b3n8x1c5d', 'TRUE', 'FALSE'])],
+      items: [new Array(3), new Array(3)],
+      settings: [holey(headerRowOf('settings')), holey(['受付中', 'TRUE'])],
+      options: [holey(['味わい', '産地']), new Array(2), holey(['ナッツ', 'ブラジル'])],
+      categories: [headerRowOf('categories'), new Array(4)],
+    };
+    expectWellFormed(run(raw));
+  });
+
   it('文字でないセル（数、真偽、null、undefined、オブジェクト、配列、NaN）があっても、例外を出さない', () => {
     const weird = [
       null,

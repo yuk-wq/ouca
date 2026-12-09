@@ -70,7 +70,7 @@ function readCell(c: ColumnDef, v: unknown): unknown {
 /** 固定の列を持つタブを、見出しの文字で列を探して読む。 */
 function readTable<R>(key: ReadKey, rawTab: unknown): SheetRows<R> {
   const rows = asRows(rawTab);
-  const header = Array.isArray(rows[0]) ? (rows[0] as unknown[]).map((h) => text(h)) : [];
+  const header = Array.isArray(rows[0]) ? Array.from(rows[0] as unknown[], (h) => text(h)) : [];
   const columns = tabDef(key).columns.map((c) => ({ c, index: findHeaderIndex(header, c.header) }));
   const out: SheetRows<R> = { rows: [], rowNumbers: [] };
   for (let i = 1; i < rows.length; i++) {
@@ -94,7 +94,7 @@ function readTable<R>(key: ReadKey, rawTab: unknown): SheetRows<R> {
 
 function readSettings(rawTab: unknown): SheetRows<SettingSheetRow> {
   const rows = asRows(rawTab);
-  const header = Array.isArray(rows[0]) ? (rows[0] as unknown[]).map((h) => text(h)) : [];
+  const header = Array.isArray(rows[0]) ? Array.from(rows[0] as unknown[], (h) => text(h)) : [];
   const columns = tabDef('settings').columns;
   const indexOf = (field: string): number => {
     const c = columns.find((x) => x.field === field);

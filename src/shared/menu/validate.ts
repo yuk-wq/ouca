@@ -225,7 +225,7 @@ export function validateMenu(sheets: MenuSheets): ValidationError[] {
 
   checkCategoriesAndDeliveries(out, sheets);
   checkProducts(out, sheets, items, categoryNames, discontinuedCategories, liveCategories);
-  checkItems(out, sheets, items);
+  checkItems(out, items);
   checkBands(out, sheets, resolve);
   checkFiltersAndSorts(out, sheets, items, resolve);
   checkOptions(out, sheets);
@@ -342,12 +342,17 @@ function checkItemValues(
   }
   const values = parsed.values;
   for (const info of items) {
-    if (info.ambiguous || info.id === '') continue;
+    if (info.ambiguous) continue;
+    const name = info.name;
+    if (info.id === '') {
+      // ID を振っていない段階評価の項目は、どの豆にもキーがないので、値がないとして誤りにする（itemId はない）
+      if (info.kind === SCALE) out.add('products', place, column, `${pre}${name}が空です`);
+      continue;
+    }
     const value = Object.prototype.hasOwnProperty.call(values, info.id)
       ? values[info.id]
       : undefined;
     const empty = value === undefined || value === null;
-    const name = info.name;
     const add = (message: string) =>
       out.add('products', place, column, `${pre}${message}`, info.id);
     if (info.kind === SCALE) {
@@ -380,11 +385,10 @@ function checkItemValues(
 
 // --- 項目 ---
 
-function checkItems(out: Collector, sheets: MenuSheets, items: ItemInfo[]): void {
+function checkItems(out: Collector, items: ItemInfo[]): void {
   const key: Key = 'items';
   const names = new Set(items.map((i) => i.name).filter((n) => n !== ''));
   const builtins: readonly string[] = [...FILTER_BUILTIN_TARGETS, ...SORT_BUILTIN_TARGETS];
-  void sheets;
   for (const info of items) {
     const { item, row } = info;
     const place = [[row, idOf(item.id)]] as const;
