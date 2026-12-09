@@ -25,6 +25,7 @@ function* selections(amounts: number[]): Generator<Record<string, number>> {
 const limitSets: Limits[] = [
   { maxTypes: 2, maxTotalGrams: 300, minGrams: 100, maxGramsPerItem: 200, stepGrams: 50 },
   { maxTypes: 3, maxTotalGrams: 250, minGrams: 50, maxGramsPerItem: 150, stepGrams: 50 },
+  { maxTypes: 3, maxTotalGrams: 450, minGrams: 120, maxGramsPerItem: 270, stepGrams: 50 },
   { maxTypes: 1, maxTotalGrams: 200, minGrams: 100, maxGramsPerItem: 200, stepGrams: 100 },
 ];
 

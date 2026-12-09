@@ -3,7 +3,7 @@
 export type PricedLine = { price100g: number; grams: number };
 
 export type Totals = {
-  /** 豆代。明細の金額の和。 */
+  /** 豆代。明細の小計の和。 */
   subtotal: number;
   shipping: number;
   total: number;
@@ -11,17 +11,17 @@ export type Totals = {
   grams: number;
 };
 
-/** 明細の金額。100g価格 × 量 ÷ 100 を、明細ごとに四捨五入した整数の円。 */
-export function lineAmount(price100g: number, grams: number): number {
+/** 明細の小計。100g価格 × 量 ÷ 100 を、明細ごとに四捨五入した整数の円。 */
+export function lineTotal(price100g: number, grams: number): number {
   return Math.round((price100g * grams) / 100);
 }
 
-/** 合計。豆代は明細の金額の和。 */
+/** 合計。豆代は明細の小計の和。 */
 export function calcTotals(lines: PricedLine[], shipping: number): Totals {
   let subtotal = 0;
   let grams = 0;
   for (const l of lines) {
-    subtotal += lineAmount(l.price100g, l.grams);
+    subtotal += lineTotal(l.price100g, l.grams);
     grams += l.grams;
   }
   return { subtotal, shipping, total: subtotal + shipping, grams };

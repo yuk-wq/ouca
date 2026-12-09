@@ -315,20 +315,84 @@ describe('validateOrder: 整えた注文と金額', () => {
 });
 
 describe('validateOrder: 判定の順（CLOSED、INVALID、SOLD_OUT、LIMIT）', () => {
-  it('受付中がオフ、名前が空、売り切れの豆、種類数の超過があるとき、順に1つずつ外すと CLOSED、INVALID、SOLD_OUT、LIMIT', () => {
-    const four = lines([S, 100], [A, 100], [B, 100], [C, 100]);
+  it('受付中がオフ、名前が空、売り切れの豆、種類数の超過があるとき、受付中をオン、名前を入れる、S を外す、の順に CLOSED、INVALID、SOLD_OUT、LIMIT', () => {
+    const five = lines([S, 100], [A, 100], [B, 100], [C, 100], [D, 100]);
     const code = (o: OrderRequest, c: Catalog) => {
       const r = validateOrder(o, c);
       return r.ok ? 'ok' : r.code;
     };
-    expect(code(makeOrder({ name: '', lines: four }), makeCatalog({ accepting: false }))).toBe(
+    expect(code(makeOrder({ name: '', lines: five }), makeCatalog({ accepting: false }))).toBe(
       'CLOSED',
     );
-    expect(code(makeOrder({ name: '', lines: four }), makeCatalog())).toBe('INVALID');
-    expect(code(makeOrder({ lines: four }), makeCatalog())).toBe('SOLD_OUT');
+    expect(code(makeOrder({ name: '', lines: five }), makeCatalog())).toBe('INVALID');
+    expect(code(makeOrder({ lines: five }), makeCatalog())).toBe('SOLD_OUT');
     expect(
       code(makeOrder({ lines: lines([A, 100], [B, 100], [C, 100], [D, 100]) }), makeCatalog()),
     ).toBe('LIMIT');
+  });
+
+  it('INVALID の中の順: 公開中にない豆と受け取り方法がない注文は、豆の文言（行6）', () => {
+    expect(
+      validateOrder(makeOrder({ delivery: 'お届け', lines: lines(['b0nothing0', 100]) }), catalog),
+    ).toMatchObject({ code: 'INVALID', message: MSG.badProduct });
+  });
+
+  it('INVALID の中の順: 明細が0件で受け取り方法もない注文は、明細0件の文言（行5）', () => {
+    expect(validateOrder(makeOrder({ delivery: 'お届け', lines: [] }), catalog)).toMatchObject({
+      code: 'INVALID',
+      message: MSG.noLines,
+    });
+  });
+});
+
+describe('validateOrder: 金額と刻み', () => {
+  it('豆代は価格の違う明細の和（A 100g 500円と B 200g 600円で 1,700円）', () => {
+    expect(validateOrder(makeOrder({ lines: lines([A, 100], [B, 200]) }), catalog)).toMatchObject({
+      ok: true,
+      subtotal: 1700,
+      total: 1700,
+    });
+  });
+
+  it('端数の出る明細は明細ごとに四捨五入する（555円の豆 D を 150g で 833円）', () => {
+    expect(validateOrder(makeOrder({ lines: lines([D, 150]) }), catalog)).toMatchObject({
+      ok: true,
+      subtotal: 833,
+    });
+  });
+
+  it('刻みは最小g から数える（最小 120g、刻み 50g では 170g が通り、150g は INVALID）', () => {
+    const c = makeCatalog();
+    c.settings.limits = {
+      maxTypes: 3,
+      maxTotalGrams: 450,
+      minGrams: 120,
+      maxGramsPerItem: 270,
+      stepGrams: 50,
+    };
+    expect(validateOrder(makeOrder({ lines: lines([A, 170]) }), c).ok).toBe(true);
+    expect(validateOrder(makeOrder({ lines: lines([A, 150]) }), c)).toMatchObject({
+      code: 'INVALID',
+      message: '豆の量は120g以上、50g刻みで選べます。量を選び直して、もう一度注文してください。',
+    });
+  });
+
+  it('お気に入りは、公開中にない ID を50個並べた後の A を残す', () => {
+    const none = Array.from({ length: 50 }, (_, i) => `b0none${String(i).padStart(4, '0')}`);
+    const r = validateOrder(makeOrder({ favorites: [...none, A] }), catalog);
+    if (r.ok) expect(r.order.favorites).toEqual([A]);
+    else expect.fail('通るはず');
+  });
+
+  it('parseOrder は、明細の余計なキーを残さない', () => {
+    const r = parseOrder(
+      JSON.stringify({
+        ...makeOrder(),
+        lines: [{ productId: A, grams: 100, price100g: 1, extra: 'x' }],
+      }),
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.order.lines).toEqual([{ productId: A, grams: 100 }]);
   });
 });
 

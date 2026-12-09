@@ -66,7 +66,10 @@ export function parseOrder(input: unknown): ParseResult {
     name: raw.name as string,
     delivery: raw.delivery as string,
     note: raw.note as string,
-    lines: raw.lines as OrderRequest['lines'],
+    lines: raw.lines.map((l) => ({
+      productId: l.productId as string,
+      grams: l.grams as number,
+    })),
     favorites: Array.isArray(raw.favorites) ? (raw.favorites as string[]) : [],
     deviceId: typeof raw.deviceId === 'string' ? raw.deviceId : '',
   };

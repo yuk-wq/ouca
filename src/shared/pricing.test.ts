@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcTotals, lineAmount, perHundredGramsWithShipping } from './pricing';
+import { calcTotals, lineTotal, perHundredGramsWithShipping } from './pricing';
 
 describe('金額の計算', () => {
   it('豆代は、100g価格と量から計算する（500円を100g、600円を200g で 1,700円）', () => {
@@ -14,8 +14,8 @@ describe('金額の計算', () => {
     expect(t.grams).toBe(300);
   });
 
-  it('明細の金額は、明細ごとに円未満を四捨五入する（555円を150gは 832.5 で 833円）', () => {
-    expect(lineAmount(555, 150)).toBe(833);
+  it('明細の小計は、明細ごとに円未満を四捨五入する（555円を150gは 832.5 で 833円）', () => {
+    expect(lineTotal(555, 150)).toBe(833);
     const t = calcTotals(
       [
         { price100g: 555, grams: 150 },
@@ -26,9 +26,9 @@ describe('金額の計算', () => {
     expect(t.subtotal).toBe(1666);
   });
 
-  it('端数のない明細の金額は、そのまま整数で返す', () => {
-    expect(lineAmount(500, 100)).toBe(500);
-    expect(lineAmount(500, 50)).toBe(250);
+  it('端数のない明細の小計は、そのまま整数で返す', () => {
+    expect(lineTotal(500, 100)).toBe(500);
+    expect(lineTotal(500, 50)).toBe(250);
   });
 
   it('送料のない受け取り方法の合計は、豆代と同じ', () => {
@@ -73,6 +73,12 @@ describe('送料込みの 100g あたり', () => {
     expect(t.subtotal).toBe(2050);
     expect(t.grams).toBe(350);
     expect(perHundredGramsWithShipping(t)).toBe(671);
+  });
+
+  it('切り上がる例（1,700円 + 300円 を 300g で 667円）', () => {
+    expect(
+      perHundredGramsWithShipping({ subtotal: 1700, shipping: 300, total: 2000, grams: 300 }),
+    ).toBe(667);
   });
 
   it('送料がかからないときは null', () => {

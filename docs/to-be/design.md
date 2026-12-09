@@ -501,7 +501,7 @@ flowchart TB
    - 受付中か（公開中のメニューの値で見る。設定タブの下書きの値ではない）、豆が存在し売り切れでないか、受け取り方法が有効か
    - お気に入りは公開中の豆の ID だけを残し、50件まで。端末ID は UUID の形でなければ空にする
 5. `catalogVersion` が公開中のメニューのバージョンと違えば、変更の中身を見ずに `CHANGED` と新しいメニューを返す（2026-11-29 決定、#14。比べる値を持たずに済むよう単純にした）
-6. 金額を `shared/pricing.ts` で計算し、注文と注文明細に書く。明細の金額は 100g価格 × 量 ÷ 100 を明細ごとに四捨五入した整数の円で、豆代は明細の金額の和（`docs/to-be/spec/validation.md` §9）
+6. 金額を `shared/pricing.ts` で計算し、注文と注文明細に書く。注文明細の小計は 100g価格 × 量 ÷ 100 を明細ごとに四捨五入した整数の円で、豆代は注文明細の小計の和（`docs/to-be/spec/validation.md` §9）
    - お客さんが入力した文字は先頭に `'` を付けて書き、数式として解釈させない（管理画面が書く文字の欄も同じ。§2.0）
 7. 受付番号は「年月日 + その日の連番」（例 `261121-03`）。タイムゾーンは `Asia/Tokyo`
 8. `SpreadsheetApp.flush()` の後にロックを外し、結果をキャッシュに6時間置く
@@ -679,7 +679,7 @@ flowchart TB
   subgraph shared["shared/（サーバーと共通、純粋関数だけ）"]
     L1["pricing: 金額、送料"]
     L2["limits: 量の選択肢、上限の判定、選べない理由"]
-    L3["types / validate"]
+    L3["types / order-validation: 注文時の検証"]
   end
   subgraph api["api/"]
     G["gas: doPost を fetch（POST。本文は JSON の文字列、text/plain）で呼ぶ"]
