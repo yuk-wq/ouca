@@ -97,11 +97,11 @@ describe('gas/ のファイル', () => {
 
 describe('T16Page.html', () => {
   const html = readOr(resolve(GAS_DIR, 'T16Page.html'));
-  const design = readFileSync(resolve(REPO, 'docs/to-be/design.md'), 'utf8');
-  // 設計書 §3.3 の、所有アカウント認証が通らないときの3つの案内（「案は次のとおり」の後の最初の3項目）
+  // 所有アカウント認証が通らないときの3つの案内。文言の正本は validation.md の表の「同じ画面の3つの案内」の行
   const guidance = (() => {
-    const after = design.split('案は次のとおり')[1] ?? '';
-    return all(/^\s*- 「(.+)」\s*$/gm, after.split('\n    - 管理画面は')[0]!).slice(0, 3);
+    const spec = readFileSync(resolve(REPO, 'docs/to-be/spec/validation.md'), 'utf8');
+    const row = spec.split('\n').find((l) => l.startsWith('| 同じ画面の3つの案内')) ?? '';
+    return all(/「([^」]+)」/g, row.split('|')[2] ?? '').slice(0, 3);
   })();
 
   it('google.script.run の関数名が、末尾 _ でない一番外側の関数として存在する', () => {
@@ -114,7 +114,7 @@ describe('T16Page.html', () => {
     }
     for (const n of ['t16AdminCall', 't16Report', 't16PhotoData']) expect(called).toContain(n);
   });
-  it('設計書 §3.3 の3つの案内の文が、そのまま入っている', () => {
+  it('validation.md の3つの案内の文が、そのまま入っている', () => {
     expect(guidance).toHaveLength(3);
     for (const g of guidance) expect(html, g).toContain(g);
   });
