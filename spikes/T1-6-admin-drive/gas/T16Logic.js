@@ -145,7 +145,8 @@ function t16OpenUrls_(execUrl) {
   return list.map(([c, f]) => ({
     c,
     f,
-    url: (f === 'u0' ? u0 : plain) + '?t16=admin&c=' + c + '&f=' + f,
+    // 開き方の引数は login。GAS の Web アプリは c と sid を予約していて、使うと開けない
+    url: (f === 'u0' ? u0 : plain) + '?t16=admin&login=' + c + '&f=' + f,
   }));
 }
 

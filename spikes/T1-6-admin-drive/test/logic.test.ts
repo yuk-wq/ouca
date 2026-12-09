@@ -153,15 +153,22 @@ describe('t16OpenUrls_（開き方ごとの URL）', () => {
       ['a-def', 'u0'],
     ]);
   });
-  it('plain は /macros/s/…/exec、u0 は /macros/u/0/s/…/exec で、引数は t16=admin、c、f だけ', () => {
+  it('plain は /macros/s/…/exec、u0 は /macros/u/0/s/…/exec で、引数は t16=admin、login、f だけ', () => {
     for (const u of urls()) {
       const url = new URL(u.url);
       expect(url.origin).toBe('https://script.google.com');
       expect(url.pathname).toBe(u.f === 'u0' ? `/macros/u/0/s/${ID}/exec` : `/macros/s/${ID}/exec`);
-      expect([...url.searchParams.keys()].sort()).toEqual(['c', 'f', 't16']);
+      expect([...url.searchParams.keys()].sort()).toEqual(['f', 'login', 't16']);
       expect(url.searchParams.get('t16')).toBe('admin');
-      expect(url.searchParams.get('c')).toBe(u.c);
+      expect(url.searchParams.get('login')).toBe(u.c);
       expect(url.searchParams.get('f')).toBe(u.f);
+    }
+  });
+  it('GAS が予約している引数（c、sid）を使わない', () => {
+    for (const u of urls()) {
+      const keys = [...new URL(u.url).searchParams.keys()];
+      expect(keys).not.toContain('c');
+      expect(keys).not.toContain('sid');
     }
   });
   it('exec でない URL からは作らない', () => {

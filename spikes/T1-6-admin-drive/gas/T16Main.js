@@ -184,7 +184,7 @@ function doGet(e) {
       '<p>準備がまだです。メニューの「検証 ▸ T1-6 ▸ 準備」を押してください。</p>',
     );
   }
-  const c = T16_C.includes(p.c) ? p.c : 'none';
+  const c = T16_C.includes(p.login) ? p.login : 'none'; // 引数 c は GAS の予約なので login で受ける
   const f = T16_F.includes(p.f) ? p.f : 'plain';
   const vid = t16Vid_();
   const auth = t16Auth_(ss);

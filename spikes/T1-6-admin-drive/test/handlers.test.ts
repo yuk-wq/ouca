@@ -49,18 +49,23 @@ const fileSecrets = (w: any): string[] => [...w.files.values()].flatMap((x: any)
 // ---------------------------------------------------------------- doGet
 
 describe('doGet', () => {
-  it('開き方の引数（c、f）を、doget の行に書く', () => {
+  it('開き方の引数（login、f）を、doget の行の開き方と URL の形に書く', () => {
     const { get, facts } = setup();
-    get({ t16: 'admin', c: 'b-def', f: 'u0' });
+    get({ t16: 'admin', login: 'b-def', f: 'u0' });
     const r = facts('doget');
     expect(r).toHaveLength(1);
     expect(r[0]![COL.source]).toBe('server');
     expect(r[0]![COL.c]).toBe('b-def');
     expect(r[0]![COL.f]).toBe('u0');
   });
+  it('予約された引数 c は、開き方として読まない（GAS は c と sid を予約している）', () => {
+    const { get, facts } = setup();
+    get({ t16: 'admin', c: 'b', f: 'plain' });
+    expect(facts('doget')[0]![COL.c]).toBe('none');
+  });
   it('一覧にない引数や、引数なしは、none と plain にする。e がなくても例外にならない', () => {
     const { g, get, facts } = setup();
-    get({ c: 'zzz', f: '../x' });
+    get({ login: 'zzz', f: '../x' });
     get({});
     expect(() => g.doGet()).not.toThrow();
     for (const r of facts('doget')) {
@@ -71,14 +76,14 @@ describe('doGet', () => {
   });
   it('doget の行は、所有アカウント認証の区分と、active の種類と effectiveIsOwner を書く', () => {
     const { get, facts } = setup({ active: OTHER, effective: OTHER });
-    get({ c: 'b' });
+    get({ login: 'b' });
     const r = facts('doget')[0]!;
     expect(r[COL.value]).toBe('active-not-owner');
     expect(JSON.parse(r[COL.detail]!)).toEqual({ active: 'other', effectiveIsOwner: false });
   });
   it('geturl の行（送り元 doget）に、種類と、デプロイの印と、/u/0/ に直せたかを書く', () => {
     const { get, facts } = setup();
-    get({ c: 'a' });
+    get({ login: 'a' });
     const r = facts('geturl')[0]!;
     expect(r[COL.value]).toBe('exec');
     const d = JSON.parse(r[COL.detail]!);
@@ -89,8 +94,8 @@ describe('doGet', () => {
   });
   it('doget と geturl の行は同じ vid。vid は16字以上64字までの英数字と - で、開くたびに変わる', () => {
     const { get, rows } = setup();
-    get({ c: 'a' });
-    get({ c: 'a' });
+    get({ login: 'a' });
+    get({ login: 'a' });
     const vids = rows()
       .filter((r) => r[COL.fact] === 'doget')
       .map((r) => r[COL.vid]!);
@@ -102,7 +107,7 @@ describe('doGet', () => {
   });
   it('すべての行に、同じビルドの ID を書く', () => {
     const { g, get, rows } = setup();
-    get({ c: 'a' });
+    get({ login: 'a' });
     const build = constOf(g, 'T16_BUILD');
     expect(typeof build).toBe('string');
     expect(build).not.toBe('');
@@ -110,7 +115,7 @@ describe('doGet', () => {
   });
   it('vid とビルドの ID と公開できたファイルの ID を、テンプレートに渡す', () => {
     const { g, w, get, facts, lastTemplate } = setup();
-    get({ c: 'a' });
+    get({ login: 'a' });
     const vid = facts('doget')[0]![COL.vid]!;
     const dump = JSON.stringify(lastTemplate().tpl);
     expect(dump).toContain(vid);
@@ -121,7 +126,7 @@ describe('doGet', () => {
   });
   it('公開できなかったファイルの ID は、テンプレートに渡さない', () => {
     const { w, get, lastTemplate } = setup({ shareFails: ['driveapp'] });
-    get({ c: 'a' });
+    get({ login: 'a' });
     const dump = JSON.stringify(lastTemplate().tpl);
     const notShared = [...w.files.values()].filter((x: any) => !x.shared);
     expect(notShared.length).toBeGreaterThan(0);
@@ -129,7 +134,7 @@ describe('doGet', () => {
   });
   it('viewport を付け、ALLOWALL を使わない', () => {
     const { get, lastTemplate } = setup();
-    const out = get({ c: 'a' });
+    const out = get({ login: 'a' });
     const t = lastTemplate();
     expect(t.out.metaTags).toContainEqual(['viewport', 'width=device-width, initial-scale=1']);
     expect(t.out.xFrame).not.toBe('ALLOWALL');
@@ -137,7 +142,7 @@ describe('doGet', () => {
   });
   it('t16=summary は、行を書かずに JSON を返す', () => {
     const { w, get, rows } = setup();
-    get({ c: 'a' });
+    get({ login: 'a' });
     const before = rows().length;
     const calls = w.calls.length;
     const out = get({ t16: 'summary' });
@@ -151,7 +156,7 @@ describe('doGet', () => {
   });
   it('まとめにも、メールアドレス、デプロイの ID、ファイルの ID と名前を出さない', () => {
     const { w, get } = setup();
-    get({ c: 'a' });
+    get({ login: 'a' });
     const text = get({ t16: 'summary' }).getContent();
     for (const secret of [OWNER, DEPLOY_ID_1, SPREADSHEET_ID, ...fileSecrets(w)]) {
       expect(text, secret).not.toContain(secret);
@@ -159,14 +164,14 @@ describe('doGet', () => {
   });
   it('準備の前は、例外にならず、何かを返す（行は書かない）', () => {
     const { g, w } = setup({}, false);
-    expect(() => g.doGet({ parameter: { c: 'a' } })).not.toThrow();
-    expect(g.doGet({ parameter: { c: 'a' } })).toBeTruthy();
+    expect(() => g.doGet({ parameter: { login: 'a' } })).not.toThrow();
+    expect(g.doGet({ parameter: { login: 'a' } })).toBeTruthy();
     expect(() => g.doGet({ parameter: { t16: 'summary' } })).not.toThrow();
     expect(w.sheetOf(LOG)).toBeUndefined();
   });
   it('行を書くとき、ロックを取り、flush の後に放す', () => {
     const { w, get } = setup();
-    get({ c: 'a' });
+    get({ login: 'a' });
     const wait = w.calls.indexOf('lock.wait');
     const firstWrite = w.calls.findIndex(isLogWrite);
     const flush = w.calls.lastIndexOf('flush');
@@ -178,7 +183,7 @@ describe('doGet', () => {
   });
   it('メールアドレス、デプロイの ID、ファイルの ID と名前を、行に書かない', () => {
     const { w, get, rows } = setup({ active: OTHER });
-    get({ c: 'b' });
+    get({ login: 'b' });
     const text = rowsText(rows());
     for (const secret of [OWNER, OTHER, DEPLOY_ID_1, ...fileSecrets(w)]) {
       expect(text, secret).not.toContain(secret);
@@ -186,7 +191,7 @@ describe('doGet', () => {
   });
   it('書式なしテキストにしてから書く（数式にならない）', () => {
     const { w, get } = setup();
-    get({ c: '=1+1', f: '=2' });
+    get({ login: '=1+1', f: '=2' });
     expect(w.formulaCells).toEqual([]);
   });
 });
@@ -555,7 +560,7 @@ describe('t16ShowUrls_', () => {
     g.t16ShowUrls_();
     const urls = urlsIn(w.dialogs).map((u) => new URL(u));
     expect(urls).toHaveLength(5);
-    expect(urls.map((u) => [u.searchParams.get('c'), u.searchParams.get('f')])).toEqual([
+    expect(urls.map((u) => [u.searchParams.get('login'), u.searchParams.get('f')])).toEqual([
       ['a', 'plain'],
       ['a', 'u0'],
       ['b', 'plain'],
