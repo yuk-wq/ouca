@@ -485,7 +485,7 @@ p,li,dd{text-wrap:pretty}
  <div class="subs" role="tablist" aria-label="画面の区分">
   <button class="sub" role="tab" aria-selected="true" data-s="app">アプリ</button>
   <button class="sub" role="tab" aria-selected="false" data-s="admin">管理画面</button>
-  <button class="sub" role="tab" aria-selected="false" data-s="backup">備えの画面</button>
+  <button class="sub" role="tab" aria-selected="false" data-s="backup">復旧用のページ、メニュー OUCA</button>
  </div>
 
  <div data-sp="app">
@@ -640,6 +640,7 @@ p,li,dd{text-wrap:pretty}
      <div class="in"><dl class="kv">
       <dt>開き方</dt><dd>初期設定が出した URL をブックマークして開く。お店のスプレッドシートを持つアカウントだけでログインしたブラウザ（PC なら管理画面用の Chrome のプロフィール）で開く</dd>
       <dt>判定に通らないとき</dt><dd>何も表示せず、次の3つの案内を1画面にまとめて出す。メールアドレスは出さない<ul><li>このページは、お店のスプレッドシートを持っている Google アカウントでログインしたときだけ使えます</li><li>Google アカウントを複数使っている場合は、そのアカウントで最初にログインしたブラウザで開いてください</li><li>LINE の中で開いた場合は、Safari か Chrome で開き直してください</li></ul></dd>
+      <dt>LINE の中のブラウザ</dt><dd><span class="tbd">未確認</span>管理画面を開けるかは確認していないので、設計の前提にしない</dd>
      </dl></div>
     </details>
    </div>
@@ -1164,9 +1165,10 @@ p,li,dd{text-wrap:pretty}
     <tr><td>アイコンの描き方と数、豆タブの絵文字の欄を残すか</td><td>開発者</td><td>デザインを反映する前</td></tr>
     <tr><td>現行の注文の記録を、ダッシュボードの集計用に取り込むか</td><td>開発者とオーナー</td><td>ダッシュボードの集計を作る前</td></tr>
     <tr><td>管理するものの分担、システムを更新する運用、公開の運用の了承</td><td>オーナー</td><td>サーバーの処理を作る前</td></tr>
-    <tr><td>スプラッシュの最低表示時間と、前回のメニューを先に出す動き</td><td>開発チーム</td><td>アプリの画面の土台を作るとき</td></tr>
-    <tr><td>画面の高さが低いと判断するしきい値</td><td>開発チーム</td><td>アプリの画面部品を作るとき</td></tr>
-    <tr><td>大量の注文で通知メールの1日の上限が尽きる場合の扱い</td><td>開発チーム</td><td>注文の処理を作るとき</td></tr>
+    <tr><td>スプラッシュの最低表示時間と、前回のメニューを先に出す動き</td><td>開発者</td><td>アプリの画面の土台を作るとき</td></tr>
+    <tr><td>画面の高さが低いと判断するしきい値</td><td>開発者</td><td>アプリの画面部品を作るとき</td></tr>
+    <tr><td>LINE の中のブラウザで、管理画面を開けるか（未確認。開けない場合に備えて、Safari か Chrome で開き直す案内を出す）</td><td>開発者</td><td>スマホでの通しの確認のとき</td></tr>
+    <tr><td>大量の注文で通知メールの1日の上限が尽きる場合の扱い</td><td>開発者</td><td>注文の処理を作るとき</td></tr>
    </tbody>
   </table></div>
  </div>
@@ -1192,7 +1194,6 @@ p,li,dd{text-wrap:pretty}
   <div><dt>メニュー OUCA</dt><dd>スプレッドシートの上に出る、このシステムのメニュー。PC だけで使える</dd></div>
   <div><dt>GAS</dt><dd>Google Apps Script。スプレッドシートに紐づけて動かすプログラム</dd></div>
   <div><dt>Cloudflare Pages</dt><dd>アプリの画面のファイルを置くサービス。注文の内容は渡らない</dd></div>
-  <div><dt>開発チーム</dt><dd>開発者と、開発者が使う Claude Code の役割の総称</dd></div>
  </dl>
 </section>
 
