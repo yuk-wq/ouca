@@ -7,17 +7,17 @@ import { checkEntries, makeEntryFooter } from '../scripts/gas-entries.mjs';
 
 type Entry = { name: string; kind: string };
 
-// 7種類をすべて含む架空の一覧（docs/to-be/design.md §3.3）
+// 6種類をすべて含む架空の一覧（docs/to-be/design.md §3.3）
 const FAKE: Entry[] = [
   { name: 'doGet', kind: 'webapp' },
+  { name: 'doPost', kind: 'webapp' },
   { name: 'getCatalog', kind: 'api' },
   { name: 'placeOrder', kind: 'api' },
   { name: 'adminCall', kind: 'admin' },
+  { name: 'adminUpload', kind: 'admin' },
   { name: 'onOpen', kind: 'simpleTrigger' },
-  { name: 'onEdit', kind: 'simpleTrigger' },
-  { name: 'ownerButton', kind: 'ownerButton' },
   { name: 'menuAction_', kind: 'ownerMenu' },
-  { name: 'onEditInstalled_', kind: 'installedTrigger' },
+  { name: 'onTimer_', kind: 'installedTrigger' },
 ];
 
 describe('checkEntries', () => {
@@ -32,15 +32,16 @@ describe('checkEntries', () => {
   const bad: [string, Entry[], RegExp][] = [
     ['api に _ を付けた', [{ name: 'getCatalog_', kind: 'api' }], /末尾 _ を付けない/],
     ['admin に _ を付けた', [{ name: 'adminCall_', kind: 'admin' }], /末尾 _ を付けない/],
-    ['ownerButton に _ を付けた', [{ name: 'doIt_', kind: 'ownerButton' }], /末尾 _ を付けない/],
+    ['webapp に _ を付けた', [{ name: 'doPost_', kind: 'webapp' }], /末尾 _ を付けない/],
     ['ownerMenu に _ がない', [{ name: 'menuAction', kind: 'ownerMenu' }], /末尾 _ を付ける/],
     [
       'installedTrigger に _ がない',
-      [{ name: 'onEditInstalled', kind: 'installedTrigger' }],
+      [{ name: 'onTimer', kind: 'installedTrigger' }],
       /末尾 _ を付ける/,
     ],
     ['知らない種類', [{ name: 'foo', kind: 'unknown' }], /知らない種類/],
     ['種類が Object のプロパティ名', [{ name: 'foo', kind: 'toString' }], /知らない種類/],
+    ['画像のボタンの種類は置かない', [{ name: 'doIt', kind: 'ownerButton' }], /知らない種類/],
     [
       '名前の重複',
       [
@@ -50,12 +51,21 @@ describe('checkEntries', () => {
       /重複/,
     ],
     [
-      'simpleTrigger が onOpen と onEdit 以外',
+      'simpleTrigger が onOpen 以外',
       [{ name: 'onChange', kind: 'simpleTrigger' }],
-      /onOpen、onEdit に限る/,
+      /onOpen に限る/,
     ],
-    ['webapp が doGet 以外', [{ name: 'doPost', kind: 'webapp' }], /doGet に限る/],
-    ['admin が adminCall 以外', [{ name: 'adminOther', kind: 'admin' }], /adminCall に限る/],
+    [
+      'simpleTrigger の onEdit は置かない',
+      [{ name: 'onEdit', kind: 'simpleTrigger' }],
+      /onOpen に限る/,
+    ],
+    ['webapp が doGet と doPost 以外', [{ name: 'doPut', kind: 'webapp' }], /doGet、doPost に限る/],
+    [
+      'admin が adminCall と adminUpload 以外',
+      [{ name: 'adminOther', kind: 'admin' }],
+      /adminCall、adminUpload に限る/,
+    ],
     ['名前が識別子の形でない', [{ name: 'get-catalog', kind: 'api' }], /識別子/],
     ['名前が数字で始まる', [{ name: '1abc', kind: 'api' }], /識別子/],
     ['名前が OUCA_', [{ name: 'OUCA_', kind: 'ownerMenu' }], /OUCA_/],

@@ -73,6 +73,10 @@ const allCatalogs = (): [string, Catalog][] => [
 
 const scaleItems = (c: Catalog) => c.items.filter((i): i is ScaleItem => i.kind === 'scale');
 
+/** 項目の行から、項目名で引く空の値を作る（段階評価は null、選択式は []、有無は false）。 */
+const emptyValue = (kind: ItemRow['kind']) =>
+  kind === '段階評価' ? null : kind === '有無' ? false : [];
+
 /** テストだけの照らし合わせ用。シートの行から Catalog の products を作る規則（spec/data-model.md の表）。 */
 function expectedProducts(m: RowsMock) {
   const price = new Map(m.categories.map((c) => [c.name, c.price100g]));
@@ -89,7 +93,12 @@ function expectedProducts(m: RowsMock) {
       tags: r.tags,
       description: r.description,
       price100g: r.price100g ?? price.get(r.category),
-      values: r.values,
+      values: Object.fromEntries(
+        m.items.map((it) => {
+          const v = r.values[it.id];
+          return [it.name, v === undefined || v === null ? emptyValue(it.kind) : v];
+        }),
+      ),
     }));
 }
 
@@ -463,6 +472,26 @@ describe('シナリオ: products は、おすすめ順で並び、非表示の�
     const m = loadRows(`mock/variants/${name}.json`);
     const got = m.catalog.products;
     expect(got).toEqual(expectedProducts(m));
+  });
+
+  it.each(ROWS_VARIANTS)('%s: 項目タブにない ID のキーは、Catalog の values に入らない', (name) => {
+    const m = loadRows(`mock/variants/${name}.json`);
+    const itemIds = new Set(m.items.map((i) => i.id));
+    const names = m.items.map((i) => i.name).sort();
+    const strays = m.products.flatMap((r) => Object.keys(r.values).filter((k) => !itemIds.has(k)));
+    if (name === 'hidden') expect(strays.length).toBeGreaterThan(0);
+    for (const p of m.catalog.products) {
+      expect(Object.keys(p.values).sort(), `${name} ${p.name}`).toEqual(names);
+      for (const k of strays) expect(p.values).not.toHaveProperty(k);
+    }
+  });
+
+  it('discontinued: キーがない項目は、種類ごとの空の値になる', () => {
+    const m = loadRows('mock/variants/discontinued.json');
+    const missing = m.products.filter(
+      (r) => r.visible && !r.discontinued && m.items.some((it) => !(it.id in r.values)),
+    );
+    expect(missing.length).toBeGreaterThan(0);
   });
 
   it('取扱終了の豆と非表示の豆の ID は products にない', () => {
