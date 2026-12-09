@@ -24,6 +24,7 @@ import type {
   SortDirectionLabel,
   SortRow,
   TextRow,
+  ValidatedTab,
 } from '../../shared/types';
 import * as schema from './schema';
 import {
@@ -1319,6 +1320,35 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       expectTypeOf<BandRow>().toHaveProperty('id');
       expectTypeOf<FilterRow>().toHaveProperty('id');
       expectTypeOf<SortRow>().toHaveProperty('id');
+    });
+  });
+
+  describe('T3-3（#18）検証するタブの一覧と、コードがタブを指すためのキー', () => {
+    const tabNames = TABS.map((t) => t.name);
+
+    it('VALIDATED_TABS は TABS の順に並び、重ならない', () => {
+      const indexes = schema.VALIDATED_TABS.map((n) => tabNames.indexOf(n));
+      expect(indexes.every((i) => i >= 0)).toBe(true);
+      expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+      expect(new Set(indexes).size).toBe(indexes.length);
+    });
+
+    it('VALIDATED_TABS は、豆と、オーナーが入力するタブ（設定、選択肢、文言、お客さんを含む）である', () => {
+      const expected = TABS.filter(
+        (t) => t.name === schema.MENU_TABS.products || t.kind === 'ownerInput',
+      ).map((t) => t.name);
+      expect([...schema.VALIDATED_TABS]).toEqual(expected);
+    });
+
+    it('MENU_TABS の名前はすべて TABS にあり、VALIDATED_TABS と同じ集合である', () => {
+      const names = Object.values(schema.MENU_TABS);
+      for (const n of names) expect(tabNames, n).toContain(n);
+      expect(new Set(names)).toEqual(new Set(schema.VALIDATED_TABS));
+    });
+
+    it('ValidatedTab は VALIDATED_TABS の要素の型で、TabName に含まれる（型チェックで確認する）', () => {
+      expectTypeOf<ValidatedTab>().toEqualTypeOf<(typeof schema.VALIDATED_TABS)[number]>();
+      expectTypeOf<ValidatedTab>().toExtend<schema.TabName>();
     });
   });
 });
