@@ -44,6 +44,7 @@
     - union の欄（項目の種類 `kind`、表示のしかた `display`、並べ替えの向き `direction`、設定の集計の期間）は string
     - オーナーが入力する数の欄（`price100g`、`fee`、`levels`、`from`、`to`、設定の数）は `number | string | null`（string は数として読めなかった文字）
     - 豆の項目の値は、パースした値でなく、セルの文字 `valuesText: string` を持つ。パースは1つの関数（`parseItemValues`）にまとめ、検証と公開用のメニューの作成が同じものを使う
+  - アイコンの候補（`_リスト` タブのアイコンの列。`LISTS` の `icons`）の文字の配列 `iconCandidates`。シートを読む処理（T4-2 メニューを公開。#27）が `_リスト` タブから読んで渡す。T7-3（#42）で一覧が決まるまでは空（2026-12-09 決定、#18）
   - セルの読み取りの規則は `docs/to-be/spec/data-model.md` §4.1
 
 ### 1.2 行の示し方

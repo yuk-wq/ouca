@@ -155,6 +155,11 @@ function readOptions(rawTab: unknown): OptionSheetColumn[] {
   return columns;
 }
 
+/** アイコンの候補。前後の空白を除き、空のセルを飛ばす。配列でなければ候補なし。 */
+function readIconCandidates(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.map((v) => text(v)).filter((v) => v !== '') : [];
+}
+
 /** セルの表示の文字の2次元配列（タブごと）を、検証の入力に読む。例外は出さない。 */
 export function readMenuSheets(raw: RawMenuSheets): MenuSheets {
   const tab = (key: ReadKey): unknown => (raw as Partial<Record<ReadKey, unknown>> | null)?.[key];
@@ -169,5 +174,6 @@ export function readMenuSheets(raw: RawMenuSheets): MenuSheets {
     filters: readTable('filters', tab('filters')),
     sorts: readTable('sorts', tab('sorts')),
     texts: readTable('texts', tab('texts')),
+    iconCandidates: readIconCandidates((raw as { icons?: unknown } | null)?.icons),
   };
 }

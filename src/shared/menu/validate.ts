@@ -4,7 +4,6 @@ import {
   FILTER_BUILTIN_TARGETS,
   ID_FORMAT,
   ID_PREFIXES,
-  LISTS,
   MENU_TABS,
   SETTING_ROWS,
   SORT_BUILTIN_TARGETS,
@@ -16,6 +15,7 @@ import {
 } from '../../server/sheets/schema';
 import type { DisplayLabel, ItemKindLabel, ValidationError } from '../types';
 import { parseItemValues } from './item-values';
+import { settingRowsByName } from './settings';
 import type { ItemSheetRow, MenuSheets, SheetRows } from './types';
 
 // ---------------------------------------------------------------------------
@@ -56,7 +56,6 @@ const ITEM_KINDS = dropdownValues('items', 'kind');
 const SORT_DIRECTIONS = dropdownValues('sorts', 'direction');
 /** 並べ替えの組み込みの対象の先頭（おすすめ順。向きを判定しない）。 */
 const RECOMMENDED = SORT_BUILTIN_TARGETS[0];
-const ICON_CANDIDATES: readonly string[] = LISTS.find((l) => l.name === 'icons')?.builtins ?? [];
 const ID_TABS: readonly (readonly [Key, IdTab])[] = (
   ['products', 'categories', 'deliveries', 'items', 'bands', 'filters', 'sorts'] as const
 ).map((k) => [k, MENU_TABS[k] as IdTab] as const);
@@ -254,7 +253,7 @@ function checkCategoriesAndDeliveries(out: Collector, sheets: MenuSheets): void 
     if (isBlank(c.price100g)) out.add('categories', place, price, `${pre}${price}が空です`);
     else if (!isInt(c.price100g, 0))
       out.add('categories', place, price, `${pre}${price}が0以上の整数ではありません`);
-    checkIcon(out, 'categories', place, pre, c.icon);
+    checkIcon(out, sheets.iconCandidates ?? [], 'categories', place, pre, c.icon);
   });
   each(sheets.deliveries, (d, row) => {
     const place = [[row, idOf(d.id)]] as const;
@@ -270,12 +269,13 @@ function checkCategoriesAndDeliveries(out: Collector, sheets: MenuSheets): void 
 
 function checkIcon(
   out: Collector,
+  candidates: readonly string[],
   key: Key,
   place: readonly (readonly [number, string | null])[],
   pre: string,
   icon: unknown,
 ): void {
-  if (isBlank(icon) || ICON_CANDIDATES.includes(str(icon))) return;
+  if (isBlank(icon) || candidates.includes(str(icon))) return;
   const h = head(key, 'icon');
   out.add(key, place, h, `${pre}${h}『${str(icon)}』が一覧にありません`);
 }
@@ -317,7 +317,7 @@ function checkProducts(
     } else if (discontinuedCategories.has(category) && !liveCategories.has(category)) {
       out.add(key, place, catH, `${pre}${catH}『${category}』は取扱終了です`);
     }
-    checkIcon(out, key, place, pre, p.icon);
+    checkIcon(out, sheets.iconCandidates ?? [], key, place, pre, p.icon);
     const priceH = head(key, 'price100g');
     if (!isBlank(p.price100g) && !isInt(p.price100g, 0)) {
       out.add(key, place, priceH, `${pre}${priceH}が0以上の整数ではありません`);
@@ -612,13 +612,7 @@ function checkTexts(out: Collector, sheets: MenuSheets): void {
 function checkSettings(out: Collector, sheets: MenuSheets): void {
   const key: Key = 'settings';
   const nameH = head(key, 'name');
-  const rowsOf = (name: string) => {
-    const found: { row: number; value: unknown }[] = [];
-    each(sheets.settings, (s, row) => {
-      if (str(s.name) === name) found.push({ row, value: s.value });
-    });
-    return found;
-  };
+  const rowsOf = (name: string) => settingRowsByName(sheets.settings, name);
   const rowOf = new Map<string, { row: number; value: unknown }>();
   for (const def of SETTING_ROWS) {
     const found = rowsOf(def.name);

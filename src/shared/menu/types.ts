@@ -71,10 +71,15 @@ export type MenuSheets = {
   filters: SheetRows<FilterSheetRow>;
   sorts: SheetRows<SortSheetRow>;
   texts: SheetRows<TextSheetRow>;
+  /** アイコンの候補（`_リスト` タブのアイコンの列）。豆とカテゴリのアイコンの検証が使う。 */
+  iconCandidates: string[];
 };
 
 /** readMenuSheets の入力の、タブごとのセルの表示の文字の2次元配列（getDisplayValues）。添字0がシートの1行目。 */
 export type RawMenuSheets = Record<
   Exclude<MenuTabKey, 'customers'>,
   readonly (readonly unknown[])[]
->;
+> & {
+  /** `_リスト` タブのアイコンの列の表示の文字の1次元の配列。省いたときは候補なし。 */
+  icons?: readonly unknown[];
+};

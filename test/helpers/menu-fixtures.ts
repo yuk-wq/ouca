@@ -234,6 +234,7 @@ export function baseSheets(): MenuSheets {
       ],
       rowNumbers: [2, 3, 4],
     },
+    iconCandidates: [],
   };
 }
 
