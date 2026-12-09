@@ -30,7 +30,7 @@
 | 呼び出しの JSON（`adminCall` に渡す JSON の文字列の中身。`ModuleRequest`、`LoaderRequest`）と返り値（`ModuleResponse`、`LoaderResponse`） | 同上 |
 | 操作ごとの引数 `args` と成功の `data` | 同上の `ModuleOpMap`、`LoaderOpMap`（操作の名前から引ける対応表） |
 | 拒否する理由 | 同上の `AdminRejection`、`LoaderRejection`、`REJECTION_CODES` |
-| 入力の誤り（`ValidationError`、`ValidatedTab`、`ErrorPlace`） | `src/shared/types.ts`（`docs/to-be/spec/validation.md` §1.1 の形。`validateMenu` が返し、`INVALID` が持つ。`ValidatedTab` は `schema.test.ts` がタブの名前の文字列を `schema.ts` の外に置くことを禁じているので、今は `TabName` と同じ。9つへの絞り込みは T3-3 シートの値からメニューを作る） |
+| 入力の誤り（`ValidationError`、`ValidatedTab`、`ErrorPlace`） | `src/shared/types.ts`（`docs/to-be/spec/validation.md` §1.1 の形。`validateMenu` が返し、`INVALID` が持つ。`ValidatedTab` は `schema.ts` の `VALIDATED_TABS`（11のタブ）の要素の型） |
 | doGet の引数、バンドルの管理画面の HTML の名前、`adminUpload` の入力欄の名前 | `DO_GET_PAGE`、`BUNDLE_ADMIN_HTML`、`UPLOAD_FIELDS`（同上） |
 | 手元の確認用のモック | `mock/admin/examples.ts`。操作ごとの呼び出しの JSON と成功の例、拒否の例、境界の例。`satisfies` で型に合わせ、`npm run typecheck` で確認する |
 | 確認のテスト | `test/admin-api.test.ts`。型、モック、この文書が食い違わないことだけを確認する。実装のテストは T4-0（ローダーとモジュールの骨組み、入口の一覧）、T4-8（管理画面の API）、T4-9（復旧用のページと、管理画面から呼ぶローダーの処理） |

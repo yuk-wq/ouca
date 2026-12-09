@@ -37,6 +37,41 @@ export type TabName =
   | '_リスト'
   | '_コード';
 
+/**
+ * コードがタブを指すための英字のキーから、タブの名前への対応（タブの名前の文字列を、この定義のほかに持たないため）。
+ * 公開時の検証と、シートの値の読み取りが使う。customers（お客さん）は管理画面の名寄せの確定だけが使う。
+ */
+export const MENU_TABS = {
+  products: '豆',
+  settings: '設定',
+  categories: 'カテゴリ',
+  deliveries: '受け取り方法',
+  items: '項目',
+  options: '選択肢',
+  bands: '区分け',
+  filters: '絞り込み',
+  sorts: '並べ替え',
+  texts: '文言',
+  customers: 'お客さん',
+} as const satisfies Record<string, TabName>;
+
+export type MenuTabKey = keyof typeof MENU_TABS;
+
+/** 検証の誤りに載せるタブ（ValidatedTab）。並びは TABS の順。 */
+export const VALIDATED_TABS = [
+  MENU_TABS.products,
+  MENU_TABS.settings,
+  MENU_TABS.categories,
+  MENU_TABS.deliveries,
+  MENU_TABS.items,
+  MENU_TABS.options,
+  MENU_TABS.bands,
+  MENU_TABS.filters,
+  MENU_TABS.sorts,
+  MENU_TABS.texts,
+  MENU_TABS.customers,
+] as const;
+
 /** 普段見えるタブ、オーナーが入力する隠すタブ、スクリプトが書くタブ（設計書 §2.0）。 */
 export type TabKind = 'visible' | 'ownerInput' | 'scriptWritten';
 export type TabColor = 'brown' | 'gray' | 'blue';
