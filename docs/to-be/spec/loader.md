@@ -160,7 +160,7 @@
 |---|---|---|
 | `OUCA_L_SPREADSHEET_ID` | Web アプリの経路で開くスプレッドシートの ID | 初期設定のうちローダーに置く部分（T4-1） |
 | `OUCA_L_ACTIVE_BUNDLE` | 稼働バンドルの指定（§3.4） | 初期設定（T4-1）、ローダーの処理（T4-7） |
-| `OUCA_L_LAST_UPDATED_AT` | 最後に「システムを更新」で切り替えた日時（ISO 8601、`+09:00` の形） | ローダーの処理（T4-7） |
+| `OUCA_L_LAST_UPDATED_AT` | 最後に「システムを更新」で切り替えた日時。形は `YYYY-MM-DDTHH:mm:ss+09:00`（秒まで。`src/shared/types.ts` の `IsoDateTime` の例と同じ） | ローダーの処理（T4-7） |
 | `OUCA_L_STOPPED_AT` | 「システムを更新」が止まった工程の名前。止まっていなければ、ない | ローダーの処理（T4-7）。工程の名前は T4-7 で決める |
 
 - `OUCA_L` で始まる鍵はローダーだけが書く。モジュールの鍵は `OUCA_M` で始める
@@ -201,7 +201,7 @@
 | 欄 | 呼ぶ入口 | 引数 | 返すもの |
 |---|---|---|---|
 | `doGet` | `doGet` | `(ctx, e)` | `HtmlOutput` |
-| `api` | `doPost`、予備の経路の `getCatalog`、`placeOrder` | `(ctx, body)`。`body` は JSON として読んだ本文のオブジェクト（§7.2） | JSON にできる値（`undefined` でないもの）。`doPost` の応答の `data` に入る |
+| `api` | `doPost`、予備の経路の `getCatalog`、`placeOrder` | `(ctx, body)`。`body` は JSON として読んだ本文のオブジェクト（§7.2） | JSON の文字列にできる値（`JSON.stringify` が例外を出さず、`undefined` を返さないもの）。`doPost` の応答の `data` に入る |
 | `adminOps` | `adminCall` | | モジュールの操作の名前の配列 |
 | `admin` | `adminCall` | `(ctx, request)`。`request` は呼び出しの JSON を読んだオブジェクト（`{ op, systemVersion, args }`） | `{ ok: true, data }` か拒否（`ModuleResponse`。`docs/to-be/spec/admin-api.md` §3） |
 | `uploadOps` | `adminUpload` | | ファイルを受け取る操作の名前の配列 |
@@ -210,6 +210,7 @@
 | `timer` | `onTimer_` | `(ctx, e)` | なし |
 
 - 管理画面の操作の一覧は、モジュールが `adminOps`、`uploadOps` で持つ。操作は「システムを更新」で足せる（設計書 §3.3）。ローダーは `Array.isArray(list) && list.includes(op)` で照らし、表を引かない
+- T4-0 のモジュール（`src/server/module.ts`）は、`doGet`、`adminOps`（空の配列）、`uploadOps`（空の配列）だけを持つ。`doGet` は `ctx.readFile('index')` の HTML を、題名 `OUCA <版の表示>`（`formatVersionLabel(ctx.systemVersion)`）で返し、`index` が `null` なら例外を投げる（ローダーが「ページを表示できない」にする）。ほかの欄は §13 のタスクが足す。足すまで、`doPost` は `FAILED`、モジュールの操作は `UNKNOWN_OP`、「メニューを公開」と「調査用に書き出す」は「操作を完了できなかった」、`onTimer_` はログだけになる
 - 初期設定で呼ぶモジュールの関数は T4-1（#26）が、「列と行の追加」と「メニューの公開のやり直し」で呼ぶモジュールの関数は T4-7（#32）が決め、この表に足す。どちらもローダーに入るので、テンプレートの前に足す
 
 ## 7. 入口ごとの処理
@@ -228,7 +229,8 @@
 共通の決まり
 
 - どの入口も例外を投げない。入口の中身は1つの `try` で囲み、例外は §8 の形で返す
-- 所有アカウント認証は、`Session.getActiveUser().getEmail()` が空でなく、`Session.getEffectiveUser().getEmail()` と同じで、開いたスプレッドシートの `getOwner()` が null でなく、その `getEmail()` とも同じとき通る（設計書 §3.3、`docs/to-be/spikes.md` の T1-3 の S10、S11）。比べるのは文字列の完全な一致
+- 所有アカウント認証は、`Session.getActiveUser().getEmail()` が空でなく、`Session.getEffectiveUser().getEmail()` と同じで、開いたスプレッドシートが null でなく（`getActive()` は、開いているスプレッドシートがなければ null を返す。SpreadsheetApp の資料）、その `getOwner()` が null でなく、その `getEmail()` とも同じとき通る（設計書 §3.3、`docs/to-be/spikes.md` の T1-3 の S10、S11）。比べるのは文字列の完全な一致
+- `SpreadsheetApp.getUi()` を呼ぶのは `onOpen` とメニュー OUCA の操作だけにする。Web アプリの経路（`doGet`、`doPost`、予備の経路、`adminCall`、`adminUpload`）と `onTimer_` は、失敗のときも呼ばない（SpreadsheetApp の資料: スクリプトが画面に触れられるのは、開いているスプレッドシートの画面だけ。それ以外の場面で呼んだときの動きは資料にないので、呼ばない作りにして頼らない）
 - 「シートに触れない」は、`getSheets`、`getSheetByName`、`getRange` などシートの中を読み書きする呼び出しと、モジュールの読み込み、スクリプトのプロパティの書き込みをしないこと。スプレッドシートを開くこと（`getActive`、`openById`）、`getId`、`getOwner`、ダイアログを出すことは含めない
 
 ### 7.1 `doGet(e)`
@@ -236,7 +238,7 @@
 1. 保存した ID で開く。ID がない、`openById` が例外、稼働バンドルの指定がないときは、固定の文「初期設定が済んでいない」（§8.2）のページを返す
 2. 稼働中のバンドルを決め、モジュールを評価し、`doGet(ctx, e)` を呼ぶ
 3. 返った `HtmlOutput` に `setXFrameOptionsMode(DEFAULT)` を付け直して返す。ほかのサイトの中に表示させない（設計書 §3.3。HtmlOutput の資料: 設定しなければ DEFAULT）
-4. 失敗（§5 の失敗、関数がない、例外、`setXFrameOptionsMode` を持たない値）は、固定の文「ページを表示できない」のページを返す
+4. 失敗（スクリプトのプロパティを読む処理の例外、§5 の失敗、関数がない、例外、`setXFrameOptionsMode` を持たない値）は、固定の文「ページを表示できない」のページを返す
 
 - `page=recovery` のときは、1の前に、シートを開かずにローダーの復旧用のページを返す（振り分けは T4-3（#28）、ページは T4-9（#61））
 - 引数 `page` で何を返すか（管理画面、アプリの経路）はモジュールが決める（T4-3）
@@ -273,7 +275,7 @@
 3. `e.postData.contents` が文字列で、JSON として読め、オブジェクト（配列と null でない）で、`op` が文字列か。違えば `BAD_REQUEST`
 4. `APP_API_OPS.includes(op)`（`getCatalog`、`placeOrder`）か。違えば `UNKNOWN_OP`（管理画面の操作の名前を含む）
 5. モジュールを評価し、`api(ctx, body)` を呼ぶ。本文の全体をそのまま渡す
-6. 失敗は `FAILED`
+6. 失敗（関数がない、例外、返り値が §6.2 の形でない）は `FAILED`
 
 ### 7.3 予備の経路 `getCatalog(bodyJson)`、`placeOrder(bodyJson)`
 
@@ -294,7 +296,7 @@
 8. 稼働中のバンドルを決め、`systemVersion` が稼働中のシステムのバージョンと違えば `OUTDATED`（モジュールを評価する前に比べる）
 9. モジュールを評価し、`adminOps` に `op` がなければ `UNKNOWN_OP`
 10. `admin(ctx, request)` を呼び、返った値（`ok` が真偽の値のオブジェクト）を JSON の文字列にして返す
-11. 失敗（§5 の失敗、関数がない、例外、形の違う返り値）は `FAILED`
+11. 失敗（§5 の失敗、関数がない、例外、形の違う返り値、JSON の文字列にできない返り値）は `FAILED`
 
 - 1と2を3より先にするのは、知らない人（active が空）に、初期設定が済んでいるかを知らせないため。active と effective が同じ人（デプロイした本人）だけが `NOT_SET_UP` を受け取り得る
 - 8を評価の前にするのは、比べる相手を実際に動くバンドルの版にし、古い画面には、新しいモジュールが壊れていても `OUTDATED`（再読み込み）を返すため
@@ -303,7 +305,7 @@
   - `activeSlot`: 稼働バンドルの指定の `slot`（初期のコードで動いているときも、指定が指す保存場所）
   - `canRollback`: `prev` があり、その保存場所の見出しが §3.5 で読めるか
   - `usingInitialCode`: 初期のコードで動いているか
-  - `lastUpdatedAt`: `OUCA_L_LAST_UPDATED_AT`（ないか、形が違えば null）
+  - `lastUpdatedAt`: `OUCA_L_LAST_UPDATED_AT`（ないか、§4 の形でなければ null）
   - `stoppedAt`: `OUCA_L_STOPPED_AT`（なければ null）
 - `checkSystemUpdate`、`applySystemUpdate`、`rollbackSystem` の中身は T4-7（#32）が作る。T4-7 の前は例外として扱い、`FAILED` を返す
 
@@ -327,18 +329,19 @@
 
 ### 7.7 メニュー OUCA の操作
 
-1. `getActive()` のスプレッドシートで所有アカウント認証。通らなければ、固定の文「この操作は使えない」のダイアログ
+1. `getActive()` のスプレッドシートで所有アカウント認証（`getActive()` が null なら通らない）。通らなければ、固定の文「この操作は使えない」のダイアログ
 2. 「初期設定」のほかは、稼働バンドルの指定がなければ、固定の文「初期設定が済んでいない」のダイアログ
 3. 「メニューを公開」「調査用に書き出す」は、モジュールを評価して `menu(ctx, 'publish')`、`menu(ctx, 'export')` を呼ぶ
 4. 「システムを更新」「前のバージョンに戻す」は、ローダーの処理（T4-7）。「初期設定」は、初期設定のうちローダーに置く部分と、モジュールに置く部分（T4-1）
 5. 失敗は、固定の文「操作を完了できなかった」のダイアログ
 
-- 中身を作るタスクの前（`menu` がないモジュール、T4-1 と T4-7 の前）は、5の扱いになる
+- 中身を作るタスクの前（`menu` がないモジュール、T4-1 と T4-7 の前）は、5の扱いになる。「初期設定」は、稼働バンドルの指定の有無にかかわらず、T4-1 の前は5の扱いになる
+- スクリプトのプロパティを読む処理の例外は、5の扱い
 
 ### 7.8 `onTimer_(e)`
 
 1. `e` がオブジェクトで、`e.triggerUid` が文字列で、`ScriptApp.getProjectTriggers()` のどれかの `getUniqueId()` と同じか（`docs/to-be/spikes.md` の T1-3 の S12。Events の資料: 時間主導のイベントの `triggerUid` は、イベントを出したトリガーの ID）
-2. `getActive()` のスプレッドシートで所有アカウント認証（時間主導のトリガーで `SpreadsheetApp.getActive().getOwner()` を使えた。`docs/to-be/spikes.md` の T1-3 の S10、S14）
+2. `getActive()` のスプレッドシートで所有アカウント認証（`getActive()` が null なら通らない。時間主導のトリガーで `SpreadsheetApp.getActive().getOwner()` を使えた。`docs/to-be/spikes.md` の T1-3 の S10、S14）
 3. 稼働バンドルの指定があるか
 4. モジュールを評価し、`timer(ctx, e)` を呼ぶ
 
@@ -404,6 +407,8 @@
 | キャッシュの鍵は 250 字まで、値は 100KB まで、項目は 1,000 まで。期限は最大 21,600 秒で、目安にすぎない | Class Cache |
 | `setValue`、`setValues` は `=` で始まる値を数式として扱う | Class Range |
 | `getOwner()` は、共有ドライブのファイルでは null | Class Spreadsheet |
+| `getActive()` は、開いているスプレッドシートがなければ null を返す | Class SpreadsheetApp |
+| `getUi()` で画面に触れられるのは、開いているスプレッドシートの画面で、スクリプトがそのスプレッドシートに紐づくときだけ（それ以外の場面で呼んだときの動きは書かれていない） | Class SpreadsheetApp |
 | シンプルトリガーは承認の要るサービスを使えず、動かした人を特定できないことがあり、30 秒まで。`doGet`、`doPost` にはこの制限がない | Simple Triggers の Restrictions |
 | Open のイベントは `source` を持つ。時間主導のイベントは `triggerUid` を持つ | Event Objects |
 | `doPost` の本文は `e.postData.contents`。応答は `HtmlOutput` か `TextOutput` | Web Apps |
@@ -432,12 +437,12 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いた偽物でテストす�
 | 偽物 | 本物と同じにする点（根拠） | 違い得る点 |
 |---|---|---|
 | `Session` | active、effective の `getEmail()` が文字列を返す。知らない人では active が空（T1-3 の S11、Session の資料） | 同じドメインの人の扱い。このシステムは個人のアカウントで使うので、テストしない |
-| `SpreadsheetApp` | `openById` は開けないと例外。`getOwner()` は null になり得る（Spreadsheet の資料）。`getActive()` は Web アプリの中で null になり得る（設計書 §3.3） | 例外の文の中身（ローダーは使わない） |
-| シートの範囲（`_コード`） | `getValues` は2次元の配列。書いた文字列をそのまま返す | 本物が書式なしテキストでどう保つか（§10.3。読み直しの確認があるので頼らない） |
-| `PropertiesService` | `getProperties()` は全部の鍵と文字列の値のオブジェクト | なし |
-| `CacheService` | 値は文字列。`getAll` はない鍵を結果に含めない。項目が先に消えることがある（Cache の資料） | 100KB の数え方（30,000 字に抑えるので、どちらでも収まる） |
+| `SpreadsheetApp` | `openById` は開けないと例外。`getOwner()` は null になり得る（Spreadsheet の資料）。`getActive()` は null になり得る（SpreadsheetApp の資料）。`getUi()` の呼び出しを記録する | 例外の文の中身（ローダーは使わない）。`getUi()` はどの場面でも使える（本物で Web アプリとトリガーから呼んだときの動きは資料にない。ローダーがそこで呼ばないことをテストで確認する。§7）。`ui.alert` の返り値（ローダーは使わない）。開いたスプレッドシートの `via` は、`ctx.spreadsheet` の出どころをテストが見分けるための、偽物だけの印 |
+| シートの範囲（`_コード`） | `getValues` は2次元の配列。書いた値をそのまま返し、空のセルは空の文字列 | 書式なしテキストでの保ち方と、`=` で始まる値を数式にする動き（再現しない。`|` を付けるので頼らない。§3.3、§10.3）。範囲の大きさの上限（偽物は 1000 行、26 列を超えると例外。本物の行と列の数はタブごとに違う。ローダーは、例外と空のセルのどちらも「読めない」として扱う。§3.5） |
+| `PropertiesService` | `getProperties()` は全部の鍵と文字列の値のオブジェクト。`getProperties` と `getProperty` の呼び出しを数える | 値の大きさと全体の上限（再現しない。どの値も 200 字に収まる。§4） |
+| `CacheService` | 値は文字列。`getAll` はない鍵を結果に含めない。項目が先に消えることがある（テストが消す。Cache の資料） | 100KB の数え方（30,000 字に抑えるので、どちらでも収まる）。上限を超えたときの動き（偽物は例外。ローダーは置くのに失敗しても続ける。§3.6）。期限では消えない。1,000 項目の上限（ローダーは欠けた項目をシートから読み直すので頼らない） |
 | `ScriptApp` | `getProjectTriggers()` の要素が `getUniqueId()` を持つ（ScriptApp と Trigger の資料、T1-3 の S12） | ID の形 |
-| `HtmlService`、`ContentService` | `setXFrameOptionsMode`、`setTitle`、`setMimeType` が自分を返す | 出力の中身の扱い |
+| `HtmlService`、`ContentService` | `setXFrameOptionsMode`、`setTitle`、`setMimeType` が自分を返す（HtmlOutput、TextOutput の資料） | 出力の中身の扱い。`setXFrameOptionsMode` の呼び出しの記録は偽物だけの欄（本物の HtmlOutput には読み取る方法がない） |
 | `LockService` | `tryLock` は取れなければ偽を返す（Lock の資料） | 待つ時間（偽物は待たない） |
 
 ## 12. 決めたこと
@@ -458,8 +463,8 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いた偽物でテストす�
 | `doPost` と予備の経路は、同じ本文を受け取り、同じ応答を返す。応答はローダーが `ok`、`systemVersion`、`data` か `code` と `detail` で包む | 画面は経路によらず1つの関数で読める。ローダーの検証が1つになる。モジュールの結果と、ローダーとモジュールが動いたかを分けられる |
 | 注文は本文の `order` にオブジェクトで入れる | 二重の JSON にならない。`OrderRequest` の型をそのまま使える |
 | メニュー OUCA はローダーが作る | 項目が指す関数は入口の一覧で決まる。モジュールが壊れても、メニューが出る |
-| 時間主導トリガーの入口関数は `onTimer_` | 末尾 `_` で google.script.run から呼べない（T1-3 の S02） |
-| 入口は例外を投げず、入口ごとに決めた形で返す。固定の文はローダーに持つ | 例外の文にはメールアドレスが入り得る。トリガーの例外は失敗の通知のメールになる |
+| 時間主導トリガーの入口関数は `onTimer_` | 末尾 `_` の関数は google.script.run から呼べず（Communicate with Server Functions の資料）、時間主導のトリガーからは呼べる（T1-3 の S03） |
+| 入口は例外を投げず、入口ごとに決めた形で返す。固定の文はローダーに持つ | 例外の文にはメールアドレスが入り得る。トリガーの例外は失敗のまとめのメールになる（Installable Triggers の資料） |
 
 ## 13. 後のタスクに渡すこと
 
