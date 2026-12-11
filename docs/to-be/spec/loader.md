@@ -338,11 +338,11 @@
 ### 7.8 `onTimer_(e)`
 
 1. `e` がオブジェクトで、`e.triggerUid` が文字列で、`ScriptApp.getProjectTriggers()` のどれかの `getUniqueId()` と同じか（`docs/to-be/spikes.md` の T1-3 の S12。Events の資料: 時間主導のイベントの `triggerUid` は、イベントを出したトリガーの ID）
-2. `getActive()` のスプレッドシートで所有アカウント認証（時間主導のトリガーで `getActive()` を使えた。T1-3）
+2. `getActive()` のスプレッドシートで所有アカウント認証（時間主導のトリガーで `SpreadsheetApp.getActive().getOwner()` を使えた。`docs/to-be/spikes.md` の T1-3 の S10、S14）
 3. 稼働バンドルの指定があるか
 4. モジュールを評価し、`timer(ctx, e)` を呼ぶ
 
-- 1〜3 で止まったときと失敗は、ログ（`console.error`）に、入口の名前と止まった理由の種類だけを書く（§8.1）。例外を投げない（失敗の通知のメールを出さない）
+- 1〜3 で止まったときと失敗は、ログ（`console.error`）に、入口の名前と止まった理由の種類だけを書く（§8.1）。例外を投げない（投げると失敗のまとめのメールが届く。Installable Triggers の資料）
 
 ## 8. 失敗の返し方と固定の文
 
@@ -390,10 +390,10 @@
 | 保存したコードを `new Function` で評価し、メニュー、onOpen、doGet、google.script.run、時間主導のトリガーから動かせる。onOpen の中でシート、スクリプトのプロパティ、キャッシュを読める | 読み込み方式 1 |
 | キャッシュから読むとシートより速い（約 16,000 字で 0.04〜0.12 秒と 0.27〜0.57 秒） | 読み込み方式 2 |
 | スクリプトのプロパティはテンプレートのコピーに引き継がれず、`_コード` タブとその保護は引き継がれる。プロパティがないコピーでは、onOpen が少しの項目だけのメニューを出した | T1-2 |
-| 所有アカウントが自分で動かすと、active、effective、`getOwner()` が一致する。知らない人がデプロイから呼ぶと active が空 | T1-3 の S10、S11 |
+| 所有アカウントが、メニュー、画像のボタン、インストール型の編集トリガー、時間主導のトリガーから動かすと、active、effective、`SpreadsheetApp.getActive().getOwner()` のメールアドレスが取れて一致する。知らない人とログインしていない人がデプロイから呼ぶと active が空 | T1-3 の S10、S14、S11 |
 | `triggerUid` は `getProjectTriggers()` の `getUniqueId()` と一致する | T1-3 の S12 |
 | 値だけのオブジェクトと Blob は、本物のシートのオブジェクトの確認を通らない | T1-3 の S13 |
-| 末尾が `_` の関数は google.script.run から呼べず、メニューとトリガーからは呼べる | T1-3 の S02、S03 |
+| 末尾が `_` の関数を、メニュー、時間主導のトリガー、インストール型の編集トリガーから呼べる（google.script.run から呼べないことは §10.2 の資料） | T1-3 の S02、S03、S09 |
 | doGet の中の `getUrl()` は開いたデプロイの URL、メニューからの `getUrl()` はアーカイブ済みの古いデプロイの URL | T1-3 の S17、T1-6 の G1 |
 | `doPost` の応答は、`text/plain` の本文で、iPhone の Safari と Chrome、PC の Chrome から読めた。例外を投げると画面は応答を読めなかった | T1-7 |
 
@@ -407,11 +407,12 @@
 | シンプルトリガーは承認の要るサービスを使えず、動かした人を特定できないことがあり、30 秒まで。`doGet`、`doPost` にはこの制限がない | Simple Triggers の Restrictions |
 | Open のイベントは `source` を持つ。時間主導のイベントは `triggerUid` を持つ | Event Objects |
 | `doPost` の本文は `e.postData.contents`。応答は `HtmlOutput` か `TextOutput` | Web Apps |
-| `getActiveUser()` は、「自分として実行」の Web アプリとシンプルトリガーでは空になる（開発者本人と同じドメインの人を除く） | Class Session |
+| `getActiveUser()` のメールアドレスは、その人の承認なしに動く場面（シンプルトリガー、「自分として実行」の Web アプリなど）では取れず、空になる。開発者本人が動かすときと、開発者と同じ Google Workspace のドメインの人には、この制限がふつう当たらない | Class Session |
 | google.script.run は、値、オブジェクト、配列、ただ1つの引数の form を渡せる。form は欄の名前を鍵にしたオブジェクトで届き、file は Blob。末尾 `_` の関数は呼べない | HTML Service: Communicate with Server Functions |
 | `setXFrameOptionsMode` を設定しなければ DEFAULT | Class HtmlOutput |
 | `tryLock(timeoutInMillis)` は取れなければ偽 | Class Lock |
 | `getProjectTriggers()` は、このプロジェクトの、今のアカウントが作ったインストール型のトリガーを返す | Class ScriptApp |
+| インストール型のトリガーの関数が例外を出すと、画面には何も出ず、失敗のまとめのメールが届く | Installable Triggers の Errors in triggers |
 | スクリプトのプロパティは、値 9KB まで、全体 500KB まで、読み書きは個人のアカウントで1日 50,000 回まで。1回の実行は 6 分まで | Quotas for Google Services |
 | Excel から変換すると、5万字を超えるセルは消える（Sheets のセルの上限そのものは書かれていない） | Google ドライブのヘルプ「ドライブに保存できるファイル」 |
 
