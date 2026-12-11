@@ -35,7 +35,7 @@
 メインのセッションが差分を見て区分を決め、PR の本文に書く。迷ったら reviewer を使う。
 
 - reviewer（Opus）を使うのは、次のどれかに当たるとき
-  - GAS の入口（`scripts/gas-globals.mjs` の一覧、`src/server/main.ts` の export）、入口のセキュリティ対策、ローダー、自己更新の経路を変える
+  - GAS の入口（`scripts/gas-globals.mjs` の一覧、`src/loader/main.ts` の export）、入口のセキュリティ対策、ローダー、自己更新の経路を変える
   - スプレッドシートの構成（タブ、列、入力規則、保護）を変える
   - 個人情報、注文、金額の扱いを変える
   - 設計書（`docs/to-be/design.md`）か、作業の決まり（`CLAUDE.md`、`.claude/agents/`）を変える
