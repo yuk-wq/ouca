@@ -1,13 +1,17 @@
 // モジュール（バンドルの Code）の入口。ローダーが `new Function` で評価して呼ぶ（docs/to-be/spec/loader.md §6.2）。
-// export したものが、モジュールの欄になる。1回目の依頼では形だけ。中身は2回目に実装する。
+// export したものが、モジュールの欄になる。
 import type { ModuleContext } from '../loader/contract';
+import { formatVersionLabel } from '../shared/version';
 
 export function doGet(ctx: ModuleContext, e?: unknown): GoogleAppsScript.HTML.HtmlOutput {
-  void ctx;
   void e;
-  throw new Error('未実装');
+  // createTemplateFromFile は使わない（docs/to-be/design.md §4.2）
+  const html = ctx.readFile('index');
+  if (html === null) throw new Error('index is missing');
+  return HtmlService.createHtmlOutput(html).setTitle(
+    `OUCA ${formatVersionLabel(ctx.systemVersion)}`,
+  );
 }
 
-// TODO(論点): 形だけ。実装では空の配列にする
-export const adminOps: readonly string[] = ['未実装'];
-export const uploadOps: readonly string[] = ['未実装'];
+export const adminOps: readonly string[] = [];
+export const uploadOps: readonly string[] = [];
