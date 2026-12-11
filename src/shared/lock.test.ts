@@ -63,4 +63,23 @@ describe('D20 withLock', () => {
     withLock(lock, 12345, () => 0);
     expect(calls[0]).toBe('tryLock:12345');
   });
+
+  it('D20 tryLock が例外を出すと、fn を呼ばず、releaseLock も呼ばず、例外をそのまま投げる', () => {
+    const error = new Error('service down');
+    const calls: string[] = [];
+    const lock: LockLike = {
+      tryLock() {
+        throw error;
+      },
+      releaseLock() {
+        calls.push('releaseLock');
+      },
+    };
+    expect(() =>
+      withLock(lock, 3000, () => {
+        calls.push('fn');
+      }),
+    ).toThrow(error);
+    expect(calls).toEqual([]);
+  });
 });

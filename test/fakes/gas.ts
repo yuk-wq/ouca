@@ -12,7 +12,7 @@
 //   });
 //
 // 置くもの: Session、SpreadsheetApp、PropertiesService、CacheService、ScriptApp、HtmlService、
-//   ContentService、LockService、Utilities。vm の中で動かすときは gas.globals を vm.createContext に渡す
+//   ContentService、LockService。vm の中で動かすときは gas.globals を vm.createContext に渡す
 //   （dist/gas/Code.js のテスト）。
 //
 // 準備の補助（記録に残らない。テストの前提を置くだけ）
@@ -24,9 +24,11 @@
 //   gas.cacheRemove(key)             キャッシュの項目を消す（期限より先に消える本物を再現）
 //   gas.setProperty(key, value) / gas.deleteProperty(key)
 //   gas.config.*                     呼ぶたびに読む設定（active、effective、所有アカウント、getActive、openById、例外にする呼び出し、ロック、トリガーの ID）
+//     例外にする呼び出し: getProperties、getSheetByName、範囲の特定の列（rangeThrowsColumn）、CacheService.getScriptCache、cache の get、getAll、put、putAll
 //
 // 記録（gas.resetRecords() で空にする）
 //   openedIds           openById の引数
+//   rangeReads          範囲の getValues、getValue で読んだ { row, col, numRows, numCols }
 //   sheetTouches        シートの中に触れた呼び出し（getSheetByName、getSheets、insertSheet、範囲の読み書き）。getId、getOwner は残さない
 //   propertyWrites      スクリプトのプロパティへの書き込み（setProperty、deleteProperty）
 //   getPropertiesCalls  getProperties の呼び出しの回数（getPropertyCalls は getProperty、getUiCalls は SpreadsheetApp.getUi() の回数）
@@ -71,6 +73,14 @@ type Config = {
   getSheetByNameThrows: boolean;
   cachePutThrows: boolean;
   cachePutAllThrows: boolean;
+  /** CacheService.getScriptCache() が例外になるか */
+  cacheServiceThrows: boolean;
+  /** cache.get が例外になるか */
+  cacheGetThrows: boolean;
+  /** cache.getAll が例外になるか */
+  cacheGetAllThrows: boolean;
+  /** 範囲（getRange）の列がこの番号なら例外（特定の保存場所の読み取りだけを失敗させる。null は失敗させない） */
+  rangeThrowsColumn: number | null;
   /** tryLock の結果 */
   lockAcquired: boolean;
   triggerIds: string[];
@@ -113,6 +123,10 @@ export function installGas(options: GasOptions = {}) {
     getSheetByNameThrows: false,
     cachePutThrows: false,
     cachePutAllThrows: false,
+    cacheServiceThrows: false,
+    cacheGetThrows: false,
+    cacheGetAllThrows: false,
+    rangeThrowsColumn: null,
     lockAcquired: true,
     triggerIds: [],
     ...pickConfig(options),
@@ -121,6 +135,7 @@ export function installGas(options: GasOptions = {}) {
   // ---- 記録 ----
   const openedIds: string[] = [];
   const sheetTouches: string[] = [];
+  const rangeReads: { row: number; col: number; numRows: number; numCols: number }[] = [];
   const propertyWrites: { op: 'set' | 'delete'; key: string; value?: string }[] = [];
   const cachePuts: { key: string; value: string; seconds: number | undefined }[] = [];
   const cacheGets: string[] = [];
@@ -154,12 +169,14 @@ export function installGas(options: GasOptions = {}) {
     return {
       getValues(): unknown[][] {
         checked('range.getValues');
+        rangeReads.push({ row, col, numRows: nr, numCols: nc });
         return Array.from({ length: nr }, (_, i) =>
           Array.from({ length: nc }, (_, j) => cellOf(grid, row + i, col + j)),
         );
       },
       getValue(): unknown {
         checked('range.getValue');
+        rangeReads.push({ row, col, numRows: nr, numCols: nc });
         return cellOf(grid, row, col);
       },
       setValues(values: unknown[][]) {
@@ -204,6 +221,7 @@ export function installGas(options: GasOptions = {}) {
       ) {
         throw gasException('The coordinates or dimensions of the range are invalid.');
       }
+      if (config.rangeThrowsColumn === col) throw gasException('Service error: Spreadsheets');
       return makeRange(grid, row, col, numRows, numCols);
     },
   });
@@ -314,10 +332,12 @@ export function installGas(options: GasOptions = {}) {
   };
   const scriptCache = {
     get(key: string): string | null {
+      if (config.cacheGetThrows) throw gasException('Service error: Cache');
       cacheGets.push(key);
       return cache.get(key) ?? null;
     },
     getAll(keys: string[]): Record<string, string> {
+      if (config.cacheGetAllThrows) throw gasException('Service error: Cache');
       const out: Record<string, string> = {};
       for (const k of keys) {
         cacheGets.push(k);
@@ -394,21 +414,22 @@ export function installGas(options: GasOptions = {}) {
     },
     hasLock: () => held,
   };
-  let uuid = 0;
   const globals = {
     Session,
     SpreadsheetApp,
     PropertiesService: { getScriptProperties: () => scriptProperties },
-    CacheService: { getScriptCache: () => scriptCache },
+    CacheService: {
+      getScriptCache() {
+        if (config.cacheServiceThrows) throw gasException('Service error: Cache');
+        return scriptCache;
+      },
+    },
     ScriptApp: {
       getProjectTriggers: () => config.triggerIds.map((id) => ({ getUniqueId: () => id })),
     },
     HtmlService,
     ContentService,
     LockService: { getScriptLock: () => lock },
-    Utilities: {
-      getUuid: () => `00000000-0000-4000-8000-${String(++uuid).padStart(12, '0')}`,
-    },
     __OUCA_HOOK__: hook,
   };
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
@@ -424,6 +445,7 @@ export function installGas(options: GasOptions = {}) {
     globals,
     openedIds,
     sheetTouches,
+    rangeReads,
     propertyWrites,
     cachePuts,
     cacheGets,
@@ -448,6 +470,7 @@ export function installGas(options: GasOptions = {}) {
     resetRecords() {
       openedIds.length = 0;
       sheetTouches.length = 0;
+      rangeReads.length = 0;
       propertyWrites.length = 0;
       cachePuts.length = 0;
       cacheGets.length = 0;

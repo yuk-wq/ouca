@@ -105,6 +105,28 @@ describe('S3 モジュールを評価しても、一番外側の名前が増え�
     expect(log).toEqual([]);
   });
 
+  it('S3(a) JSON.parse を呼んだ回数を数える。Code.js を読み込んだだけでは0回、初期のコードで doGet を呼んだ後は1回以上', () => {
+    const gas = installGas();
+    gas.setPointer({ slot: 'A', id: 'unreadable', prev: null });
+    let count = 0;
+    const CountingJSON = new Proxy(JSON, {
+      get(target, key) {
+        if (key === 'parse') {
+          return (...args: Parameters<typeof JSON.parse>) => {
+            count++;
+            return target.parse(...args);
+          };
+        }
+        return Reflect.get(target, key);
+      },
+    });
+    const context = vm.createContext({ ...gas.globals, console, JSON: CountingJSON });
+    vm.runInContext(loaderCode(), context, { filename: 'Code.js' });
+    expect(count).toBe(0);
+    vm.runInContext('doGet({})', context);
+    expect(count).toBeGreaterThanOrEqual(1);
+  });
+
   it('S3 Function を作った回数を数える。Code.js を読み込んだだけでは0回、doGet を呼んだ後は1回以上', () => {
     const gas = installGas();
     gas.setPointer({ slot: 'A', id: 'unreadable', prev: null }); // 初期のコードで動く

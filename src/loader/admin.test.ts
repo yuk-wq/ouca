@@ -85,6 +85,15 @@ describe('S5 adminCall は引数と操作の名前を検証する', () => {
   const badArgs: [string, unknown][] = [
     ['オブジェクト', { op: 'getHome', systemVersion: V, args: {} }],
     ['数', 5],
+    // 文字列にすると正しい JSON になる値（JSON.parse は引数を文字列にしてから読むので、文字列かの確認がないと通ってしまう）
+    [
+      '正しい JSON の文字列を1つだけ入れた配列',
+      [JSON.stringify({ op: 'getHome', systemVersion: V, args: {} })],
+    ],
+    [
+      '正しい JSON を返す toString を持つオブジェクト',
+      { toString: () => JSON.stringify({ op: 'getHome', systemVersion: V, args: {} }) },
+    ],
     ['undefined', undefined],
     ['null', null],
     ['JSON として読めない {', '{'],

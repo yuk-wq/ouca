@@ -87,18 +87,18 @@ describe('D5 稼働中のバンドルを決める', () => {
     });
   }
 
-  it('D5(b) シートを読む処理が例外のときも、初期のコードで動く', () => {
+  it('D5(b) シートを読む処理が例外のときは、初期のコードに切り替えずに失敗にする（§5 の 4）', () => {
     const gas = installGas();
     gas.putSlot('A', makeBundle({ version: '1.2.3' }), 'id-a');
     gas.putSlot('B', makeBundle({ version: '1.0.0' }), 'id-b');
     gas.setPointer({ slot: 'A', id: 'id-a', prev: { slot: 'B', id: 'id-b' } });
     gas.config.getSheetByNameThrows = true;
-    expect(systemVersion().data).toMatchObject({
-      systemVersion: '0.0.0-initial',
-      usingInitialCode: true,
-      canRollback: false,
+    expect(parse(loader.adminCall(adminJson('getSystemVersion', {}, null)))).toMatchObject({
+      ok: false,
+      code: 'FAILED',
     });
-    expect(post()).toMatchObject({ ok: true, data: { from: 'initial-code' } });
+    expect(post()).toMatchObject({ ok: false, code: 'FAILED', systemVersion: null });
+    expect(gas.hook.evals).toBe(0);
   });
 
   it('D5(c) 見出しは読めるが Code の断片が壊れている（| で始まらない）ときは FAILED。初期のコードに切り替えない', () => {

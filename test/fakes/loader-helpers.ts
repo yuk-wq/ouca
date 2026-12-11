@@ -49,6 +49,23 @@ export const AUTH_FAILURES: [string, Partial<Gas['config']>][] = [
   ],
   ['(4) getOwner() が null', { owner: null }],
   ['(5) 所有アカウントのメールアドレスが空', { owner: '' }],
+  [
+    '(6) active、effective、所有アカウントのメールアドレスの3つとも空の文字列',
+    { activeEmail: '', effectiveEmail: '', owner: '' },
+  ],
+  [
+    '(7) 大文字小文字だけが違う（完全な一致でない）',
+    {
+      activeEmail: 'owner@example.com',
+      effectiveEmail: 'owner@example.com',
+      owner: 'Owner@example.com',
+    },
+  ],
+  ['(8) 所有アカウントのメールアドレスの後ろに空白がある', { owner: 'owner@example.com ' }],
+  [
+    '(9) active と effective の前に空白がある',
+    { activeEmail: ' owner@example.com', effectiveEmail: ' owner@example.com' },
+  ],
 ];
 
 export const MENU_FUNCTIONS = [
