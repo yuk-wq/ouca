@@ -7,6 +7,7 @@
   "include": [
     "test/**/*.ts",
     "spikes/*/test/**/*.ts",
+    "spikes/T4-0-storage/src/*.ts",
     "src/**/*.test.ts",
     "vite.config.ts",
     "vitest.config.ts",
