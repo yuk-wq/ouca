@@ -226,8 +226,13 @@ export function fileCacheEntries(
 
 /** §8.1 の例外の種類（英字だけの 40 字以下の name か typeof の結果）。例外の message は含めない。 */
 export function describeError(error: unknown): string {
-  if (error instanceof Error) {
-    return /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : 'Error';
+  try {
+    if (error instanceof Error) {
+      return /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : 'Error';
+    }
+    return typeof error;
+  } catch {
+    // 種類を調べる処理が例外になっても、入口は例外を投げない（§8.1）
+    return 'Error';
   }
-  return typeof error;
 }

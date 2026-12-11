@@ -8,6 +8,7 @@ import {
   type Slot,
   type SlotHeader,
 } from './codec';
+import { stage } from './failure';
 import { CODE_TAB_NAME, readSlotFile, readSlotHeader, type CacheLike } from './storage';
 
 export const SPREADSHEET_ID_PROPERTY = 'OUCA_L_SPREADSHEET_ID';
@@ -18,9 +19,9 @@ export const STOPPED_AT_PROPERTY = 'OUCA_L_STOPPED_AT';
 export type Props = Record<string, string>;
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
 
-/** getProperties() を1回だけ呼んで全部を読む。 */
+/** getProperties() を1回だけ呼んで全部を読む。例外は止まった所 props。 */
 export function readProps(): Props {
-  return PropertiesService.getScriptProperties().getProperties();
+  return stage('props', () => PropertiesService.getScriptProperties().getProperties());
 }
 
 /** 保存した ID で開く。ID がない、開けないときは null。 */
@@ -41,15 +42,37 @@ export type Active = {
   readFile(name: string): string | null;
 };
 
+type ModuleField = keyof OucaModule;
+
 export type Run = {
   pointer: ActivePointer;
   props: Props;
+  /** 止まった所 bundle。タブがない、見出しが読めない、id が違うときだけ初期のコード。シートを読む処理の例外は失敗 */
   active(): Active;
-  /** pointer.prev の保存場所の見出しが読めるか（§7.4 の canRollback） */
+  /** pointer.prev の保存場所の見出しが読めるか（§7.4 の canRollback）。読む処理の例外は、読めない */
   prevReadable(): boolean;
-  module(): OucaModule;
+  /** 止まった所 module.eval。欄がない、関数でないときもここ */
+  method(name: ModuleField): (...args: unknown[]) => unknown;
+  /** 止まった所 module.eval。配列でないときもここ */
+  list(name: 'adminOps' | 'uploadOps'): readonly string[];
   ctx(): ModuleContext;
 };
+
+/** キャッシュを取り出す処理の例外は、キャッシュにない場合として扱う（§5、§3.6）。 */
+const NO_CACHE: CacheLike = {
+  get: () => null,
+  getAll: () => ({}),
+  put: () => undefined,
+  putAll: () => undefined,
+};
+
+function scriptCache(): CacheLike {
+  try {
+    return CacheService.getScriptCache();
+  } catch {
+    return NO_CACHE;
+  }
+}
 
 /** 初期のコード。使うときだけ読む（§2）。 */
 function loadInitialBundle(): Bundle {
@@ -64,27 +87,19 @@ export function createRun(props: Props, spreadsheet: Spreadsheet, pointer: Activ
     if (sheet === undefined) sheet = spreadsheet.getSheetByName(CODE_TAB_NAME);
     return sheet;
   };
-  const cache = (): CacheLike => CacheService.getScriptCache();
+  const headerOf = (slot: Slot, id: string): SlotHeader | null =>
+    readSlotHeader(sheetSource, scriptCache(), slot, id);
 
-  const headerOf = (slot: Slot, id: string): SlotHeader | null => {
-    try {
-      return readSlotHeader(sheetSource, cache(), slot, id);
-    } catch {
-      return null;
-    }
-  };
-
-  let active: Active | undefined;
   const resolveActive = (): Active => {
     const header = headerOf(pointer.slot, pointer.id);
-    const files = new Map<string, string | null>();
     if (header) {
+      const files = new Map<string, string | null>();
       return {
         version: header.version,
         usingInitialCode: false,
         readFile(name) {
           if (files.has(name)) return files.get(name) ?? null;
-          const text = readSlotFile(sheetSource, cache(), pointer.slot, header, name);
+          const text = readSlotFile(sheetSource, scriptCache(), pointer.slot, header, name);
           files.set(name, text);
           return text;
         },
@@ -94,27 +109,24 @@ export function createRun(props: Props, spreadsheet: Spreadsheet, pointer: Activ
     return {
       version: bundle.version,
       usingInitialCode: true,
-      readFile(name) {
-        return bundle.files.find((f) => f.name === name)?.source ?? null;
-      },
+      readFile: (name) => bundle.files.find((f) => f.name === name)?.source ?? null,
     };
   };
 
+  let active: Active | undefined;
+  const getActive = (): Active => {
+    if (active === undefined) {
+      const resolved = stage('bundle', resolveActive);
+      active = resolved;
+    }
+    return active;
+  };
+
   let moduleObject: OucaModule | undefined;
-  let context: ModuleContext | undefined;
-  const run: Run = {
-    pointer,
-    props,
-    active() {
-      if (active === undefined) active = resolveActive();
-      return active;
-    },
-    prevReadable() {
-      return pointer.prev !== null && headerOf(pointer.prev.slot, pointer.prev.id) !== null;
-    },
-    module() {
+  const getModule = (): OucaModule =>
+    stage('module.eval', () => {
       if (moduleObject === undefined) {
-        const source = run.active().readFile('Code');
+        const source = getActive().readFile('Code');
         if (typeof source !== 'string') throw new Error('Code is missing');
         const evaluated: unknown = new Function(source)();
         if (typeof evaluated !== 'object' || evaluated === null || Array.isArray(evaluated)) {
@@ -123,10 +135,40 @@ export function createRun(props: Props, spreadsheet: Spreadsheet, pointer: Activ
         moduleObject = evaluated as OucaModule;
       }
       return moduleObject;
+    });
+
+  let context: ModuleContext | undefined;
+  return {
+    pointer,
+    props,
+    active: getActive,
+    prevReadable() {
+      if (pointer.prev === null) return false;
+      try {
+        return headerOf(pointer.prev.slot, pointer.prev.id) !== null;
+      } catch {
+        return false;
+      }
+    },
+    method(name) {
+      const module = getModule();
+      return stage('module.eval', () => {
+        const fn = module[name];
+        if (typeof fn !== 'function') throw new Error(`${name} is not a function`);
+        return (fn as (...args: unknown[]) => unknown).bind(module);
+      });
+    },
+    list(name) {
+      const module = getModule();
+      return stage('module.eval', () => {
+        const list = module[name];
+        if (!Array.isArray(list)) throw new Error(`${name} is not an array`);
+        return list as readonly string[];
+      });
     },
     ctx() {
       if (context === undefined) {
-        const a = run.active();
+        const a = getActive();
         context = Object.freeze({
           spreadsheet,
           systemVersion: a.version,
@@ -137,7 +179,6 @@ export function createRun(props: Props, spreadsheet: Spreadsheet, pointer: Activ
       return context;
     },
   };
-  return run;
 }
 
 /** 初期設定が済んでいるかの判定の元。 */

@@ -7,6 +7,7 @@ import {
   installGas,
   makeBundle,
   moduleSource,
+  rawModuleSource,
   postEvent,
   type Gas,
 } from '../../test/fakes/gas';
@@ -305,6 +306,31 @@ describe('F14 シートを読む処理が例外のときは、初期のコード
     expect(gas.hook.evals).toBe(0);
   });
 
+  it('F14 稼働中の保存場所の列を読む処理（getRange）だけが例外のときも、初期のコードに切り替えず FAILED（failed: bundle <種類>）', () => {
+    const spy = errorSpy();
+    const gas = gasWith(FULL_MODULE);
+    gas.config.rangeThrowsColumn = 1; // 保存場所 A（稼働中）の読み取りだけが例外
+    expect(parse(loader.adminCall(adminJson('getSystemVersion', {}, null)))).toEqual({
+      ok: false,
+      code: 'FAILED',
+      detail: 'failed: bundle Exception',
+    });
+    expect(parse(loader.adminCall(adminJson('getHome')))).toMatchObject({
+      detail: 'failed: bundle Exception',
+    });
+    expect(parseOutput(loader.doPost(postEvent({ op: 'getCatalog' })))).toMatchObject({
+      ok: false,
+      code: 'FAILED',
+      systemVersion: null,
+      detail: 'failed: bundle Exception',
+    });
+    const out = page().getContent();
+    expect(out).toContain(LOADER_TEXTS.pageUnavailable);
+    expect(out).not.toContain('initial-code');
+    expect(gas.hook.evals).toBe(0);
+    expect(logged(spy).every((l) => l.endsWith('failed: bundle Exception'))).toBe(true);
+  });
+
   it('F14 見出しは読めて、prev の見出しを読む処理だけが例外のとき、canRollback は偽で、ほかは動く', () => {
     const gas = installGas();
     gas.putSlot('A', makeBundle({ version: V, code: FULL_MODULE }), 'id-a');
@@ -472,5 +498,193 @@ describe('F18 例外の種類を調べる処理が例外になるときも、入
     expect(gas.alerts).toEqual([LOADER_TEXTS.menuFailed]);
     expect(() => loader.onTimer_({ triggerUid: TRIGGER })).not.toThrow();
     expect(logged(spy).join('\n')).not.toContain('@');
+  });
+});
+
+describe('F19 止まった所の表（§8.1）', () => {
+  const only = (fields: Record<string, string>) => moduleSource(fields);
+  const API_BODY = { op: 'getCatalog' };
+
+  it('F19 メニューの「システムを更新」「前のバージョンに戻す」「初期設定」は loader.update、loader.rollback、loader.setup', () => {
+    const spy = errorSpy();
+    const gas = gasWith(FULL_MODULE);
+    loader.menuUpdate_();
+    loader.menuRollback_();
+    loader.menuSetup_();
+    expect(gas.alerts).toEqual([
+      LOADER_TEXTS.menuFailed,
+      LOADER_TEXTS.menuFailed,
+      LOADER_TEXTS.menuFailed,
+    ]);
+    expect(logged(spy)).toEqual([
+      'menuUpdate_: failed: loader.update Error',
+      'menuRollback_: failed: loader.rollback Error',
+      'menuSetup_: failed: loader.setup Error',
+    ]);
+  });
+
+  it('F19 adminCall のローダーの操作が例外のときは failed: loader.<op> Error', () => {
+    const spy = errorSpy();
+    gasWith(FULL_MODULE);
+    for (const op of ['checkSystemUpdate', 'applySystemUpdate', 'rollbackSystem']) {
+      expect(parse(loader.adminCall(adminJson(op, {}, null)))).toEqual({
+        ok: false,
+        code: 'FAILED',
+        detail: `failed: loader.${op} Error`,
+      });
+    }
+    expect(logged(spy)).toEqual([
+      'adminCall: failed: loader.checkSystemUpdate Error',
+      'adminCall: failed: loader.applySystemUpdate Error',
+      'adminCall: failed: loader.rollbackSystem Error',
+    ]);
+  });
+
+  it('F19 adminCall、adminUpload で Session の呼び出しが例外のときは failed: auth <種類>（FAILED）', () => {
+    const spy = errorSpy();
+    gasWith(FULL_MODULE);
+    vi.stubGlobal('Session', {
+      getActiveUser: () => {
+        throw new TypeError('secret@example.com');
+      },
+      getEffectiveUser: () => ({ getEmail: () => 'owner@example.com' }),
+    });
+    expect(parse(loader.adminCall(adminJson('getHome')))).toEqual({
+      ok: false,
+      code: 'FAILED',
+      detail: 'failed: auth TypeError',
+    });
+    expect(parse(loader.adminUpload({ op: 'uploadPhoto', systemVersion: V }))).toEqual({
+      ok: false,
+      code: 'FAILED',
+      detail: 'failed: auth TypeError',
+    });
+    expect(logged(spy)).toEqual([
+      'adminCall: failed: auth TypeError',
+      'adminUpload: failed: auth TypeError',
+    ]);
+  });
+
+  it('F19 getProperties が例外のときは failed: props、シートを読む処理が例外のときは failed: bundle', () => {
+    errorSpy();
+    const gas = gasWith(FULL_MODULE);
+    gas.config.getPropertiesThrows = true;
+    expect(parse(loader.adminCall(adminJson('getHome')))).toMatchObject({
+      detail: 'failed: props Exception',
+    });
+    gas.config.getPropertiesThrows = false;
+    gas.config.getSheetByNameThrows = true;
+    expect(parse(loader.adminCall(adminJson('getHome')))).toMatchObject({
+      detail: 'failed: bundle Exception',
+    });
+  });
+
+  describe('モジュールの欄がない、関数でない、返った値の形が違うときは module.eval', () => {
+    const run = (
+      name: string,
+      code: string,
+      call: () => unknown,
+      line: string,
+      detail?: string,
+    ) => {
+      it(`F19 ${name}`, () => {
+        const spy = errorSpy();
+        gasWith(code);
+        const result = call();
+        if (detail !== undefined) expect(JSON.stringify(result)).toContain(detail);
+        expect(logged(spy)).toEqual([line]);
+      });
+    };
+    const api = (call: () => unknown) => () => {
+      const r = call();
+      return typeof r === 'string' ? parse(r) : parseOutput(r);
+    };
+    const E = 'failed: module.eval Error';
+    for (const [label, code] of [
+      ['api がない', only({ doGet: '() => 1' })],
+      ['api が関数でない', rawModuleSource('{ api: 1 }')],
+    ] as const) {
+      run(
+        `doPost: ${label}`,
+        code,
+        api(() => loader.doPost(postEvent(API_BODY))),
+        `doPost: ${E}`,
+        E,
+      );
+      run(
+        `getCatalog: ${label}`,
+        code,
+        api(() => loader.getCatalog()),
+        `getCatalog: ${E}`,
+        E,
+      );
+      run(
+        `placeOrder: ${label}`,
+        code,
+        api(() => loader.placeOrder('{"op":"placeOrder"}')),
+        `placeOrder: ${E}`,
+        E,
+      );
+    }
+    run('doGet: doGet がない', only({ api: '() => 1' }), () => loader.doGet({}), `doGet: ${E}`);
+    run(
+      'doGet: 評価の結果がオブジェクトでない',
+      'return 5;',
+      () => loader.doGet({}),
+      `doGet: ${E}`,
+    );
+    run(
+      'adminCall: admin がない',
+      only({ adminOps: '["getHome"]' }),
+      api(() => loader.adminCall(adminJson('getHome'))),
+      `adminCall: ${E}`,
+      E,
+    );
+    run(
+      'adminCall: adminOps が配列でない',
+      only({ adminOps: '"getHome"', admin: '() => ({ ok: true })' }),
+      api(() => loader.adminCall(adminJson('getHome'))),
+      `adminCall: ${E}`,
+      E,
+    );
+    run(
+      'adminCall: admin の返り値が形違いのときは、評価の結果ではないので module.admin',
+      only({ adminOps: '["getHome"]', admin: '() => "ok"' }),
+      api(() => loader.adminCall(adminJson('getHome'))),
+      'adminCall: failed: module.admin TypeError',
+      'failed: module.admin TypeError',
+    );
+    run(
+      'adminUpload: upload がない',
+      only({ uploadOps: '["uploadPhoto"]' }),
+      api(() => loader.adminUpload({ op: 'uploadPhoto', systemVersion: V })),
+      `adminUpload: ${E}`,
+      E,
+    );
+    run(
+      'adminUpload: uploadOps がない',
+      only({ upload: '() => ({ ok: true })' }),
+      api(() => loader.adminUpload({ op: 'uploadPhoto', systemVersion: V })),
+      `adminUpload: ${E}`,
+      E,
+    );
+    run(
+      'menuPublish_: menu がない',
+      only({ doGet: '() => 1' }),
+      () => loader.menuPublish_(),
+      `menuPublish_: ${E}`,
+    );
+    run(
+      'menuExport_: menu が関数でない',
+      rawModuleSource('{ menu: 1 }'),
+      () => loader.menuExport_(),
+      `menuExport_: ${E}`,
+    );
+    run(
+      'onTimer_: timer がない',
+      only({ doGet: '() => 1' }),
+      () => loader.onTimer_({ triggerUid: TRIGGER }),
+      `onTimer_: ${E}`,
+    );
   });
 });

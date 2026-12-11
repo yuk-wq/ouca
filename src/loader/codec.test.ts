@@ -322,10 +322,11 @@ describe('キャッシュの鍵（§3.6）', () => {
     const text = 'a'.repeat(CACHE_CHUNK_CHARS - 1) + '😀' + 'あ'.repeat(CACHE_CHUNK_CHARS + 5);
     const entries = fileCacheEntries('B', 'id-1', 'Code', text);
     const count = Number(entries[fileCacheKey('B', 'id-1', 'Code', 'n')]);
-    const chunks = Array.from(
-      { length: count },
-      (_, i) => entries[fileCacheKey('B', 'id-1', 'Code', i)],
-    );
+    const chunks = Array.from({ length: count }, (_, i) => {
+      const chunk = entries[fileCacheKey('B', 'id-1', 'Code', i)];
+      if (chunk === undefined) throw new Error(`chunk ${i} is missing`);
+      return chunk;
+    });
 
     it('断片の数の項目と、0 から数えた断片の項目だけを持ち、断片をつなぐと元に戻る', () => {
       expect(Object.keys(entries).sort()).toEqual(

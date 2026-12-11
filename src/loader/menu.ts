@@ -1,6 +1,7 @@
 // onOpen とメニュー OUCA の操作（docs/to-be/spec/loader.md §7.6、§7.7）。getUi を呼ぶのはここだけ。
 import { isOwnerAccount } from './auth';
 import { LOADER_TEXTS } from './texts';
+import { recordFailure, stage } from './failure';
 import { createRun, readPointer, readProps, type Run } from './runtime';
 
 function showAlert(text: string): void {
@@ -38,65 +39,63 @@ export function onOpen(e?: unknown): void {
   }
 }
 
-/** 所有アカウント認証、初期設定の確認の後に action を呼ぶ。失敗はダイアログにする。 */
-function menuAction(requiresSetUp: boolean, action: (run: Run) => void): void {
-  let spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet | null = null;
-  let owner = false;
+type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
+
+/** 所有アカウント認証の後に body を呼ぶ。失敗は console.error に1行書き、ダイアログにする。 */
+function menuAction(entry: string, body: (spreadsheet: Spreadsheet) => void): void {
   try {
-    spreadsheet = SpreadsheetApp.getActive();
-    owner = isOwnerAccount(spreadsheet);
-  } catch {
-    owner = false;
-  }
-  if (!owner || spreadsheet === null) {
-    showAlert(LOADER_TEXTS.menuNotOwner);
-    return;
-  }
-  try {
-    if (!requiresSetUp) {
-      throw new Error('setup is not available yet'); // 初期設定は T4-1（#26）が作る
-    }
-    const props = readProps();
-    const pointer = readPointer(props);
-    if (pointer === null) {
-      showAlert(LOADER_TEXTS.menuNotSetUp);
+    const spreadsheet = stage('open', () => SpreadsheetApp.getActive());
+    if (!stage('auth', () => isOwnerAccount(spreadsheet))) {
+      showAlert(LOADER_TEXTS.menuNotOwner);
       return;
     }
-    action(createRun(props, spreadsheet, pointer));
-  } catch {
+    body(spreadsheet);
+  } catch (error) {
+    recordFailure(entry, error);
     showAlert(LOADER_TEXTS.menuFailed);
   }
 }
 
-function callMenu(action: 'publish' | 'export'): (run: Run) => void {
-  return (run) => {
-    const module = run.module();
-    if (typeof module.menu !== 'function') throw new Error('menu is missing');
-    module.menu(run.ctx(), action);
+/** 初期設定が済んでいなければダイアログを出し、済んでいれば action を呼ぶ。 */
+function whenSetUp(action: (run: Run) => void): (spreadsheet: Spreadsheet) => void {
+  return (spreadsheet) => {
+    const props = readProps();
+    const pointer = readPointer(props);
+    if (pointer === null) showAlert(LOADER_TEXTS.menuNotSetUp);
+    else action(createRun(props, spreadsheet, pointer));
   };
 }
 
-/** 更新と戻しの中身は T4-7（#32）が作る。それまでは例外として扱い、「操作を完了できなかった」になる。 */
-const notAvailableYet = (): void => {
-  throw new Error('not available yet');
-};
+function callMenu(action: 'publish' | 'export'): (run: Run) => void {
+  return (run) => {
+    const menu = run.method('menu');
+    const ctx = run.ctx();
+    stage('module.menu', () => menu(ctx, action));
+  };
+}
+
+/** 更新、戻し、初期設定の中身は T4-1（#26）と T4-7（#32）が作る。それまでは例外として扱い、「操作を完了できなかった」になる。 */
+const notAvailableYet = (name: string) => (): void =>
+  stage(`loader.${name}`, () => {
+    throw new Error(`${name} is not available yet`);
+  });
 
 export function menuPublish_(): void {
-  menuAction(true, callMenu('publish'));
+  menuAction('menuPublish_', whenSetUp(callMenu('publish')));
 }
 
 export function menuUpdate_(): void {
-  menuAction(true, notAvailableYet);
+  menuAction('menuUpdate_', whenSetUp(notAvailableYet('update')));
 }
 
 export function menuRollback_(): void {
-  menuAction(true, notAvailableYet);
+  menuAction('menuRollback_', whenSetUp(notAvailableYet('rollback')));
 }
 
 export function menuExport_(): void {
-  menuAction(true, callMenu('export'));
+  menuAction('menuExport_', whenSetUp(callMenu('export')));
 }
 
 export function menuSetup_(): void {
-  menuAction(false, notAvailableYet);
+  menuAction('menuSetup_', notAvailableYet('setup'));
 }

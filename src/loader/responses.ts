@@ -1,7 +1,6 @@
 // 入口の返し方（docs/to-be/spec/loader.md §7、§8）。固定の文は texts.ts から出す。例外の文は出さない。
 import type { AppApiRejectionCode } from '../shared/app-api';
 import type { AdminRejection } from '../shared/admin-api';
-import { describeError } from './codec';
 
 /** 固定の文のページ。DEFAULT、題名 OUCA。 */
 export function fixedPage(text: string): GoogleAppsScript.HTML.HtmlOutput {
@@ -11,9 +10,6 @@ export function fixedPage(text: string): GoogleAppsScript.HTML.HtmlOutput {
     .setTitle('OUCA')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
-
-export const failedDetail = (stage: string, error: unknown): string =>
-  `failed: ${stage} ${describeError(error)}`;
 
 export const adminRejection = (
   code: 'NOT_OWNER' | 'NOT_SET_UP' | 'OUTDATED' | 'UNKNOWN_OP' | 'BAD_REQUEST' | 'FAILED',

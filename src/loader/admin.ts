@@ -2,6 +2,7 @@
 import { LOADER_OPS, UPLOAD_FIELDS } from '../shared/admin-api';
 import type { LoaderOp } from '../shared/admin-api';
 import { isOwnerOf, sessionEmail } from './auth';
+import { recordFailure, stage } from './failure';
 import {
   LAST_UPDATED_AT_PROPERTY,
   STOPPED_AT_PROPERTY,
@@ -11,7 +12,7 @@ import {
   readProps,
   type Run,
 } from './runtime';
-import { adminRejection, failedDetail, isRecord } from './responses';
+import { adminRejection, isRecord } from './responses';
 
 const LAST_UPDATED_AT_FORM = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/;
 
@@ -34,37 +35,32 @@ function getSystemVersion(run: Run): unknown {
 
 /** ローダーの処理。更新と戻しの中身は T4-7（#32）が作る。それまでは例外として扱い、FAILED になる。 */
 function runLoaderOp(op: LoaderOp, run: Run): unknown {
-  if (op === 'getSystemVersion') return getSystemVersion(run);
-  throw new Error(`${op} is not available yet`);
+  return stage(`loader.${op}`, () => {
+    if (op === 'getSystemVersion') return getSystemVersion(run);
+    throw new Error(`${op} is not available yet`);
+  });
 }
 
-/** 共通の手順（1〜4）の後に、kind ごとの処理を呼ぶ。例外は FAILED にする。 */
-function handleAdmin(
-  kind: 'call' | 'upload',
-  arg: unknown,
-  next: (run: Run, setStage: (s: string) => void) => string,
-): string {
-  let stage = 'auth';
+/** 共通の手順（1〜4: 所有アカウント認証、保存した ID、稼働バンドルの指定）の後に handle を呼ぶ。例外は FAILED にする。 */
+function handleAdmin(entry: string, handle: (run: Run) => string): string {
   try {
-    const email = sessionEmail();
+    const email = stage('auth', sessionEmail);
     if (email === null) return adminRejection('NOT_OWNER', 'not owner');
-    stage = 'props';
     const props = readProps();
-    stage = 'open';
     const spreadsheet = openSavedSpreadsheet(props);
     if (spreadsheet === null) return adminRejection('NOT_SET_UP', 'not set up');
-    if (!isOwnerOf(spreadsheet, email)) return adminRejection('NOT_OWNER', 'not owner');
+    if (!stage('auth', () => isOwnerOf(spreadsheet, email))) {
+      return adminRejection('NOT_OWNER', 'not owner');
+    }
     const pointer = readPointer(props);
     if (pointer === null) return adminRejection('NOT_SET_UP', 'not set up');
-    return next(createRun(props, spreadsheet, pointer), (s) => {
-      stage = s;
-    });
+    return handle(createRun(props, spreadsheet, pointer));
   } catch (error) {
-    return adminRejection('FAILED', failedDetail(`${kind}.${stage}`, error));
+    return adminRejection('FAILED', recordFailure(entry, error));
   }
 }
 
-/** 呼び出した後の返り値（ok が真偽の値のオブジェクト）を JSON の文字列にする。 */
+/** 返り値（ok が真偽の値のオブジェクト）を JSON の文字列にする。 */
 function serializeResponse(response: unknown): string {
   if (!isRecord(response) || typeof response.ok !== 'boolean') {
     throw new TypeError('bad module response');
@@ -75,8 +71,7 @@ function serializeResponse(response: unknown): string {
 }
 
 export function adminCall(json?: unknown): string {
-  return handleAdmin('call', json, (run, setStage) => {
-    setStage('request');
+  return handleAdmin('adminCall', (run) => {
     if (typeof json !== 'string') return adminRejection('BAD_REQUEST', 'bad request: json');
     let request: unknown;
     try {
@@ -89,43 +84,33 @@ export function adminCall(json?: unknown): string {
     if (typeof op !== 'string') return adminRejection('BAD_REQUEST', 'bad request: op');
     if ((LOADER_OPS as readonly string[]).includes(op)) {
       if (!isRecord(request.args)) return adminRejection('BAD_REQUEST', 'bad request: args');
-      setStage(`loader.${op}`);
       return JSON.stringify({ ok: true, data: runLoaderOp(op as LoaderOp, run) });
     }
     if (typeof request.systemVersion !== 'string' || !isRecord(request.args)) {
       return adminRejection('BAD_REQUEST', 'bad request: args');
     }
-    setStage('bundle');
     if (request.systemVersion !== run.active().version) {
       return adminRejection('OUTDATED', 'outdated');
     }
-    setStage('module.eval');
-    const module = run.module();
-    if (!Array.isArray(module.adminOps)) throw new Error('adminOps is missing');
-    if (!module.adminOps.includes(op)) return adminRejection('UNKNOWN_OP', 'unknown op');
-    if (typeof module.admin !== 'function') throw new Error('admin is missing');
-    setStage('module.admin');
-    return serializeResponse(module.admin(run.ctx(), request));
+    if (!run.list('adminOps').includes(op)) return adminRejection('UNKNOWN_OP', 'unknown op');
+    const admin = run.method('admin');
+    const ctx = run.ctx();
+    return stage('module.admin', () => serializeResponse(admin(ctx, request)));
   });
 }
 
 export function adminUpload(form?: unknown): string {
-  return handleAdmin('upload', form, (run, setStage) => {
-    setStage('request');
+  return handleAdmin('adminUpload', (run) => {
     if (!isRecord(form)) return adminRejection('BAD_REQUEST', 'bad request: form');
     const op = form[UPLOAD_FIELDS.op];
     const systemVersion = form[UPLOAD_FIELDS.systemVersion];
     if (typeof op !== 'string' || typeof systemVersion !== 'string') {
       return adminRejection('BAD_REQUEST', 'bad request: form');
     }
-    setStage('bundle');
     if (systemVersion !== run.active().version) return adminRejection('OUTDATED', 'outdated');
-    setStage('module.eval');
-    const module = run.module();
-    if (!Array.isArray(module.uploadOps)) throw new Error('uploadOps is missing');
-    if (!module.uploadOps.includes(op)) return adminRejection('UNKNOWN_OP', 'unknown op');
-    if (typeof module.upload !== 'function') throw new Error('upload is missing');
-    setStage('module.upload');
-    return serializeResponse(module.upload(run.ctx(), op, form));
+    if (!run.list('uploadOps').includes(op)) return adminRejection('UNKNOWN_OP', 'unknown op');
+    const upload = run.method('upload');
+    const ctx = run.ctx();
+    return stage('module.upload', () => serializeResponse(upload(ctx, op, form)));
   });
 }
