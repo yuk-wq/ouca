@@ -1,14 +1,13 @@
 // 保存場所（`_コード` タブの列）とキャッシュからの読み込み（docs/to-be/spec/loader.md §3.5、§3.6）。
 // GAS のグローバルを使わず、Sheet と Cache を引数で受け取る（spikes/T4-0-storage/ の検証コードも使う）。
 import {
-  CACHE_CHUNK_CHARS,
   HEADER_MAX_CHARS,
   decodeCells,
+  fileCacheEntries,
   fileCacheKey,
   fileRows,
   headerCacheKey,
   parseSlotHeader,
-  splitText,
   type Slot,
   type SlotHeader,
 } from './codec';
@@ -118,11 +117,6 @@ export function readSlotFile(
     );
   }
   if (text === null) throw new Error('file is unreadable');
-  const chunks = splitText(text, CACHE_CHUNK_CHARS);
-  const entries: Record<string, string> = { [nKey]: String(chunks.length) };
-  chunks.forEach((c, i) => {
-    entries[fileCacheKey(slot, header.id, name, i)] = c;
-  });
-  cachePutAll(cache, entries);
+  cachePutAll(cache, fileCacheEntries(slot, header.id, name, text));
   return text;
 }

@@ -207,6 +207,23 @@ export function fileCacheKey(slot: Slot, id: string, name: string, index: number
   return `OUCA_L.${slot}.${id}.${name}.${index}`;
 }
 
+/** ファイルをキャッシュに置く項目（§3.6）。断片の数と、CACHE_CHUNK_CHARS 字以下の断片。 */
+export function fileCacheEntries(
+  slot: Slot,
+  id: string,
+  name: string,
+  text: string,
+): Record<string, string> {
+  const chunks = splitText(text, CACHE_CHUNK_CHARS);
+  const entries: Record<string, string> = {
+    [fileCacheKey(slot, id, name, 'n')]: String(chunks.length),
+  };
+  chunks.forEach((chunk, i) => {
+    entries[fileCacheKey(slot, id, name, i)] = chunk;
+  });
+  return entries;
+}
+
 /** §8.1 の例外の種類（英字だけの 40 字以下の name か typeof の結果）。例外の message は含めない。 */
 export function describeError(error: unknown): string {
   if (error instanceof Error) {

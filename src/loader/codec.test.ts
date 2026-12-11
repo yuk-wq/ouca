@@ -9,6 +9,7 @@ import {
   describeError,
   encodePointer,
   encodeSlot,
+  fileCacheEntries,
   fileCacheKey,
   fileRows,
   headerCacheKey,
@@ -316,6 +317,39 @@ describe('キャッシュの鍵（§3.6）', () => {
 
   it('1つの値の字数の定数は、断片の字数より小さい（UTF-8 で 100KB に収まる）', () => {
     expect(CACHE_CHUNK_CHARS * 3).toBeLessThanOrEqual(100 * 1024);
+  });
+  describe('fileCacheEntries（ファイルをキャッシュに置く項目。ローダーと T4-0 の検証が同じものを使う）', () => {
+    const text = 'a'.repeat(CACHE_CHUNK_CHARS - 1) + '😀' + 'あ'.repeat(CACHE_CHUNK_CHARS + 5);
+    const entries = fileCacheEntries('B', 'id-1', 'Code', text);
+    const count = Number(entries[fileCacheKey('B', 'id-1', 'Code', 'n')]);
+    const chunks = Array.from(
+      { length: count },
+      (_, i) => entries[fileCacheKey('B', 'id-1', 'Code', i)],
+    );
+
+    it('断片の数の項目と、0 から数えた断片の項目だけを持ち、断片をつなぐと元に戻る', () => {
+      expect(Object.keys(entries).sort()).toEqual(
+        [
+          fileCacheKey('B', 'id-1', 'Code', 'n'),
+          ...chunks.map((_, i) => fileCacheKey('B', 'id-1', 'Code', i)),
+        ].sort(),
+      );
+      expect(chunks.join('')).toBe(text);
+    });
+
+    it('どの断片も 1つの値の字数以下で、サロゲートペアの途中で切らない', () => {
+      expect(count).toBeGreaterThan(2);
+      for (const chunk of chunks) {
+        expect(chunk.length).toBeLessThanOrEqual(CACHE_CHUNK_CHARS);
+        expect(chunk.charCodeAt(0) >= 0xdc00 && chunk.charCodeAt(0) <= 0xdfff).toBe(false);
+      }
+    });
+
+    it('空の本文は、断片の数 0 の項目だけ', () => {
+      expect(fileCacheEntries('A', 'x', 'index', '')).toEqual({
+        [fileCacheKey('A', 'x', 'index', 'n')]: '0',
+      });
+    });
   });
 });
 
