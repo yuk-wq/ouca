@@ -86,6 +86,7 @@ export type UploadOp = (typeof UPLOAD_OPS)[number];
 /** 拒否する理由の code の全体。 */
 export const REJECTION_CODES = [
   'NOT_OWNER',
+  'NOT_SET_UP',
   'CONFLICT',
   'BUSY',
   'DRAFT_CHANGED',
@@ -141,6 +142,8 @@ export type LoaderResponse<Op extends LoaderOp = LoaderOp> =
 export type AdminRejection =
   /** 所有アカウント認証が通らない。 */
   | { ok: false; code: 'NOT_OWNER'; detail: string }
+  /** 初期設定が済んでいない（保存した ID がない、ID で開けない、稼働バンドルの指定がない）。所有アカウント認証のうち、active が空でなく effective と同じことを確認した後だけ返す。 */
+  | { ok: false; code: 'NOT_SET_UP'; detail: string }
   /** 先に別の保存があった。保存しようとした行ごとの今の更新番号を返す。キーは行の ID（設定は欄名 SettingName、文言は場所、選択肢は項目名）。 */
   | { ok: false; code: 'CONFLICT'; detail: string; currentRevisions: Record<string, number> }
   /** ロックが取れない。 */
@@ -170,7 +173,7 @@ export type RejectionCode = AdminRejection['code'];
 /** ローダーの処理が返す共通の拒否。画面のバージョンの確認をしないので OUTDATED を返さず、更新番号も下書きも入力も持たない。 */
 export type LoaderRejection = Extract<
   AdminRejection,
-  { code: 'NOT_OWNER' | 'BUSY' | 'UNKNOWN_OP' | 'BAD_REQUEST' | 'FAILED' }
+  { code: 'NOT_OWNER' | 'NOT_SET_UP' | 'BUSY' | 'UNKNOWN_OP' | 'BAD_REQUEST' | 'FAILED' }
 >;
 
 // ---------------------------------------------------------------------------
@@ -183,8 +186,8 @@ export type LoaderOpMap = {
     data: {
       /** 稼働中のシステムのバージョン（v は付けない）。 */
       systemVersion: string;
-      /** 稼働中の保存場所。稼働バンドルの指定がないときは null。 */
-      activeSlot: 'A' | 'B' | null;
+      /** 稼働バンドルの指定の保存場所（初期のコードで動いているときも、指定が指す保存場所）。指定がないときは NOT_SET_UP で拒否するので、null はない。 */
+      activeSlot: 'A' | 'B';
       /** 戻す先があるか。 */
       canRollback: boolean;
       /** 初期のコードで動いているか（`_コード` タブが読めないとき）。 */

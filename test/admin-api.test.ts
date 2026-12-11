@@ -15,6 +15,7 @@ import {
   UPLOAD_FIELDS,
   UPLOAD_OPS,
   type AdminRejection,
+  type LoaderOpMap,
   type LoaderRejection,
   type LoaderRequest,
   type ModuleOpMap,
@@ -308,5 +309,32 @@ describe('シナリオ: 注文の一覧は、端末に結び付く値を返さ�
     expect(order).toBeDefined();
     for (const key of ['requestId', 'deviceId', 'favoriteIds'])
       expect(key in (order ?? {}), key).toBe(false);
+  });
+});
+
+describe('D23 拒否する理由に NOT_SET_UP を足した', () => {
+  const section = doc.slice(doc.indexOf('## 4. 拒否する理由'), doc.indexOf('## 5. 操作の一覧'));
+  const documented = [...section.matchAll(/^\| `([A-Z_]+)` \|/gm)].map((m) => m[1]);
+
+  it('D23 REJECTION_CODES は10個で NOT_SET_UP を含み、admin-api.md §4 の表の code と同じ', () => {
+    expect(REJECTION_CODES).toHaveLength(10);
+    expect(REJECTION_CODES).toContain('NOT_SET_UP');
+    expect([...REJECTION_CODES].sort()).toEqual([...documented].sort());
+  });
+
+  it('D23 LoaderRejection も adminCall の拒否（AdminRejection）も NOT_SET_UP を含む（型）', () => {
+    expectTypeOf<Extract<LoaderRejection, { code: 'NOT_SET_UP' }>>().not.toEqualTypeOf<never>();
+    expectTypeOf<Extract<AdminRejection, { code: 'NOT_SET_UP' }>>().not.toEqualTypeOf<never>();
+  });
+
+  it('D23 getSystemVersion の activeSlot は A か B（null を持たない。型）', () => {
+    expectTypeOf<LoaderOpMap['getSystemVersion']['data']['activeSlot']>().toEqualTypeOf<
+      'A' | 'B'
+    >();
+    expect(loaderData.getSystemVersion.activeSlot).toBe('A');
+  });
+
+  it('D23 NOT_SET_UP の拒否の例がある', () => {
+    expect(rejections.NOT_SET_UP.length).toBeGreaterThan(0);
   });
 });
