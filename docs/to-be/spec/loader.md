@@ -306,7 +306,7 @@
   - `canRollback`: `prev` があり、その保存場所の見出しが §3.5 で読めるか
   - `usingInitialCode`: 初期のコードで動いているか
   - `lastUpdatedAt`: `OUCA_L_LAST_UPDATED_AT`（ないか、§4 の形でなければ null）
-  - `stoppedAt`: `OUCA_L_STOPPED_AT`（なければ null）
+  - `stoppedAt`: `OUCA_L_STOPPED_AT`（ないか、空の文字列なら null。空の文字列の工程の名前はないため）
 - `checkSystemUpdate`、`applySystemUpdate`、`rollbackSystem` の中身は T4-7（#32）が作る。T4-7 の前は例外として扱い、`FAILED` を返す
 
 ### 7.5 `adminUpload(form)`

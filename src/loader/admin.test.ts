@@ -517,9 +517,11 @@ describe('D14 getSystemVersion の返り値', () => {
     }
   });
 
-  it('D14 stoppedAt は OUCA_L_STOPPED_AT の値。なければ null', () => {
+  it('D14 stoppedAt は OUCA_L_STOPPED_AT の値。ないか、空の文字列なら null', () => {
     const gas = installGas();
     gas.setUp(bundleOf('2.0.0'));
+    expect(data().stoppedAt).toBeNull();
+    gas.setProperty('OUCA_L_STOPPED_AT', '');
     expect(data().stoppedAt).toBeNull();
     gas.setProperty('OUCA_L_STOPPED_AT', 'verify');
     expect(data().stoppedAt).toBe('verify');
