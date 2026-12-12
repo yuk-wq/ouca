@@ -1,0 +1,386 @@
+// 文書が引く根拠と参照が実在するかを確認する（npm run check:docs の一部）。
+// ここの関数は純粋関数。ファイルを読む部分は check-docs.mjs にある。
+const FENCE = /^\s*(```|~~~)/;
+
+// コードブロックの中の行を null にした行の配列を返す（インラインのコードは残す）
+function linesOutsideFences(text) {
+  let fence = null;
+  return text
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => {
+      const m = FENCE.exec(line);
+      if (fence) {
+        if (m && m[1] === fence) fence = null;
+        return null;
+      }
+      if (m) {
+        fence = m[1];
+        return null;
+      }
+      return line;
+    });
+}
+
+// 行番号つきでコードブロックの外の行を回す
+function eachLine(text, fn) {
+  linesOutsideFences(text).forEach((line, i) => {
+    if (line !== null) fn(line, i + 1);
+  });
+}
+
+// ---------- 資料の一覧（sources.md） ----------
+
+export const SOURCES_PATH = 'docs/to-be/sources.md';
+export const SPIKES_PATH = 'docs/to-be/spikes.md';
+const SOURCES_HEADER = ['ID', '資料と節', 'URL', '取得日', '原文', '主張'];
+const SOURCE_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const SOURCE_URL_PREFIXES = ['https://developers.google.com/', 'https://support.google.com/'];
+const QUOTE_MIN_LEN = 10;
+
+function splitCells(line) {
+  const s = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+}
+
+// 表を読む。rows は行ごとの内容、error は読めなかった理由
+export function parseSources(text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const h = lines.findIndex((l) => /^##\s+一覧\s*$/.test(l));
+  if (h < 0) return { rows: [], error: '見出し「## 一覧」がない' };
+  let t = -1;
+  for (let i = h + 1; i < lines.length; i++) {
+    if (/^#{1,6}\s/.test(lines[i])) break;
+    if (lines[i].trim().startsWith('|')) {
+      t = i;
+      break;
+    }
+  }
+  if (t < 0) return { rows: [], error: '「## 一覧」の下に表がない' };
+  const header = splitCells(lines[t]);
+  if (header.join('|') !== SOURCES_HEADER.join('|')) {
+    return { rows: [], error: `表の見出し行は | ${SOURCES_HEADER.join(' | ')} | にする` };
+  }
+  const rows = [];
+  for (let i = t + 2; i < lines.length && lines[i].trim().startsWith('|'); i++) {
+    const [id, section, url, date, quote, claim] = splitCells(lines[i]);
+    rows.push({
+      line: i + 1,
+      id: id ?? '',
+      section: section ?? '',
+      url: url ?? '',
+      date: date ?? '',
+      quote: quote ?? '',
+      claim: claim ?? '',
+    });
+  }
+  return { rows, error: null };
+}
+
+function isRealDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+
+// text が null のときは、sources.md がない
+export function checkSources(text) {
+  const v = (line, message) => ({ line, rule: 'source-format', message });
+  if (text === null) return [v(1, `${SOURCES_PATH} がない`)];
+  const { rows, error } = parseSources(text);
+  if (error) return [v(1, error)];
+  const out = [];
+  const seen = new Set();
+  for (const r of rows) {
+    const bad = (m) => out.push(v(r.line, m));
+    if (!SOURCE_ID.test(r.id)) bad(`ID「${r.id}」は小文字の英数字とハイフンで書く`);
+    else if (seen.has(r.id)) bad(`ID「${r.id}」が重なっている`);
+    seen.add(r.id);
+    if (r.section === '') bad('資料と節が空');
+    if (!SOURCE_URL_PREFIXES.some((p) => r.url.startsWith(p))) {
+      bad(`URL は ${SOURCE_URL_PREFIXES.join(' か ')} で始める`);
+    }
+    if (!isRealDate(r.date)) bad(`取得日「${r.date}」は実在する YYYY-MM-DD で書く`);
+    if ([...r.quote].length < QUOTE_MIN_LEN) bad(`原文は${QUOTE_MIN_LEN}字以上にする`);
+    if (r.claim === '') bad('主張が空');
+  }
+  return out;
+}
+
+export function sourceIds(text) {
+  return new Set(text === null ? [] : parseSources(text).rows.map((r) => r.id));
+}
+
+// ---------- 技術検証の項目（spikes.md） ----------
+
+const ITEM = '[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*'; // S12、P3-throw、D-consent、README
+const SYMBOL_ITEM = new RegExp(`^${ITEM}$`);
+
+function expandRange(a, b) {
+  const ma = /^([A-Z]+)(\d+)$/.exec(a);
+  const mb = /^([A-Z]+)(\d+)$/.exec(b);
+  if (!ma || !mb || ma[1] !== mb[1]) return [a, b];
+  const width = ma[2].length;
+  const out = [];
+  for (let n = +ma[2]; n <= +mb[2]; n++) out.push(ma[1] + String(n).padStart(width, '0'));
+  return out;
+}
+
+function labelKeys(title) {
+  const keys = [];
+  let m;
+  if ((m = /^(\d+)\./.exec(title))) keys.push(m[1]);
+  else if ((m = /^(読み込み方式 \d+)\./.exec(title))) keys.push(m[1]);
+  else if (/^追加の確認\./.test(title)) keys.push('追加の確認');
+  else {
+    const lead = new RegExp(`^(${ITEM}(?:〜${ITEM})?(?:、${ITEM}(?:〜${ITEM})?)*)(?=\\s|$)`).exec(
+      title,
+    );
+    if (lead) {
+      for (const part of lead[1].split('、')) {
+        const [a, b] = part.split('〜');
+        keys.push(...(b ? expandRange(a, b) : [a]));
+      }
+    }
+  }
+  // 見出しの途中で「、」の後ろに書いた記号（P3 の見出しの P3-throw）
+  for (const x of title.matchAll(new RegExp(`、(${ITEM})(?=\\s|、|$)`, 'g'))) {
+    if (/[\d-]/.test(x[1])) keys.push(x[1]);
+  }
+  return keys;
+}
+
+// 節（T1-3 など）から項目の鍵の集合への対応
+export function parseSpikes(text) {
+  const map = new Map();
+  let cur = null;
+  eachLine(text, (line) => {
+    const sec = /^##\s+(T\d+-\d+)(?=\s|$)/.exec(line);
+    if (sec) {
+      cur = new Set();
+      map.set(sec[1], cur);
+      return;
+    }
+    if (/^##\s/.test(line)) {
+      cur = null;
+      return;
+    }
+    const h = /^#{3,4}\s+(.*?)\s*$/.exec(line);
+    if (h && cur) for (const k of labelKeys(h[1])) cur.add(k);
+  });
+  return map;
+}
+
+// 引用の項目の並び。数、追加の確認、記号（数か「-」を含むもの）、範囲
+const SYM = '[A-Z][A-Za-z]*(?:\\d[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*|(?:-[A-Za-z0-9]+)+)';
+const CITE_ITEM = `(?:追加の確認|\\d+|${SYM}(?:〜${SYM})?)`;
+const SPIKE_CITE = new RegExp(`T(\\d+)-(\\d+) の (${CITE_ITEM}(?:、${CITE_ITEM})*)`, 'g');
+const LOAD_CITE = /読み込み方式 (\d+)/g;
+
+function citedItems(list) {
+  const items = [];
+  for (const part of list.split('、')) {
+    const [a, b] = part.split('〜');
+    if (/^\d+$/.test(a) || a === '追加の確認') items.push(a);
+    else if (SYMBOL_ITEM.test(a) && /[\d-]/.test(a)) {
+      items.push(...(b ? expandRange(a, b) : [a]));
+    }
+  }
+  return items;
+}
+
+const SOURCE_CITE = /資料 ([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?![A-Za-z0-9-])/g;
+
+// ctx: { spikes: parseSpikes の結果, sourceIds: Set }
+export function checkCitations(text, { spikes, sourceIds: ids }) {
+  const out = [];
+  eachLine(text, (line, no) => {
+    for (const m of line.matchAll(SPIKE_CITE)) {
+      const sec = `T${m[1]}-${m[2]}`;
+      const keys = spikes.get(sec);
+      if (!keys) {
+        out.push({
+          line: no,
+          rule: 'unknown-spike',
+          message: `spikes.md に節「${sec}」がない（「${m[0]}」）`,
+        });
+        continue;
+      }
+      for (const item of citedItems(m[3])) {
+        if (!keys.has(item)) {
+          out.push({
+            line: no,
+            rule: 'unknown-spike',
+            message: `spikes.md の ${sec} に項目「${item}」がない（「${m[0]}」）`,
+          });
+        }
+      }
+    }
+    for (const m of line.matchAll(LOAD_CITE)) {
+      const keys = spikes.get('T1-1');
+      if (!keys || !keys.has(`読み込み方式 ${m[1]}`)) {
+        out.push({
+          line: no,
+          rule: 'unknown-spike',
+          message: `spikes.md の T1-1 に項目「読み込み方式 ${m[1]}」がない`,
+        });
+      }
+    }
+    for (const m of line.matchAll(SOURCE_CITE)) {
+      if (!ids.has(m[1])) {
+        out.push({
+          line: no,
+          rule: 'unknown-source',
+          message: `${SOURCES_PATH} の一覧にない資料「資料 ${m[1]}」`,
+        });
+      }
+    }
+  });
+  return out;
+}
+
+export function checkSourceUrls(text) {
+  const out = [];
+  eachLine(text, (line, no) => {
+    for (const m of line.matchAll(
+      /https?:\/\/(?:developers|support)\.google\.com[^\s)\]>`'"、。）」]*/g,
+    )) {
+      out.push({
+        line: no,
+        rule: 'source-url',
+        message: `公式の資料の URL「${m[0]}」を直接書かない。公式の資料は sources.md に載せ、\`資料 <ID>\` で引く`,
+      });
+    }
+  });
+  return out;
+}
+
+// ---------- 文書の参照 ----------
+
+const ALIASES = [
+  ['設計書', 'docs/to-be/design.md'],
+  ['受け渡しの文書', 'docs/to-be/delivery-flow.md'],
+];
+const SECTION_LIST = '§\\d+(?:\\.\\d+)*(?:、§\\d+(?:\\.\\d+)*)*';
+const MD_PATH = '(?<![\\w./-])`?((?:[\\w.-]+/)*[\\w-]+\\.md)`?'; // 文章の中のパス（コードにしなくてもよい）
+const PATH_SECTION = new RegExp(`${MD_PATH}\\s?[（(]?(${SECTION_LIST})`, 'g');
+const ALIAS_SECTION = new RegExp(
+  `(${ALIASES.map((a) => a[0]).join('|')})\\s?(${SECTION_LIST})`,
+  'g',
+);
+const PATH_QUOTE = new RegExp(`${MD_PATH} の「([^」]+)」`, 'g');
+const ANY_SECTION = /§(\d+(?:\.\d+)*)/g;
+
+function hasSection(docText, num) {
+  const re = new RegExp(`^#{1,6}\\s+${num.replace(/\./g, '\\.')}(?=\\.?(?:\\s|$))`);
+  return docText
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .some((l) => re.test(l));
+}
+
+function hasQuote(docText, quote) {
+  const text = docText.replace(/\r\n/g, '\n');
+  const q = quote.trim();
+  return (
+    text.split('\n').some((l) => /^#{1,6}\s/.test(l) && l.replace(/^#{1,6}\s+/, '').trim() === q) ||
+    text.includes(q)
+  );
+}
+
+// 前の § に続く § をつなぐ言葉（「設計書 §2.14 の「検証の内容」と、§2.0」の「の「…」と、」など）
+const CONNECTOR = /^(?:\s*の「[^」]*」)?\s*(?:、|と、?|か|や)\s*$/;
+const OLD_DESIGN_SECTION = new RegExp(`以前の設計\\s?${SECTION_LIST}`, 'g');
+
+// ctx: { resolve(path) -> 文書の本文か null, self: その文書自身の本文か null }
+// パスの付かない § は、前の参照に「、」「と」などでつながっていればその文書を、そうでなければその文書自身を指す
+// （self が null のときは、自分を指す § は調べない）
+export function checkLinks(text, { resolve, self }) {
+  const out = [];
+  const add = (no, message) => out.push({ line: no, rule: 'broken-ref', message });
+  eachLine(text, (line, no) => {
+    const items = []; // 番号の並びを持つ参照 { start, end, doc, label }（doc が null なら照らさない）
+    const checkNums = (doc, label, list) => {
+      for (const n of list.match(/\d+(?:\.\d+)*/g)) {
+        if (!hasSection(doc, n)) add(no, `${label} に §${n} の見出しがない`);
+      }
+    };
+    const addRef = (m, path, label, list) => {
+      const doc = resolve(path);
+      if (doc === null) add(no, `参照先の文書「${path}」が見つからない`);
+      else checkNums(doc, label, list);
+      items.push({ start: m.index, end: m.index + m[0].length, doc, label });
+    };
+    for (const m of line.matchAll(PATH_SECTION)) addRef(m, m[1], `\`${m[1]}\``, m[2]);
+    for (const m of line.matchAll(ALIAS_SECTION)) {
+      const path = ALIASES.find((a) => a[0] === m[1])[1];
+      addRef(m, path, `${m[1]}（${path}）`, m[2]);
+    }
+    for (const m of line.matchAll(OLD_DESIGN_SECTION)) {
+      items.push({ start: m.index, end: m.index + m[0].length, doc: null, label: '' });
+    }
+    for (const m of line.matchAll(PATH_QUOTE)) {
+      const doc = resolve(m[1]);
+      if (doc === null) add(no, `参照先の文書「${m[1]}」が見つからない`);
+      else if (!hasQuote(doc, m[2])) add(no, `\`${m[1]}\` に「${m[2]}」の見出しも文もない`);
+    }
+    for (const m of line.matchAll(ANY_SECTION)) {
+      if (items.some((r) => m.index >= r.start && m.index < r.end)) continue;
+      const prev = items.filter((r) => r.end <= m.index).sort((x, y) => y.end - x.end)[0];
+      let target;
+      if (prev && CONNECTOR.test(line.slice(prev.end, m.index))) target = prev;
+      else target = { doc: self, label: 'この文書' };
+      if (target.doc !== null && !hasSection(target.doc, m[1])) {
+        add(no, `${target.label} に §${m[1]} の見出しがない`);
+      }
+      items.push({ start: m.index, end: m.index + m[0].length, ...target });
+    }
+  });
+  return out;
+}
+
+// ---------- 作業の決まりの写し ----------
+
+export const DUP_MIN_LEN = 40;
+
+function normalizedLines(text) {
+  return linesOutsideFences(text).map((line) => {
+    if (line === null) return '';
+    const s = line
+      .replace(/`[^`]*`/g, '')
+      .replace(/^\s*(?:[-*+]|\d+\.)\s+/, '')
+      .replace(/\|/g, '')
+      .replace(/\s+/g, '');
+    return /^[-:=*_]*$/.test(s) ? '' : s;
+  });
+}
+
+// files は正本の順。後ろのファイルの行が、前のファイルと同じ連なりを持てば違反にする
+export function checkDuplicates(files, { minLen = DUP_MIN_LEN } = {}) {
+  const out = [];
+  const seen = new Map(); // 連なり -> 前のファイルの最初の場所
+  files.forEach(({ file, text }, idx) => {
+    const found = new Map();
+    normalizedLines(text).forEach((s, i) => {
+      if (s.length < minLen) return;
+      let hit = null;
+      for (let p = 0; p + minLen <= s.length; p++) {
+        const g = s.slice(p, p + minLen);
+        const prev = seen.get(g);
+        if (prev && (hit === null || prev.idx < hit.idx)) hit = prev;
+        if (!found.has(g)) found.set(g, { file, line: i + 1, idx });
+      }
+      if (hit) {
+        out.push({
+          file,
+          line: i + 1,
+          rule: 'duplicate-rule',
+          message: `${hit.file}:${hit.line} と同じ${minLen}字の連なりがある。正本を1か所にし、ほかは参照にする`,
+        });
+      }
+    });
+    for (const [g, loc] of found) if (!seen.has(g)) seen.set(g, loc);
+  });
+  return out;
+}

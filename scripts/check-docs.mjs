@@ -3,6 +3,17 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  SOURCES_PATH,
+  SPIKES_PATH,
+  checkCitations,
+  checkDuplicates,
+  checkLinks,
+  checkSourceUrls,
+  checkSources,
+  parseSpikes,
+  sourceIds,
+} from './check-docs-refs.mjs';
 
 const DASH = /[—―]/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
@@ -140,12 +151,74 @@ function optionsFor(file) {
     : {};
 }
 
+function readOrNull(file) {
+  return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') : null;
+}
+
+// 根拠の一覧、spikes.md、参照先の文書を、リポジトリの根から読む
+function refContext(root) {
+  const sourcesText = readOrNull(join(root, SOURCES_PATH));
+  const spikesText = readOrNull(join(root, SPIKES_PATH));
+  return {
+    sourcesText,
+    cite: {
+      spikes: parseSpikes(spikesText ?? ''),
+      sourceIds: sourceIds(sourcesText),
+    },
+    resolve: (path) => {
+      for (const base of ['', 'docs/to-be', 'docs/to-be/spec']) {
+        const text = readOrNull(join(root, base, path));
+        if (text !== null) return text;
+      }
+      return null;
+    },
+  };
+}
+
+// 作業の決まりの写しを調べる文書。この順が正本の順
+function duplicateTargets(root) {
+  return [
+    join(root, 'CLAUDE.md'),
+    join(root, 'docs/to-be/work-plan.md'),
+    ...listMd(join(root, '.claude/agents'), false).sort(),
+    join(root, 'AGENTS.md'),
+    join(root, '.github/pull_request_template.md'),
+    ...listMd(join(root, '.github/ISSUE_TEMPLATE'), false).sort(),
+  ].filter((f) => existsSync(f));
+}
+
+// 根拠と参照の規則。selfRefs は、パスの付かない § を調べるか（標準入力では調べない）
+function checkRefs(text, ctx, selfRefs) {
+  return [
+    ...checkCitations(text, ctx.cite),
+    ...checkSourceUrls(text),
+    ...checkLinks(text, { resolve: ctx.resolve, self: selfRefs ? text : null }),
+  ];
+}
+
 export function checkRoot(root, rules) {
-  return collectTargets(root).flatMap((file) =>
-    checkText(readFileSync(file, 'utf8'), { kind: 'joutai', rules, ...optionsFor(file) }).map(
-      (v) => ({ file: relative(root, file), ...v }),
-    ),
+  const ctx = refContext(root);
+  const rel = (f) => relative(root, f);
+  const perFile = collectTargets(root).flatMap((file) => {
+    const text = readFileSync(file, 'utf8');
+    return [
+      ...checkText(text, { kind: 'joutai', rules, ...optionsFor(file) }),
+      ...checkRefs(text, ctx, true),
+    ].map((v) => ({ file: rel(file), ...v }));
+  });
+  const sources = checkSources(ctx.sourcesText).map((v) => ({ file: SOURCES_PATH, ...v }));
+  const dups = checkDuplicates(
+    duplicateTargets(root).map((f) => ({ file: rel(f), text: readFileSync(f, 'utf8') })),
   );
+  return [...perFile, ...sources, ...dups];
+}
+
+// Issue の本文など、標準入力の文章を確認する（写しと § だけの参照は調べない）
+export function checkStdin(text, root, rules) {
+  return [
+    ...checkText(text, { kind: 'joutai', rules }),
+    ...checkRefs(text, refContext(root), false),
+  ].map((v) => ({ file: '(標準入力)', ...v }));
 }
 
 const USAGE = [
@@ -176,14 +249,12 @@ function main() {
     process.exit(2);
   }
   const rules = JSON.parse(readFileSync(join(here, 'doc-rules.json'), 'utf8'));
+  const root = resolve(i >= 0 ? args[i + 1] : join(here, '..'));
   let violations;
   if (args.includes('--stdin')) {
-    violations = checkText(readFileSync(0, 'utf8'), { kind: 'joutai', rules }).map((v) => ({
-      file: '(標準入力)',
-      ...v,
-    }));
+    violations = checkStdin(readFileSync(0, 'utf8'), root, rules);
   } else {
-    violations = checkRoot(resolve(i >= 0 ? args[i + 1] : join(here, '..')), rules);
+    violations = checkRoot(root, rules);
   }
   for (const v of violations) {
     console.log(

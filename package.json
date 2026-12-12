@@ -13,7 +13,11 @@
     "push:test": "node scripts/push-test.mjs",
     "push:spike": "node scripts/push-spike.mjs",
     "check:docs": "node scripts/check-docs.mjs",
-    "check:issue": "node scripts/check-docs.mjs --stdin"
+    "check:sources": "node scripts/check-sources.mjs",
+    "check:issue": "node scripts/check-docs.mjs --stdin",
+    "check:trace": "node scripts/check-trace.mjs",
+    "check:todo": "node scripts/verify.mjs --todo",
+    "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {
     "@google/clasp": "^3.4.1",
