@@ -602,20 +602,20 @@ flowchart TB
 
 ### 3.3 外から呼べる関数を絞る
 
-GAS の決まり（公式の資料で確認したこと）
-- 管理画面と復旧用のページから `google.script.run` で呼べるのは、スクリプトの一番外側にある関数だけ。名前の末尾が `_` の関数（private）は呼べない
-- `google.script.run` の引数には、値（数、文字、真偽、null）と、それからなるオブジェクトと配列のほか、form の要素も渡せる。form を渡すときは、form がただ1つの引数でなければならない。form の file 入力は Blob として届く。`Date` や関数は渡せない。API は JSON の文字列でやり取りする（§3.1、§3.2）
-- `doPost(e)` は、本文を `e.postData.contents` で読める。リクエストのヘッダー（Origin、Referer）は読めない
-- デプロイの URL への POST は、GAS が別の URL へ転送して応答を返す。転送後の応答は、公式の資料に明記がないが、iPhone の Safari と Chrome、PC の Chrome で CORS の決まりのうえで読めた（T1-7）。`Content-Type: application/json` の通信はこの3つとも拒否されたので、`text/plain` で送る
-- デプロイを「自分として実行」にすると、スクリプトは常に所有アカウントとして動く。`google.script.run` で呼ばれた関数も同じ権限で動くと考える
-- Web アプリの中（`doGet`、`doPost`、`google.script.run` で呼ばれた関数）では、`SpreadsheetApp.getActive()` が null になり得る（T1-3（シートの機能）の手順書も可能性として書いている）。T1-3 と T1-4（Web アプリの動作）の検証コードは、どちらの場合でも動くように、保存した ID で `openById` で開き直した。どちらで開いたかは記録していない。メニュー OUCA とトリガー（`onOpen`、時間主導トリガーの入口関数）では `getActive()` が使える（T1-3）
-- 画像に割り当てるスクリプト（`OverGridImage.assignScript`）は、末尾が `_` でない一番外側の関数でなければならない（T1-3 で検証した）。このプロジェクトでは、画像のボタンを置かない（§2.14）
-- `Session.getActiveUser().getEmail()` は、「自分として実行」のデプロイやシンプルトリガーでは空になる。開発者本人と、同じ Google Workspace のドメインの人には、この制限はない
-- インストール型のトリガーは、作った人の権限で動く
-- 末尾が `_` の関数は、メニュー OUCA の項目（`addItem`）と、時間主導のトリガー、インストール型の編集トリガーから呼べる（資料には書かれていない。T1-3 で検証した）
-- 所有アカウントでログインした人が自分で動かすと、メニュー、画像のボタン、インストール型のトリガーのどの入口でも、`Session.getActiveUser()`、`Session.getEffectiveUser()`、`getOwner()` のメールアドレスが一致する。知らない人（個人の Gmail のアカウントとログインしていないブラウザ）がデプロイの画面から呼ぶと、active は空になる。インストール型のトリガーのイベントの `triggerUid` は、`ScriptApp.getProjectTriggers()` の `getUniqueId()` と一致する（T1-3）
-- 管理画面と復旧用のページから `google.script.run` で渡せる値のうち、メソッドを持つのは form の file 入力の Blob だけで、`getName`、`getBytes`、`getContentType` などを持ち、`getId` と `getSheet` は持たない（T1-3）
-- 同じスクリプトの別のデプロイで開くと、doGet の中の `ScriptApp.getService().getUrl()` はデプロイごとに違う値を返す（T1-3）。メニュー OUCA から呼んだ `getUrl()` は、有効なデプロイのどれでもない、アーカイブ済みの古いデプロイの URL を返した（2つ目のデプロイを作った後も同じ。T1-6）
+GAS の決まり。根拠を「検証済み」（`docs/to-be/spikes.md` の項目）、「資料にある」（`docs/to-be/sources.md` の ID）、「未確認」に分けて書く（`CLAUDE.md` の「判断の根拠」）
+- 管理画面と復旧用のページから `google.script.run` で呼べるのは、スクリプトの一番外側にある関数だけ。名前の末尾が `_` の関数（private）は呼べない（資料 script-run-private）
+- `google.script.run` の引数には、値（数、文字、真偽、null）と、それからなるオブジェクトと配列のほか、form の要素も渡せる。form を渡すときは、form がただ1つの引数でなければならない（資料 script-run-params）。form の欄は文字列で、file 入力は Blob として届く（資料 script-run-form）。`Date` や関数は渡せない（資料 script-run-prohibited）。API は JSON の文字列でやり取りする（§3.1、§3.2）
+- `doPost(e)` は、本文を `e.postData.contents` で読める（資料 web-post-contents）。リクエストのヘッダー（Origin、Referer）は、資料の `e` の項目の一覧にない。読めないと書いた文はないので未確認だが、設計はヘッダーに頼らない
+- デプロイの URL への POST は、GAS が別の URL へ転送して応答を返す。転送後の応答は、資料に明記がないが、iPhone の Safari と Chrome、PC の Chrome で CORS の決まりのうえで読めた（T1-7 の P1）。`Content-Type: application/json` の通信はこの3つとも拒否されたので、`text/plain` で送る（T1-7 の P1-ctl）
+- デプロイは、所有アカウントとして動かすか、開いた人として動かすかを選べる（資料 web-execute-as）。「自分として実行」のデプロイを所有アカウントが開くと、`getEffectiveUser` は所有アカウントだった（読み込み方式 8。別のアカウントで開く検証はしていない）。`google.script.run` で呼ばれた関数も同じ権限で動くと考える（未確認）
+- Web アプリの中（`doGet`、`doPost`、`google.script.run` で呼ばれた関数）では、`SpreadsheetApp.getActive()` が null になり得る（`getActive()` は開いているスプレッドシートがなければ null を返す。資料 spreadsheetapp-getactive）。T1-3 と T1-4（Web アプリの動作）の検証コードは、どちらの場合でも動くように、保存した ID で `openById` で開き直した。どちらで開いたかは記録していない。メニュー OUCA と時間主導トリガーの入口関数では `getActive()` が使えた（T1-3 の S10、S14）。`onOpen` の中でシートを読めた（読み込み方式 1）
+- 画像に割り当てるスクリプト（`OverGridImage.assignScript`）は、末尾が `_` でない一番外側の関数でなければならない（T1-3 の S07）。このプロジェクトでは、画像のボタンを置かない（§2.14）
+- `Session.getActiveUser().getEmail()` は、その人の承認なしに動く場面（シンプルトリガー、「自分として実行」のデプロイなど）では空になる（資料 session-active-user-contexts）。開発者本人が動かすときと、開発者と同じ Google Workspace のドメインの人には、この制限がふつう当たらない（資料 session-active-user-exception）
+- インストール型のトリガーは、作った人のアカウントで動く（資料 installable-triggers-owner）
+- 末尾が `_` の関数は、メニュー OUCA の項目（`addItem`）と、時間主導のトリガー、インストール型の編集トリガーから呼べる（資料には書かれていない。T1-3 の S02、S03、S09）
+- 所有アカウントでログインした人が自分で動かすと、メニュー、画像のボタン、インストール型のトリガーのどの入口でも、`Session.getActiveUser()`、`Session.getEffectiveUser()`、`getOwner()` のメールアドレスが一致する（T1-3 の S10、S14）。知らない人（個人の Gmail のアカウントとログインしていないブラウザ）がデプロイの画面から呼ぶと、active は空になる（T1-3 の S11）。インストール型のトリガーのイベントの `triggerUid` は、`ScriptApp.getProjectTriggers()` の `getUniqueId()` と一致する（T1-3 の S12）
+- 管理画面と復旧用のページから `google.script.run` で渡せる値のうち、メソッドを持つのは form の file 入力の Blob だけで、`getName`、`getBytes`、`getContentType` などを持ち、`getId` と `getSheet` は持たない（T1-3 の S13）
+- 同じスクリプトの別のデプロイで開くと、doGet の中の `ScriptApp.getService().getUrl()` はデプロイごとに違う値を返す（T1-3 の S17）。メニュー OUCA から呼んだ `getUrl()` は、有効なデプロイのどれでもない、アーカイブ済みの古いデプロイの URL を返した（2つ目のデプロイを作った後も同じ。T1-6 の G1、G2）
 
 このプロジェクトの設定から決まること
 - デプロイは「自分として実行」「全員（匿名を含む）がアクセス可」にする（`appsscript.json` の `executeAs: USER_DEPLOYING`、`access: ANYONE_ANONYMOUS`）。末尾が `_` でない一番外側の関数は、知らない人も所有アカウントの権限で呼べる
