@@ -366,9 +366,20 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
     const names =
       '「実行役とレビュー役に共通の決まり」「判断の根拠」「書く前と書くときの原則」「点検のループ」';
     expect(names.length).toBeGreaterThan(DUP_MIN_LEN);
+    const headingsOf = [
+      '実行役とレビュー役に共通の決まり',
+      '判断の根拠',
+      '書く前と書くときの原則',
+      '点検のループ',
+    ]
+      .map((n) => `## ${n}`)
+      .join('\n');
     expect(
       dup([
-        { file: 'CLAUDE.md', text: `## 決まり\n${names}\n` },
+        {
+          file: 'CLAUDE.md',
+          text: `${headingsOf}\n${names}\n`,
+        },
         { file: '.claude/agents/implementer.md', text: `- 次を読む。${names}に従う\n` },
         { file: '.claude/agents/spec-writer.md', text: `参照: ${names}\n` },
       ]),
@@ -406,7 +417,8 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
       const rest = line
         .replace(/`[^`]*`/g, '')
         .replace(/「([^「」]*)」/g, (m, n: string) => (headings.has(n) ? '' : m))
-        .replace(/[\s|]|^\s*(?:[-*+]|\d+\.)\s+/g, '');
+        .replace(/^\s*(?:[-*+]|\d+\.)\s+/, '')
+        .replace(/[\s|]/g, '');
       if (rest.length >= DUP_MIN_LEN) targets.push(line);
     }
     expect(targets.length).toBeGreaterThan(0);

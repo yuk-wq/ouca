@@ -297,18 +297,24 @@ function hasSection(docText, num) {
 // 本文の部分一致で通すのは、引いた文がこの字数以上のときだけ（短い語で節でないものが通らないように）
 const QUOTE_BODY_MIN_LEN = 10;
 
+// 見出しの文字列、番号を除いたもの、番号と末尾の括弧書き（「（V4〜V7）」など）を除いたもの
+function headingNames(text) {
+  const names = new Set();
+  for (const l of text.split('\n')) {
+    if (!/^#{1,6}\s/.test(l)) continue;
+    const h = l.replace(/^#{1,6}\s+/, '').trim();
+    const noNum = h.replace(/^\d+(?:\.\d+)*\.?\s+/, '');
+    names.add(h);
+    names.add(noNum);
+    names.add(noNum.replace(/\s*[（(][^）)]*[）)]$/, ''));
+  }
+  return names;
+}
+
 function hasQuote(docText, quote) {
   const text = docText.replace(/\r\n/g, '\n');
   const q = quote.trim();
-  const headings = text
-    .split('\n')
-    .filter((l) => /^#{1,6}\s/.test(l))
-    .map((l) => l.replace(/^#{1,6}\s+/, '').trim());
-  // 番号と、末尾の括弧書き（「（V4〜V7）」など）を除いた文との完全一致も通す
-  const bare = (h) => h.replace(/^\d+(?:\.\d+)*\.?\s+/, '').replace(/\s*[（(][^）)]*[）)]$/, '');
-  if (
-    headings.some((h) => h === q || h.replace(/^\d+(?:\.\d+)*\.?\s+/, '') === q || bare(h) === q)
-  ) {
+  if (headingNames(text).has(q)) {
     return true;
   }
   return [...q].length >= QUOTE_BODY_MIN_LEN && text.includes(q);
@@ -379,15 +385,13 @@ export function checkLinks(text, { resolve, self }) {
 // ---------- 作業の決まりの写し ----------
 
 export const DUP_MIN_LEN = 40;
-// 節や用語の名前を「」で囲んで並べた参照は、写しと読まない。中身がこの長さを超える「」は比べる
-export const DUP_NAME_MAX_LEN = 20;
-
-function normalizedLines(text) {
+// 見出しの名前を「」で囲んだ参照は、写しと読まない。見出しにない名前の「」は比べる
+function normalizedLines(text, names) {
   return linesOutsideFences(text).map((line) => {
     if (line === null) return '';
     const s = line
       .replace(/`[^`]*`/g, '')
-      .replace(/「([^「」]*)」/g, (m, name) => (name.length <= DUP_NAME_MAX_LEN ? '' : m))
+      .replace(/「([^「」]*)」/g, (m, name) => (names.has(name) ? '' : m))
       .replace(/^\s*(?:[-*+]|\d+\.)\s+/, '')
       .replace(/\|/g, '')
       .replace(/\s+/g, '');
@@ -398,10 +402,11 @@ function normalizedLines(text) {
 // files は正本の順。後ろのファイルの行が、前のファイルと同じ連なりを持てば違反にする
 export function checkDuplicates(files, { minLen = DUP_MIN_LEN } = {}) {
   const out = [];
+  const names = new Set(files.flatMap(({ text }) => [...headingNames(text)]));
   const seen = new Map(); // 連なり -> 前のファイルの最初の場所
   files.forEach(({ file, text }, idx) => {
     const found = new Map();
-    normalizedLines(text).forEach((s, i) => {
+    normalizedLines(text, names).forEach((s, i) => {
       if (s.length < minLen) return;
       let hit = null;
       for (let p = 0; p + minLen <= s.length; p++) {
