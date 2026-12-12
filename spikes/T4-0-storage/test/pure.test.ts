@@ -121,3 +121,17 @@ describe('describeFormats（書く前の書式の種類）', () => {
     expect(describeFormats([])).toBe('none');
   });
 });
+
+describe('止まった記録（stoppedAt）を含む事実の、ログの行との往復', () => {
+  const stopped = [
+    ...allOk(),
+    { item: 'stoppedAt' as const, target: '1a', name: 'reread', value: 'time' },
+  ];
+  it('行にして戻しても、判定が元の事実の判定と同じ（A 列の読み直しの事実は使われず、V1 は未確定）', () => {
+    const back = factsFromLogRows(stopped.map((f) => logRowFromFact(new Date(0), f)));
+    expect(judge(back)).toEqual(judge(stopped));
+    const v1 = judge(back).find((j) => j.check === 'V1')!;
+    expect(v1.verdict).toBe('unsettled');
+    expect(v1.redo).toEqual(['1a']);
+  });
+});

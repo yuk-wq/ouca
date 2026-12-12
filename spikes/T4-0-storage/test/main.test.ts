@@ -297,6 +297,28 @@ describe('1a〜2b 保存と読み直し', () => {
   );
 
   it(
+    '1a を最後まで済ませた後、もう一度押して書いた後に止まると、まとめの V1 は未確定で、押し直す項目は 1a',
+    () => {
+      const tab = env.ensureTab(TAB1);
+      main.t40SaveExpectedA();
+      main.t40SaveLargeC();
+      main.t40RereadExpected();
+      main.t40RereadLarge();
+      tab.onSetValues = () => clock.advance(300_000);
+      main.t40SaveExpectedA();
+      expect(fact(env, 'stoppedAt', '1a', { name: 'reread' })).toBe('time');
+      tab.onSetValues = null;
+      main.t40Summary();
+      const summary = env.tab('T4-0 まとめ');
+      const v1 = summary.getRange(2, 1, 1, 6).getValues()[0]!;
+      expect(v1[0]).toBe('V1');
+      expect(v1[1]).toBe('unsettled');
+      expect(v1[4]).toBe('1a');
+    },
+    SLOW,
+  );
+
+  it(
     '270 秒を過ぎていなければ、読み直して stoppedAt は残さない',
     () => {
       env.ensureTab(TAB1).onSetValues = () => clock.advance(1000);

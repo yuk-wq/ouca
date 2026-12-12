@@ -668,4 +668,20 @@ describe('書いた後に時間で止まった列は、止まる前の読み直�
     const f = [...allOk(), ...save('A', { matched: 3 }), ...writeOnly('A'), stop('1a')];
     expect(pick(judge(f), 'V1').verdict).toBe('unsettled');
   });
+  it('止まる前の fileRestored が false でも、止まった後は「一致しない」にせず未確定', () => {
+    const f = [
+      ...allOk(),
+      ...save('A', { files: { Code: false, admin: true, index: true } }),
+      ...writeOnly('A'),
+      stop('1a'),
+    ];
+    const j = pick(judge(f), 'V1');
+    expect(j.verdict).toBe('unsettled');
+    expect(j.redo).toEqual(['1a']);
+    expect(Object.keys(j.evidence)).not.toContain('fileNotRestored.A.Code');
+  });
+  it('止まる前の matchedCells を、根拠（mismatchedCells）にも出さない', () => {
+    const f = [...allOk(), ...save('A', { matched: 3 }), ...writeOnly('A'), stop('1a')];
+    expect(Object.keys(pick(judge(f), 'V1').evidence)).not.toContain('mismatchedCells.A');
+  });
 });
