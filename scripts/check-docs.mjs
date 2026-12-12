@@ -12,6 +12,7 @@ import {
   checkDuplicates,
   checkMissingPaths,
   checkSourceByName,
+  checkUnsourcedLimits,
   checkLinks,
   checkSourceUrls,
   checkSources,
@@ -213,7 +214,7 @@ export function checkRoot(root, rules) {
     return [
       ...checkText(text, { kind: 'joutai', rules, ...optionsFor(file) }),
       ...checkRefs(text, ctx, { selfRefs: true, urls: !isSources }),
-      ...(byName(file) ? checkSourceByName(text) : []),
+      ...(byName(file) ? [...checkSourceByName(text), ...checkUnsourcedLimits(text)] : []),
     ].map((v) => ({ file: rel(root, file), ...v }));
   });
   const sources = checkSources(ctx.sourcesText).map((v) => ({ file: SOURCES_PATH, ...v }));

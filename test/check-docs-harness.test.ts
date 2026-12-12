@@ -10,6 +10,8 @@ import {
   checkLinks,
   checkMissingPaths,
   checkSourceByName,
+  checkUnsourcedLimits,
+  GAS_SERVICES,
   parseSpikes,
   // @ts-expect-error .mjs には型がない
 } from '../scripts/check-docs-refs.mjs';
@@ -68,19 +70,25 @@ describe('unknown-spike の読み方（項目の並び）', () => {
 
 describe('unknown-source の読み方の揺れ', () => {
   it('インラインのコードに入れた ID と、「資料: ID」も引用として読む', () => {
-    for (const t of ['資料 `nope`', '資料: nope', '資料：nope', '資料 `nope` による']) {
+    for (const t of ['資料 `no-such`', '資料: no-such', '資料：no-such', '資料 `no-such` による']) {
       const vs = cite(t);
       expect(
         vs.map((v) => v.rule),
         t,
       ).toEqual(['unknown-source']);
-      expect(vs[0]!.message).toContain('nope');
+      expect(vs[0]!.message).toContain('no-such');
     }
   });
   it('一覧にある ID は、どの書き方でも違反にならない', () => {
     for (const t of ['資料 `cache-limit`', '資料: cache-limit', '資料：cache-limit']) {
       expect(cite(t), t).toEqual([]);
     }
+  });
+  it('ID は「-」を1つ以上含むものに限る（小文字の英単語は ID と読まない）', () => {
+    expect(cite('google.script.run の資料: form は…')).toEqual([]);
+    expect(cite('資料 form を見る。資料 `nope`。資料：cache')).toEqual([]);
+    expect(cite('資料: form-x').map((v) => v.rule)).toEqual(['unknown-source']);
+    expect(cite('資料 a-b').map((v) => v.rule)).toEqual(['unknown-source']);
   });
   it('「資料:」の後ろが ID でなければ引用に読まない', () => {
     expect(cite('資料: 一覧を見る。資料: Nope')).toEqual([]);
@@ -93,6 +101,7 @@ describe('broken-ref の読み方（同 §、節の名前）', () => {
       '## 2. 構成\n### 7.3 画面\n本文に短い語がある。\n本文に十分に長い一文がここにある。\n',
     'docs/to-be/delivery-flow.md': '## 6. 流れ\n',
     'CLAUDE.md': '## テスト駆動\n## 判断の根拠\n',
+    'docs/to-be/r.md': '## 2. ローダーの確認（V4〜V7）\n## 3. 名前(補足)\n## 4. 前（A）後\n',
   };
   const resolve = (p: string) => {
     for (const b of ['', 'docs/to-be/']) if (docs[b + p] !== undefined) return docs[b + p]!;
@@ -125,6 +134,13 @@ describe('broken-ref の読み方（同 §、節の名前）', () => {
     expect(link('`design.md` の「十分に長い一文がここにある」')).toEqual([]);
     expect(link('`design.md` の「十分に長い一文がここ」')).toEqual([]); // 10 字ちょうど
     expect(link('`design.md` の「十分に長い一文がこ」')).toHaveLength(1); // 9 字
+  });
+  it('見出しの末尾の括弧書きを除いた文との完全一致も通る', () => {
+    expect(link('`r.md` の「ローダーの確認」')).toEqual([]);
+    expect(link('`r.md` の「ローダーの確認（V4〜V7）」')).toEqual([]);
+    expect(link('`r.md` の「名前」')).toEqual([]);
+    expect(link('`r.md` の「ローダー」')).toHaveLength(1); // 一部だけでは一致にしない
+    expect(link('`r.md` の「前後」')).toHaveLength(1); // 括弧は末尾のものだけ除く
   });
   it('見出しとの完全な一致は、短くても通る（番号を除いた見出しの文でもよい）', () => {
     expect(link('`CLAUDE.md` の「テスト駆動」')).toEqual([]);
@@ -180,6 +196,11 @@ describe('source-by-name', () => {
     expect(sbn('資料（公式）に書いてある')).toHaveLength(1);
     expect(sbn('公式の資料に書いてある。資料 cache-limit')).toEqual([]);
     expect(sbn('公式の資料に書いてあるが、未確認')).toEqual([]);
+  });
+  it('見出しの行は見ない', () => {
+    expect(sbn('### 10.2 資料にある（Google の公式の資料）')).toEqual([]);
+    expect(sbn('## Class CacheService')).toEqual([]);
+    expect(sbn('本文は公式の資料にある\n### 見出しは公式の資料')).toHaveLength(1);
   });
   it('「資料」だけの語と、コードブロックの中は見ない', () => {
     expect(sbn('資料集を作る。資料の一覧を見る')).toEqual([]);
@@ -251,7 +272,7 @@ describe('npm run check:docs への組み込み（仮のリポジトリ、追加
     const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
     expect(files).toContain('docs/to-be/sources.md');
     const row =
-      '| a | 節 | https://developers.google.com/x | 2026-12-10 | The maximum size is 100KB. | Oka は使わない |';
+      '| a-b | 節 | https://developers.google.com/x | 2026-12-10 | The maximum size is 100KB. | Oka は使わない |';
     const vs = run({ 'docs/to-be/sources.md': `${EMPTY}${row}\n` });
     expect(vs.map((v) => [v.file, v.rule])).toEqual([['docs/to-be/sources.md', 'word']]);
   });
@@ -288,5 +309,81 @@ describe('npm run check:docs への組み込み（仮のリポジトリ、追加
       ['duplicate-heading', 6],
       ['missing-path', 2],
     ]);
+  });
+});
+
+describe('unsourced-limit', () => {
+  const ul = (t: string): V[] => checkUnsourcedLimits(t);
+  const units = ['通', '回', '件', 'KB', 'MB', '秒', '分', '時間', '字'];
+  it('GAS のサービス名と数と単位が同じ行にあり、根拠がなければ違反になる', () => {
+    const vs = ul('a\n`MailApp` は 1 日に 100 通まで送れる');
+    expect(vs).toHaveLength(1);
+    expect(vs[0]).toMatchObject({ line: 2, rule: 'unsourced-limit' });
+    expect(vs[0]!.message).toContain('MailApp');
+  });
+  it('一覧のどのサービス名でも違反になる', () => {
+    expect(GAS_SERVICES.length).toBeGreaterThan(0);
+    for (const name of GAS_SERVICES as string[]) {
+      expect(ul(`${name} は 5 回まで`), name).toHaveLength(1);
+    }
+  });
+  it('どの単位でも違反になる（数と単位の間の空白はあってもなくてもよい）', () => {
+    for (const u of units) {
+      expect(ul(`CacheService の上限は 100${u}`), u).toHaveLength(1);
+      expect(ul(`CacheService の上限は 100 ${u}`), u).toHaveLength(1);
+    }
+  });
+  it('漢数字の位を含む数（5万字、4万5千字、1万件）も数として読む', () => {
+    for (const n of ['5万字', '4万5千字', '1万件', '3千件', '2百字', '１万字', '5 万字']) {
+      expect(ul(`SpreadsheetApp のセルは ${n} まで`), n).toHaveLength(1);
+    }
+    expect(ul('SpreadsheetApp のセルは 万字 まで')).toEqual([]); // 数がない
+    expect(ul('SpreadsheetApp のセルは 5万日 まで')).toEqual([]); // 単位が対象外
+  });
+  it('「資料 <ID>」、spikes.md の項目の引用、「未確認」のどれかがあれば違反にならない', () => {
+    expect(ul('CacheService の値は 100KB まで（資料 cache-limit）')).toEqual([]);
+    expect(ul('CacheService の値は 100KB まで（T1-3 の S12）')).toEqual([]);
+    expect(ul('CacheService の値は 100KB まで（読み込み方式 2）')).toEqual([]);
+    expect(ul('CacheService の値は 100KB まで。上限は未確認')).toEqual([]);
+  });
+  it('サービス名か、数と単位のどちらかだけなら違反にならない', () => {
+    expect(ul('CacheService に値を入れる')).toEqual([]);
+    expect(ul('注文は 100 件まで')).toEqual([]);
+    expect(ul('CacheService の期限は 2 日')).toEqual([]); // 日は対象の単位ではない
+    expect(ul('CacheServiceX は 100 件')).toEqual([]); // サービス名の一部ではない
+    expect(ul('数字だけの 100 と CacheService')).toEqual([]);
+  });
+  it('表の行は対象にする', () => {
+    const vs = ul('| 項目 | 値 |\n| --- | --- |\n| MailApp | 100 通 |\n');
+    expect(vs.map((v) => v.line)).toEqual([3]);
+  });
+  it('コードブロックと見出しは対象にしない', () => {
+    expect(ul('```\nMailApp 100 通\n```')).toEqual([]);
+    expect(ul('### MailApp の 100 通')).toEqual([]);
+    expect(ul('本文 MailApp の 100 通\n### MailApp の 100 通')).toHaveLength(1);
+  });
+  it('npm run check:docs では design.md と spec/ だけに働く', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ouca-ul-'));
+    const sources =
+      '## 一覧\n\n| ID | 資料と節 | URL | 取得日 | 原文 | 主張 |\n| --- | --- | --- | --- | --- | --- |\n';
+    const files: Record<string, string> = {
+      'docs/to-be/sources.md': sources,
+      'docs/to-be/spikes.md': '',
+      'docs/to-be/design.md': '## 1. 設計\nMailApp は 100 通まで\n',
+      'docs/to-be/spec/x.md': '## 1. 仕様\nMailApp は 100 通まで\n',
+      'docs/to-be/work-plan.md': '## 1. 計画\nMailApp は 100 通まで\n',
+      'README.md': 'MailApp は 100 通まで\n',
+    };
+    for (const [p, t] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, p)), { recursive: true });
+      writeFileSync(join(root, p), t);
+    }
+    const vs = checkRoot(root, rules) as V[];
+    expect(
+      vs
+        .filter((v) => v.rule === 'unsourced-limit')
+        .map((v) => v.file)
+        .sort(),
+    ).toEqual(['docs/to-be/design.md', 'docs/to-be/spec/x.md']);
   });
 });

@@ -34,7 +34,8 @@ function eachLine(text, fn) {
 export const SOURCES_PATH = 'docs/to-be/sources.md';
 export const SPIKES_PATH = 'docs/to-be/spikes.md';
 const SOURCES_HEADER = ['ID', '資料と節', 'URL', '取得日', '原文', '主張'];
-const SOURCE_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+// 資料の ID は「-」を1つ以上含む（小文字の英単語を ID と読まないため）
+const SOURCE_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/;
 const SOURCE_URL_PREFIXES = ['https://developers.google.com/', 'https://support.google.com/'];
 const QUOTE_MIN_LEN = 10;
 
@@ -94,7 +95,8 @@ export function checkSources(text) {
   const seen = new Set();
   for (const r of rows) {
     const bad = (m) => out.push(v(r.line, m));
-    if (!SOURCE_ID.test(r.id)) bad(`ID「${r.id}」は小文字の英数字とハイフンで書く`);
+    if (!SOURCE_ID.test(r.id))
+      bad(`ID「${r.id}」は小文字の英数字とハイフンで、ハイフンを1つ以上含めて書く`);
     else if (seen.has(r.id)) bad(`ID「${r.id}」が重なっている`);
     seen.add(r.id);
     if (r.section === '') bad('資料と節が空');
@@ -197,7 +199,7 @@ function citedItems(list) {
 }
 
 // 「資料 ID」「資料 `ID`」「資料: ID」「資料：ID」
-const SOURCE_ID_PATTERN = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*';
+const SOURCE_ID_PATTERN = '[a-z][a-z0-9]*(?:-[a-z0-9]+)+';
 const SOURCE_CITE = new RegExp(
   `資料(?:\\s|[:：]\\s?)\`?(${SOURCE_ID_PATTERN})(?![A-Za-z0-9-])`,
   'g',
@@ -302,7 +304,13 @@ function hasQuote(docText, quote) {
     .split('\n')
     .filter((l) => /^#{1,6}\s/.test(l))
     .map((l) => l.replace(/^#{1,6}\s+/, '').trim());
-  if (headings.some((h) => h === q || h.replace(/^\d+(?:\.\d+)*\.?\s+/, '') === q)) return true;
+  // 番号と、末尾の括弧書き（「（V4〜V7）」など）を除いた文との完全一致も通す
+  const bare = (h) => h.replace(/^\d+(?:\.\d+)*\.?\s+/, '').replace(/\s*[（(][^）)]*[）)]$/, '');
+  if (
+    headings.some((h) => h === q || h.replace(/^\d+(?:\.\d+)*\.?\s+/, '') === q || bare(h) === q)
+  ) {
+    return true;
+  }
   return [...q].length >= QUOTE_BODY_MIN_LEN && text.includes(q);
 }
 
@@ -452,6 +460,7 @@ export function checkSourceByName(text) {
     const no = i + 1;
     if (!line.trim().startsWith('|')) {
       sourceCol = null;
+      if (/^#{1,6}\s/.test(line)) return; // 見出しの文は、資料の名前として書いた文ではない
       if (BY_NAME.test(line) && !SOURCE_NAMED.test(line) && !line.includes(UNCONFIRMED)) {
         add(no, '資料を名前で書いている。`資料 <ID>` で引くか、「未確認」と書く');
       }
@@ -508,6 +517,47 @@ export function checkMissingPaths(text, { exists, onlySection } = {}) {
         });
       }
     }
+  });
+  return out;
+}
+
+// ---------- 根拠のない上限 ----------
+
+// 上限の数が出やすい GAS のサービス名（Utilities、Session、ScriptApp は上限を書く場面がなく、
+// 出力の字数などの数が誤検出になるので入れない）
+export const GAS_SERVICES = [
+  'MailApp',
+  'GmailApp',
+  'CacheService',
+  'PropertiesService',
+  'LockService',
+  'UrlFetchApp',
+  'SpreadsheetApp',
+  'DriveApp',
+  'HtmlService',
+  'ContentService',
+];
+
+const UNIT = '(?:通|回|件|KB|MB|秒|分|時間|字)';
+const DIGIT = '[0-9０-９]';
+// 5万字、4万5千字 のように、漢数字の位が続く書き方も数として読む
+const LIMIT_NUMBER = new RegExp(`${DIGIT}+(?:\\s?[万千百十億]\\s?${DIGIT}*)*\\s?${UNIT}`);
+const SERVICE_RE = new RegExp(`(?<![A-Za-z0-9_])(${GAS_SERVICES.join('|')})(?![A-Za-z0-9_])`);
+const SPIKE_CITATION = new RegExp(`T\\d+-\\d+(?:（[^）]*）)?\\s?の\\s?|読み込み方式 \\d+`);
+
+// GAS のサービス名と、数と単位が同じ行にあり、根拠（資料 <ID>、spikes.md の項目、未確認）がない行
+export function checkUnsourcedLimits(text) {
+  const out = [];
+  eachLine(text, (line, no) => {
+    if (/^#{1,6}\s/.test(line)) return;
+    const service = SERVICE_RE.exec(line);
+    if (!service || !LIMIT_NUMBER.test(line)) return;
+    if (SOURCE_NAMED.test(line) || SPIKE_CITATION.test(line) || line.includes(UNCONFIRMED)) return;
+    out.push({
+      line: no,
+      rule: 'unsourced-limit',
+      message: `${service[1]} の数と単位に根拠がない。\`資料 <ID>\` か spikes.md の項目を引くか、「未確認」と書く`,
+    });
   });
   return out;
 }

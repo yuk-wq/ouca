@@ -171,7 +171,7 @@ describe('シナリオ: 資料の根拠を、リポジトリの中の原文で�
     expect(rules([r])).toEqual([]);
   });
   it('ID は形が合い、重ならない', () => {
-    for (const id of ['Cache', '1abc', 'a_b', 'a--b', 'a-']) {
+    for (const id of ['Cache', '1abc', 'a_b', 'a--b', 'a-', 'cache', 'form']) {
       const r = [...goodRow];
       r[0] = id;
       expect(rules([r]), id).toEqual(['source-format']);
@@ -401,7 +401,7 @@ describe('npm run check:docs への組み込み（仮のリポジトリ）', () 
       'docs/to-be/sources.md': sourcesDoc([goodRow]),
       'docs/to-be/spikes.md': spikesDoc,
       'docs/to-be/design.md':
-        '## 1. 設計\nT1-3 の S99。資料 nope。https://developers.google.com/x\n',
+        '## 1. 設計\nT1-3 の S99。資料 no-such。https://developers.google.com/x\n',
       'docs/to-be/work-plan.md': '## 1. 計画\n`design.md` §9\n',
       'CLAUDE.md': `${dupLine}\n`,
       'AGENTS.md': `${dupLine}\n`,
@@ -445,7 +445,7 @@ describe('npm run check:docs への組み込み（仮のリポジトリ）', () 
       'AGENTS.md': `${dupLine}\n`,
     });
     const text = [
-      'T1-3 の S99、資料 nope、https://developers.google.com/x',
+      'T1-3 の S99、資料 no-such、https://developers.google.com/x',
       '`design.md` §5、§99',
       '§77 は自分',
       dupLine,
