@@ -829,7 +829,22 @@ describe('F23 describeError は、name が何であっても、英字だけの 4
     let n = 0;
     return withName(() => (++n === 1 ? 'TypeError' : 'secret@example.com'));
   };
+  // toString が1回目は英字だけ、2回目以降は例外を投げるオブジェクト（文字列かどうかを確かめずに使うと、返した後で例外になる）
+  const fooThenThrow = () => {
+    let n = 0;
+    const o = {
+      toString: () => {
+        if (++n > 1) throw new RangeError('x@example.com');
+        return 'Foo';
+      },
+    };
+    return withName(() => o);
+  };
   const objects: [string, Error][] = [
+    [
+      'name が英字だけの toString を持つオブジェクト（文字列でない）',
+      withName(() => ({ toString: () => 'Foo' })),
+    ],
     [
       'name が toString を持つオブジェクト（文字列でない）',
       withName(() => ({ toString: () => 'x@example.com' })),
@@ -844,6 +859,10 @@ describe('F23 describeError は、name が何であっても、英字だけの 4
     ],
     ['name が呼ぶたびに違う値を返す', flipping()],
   ];
+
+  it('F23 name が文字列でない（toString が英字だけを返すオブジェクト）ときは、文字列の Error を返す', () => {
+    expect(describeError(withName(() => ({ toString: () => 'Foo' })))).toBe('Error');
+  });
 
   for (const [name, error] of objects) {
     it(`F23 ${name}ときは、英字だけの種類を返し、メールアドレスや例外の文を含まない`, () => {
@@ -865,6 +884,7 @@ describe('F23 describeError は、name が何であっても、英字だけの 4
         })),
     ],
     ['呼ぶたびに違う値', flipping],
+    ['toString が1回目は英字だけ、2回目以降は例外のオブジェクト', fooThenThrow],
   ] as [string, () => Error][]) {
     it(`F23 入口: モジュールが name が${name}の例外を投げても、入口は例外を投げず、detail とログに @ が出ない`, () => {
       const spy = errorSpy();
