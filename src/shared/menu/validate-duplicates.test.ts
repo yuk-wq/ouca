@@ -32,7 +32,7 @@ const newCategory = (id: string, name: string) => ({
 });
 
 describe('シナリオ: 名前と ID の重なりは、重なっている行をすべて示す誤りになる', () => {
-  it('カテゴリタブの3行目と5行目に、同じ ID がある', () => {
+  it('シナリオ: 同じタブの ID が重なると、重なっている行のタブと行番号が出る: カテゴリタブの3行目と5行目に、同じ ID がある', () => {
     const s = baseSheets();
     patch(s.categories, 3, { id: 'c4k8m2x7p' });
     addRow(s.categories, 5, newCategory('c4k8m2x7p', 'SEASONAL'));
