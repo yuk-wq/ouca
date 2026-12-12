@@ -41,7 +41,7 @@ describe.each(limitSets)('画面の選択肢とサーバーの検証の一致（
   const amounts: number[] = [];
   for (let g = limits.minGrams; g <= limits.maxGramsPerItem; g += limits.stepGrams) amounts.push(g);
 
-  it('選べる量を足した注文は検証を通り、選べない量を足した注文は LIMIT になる', () => {
+  it('シナリオ: 画面とサーバーが同じ結果を出す: 選べる量を足した注文は検証を通り、選べない量を足した注文は LIMIT になる', () => {
     let checkedOk = 0;
     let checkedNg = 0;
     for (const sel of selections(amounts)) {
