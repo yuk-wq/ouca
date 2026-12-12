@@ -16,6 +16,8 @@ import {
   checkLinks,
   checkSourceUrls,
   checkSources,
+  checkTermCopies,
+  checkTermDuplicates,
   parseSpikes,
   sourceIds,
 } from './check-docs-refs.mjs';
@@ -193,6 +195,17 @@ function duplicateTargets(root) {
   ].filter((f) => existsSync(f));
 }
 
+// 用語の表を用語集と比べる文書（用語集の冒頭が写しを求めるもの。spikes.md は含めない）
+function termTargets(root) {
+  const toBe = join(root, 'docs/to-be');
+  return [
+    ...['design.md', 'delivery-flow.md', 'work-plan.md', 'admin-requirements.md'].map((f) =>
+      join(toBe, f),
+    ),
+    ...listMd(join(toBe, 'spec'), true),
+  ].filter((f) => existsSync(f));
+}
+
 // 根拠と参照の規則。selfRefs は、パスの付かない § を調べるか（標準入力では調べない）。
 // urls は、公式の資料の URL を直接書いていないか（sources.md では調べない）
 function checkRefs(text, ctx, { selfRefs, urls = true }) {
@@ -217,6 +230,21 @@ export function checkRoot(root, rules) {
       ...(byName(file) ? [...checkSourceByName(text), ...checkUnsourcedLimits(text)] : []),
     ].map((v) => ({ file: rel(root, file), ...v }));
   });
+  const glossaryPath = 'docs/to-be/glossary.md';
+  const glossaryText = readOrNull(join(root, glossaryPath));
+  const termDups = checkTermDuplicates(glossaryText ?? '').map((v) => ({
+    file: glossaryPath,
+    ...v,
+  }));
+  const terms =
+    glossaryText === null
+      ? []
+      : termTargets(root).flatMap((file) =>
+          checkTermCopies(readFileSync(file, 'utf8'), glossaryText).map((v) => ({
+            file: rel(root, file),
+            ...v,
+          })),
+        );
   const sources = checkSources(ctx.sourcesText).map((v) => ({ file: SOURCES_PATH, ...v }));
   const harness = duplicateTargets(root);
   const dups = checkDuplicates(
@@ -232,7 +260,7 @@ export function checkRoot(root, rules) {
       ...checkMissingPaths(text, { exists, onlySection }),
     ].map((v) => ({ file: rel(root, file), ...v }));
   });
-  return [...perFile, ...sources, ...dups, ...perHarness];
+  return [...perFile, ...sources, ...dups, ...perHarness, ...termDups, ...terms];
 }
 
 // Issue の本文など、標準入力の文章を確認する（写しと § だけの参照は調べない）

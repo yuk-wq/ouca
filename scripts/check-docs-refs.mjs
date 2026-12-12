@@ -574,3 +574,83 @@ export function checkUnsourcedLimits(text) {
   });
   return out;
 }
+
+// ---------- 用語の表の写し ----------
+
+// 表を、見出し行の1列目で種類を決めて読む。kinds は 見出しの1列目 -> 'define'（語の定義）か 'skip'
+// 各行の { cells, line, header } を返す。表の外に出たら、見出し行の読みを忘れる
+function* tableRows(text, kinds) {
+  let kind = null;
+  let header = null;
+  const lines = linesOutsideFences(text);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line === null || !/^\s*\|/.test(line)) {
+      kind = null;
+      header = null;
+      continue;
+    }
+    const cells = splitCells(line);
+    if (kind === null && header === null) {
+      kind = kinds[cells[0]] ?? 'other';
+      header = cells;
+      continue;
+    }
+    if (/^[-:\s|]*$/.test(line)) continue;
+    yield { kind, cells, line: i + 1 };
+  }
+}
+
+// 用語集の定義の行を、語ごとに集める（語 -> [{ line, meaning }]）
+function glossaryTerms(glossaryText) {
+  const terms = new Map();
+  for (const { kind, cells, line } of tableRows(glossaryText, { 言葉: 'define', 用語: 'define' })) {
+    if (kind !== 'define') continue;
+    if (!terms.has(cells[0])) terms.set(cells[0], []);
+    terms.get(cells[0]).push({ line, meaning: cells[1] ?? '' });
+  }
+  return terms;
+}
+
+export function checkTermDuplicates(glossaryText) {
+  const out = [];
+  for (const [word, defs] of glossaryTerms(glossaryText)) {
+    if (defs.length < 2) continue;
+    out.push({
+      line: defs[1].line,
+      rule: 'term-duplicate',
+      message: `用語集で「${word}」を ${defs.map((d) => d.line).join('、')} 行目の${defs.length}行で定義している。1行にまとめる`,
+    });
+  }
+  return out;
+}
+
+// 文書の「## 用語」の節の表の各行が、用語集の語と意味に合うかを調べる
+export function checkTermCopies(text, glossaryText) {
+  const terms = glossaryTerms(glossaryText);
+  const lines = linesOutsideFences(text);
+  // 「## 用語」の節の行だけを残す
+  let inSection = false;
+  const section = lines.map((line) => {
+    const h = line === null ? null : /^##\s+(.*?)\s*$/.exec(line);
+    if (h) inSection = h[1] === '用語';
+    return inSection ? line : null;
+  });
+  const out = [];
+  for (const { kind, cells, line } of tableRows(section.map((l) => l ?? '').join('\n'), {
+    用語: 'define',
+  })) {
+    if (kind !== 'define') continue;
+    const defs = terms.get(cells[0]);
+    if (!defs) {
+      out.push({ line, rule: 'term-copy', message: `用語「${cells[0]}」が用語集にない` });
+    } else if (!defs.some((d) => d.meaning === (cells[1] ?? ''))) {
+      out.push({
+        line,
+        rule: 'term-copy',
+        message: `用語「${cells[0]}」の意味が用語集（${defs[0].line} 行目）と違う。用語集の文をそのまま写す`,
+      });
+    }
+  }
+  return out;
+}
