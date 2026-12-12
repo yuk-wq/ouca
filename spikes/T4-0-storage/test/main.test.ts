@@ -108,7 +108,9 @@ describe('すべての項目を順に押す', () => {
     () => {
       allSteps();
       const logged = new Set(loggedFacts(env).map((f) => f.item));
-      for (const item of FACT_ITEMS) expect(logged.has(item), item).toBe(true);
+      // stoppedAt は止まったときだけ書く
+      for (const item of FACT_ITEMS.filter((i) => i !== 'stoppedAt'))
+        expect(logged.has(item), item).toBe(true);
     },
     SLOW,
   );
@@ -140,6 +142,22 @@ describe('3a、3b 別の実行での読み直し', () => {
       expect(fact(env, 'rereadRestored', 'B', { name: 'Code' })).toBe(true);
       main.t40Summary();
       expect(summaryVerdicts(env).V1).toBe('mismatch');
+    },
+    SLOW,
+  );
+
+  it(
+    '3a は見込み（A、B 列）だけを読み、大きい（C、D 列）のタブを読まない。3b も逆',
+    () => {
+      saveAll();
+      const large = env.tab(TAB2);
+      const expected = env.tab(TAB1);
+      let before = large.readCalls;
+      main.t40RereadExpected();
+      expect(large.readCalls).toBe(before);
+      before = expected.readCalls;
+      main.t40RereadLarge();
+      expect(expected.readCalls).toBe(before);
     },
     SLOW,
   );
@@ -357,6 +375,55 @@ describe('3c キャッシュ', () => {
         }
       }
       expect(putCount).toBeGreaterThan(0);
+    },
+    SLOW,
+  );
+});
+
+describe('3c の時間の上限', () => {
+  /** 指定の鍵を置く処理の中で、時間を 300 秒進める（最初の1回だけ）。 */
+  const advanceOnPut = (match: (key: string) => boolean): string[] => {
+    const putKeys: string[] = [];
+    const original = env.cache.putAll.bind(env.cache);
+    let advanced = false;
+    env.cache.putAll = (values, seconds) => {
+      putKeys.push(...Object.keys(values));
+      original(values, seconds);
+      if (!advanced && Object.keys(values).some(match)) {
+        advanced = true;
+        clock.advance(300_000);
+      }
+    };
+    return putKeys;
+  };
+
+  it(
+    '大きいバンドルの後で止まれば、stoppedAt（values）を残し、値と見込みを置かない',
+    () => {
+      saveAll();
+      const idC = headerId(TAB2);
+      const idA = headerId(TAB1);
+      const putKeys = advanceOnPut((k) => k.includes(`.${idC}.`));
+      main.t40Cache();
+      expect(fact(env, 'stoppedAt', '3c', { name: 'values' })).toBe('time');
+      expect(putKeys.some((k) => k.includes(`.${idC}.`))).toBe(true);
+      expect(putKeys.some((k) => k.startsWith('OUCA_T40.'))).toBe(false);
+      expect(putKeys.some((k) => k.includes(`.${idA}.`))).toBe(false);
+    },
+    SLOW,
+  );
+
+  it(
+    '2つの値の後で止まれば、stoppedAt（bundle）を残し、見込みを置かない',
+    () => {
+      saveAll();
+      const idA = headerId(TAB1);
+      const putKeys = advanceOnPut((k) => k.startsWith('OUCA_T40.'));
+      main.t40Cache();
+      expect(fact(env, 'stoppedAt', '3c', { name: 'bundle' })).toBe('time');
+      expect(fact(env, 'stoppedAt', '3c', { name: 'values' })).toBeUndefined();
+      expect(putKeys.some((k) => k.startsWith('OUCA_T40.'))).toBe(true);
+      expect(putKeys.some((k) => k.includes(`.${idA}.`))).toBe(false);
     },
     SLOW,
   );

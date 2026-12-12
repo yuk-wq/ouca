@@ -633,3 +633,39 @@ describe('IMPACT の押し直しの文が、redo と同じ項目を指す', () =
     expect(mentioned).toEqual([...j.redo].sort());
   });
 });
+
+describe('書いた後に時間で止まった列は、止まる前の読み直しの事実を使わない（DESIGN.md §4）', () => {
+  const stop = (item: string): Fact => ({
+    item: 'stoppedAt',
+    target: item,
+    name: 'reread',
+    value: 'time',
+  });
+  const writeOnly = (col: string): Fact[] =>
+    save(col).filter((f) => f.item === 'rows' || f.item === 'writeError');
+  for (const [col, item] of [
+    ['A', '1a'],
+    ['C', '2a'],
+  ] as const) {
+    it(`${item} を最後まで済ませた後、もう一度押して書いた後に止まれば、V1 は未確定で押し直す項目は ${item}`, () => {
+      const j = pick(judge([...allOk(), ...writeOnly(col), stop(item)]), 'V1');
+      expect(j.verdict).toBe('unsettled');
+      expect(j.redo).toEqual([item]);
+      expect(j.missing).toContain(`matchedCells:${col}`);
+    });
+    it(`${item} を止まらずにもう一度済ませれば、V1 は一致するに戻る`, () => {
+      const f = [...allOk(), ...writeOnly(col), stop(item), ...save(col)];
+      expect(pick(judge(f), 'V1').verdict).toBe('match');
+    });
+  }
+  it('B 列で止まれば V1b が未確定で、押し直す項目は 1b。V1 は変わらない', () => {
+    const js = judge([...allOk(), ...writeOnly('B'), stop('1b')]);
+    expect(pick(js, 'V1b').verdict).toBe('unsettled');
+    expect(pick(js, 'V1b').redo).toEqual(['1b']);
+    expect(pick(js, 'V1').verdict).toBe('match');
+  });
+  it('止まる前の matchedCells が一致しなくても、止まった後は「一致しない」にしない', () => {
+    const f = [...allOk(), ...save('A', { matched: 3 }), ...writeOnly('A'), stop('1a')];
+    expect(pick(judge(f), 'V1').verdict).toBe('unsettled');
+  });
+});

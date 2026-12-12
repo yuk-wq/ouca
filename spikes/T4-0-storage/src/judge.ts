@@ -2,6 +2,7 @@
 
 /** 判定に使う事実の項目。ログに書く項目の名前と同じ。ここにない項目は、判定に使わない補助の記録。 */
 export const FACT_ITEMS = [
+  'stoppedAt', // target: 1a〜2b、name: reread、value: time。その列を書いた後に時間で止まった記録（これより前の読み直しの事実は使わない）
   'rows', // target: 列 A〜D。書いた行数
   'preWriteFormat', // target: 列 B、D。書く前の書式の種類（'@'、'mixed' なら V1b は未確定）
   'writeError', // target: 列。例外の種類。なければ ''
@@ -125,14 +126,22 @@ const IMPACT: Record<string, string> = {
 type Value = Fact['value'];
 type Index = {
   scalar: (item: FactItem, target: string, name?: string) => Value | undefined;
+  /** ログに書いた順の番号（同じ事実は後のもの）。なければ undefined。 */
+  seq: (item: FactItem, target: string, name?: string) => number | undefined;
   runs: (item: FactItem, target: string) => Map<number, Value>;
 };
 
 /** 同じ事実（item、target、name、run が同じ）は、後のものを使う。 */
 function index(facts: Fact[]): Index {
   const map = new Map<string, Value>();
-  for (const f of facts) map.set(`${f.item}|${f.target}|${f.name ?? ''}|${f.run ?? ''}`, f.value);
+  const order = new Map<string, number>();
+  facts.forEach((f, i) => {
+    const k = `${f.item}|${f.target}|${f.name ?? ''}|${f.run ?? ''}`;
+    map.set(k, f.value);
+    order.set(k, i);
+  });
   return {
+    seq: (item, target, name) => order.get(`${item}|${target}|${name ?? ''}|`),
     scalar: (item, target, name) => map.get(`${item}|${target}|${name ?? ''}|`),
     runs: (item, target) => {
       const out = new Map<number, Value>();
@@ -191,20 +200,27 @@ function judgeSave(check: 'V1' | 'V1b', columns: [string, string], idx: Index): 
     const matched = idx.scalar('matchedCells', col);
     const error = idx.scalar('writeError', col);
     if (!isFiniteNumber(rows)) missing.add('rows', col);
-    if (!isFiniteNumber(matched)) missing.add('matchedCells', col);
+    // 書いた後に時間で止まった記録より前の読み直しの事実は、前に済んだ回のものなので使わない
+    const stop = idx.seq('stoppedAt', COLUMN_ITEM[col]!, 'reread');
+    const stale = (item: FactItem, name?: string): boolean => {
+      const at = idx.seq(item, col, name);
+      return stop !== undefined && at !== undefined && at < stop;
+    };
+    if (!isFiniteNumber(matched) || stale('matchedCells')) missing.add('matchedCells', col);
     if (!isString(error)) missing.add('writeError', col);
     writeKnown[col] = isString(error);
     writeErrors[col] = isString(error) && error !== '';
     if (writeErrors[col]) evidence[`writeError.${col}`] = error as string;
     if (isFiniteNumber(rows)) evidence[`rows.${col}`] = rows;
-    if (isFiniteNumber(rows) && isFiniteNumber(matched)) {
+    if (isFiniteNumber(rows) && isFiniteNumber(matched) && !stale('matchedCells')) {
       evidence[`mismatchedCells.${col}`] = rows - matched;
-      if (matched !== rows) mismatched = true;
+      if (matched !== rows && !stale('matchedCells')) mismatched = true;
     }
     for (const name of FILE_NAMES) {
       for (const item of ['fileRestored', 'rereadRestored'] as const) {
         const restored = idx.scalar(item, col, name);
-        if (!isBoolean(restored)) missing.add(item, col, name);
+        if (item === 'fileRestored' && stale('fileRestored', name)) missing.add(item, col, name);
+        else if (!isBoolean(restored)) missing.add(item, col, name);
         else if (!restored) {
           mismatched = true;
           evidence[
