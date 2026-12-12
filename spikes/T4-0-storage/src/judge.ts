@@ -3,6 +3,7 @@
 /** 判定に使う事実の項目。ログに書く項目の名前と同じ。ここにない項目は、判定に使わない補助の記録。 */
 export const FACT_ITEMS = [
   'rows', // target: 列 A〜D。書いた行数
+  'preWriteFormat', // target: 列 B、D。書く前の書式の種類（'@'、'mixed' なら V1b は未確定）
   'writeError', // target: 列。例外の種類。なければ ''
   'matchedCells', // target: 列。一致したセルの数
   'fileRestored', // target: 列、name: ファイル名。書いた実行で元の本文に戻ったか（boolean）
@@ -90,6 +91,8 @@ const IMPACT: Record<string, string> = {
   'V1.mismatch':
     '一致しない行の字数と型から原因を分け、断片の字数（45,000 字）か接頭辞を直す。テンプレートの前に §3 を直し、もう一度検証する',
   'V1.match': 'loader.md §3 のまま',
+  'V1b.unsettled':
+    '`|` だけの確かめにならない。その列の書式を「自動」に戻してから、1b か 2b を押し直す',
   'V1b.cannot-write':
     '書式なしテキストが要る。T4-1 と T4-7 の書く処理で、書く前に書式を設定することを、レビューで必ず確認する（§3.3 のまま）',
   'V1b.mismatch': '同上',
@@ -107,7 +110,7 @@ const IMPACT: Record<string, string> = {
   'V2b.cache-put-unreadable': '同上',
   'V2b.cache-ok': '§3.6 のまま',
   'V3cache.unsettled':
-    'V2 の判定と合わせて、メインのセッションが原因を調べる。シートに触れた回だけなら、キャッシュが期限より先に消えた見込みなので、3 と 4a を押し直す',
+    'V2 の判定と合わせて、メインのセッションが原因を調べる。シートに触れた回だけなら、キャッシュが期限より先に消えた見込みなので、3c と 4a を押し直す',
   'V3cache.slow':
     'お客さんの1回目の通信が3秒を超え得る。T5-1 で前回のメニューを先に出す処理を必須にする。あわせて、ビルドで Code を縮める（minify）かをメインのセッションが決める',
   'V3cache.fast': '§3.6 のまま',
@@ -211,6 +214,15 @@ function judgeSave(check: 'V1' | 'V1b', columns: [string, string], idx: Index): 
       }
     }
   }
+  if (check === 'V1b') {
+    const format = new Missing();
+    for (const col of columns) {
+      const pre = idx.scalar('preWriteFormat', col);
+      if (!isString(pre)) missing.add('preWriteFormat', col);
+      else if (pre === '@' || pre === 'mixed') format.add('preWriteFormat', col);
+    }
+    if (format.names.length > 0) return make(check, 'unsettled', evidence, format);
+  }
   const [first, second] = columns;
   if (check === 'V1' && writeKnown[first] && !writeErrors[first] && writeErrors[second]) {
     return make(check, 'large-only-cannot-write', evidence);
@@ -307,7 +319,6 @@ function judgeTime(
   const r = summarizeRuns(idx, target, target, missing);
   if (r.times.length < MIN_RUNS) missing.add('totalMs', target);
   const evidence: Judgment['evidence'] = { runs: r.times.length };
-  if (r.times.length > 0) evidence.maxMs = Math.max(...r.times);
   evidence[target === 'cache' ? 'sheetTouchedRuns' : 'cacheHitRuns'] = r.wrongSource;
   evidence.evalErrorRuns = r.evalErrors;
   evidence.notEvaluatedRuns = r.notEvaluated;
@@ -318,7 +329,9 @@ function judgeTime(
     missing.redo.add('4a');
     return make(check, 'unsettled', evidence, missing);
   }
-  return make(check, (evidence.maxMs as number) > limit ? 'slow' : 'fast', evidence);
+  const maxMs = Math.max(...r.times);
+  evidence.maxMs = maxMs;
+  return make(check, maxMs > limit ? 'slow' : 'fast', evidence);
 }
 
 function judgeLarge(idx: Index): Judgment {
@@ -335,6 +348,7 @@ function judgeLarge(idx: Index): Judgment {
     evidence[`sheetTouchedRuns.${target}`] =
       from === 'cache' ? r.wrongSource : r.times.length - r.wrongSource;
     evidence[`evalErrorRuns.${target}`] = r.evalErrors;
+    evidence[`notEvaluatedRuns.${target}`] = r.notEvaluated;
   }
   if (missing.names.length > 0) {
     missing.redo.add('3c');

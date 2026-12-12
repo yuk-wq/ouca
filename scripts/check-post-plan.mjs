@@ -36,8 +36,8 @@ export function makePostBodies(count) {
 
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** 封筒の形の問題の一覧（空なら形は合う）。 */
-function envelopeProblems(label, r) {
+/** §7.2 の応答の形の問題の一覧（空なら形は合う）。 */
+function responseShapeProblems(label, r) {
   if (!isObject(r)) return [`${label}: 応答がオブジェクトでない`];
   const p = [];
   if (r.ok !== false) p.push(`${label}: ok が false でない`);
@@ -62,7 +62,7 @@ export function judgeScene(scene, entries) {
     if (!entries.some((e) => e.label === label)) problems.push(`${label}: 応答がない`);
   }
   for (const { label, response } of entries) {
-    problems.push(...envelopeProblems(label, response));
+    problems.push(...responseShapeProblems(label, response));
     if (!isObject(response)) continue;
     if (scene === 'before-setup') {
       if (response.code !== 'NOT_SET_UP') problems.push(`${label}: code が NOT_SET_UP でない`);
@@ -90,8 +90,8 @@ export function summarizeTimes(times) {
 /** V4 の判定。addedMs = max(0, pad3000MedianMs - min(base1MedianMs, base2MedianMs)) + v3CacheMaxMs。250 以下は 'keep'、超えれば 'over'。数でない値は理由を含む例外。 */
 export function judgeLoaderSize(input) {
   for (const key of ['base1MedianMs', 'base2MedianMs', 'pad3000MedianMs', 'v3CacheMaxMs']) {
-    if (typeof input?.[key] !== 'number' || !Number.isFinite(input[key])) {
-      throw new Error(`${key} は有限の数で指定する`);
+    if (typeof input?.[key] !== 'number' || !Number.isFinite(input[key]) || input[key] < 0) {
+      throw new Error(`${key} は 0 以上の有限の数で指定する`);
     }
   }
   const base = Math.min(input.base1MedianMs, input.base2MedianMs);

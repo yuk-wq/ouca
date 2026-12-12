@@ -28,11 +28,12 @@ Issue #70。設計は `DESIGN.md`、ローダーの仕様は `docs/to-be/spec/lo
 5. 「3a. 別の実行での読み直し（見込み）」を押す。A 列と B 列の全ファイルを、キャッシュを使わずに読み直す
 6. 「3b. 別の実行での読み直し（大きい）」を押す。C 列と D 列の全ファイルを、キャッシュを使わずに読み直す
 7. 「3c. キャッシュ」を押す。見込み（A 列）と大きい（C 列）のバンドルと、30,000 字の値2つをキャッシュに置いて読む
-8. 「4a. 読む時間（見込み）」を押す。キャッシュから5回、シートから5回測る。3c の後に押す（キャッシュから測る前に、同じ鍵を読まないため）
+8. 「4a. 読む時間（見込み）」を押す。キャッシュから5回、シートから5回測る。3c の後に押す（キャッシュに置いてあるようにするため）
 9. 「4b. 読む時間（大きい）」を押す
 10. 「5. まとめを作る」を押す。タブ「T4-0 まとめ」ができる
 
 - 各項目は 6 分以内に終わる作りにしてある。操作の始まりから 270 秒を超えたら、次の段に進まず、タブ「T4-0 ログ」に項目 `stoppedAt` の行を残して止まる。その行の対象と名前を控え、同じ項目を押し直す。同じ項目が2回続けて止まったときは、押し直さずに、その行を Issue #70 のコメントに貼る（読み書きに数分かかること自体が結果なので、メインのセッションが判断する）
+- 1a〜2b で時間の上限のエラーが出るか、`stoppedAt` が残ったら、もう一度押す。2回続いたら、その行を Issue #70 のコメントに貼る
 - 押し直してよい。同じ事実が複数あるときは、後に書いたものを使う
 - 項目の途中で例外が出たときは、メッセージに例外の種類が出る。ログに項目 `operationError` の行が残る。種類を控える
 - 書いた列の見出しがなくて続けられなかったときは、ログに項目 `noHeader` の行が残る。その列を書く項目（1a〜2b）を先に押す
@@ -53,7 +54,8 @@ Issue #70。設計は `DESIGN.md`、ローダーの仕様は `docs/to-be/spec/lo
 | `totalMs`、`readFrom`、`evalError`、`evaluated`。対象が `cache`、`sheet` | 4a |
 | 同上。対象が `cacheLarge`、`sheetLarge` | 4b |
 
-- V3 のキャッシュからの行は、5回に満たないか、シートに触れた回、評価が例外になった回、評価しなかった回があると「未確定」になる。このときは 3c と 4a を押し直す（キャッシュが期限より先に消えたことが多い）
+- V3 のキャッシュからの行は、5回に満たないか、シートに触れた回、評価が例外になった回、評価しなかった回があると「未確定」になる。このときは 3c と 4a を押し直す（キャッシュが期限より先に消えたことが多い）。3c と 4a を2回押し直しても未確定なら、4a だけをもう一度押す。それでも変わらなければ、その行を Issue #70 に貼る
+- V1b の行は、B 列か D 列の書く前の書式（`preWriteFormat`）が `@` か `mixed`、または記録がないと「未確定」になる。その列の書式を「自動」に戻してから、1b（B 列）か 2b（D 列）を押し直す
 - V3 のシートからの行は、シートに触れなかった回があると「未確定」になる。4a を押し直しても変わらなければ、メインのセッションに伝える
 
 ### 控えるもの
@@ -61,8 +63,8 @@ Issue #70。設計は `DESIGN.md`、ローダーの仕様は `docs/to-be/spec/lo
 1. タブ「T4-0 まとめ」の全部の行（確認、判定、根拠、足りない事実、押し直す項目、設計への影響）をコピーして、Issue #70 のコメントに貼る
    - 判定が `unsettled`（未確定）の行があれば、上の表のとおり押し直す
 2. タブ「T4-0 ログ」のうち、次の項目の行を貼る（本文は入っていない）
-   - `writeError`、`rows`、`maxCellChars`、`preWriteFormat`、`matchedCells`、`firstMismatchRow`、`firstMismatchLengthDiff`、`firstMismatchType`、`rereadError`、`cachePutError`、`readError`、`evalError`、`stoppedAt`、`noHeader`、`operationError`
-3. V3 の `maxMs`（見込みのキャッシュから）を、まとめの「V3cache の行の根拠」から控える。ローダーの確認の V4 で使う。V3b の `maxMs.cacheLarge` と `maxMs.sheetLarge` も控える
+   - `writeError`、`rows`、`maxCellChars`、`preWriteFormat`、`matchedCells`、`firstMismatchRow`、`firstMismatchLengthDiff`、`firstMismatchType`、`rereadError`、`writeMs`、`readMs`、`cachePutMs`、`cacheGetMs`、`cachePutError`、`readError`、`evalError`、`stoppedAt`、`noHeader`、`operationError`
+3. V3 の `maxMs`（見込みのキャッシュから）を、まとめの「V3cache の行の根拠」から控える。判定が「速い」か「遅い」のときだけ、ローダーの確認の V4 で使う（未確定の行には `maxMs` が出ない）。V3b の `maxMs.cacheLarge` と `maxMs.sheetLarge` も控える
 
 判定ごとの設計への影響は、`DESIGN.md` §5 の判定の表のとおり。メインのセッションが仕様に反映する。
 
@@ -93,7 +95,7 @@ Issue #70。設計は `DESIGN.md`、ローダーの仕様は `docs/to-be/spec/lo
 8. 1 と同じコマンドをもう一度実行し、`median=` の値を控える（付けないもの2回目。通信の揺れを見るため）。出力の1行も Issue に貼る
 9. V4 の判定を出す。`npm run check:post -- --judge-size=<付けないもの1回目>,<付けないもの2回目>,<3000 のもの>,<V3 キャッシュからの maxMs>` を実行する
    - 付けないもの1回目は 1、2回目は 8、3000 のものは 5 の `median=` の値
-   - V3 キャッシュからの maxMs は、「保存の検証」のまとめの、V3cache の行の根拠の `maxMs` の値
+   - V3 キャッシュからの maxMs は、「保存の検証」のまとめの、V3cache の行の根拠の `maxMs` の値（判定が「速い」か「遅い」のときだけ使う）
    - 差は、3000 のものから、付けないもの2つの小さいほうを引いて出す（負なら 0）
    - `verdict=keep` なら今の方式のまま、`verdict=over` なら超えている。出力を貼る
 10. 手順 1、3、5、8 のどれかで `pass=false`（「問題:」の行が出る）になったときは、その回の `median=` を使わない。原因を Issue に書き、そのコマンドをやり直す

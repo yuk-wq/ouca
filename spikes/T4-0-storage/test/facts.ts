@@ -86,6 +86,8 @@ export const allOk = (): Fact[] => [
   ...save('B'),
   ...save('C'),
   ...save('D'),
+  { item: 'preWriteFormat', target: 'B', value: 'General' },
+  { item: 'preWriteFormat', target: 'D', value: 'General' },
   ...cache(),
   ...times('cache', five(10)),
   ...times('sheet', five(10)),

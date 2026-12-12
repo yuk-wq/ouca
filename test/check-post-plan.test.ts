@@ -1,4 +1,6 @@
 // check:post の補助の純粋関数のテスト（docs/to-be/spec/loader.md §7.2、§10.3 の V4、V7）。
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   formatLine,
@@ -124,7 +126,7 @@ describe('judgeScene 初期のコードで動く', () => {
   });
 });
 
-describe('judgeScene 封筒の形', () => {
+describe('judgeScene §7.2 の応答の形', () => {
   const bad: [string, unknown][] = [
     ['ok が true', { ok: true, systemVersion: '1.0.0', code: 'FAILED', detail: 'x' }],
     ['code が4つにない', rej('OTHER', '1.0.0')],
@@ -247,5 +249,32 @@ describe('judgeLoaderSize（loader.md §10.3 の V4）', () => {
         expect(() => judgeLoaderSize(input({ [key]: bad }))).toThrow(new RegExp(key));
       });
     }
+    it(`${key} が負の数なら、${key} に触れた理由を含む例外`, () => {
+      expect(() => judgeLoaderSize(input({ [key]: -1 }))).toThrow(new RegExp(key));
+    });
+    it(`${key} が 0 なら受け付ける`, () => {
+      expect(() => judgeLoaderSize(input({ [key]: 0 }))).not.toThrow();
+    });
   }
+});
+
+describe('check:post の --judge-size（コマンドの入口）', () => {
+  const run = (value: string) =>
+    spawnSync(process.execPath, ['scripts/check-post.mjs', `--judge-size=${value}`], {
+      cwd: resolve(import.meta.dirname, '..'),
+      encoding: 'utf8',
+    });
+  it('負の数を含むと受け付けず、判定を出さずに終わる', () => {
+    for (const value of ['-1,100,100,10', '300,-300,400,10', '300,300,-400,10', '300,300,300,-5']) {
+      const r = run(value);
+      expect(r.status, value).not.toBe(0);
+      expect(r.stdout, value).not.toContain('verdict=');
+      expect(r.stderr, value).not.toBe('');
+    }
+  });
+  it('0 以上の数なら判定を出す', () => {
+    const r = run('300,320,400,50');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('verdict=keep');
+  });
 });

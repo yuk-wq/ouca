@@ -32,7 +32,7 @@ const SOFT_LIMIT_MS = 270_000;
 /** キャッシュの検証用の値の字数（loader.md §3.6 の1つの値の字数）。 */
 const CACHE_CHARS = CACHE_CHUNK_CHARS;
 
-/** 列 A〜D と、書く先（DESIGN.md §2）。tabIndex 1 は見込み、2 は大きい。 */
+/** 列 A〜D と、書く先（DESIGN.md §2）。 */
 const COLUMNS = {
   A: { tab: '_T4-0検証1', sheetColumn: 1, slot: 'A', size: 'expected', formatText: true },
   B: { tab: '_T4-0検証1', sheetColumn: 2, slot: 'B', size: 'expected', formatText: false },
@@ -43,6 +43,9 @@ const COLUMNS = {
   { tab: string; sheetColumn: number; slot: Slot; size: VerifySize; formatText: boolean }
 >;
 type ColumnName = keyof typeof COLUMNS;
+
+/** 列を保存する操作の項目（stoppedAt の target）。 */
+const SAVE_ITEM: Record<ColumnName, string> = { A: '1a', B: '1b', C: '2a', D: '2b' };
 
 const NO_CACHE: CacheLike = {
   get: () => null,
@@ -147,6 +150,13 @@ function saveAndVerify(column: ColumnName): void {
     return;
   }
   facts.push({ item: 'writeMs', target: column, value: Date.now() - writeStart });
+  // 書いた直後に記録する。6 分で打ち切られても、書く処理の事実が残る
+  logFacts(facts);
+  facts.length = 0;
+  if (overLimit()) {
+    logFacts([{ item: 'stoppedAt', target: SAVE_ITEM[column], name: 'reread', value: 'time' }]);
+    return;
+  }
 
   const readStart = Date.now();
   const actual = range.getValues();
@@ -244,6 +254,7 @@ function cacheValues(): void {
   };
   for (const [target, value] of Object.entries(values)) {
     const key = `OUCA_T40.${target}`;
+    cache.removeAll([key]);
     let error = '';
     const start = Date.now();
     try {
@@ -303,17 +314,18 @@ function rereadColumns(columns: ColumnName[], operation: '3a' | '3b'): void {
 
 /** 見込みと大きいのバンドルと、30,000 字の2つの値を、ローダーと同じ項目と putAll で置いて読む。 */
 function cacheAll(): void {
-  cacheBundle('A', 'bundle');
-  if (overLimit()) {
-    logFacts([{ item: 'stoppedAt', target: '3c', name: 'bundleLarge', value: 'time' }]);
-    return;
-  }
+  // 多くを置くと先に置いた項目が期限の前に消え得るので、4a で使う見込みを最後に置く
   cacheBundle('C', 'bundleLarge');
   if (overLimit()) {
     logFacts([{ item: 'stoppedAt', target: '3c', name: 'values', value: 'time' }]);
     return;
   }
   cacheValues();
+  if (overLimit()) {
+    logFacts([{ item: 'stoppedAt', target: '3c', name: 'bundle', value: 'time' }]);
+    return;
+  }
+  cacheBundle('A', 'bundle');
 }
 
 export function t40RereadExpected(): void {

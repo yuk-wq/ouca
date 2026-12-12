@@ -1,5 +1,6 @@
 // DESIGN.md §5 の判定の表のテスト。判定の種類と根拠の数値を確認する（設計への影響の文は見ない）。
 import { describe, expect, it } from 'vitest';
+import { factsFromLogRows } from '../src/log';
 import { judge, type Fact, type Judgment, type JudgeCheck } from '../src/judge';
 import { allOk, cache, FILES, five, save, times, without, type CacheOpt } from './facts';
 
@@ -494,5 +495,141 @@ describe('judge の形', () => {
       'V3sheet',
       'V3b',
     ]);
+  });
+});
+
+describe('V3 の未確定では、合計の最大を根拠に出さない', () => {
+  const only = (target: 'cache' | 'sheet', facts: Fact[]): Fact[] => [
+    ...without(allOk(), (x) => x.target === target && x.item !== 'rows'),
+    ...facts,
+  ];
+  const cases: [string, 'cache' | 'sheet', Fact[]][] = [
+    [
+      'シートに触れた回がある',
+      'cache',
+      times('cache', five(10), (r) => (r === 0 ? { readFrom: 'sheet' } : {})),
+    ],
+    [
+      '評価が例外になった回がある',
+      'cache',
+      times('cache', five(10), (r) => (r === 1 ? { evalError: 'Error' } : {})),
+    ],
+    [
+      '評価しなかった回がある',
+      'cache',
+      times('cache', five(10), (r) => (r === 2 ? { evaluated: false } : {})),
+    ],
+    [
+      'シートに触れなかった回がある',
+      'sheet',
+      times('sheet', five(10), (r) => (r === 0 ? { readFrom: 'cache' } : {})),
+    ],
+    [
+      '評価が例外になった回がある',
+      'sheet',
+      times('sheet', five(10), (r) => (r === 1 ? { evalError: 'Error' } : {})),
+    ],
+    [
+      '評価しなかった回がある',
+      'sheet',
+      times('sheet', five(10), (r) => (r === 2 ? { evaluated: false } : {})),
+    ],
+  ];
+  for (const [label, target, facts] of cases) {
+    const check = target === 'cache' ? 'V3cache' : 'V3sheet';
+    it(`${check}: 回が5回あっても、${label}と未確定で、maxMs を出さない`, () => {
+      const j = pick(judge(only(target, facts)), check);
+      expect(j.verdict).toBe('unsettled');
+      expect(Object.keys(j.evidence)).not.toContain('maxMs');
+    });
+  }
+  it('回が5回に満たなくて未確定のときも、maxMs を出さない', () => {
+    const f = only('cache', times('cache', [1, 2, 3]));
+    const j = pick(judge(f), 'V3cache');
+    expect(j.verdict).toBe('unsettled');
+    expect(Object.keys(j.evidence)).not.toContain('maxMs');
+  });
+  it('確定のときは maxMs を出す（上の確かめが、いつも出さないだけで通らないように）', () => {
+    expect(pick(judge(allOk()), 'V3cache').evidence.maxMs).toBe(10);
+    expect(pick(judge(allOk()), 'V3sheet').evidence.maxMs).toBe(10);
+  });
+});
+
+describe('V3b の根拠に、評価しなかった回の数がある', () => {
+  it('cacheLarge と sheetLarge ごとに notEvaluatedRuns を持つ', () => {
+    const f = [
+      ...without(allOk(), (x) => x.target.endsWith('Large')),
+      ...times('cacheLarge', five(10), (r) => (r < 2 ? { evaluated: false } : {})),
+      ...times('sheetLarge', five(10), (r) => (r === 0 ? { evaluated: false } : {})),
+    ];
+    const j = pick(judge(f), 'V3b');
+    expect(j.evidence['notEvaluatedRuns.cacheLarge']).toBe(2);
+    expect(j.evidence['notEvaluatedRuns.sheetLarge']).toBe(1);
+  });
+  it('すべて評価していれば 0', () => {
+    const j = pick(judge(allOk()), 'V3b');
+    expect(j.evidence['notEvaluatedRuns.cacheLarge']).toBe(0);
+    expect(j.evidence['notEvaluatedRuns.sheetLarge']).toBe(0);
+  });
+});
+
+describe('V1b 書く前の書式に書式なしテキストがあれば未確定（DESIGN.md §5）', () => {
+  // preWriteFormat は、ログの行から事実を取り出す関数を通して渡す（本物の流れと同じ）
+  const preWrite = (target: string, value: string): Fact[] =>
+    factsFromLogRows([['', 'preWriteFormat', target, '', '', value]]);
+  const withPre = (target: string, value: string): Fact[] => [
+    ...allOk(),
+    ...preWrite(target, value),
+  ];
+
+  for (const col of ['B', 'D']) {
+    it(`${col} 列の preWriteFormat が @ なら、ほかが一致でも未確定。押し直す項目は ${col === 'B' ? '1b' : '2b'}`, () => {
+      const j = pick(judge(withPre(col, '@')), 'V1b');
+      expect(j.verdict).toBe('unsettled');
+      expect(j.redo).toEqual([col === 'B' ? '1b' : '2b']);
+    });
+  }
+  for (const col of ['B', 'D']) {
+    it(`${col} 列の preWriteFormat が mixed（@ が入っているか見分けられない）でも未確定`, () => {
+      const j = pick(judge(withPre(col, 'mixed')), 'V1b');
+      expect(j.verdict).toBe('unsettled');
+      expect(j.redo).toEqual([col === 'B' ? '1b' : '2b']);
+    });
+    it(`${col} 列の preWriteFormat が欠ければ未確定。押し直す項目は ${col === 'B' ? '1b' : '2b'}`, () => {
+      const j = pick(
+        judge(without(allOk(), (x) => x.item === 'preWriteFormat' && x.target === col)),
+        'V1b',
+      );
+      expect(j.verdict).toBe('unsettled');
+      expect(j.missing).toContain(`preWriteFormat:${col}`);
+      expect(j.redo).toEqual([col === 'B' ? '1b' : '2b']);
+    });
+  }
+  it('書式が @ でなければ（General など）、一致のまま', () => {
+    expect(pick(judge([...withPre('B', 'General'), ...preWrite('D', '0.00')]), 'V1b').verdict).toBe(
+      'match',
+    );
+  });
+  it('書式の未確定は、書けない、一致しないより先に当てはまる（表の上の行から順に）', () => {
+    const bad = [
+      ...without(allOk(), (x) => x.target === 'B' && x.item !== 'preWriteFormat'),
+      ...save('B', { error: E }),
+    ];
+    expect(pick(judge([...bad, ...preWrite('B', '@')]), 'V1b').verdict).toBe('unsettled');
+    expect(pick(judge(bad), 'V1b').verdict).toBe('cannot-write');
+  });
+});
+
+describe('IMPACT の押し直しの文が、redo と同じ項目を指す', () => {
+  const ITEM_TOKEN = /(?<![\w§.])([1-5][abc]?)(?![\w.])/g;
+  it('V3cache の未確定: 文が指す項目の集まりは、redo の項目の集まりと同じ', () => {
+    const f = [
+      ...without(allOk(), (x) => x.target === 'cache'),
+      ...times('cache', five(10), (r) => (r === 0 ? { readFrom: 'sheet' } : {})),
+    ];
+    const j = pick(judge(f), 'V3cache');
+    expect(j.verdict).toBe('unsettled');
+    const mentioned = [...new Set([...j.impact.matchAll(ITEM_TOKEN)].map((m) => m[1]!))].sort();
+    expect(mentioned).toEqual([...j.redo].sort());
   });
 });
