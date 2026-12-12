@@ -1,5 +1,6 @@
 // 文書が書き方の規則と用語集に沿っているかを確認する（npm run check:docs）。
 // checkText は純粋関数。ファイルを読んで結果を出す部分は、その下に分けてある。
+import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -214,20 +215,45 @@ export function checkRoot(root, rules) {
 }
 
 // Issue の本文など、標準入力の文章を確認する（写しと § だけの参照は調べない）
-export function checkStdin(text, root, rules) {
+export function checkStdin(text, root, rules, label = '(標準入力)') {
   return [
     ...checkText(text, { kind: 'joutai', rules }),
     ...checkRefs(text, refContext(root), false),
-  ].map((v) => ({ file: '(標準入力)', ...v }));
+  ].map((v) => ({ file: label, ...v }));
+}
+
+// 引数の Issue の番号を読む。数（1 以上の整数）でないものがあれば error に理由を入れる
+export function parseIssueNumbers(args) {
+  const numbers = [];
+  for (const a of args) {
+    if (!/^[1-9]\d*$/.test(a)) {
+      return { numbers: [], error: `Issue の番号は数で書く: 「${a === '' ? '（空）' : a}」` };
+    }
+    if (!numbers.includes(+a)) numbers.push(+a);
+  }
+  return { numbers, error: null };
+}
+
+function fetchIssue(number) {
+  return new Promise((done, fail) => {
+    execFile(
+      'gh',
+      ['api', `repos/yuk-wq/ouca/issues/${number}`, '--jq', '"# "+.title+"\\n\\n"+.body'],
+      { maxBuffer: 16 * 1024 * 1024 },
+      (err, stdout, stderr) =>
+        err ? fail(new Error((stderr || err.message).trim().split('\n')[0])) : done(stdout),
+    );
+  });
 }
 
 const USAGE = [
   '使い方',
   '  文書の確認: npm run check:docs（--root <フォルダ> で対象のフォルダを変える）',
-  '  Issue の本文の確認: gh issue view <番号> --repo yuk-wq/ouca --json title,body --jq \'"# "+.title+"\\n\\n"+.body\' | npm run check:issue',
+  '  Issue の本文の確認: npm run check:issue -- <番号>...（gh api で本文を取る）',
+  '  標準入力の文章の確認: <文章を出すコマンド> | npm run check:issue',
 ].join('\n');
 
-function main() {
+async function main() {
   const args = process.argv.slice(2);
   if (process.env.npm_config_stdin) {
     console.error(
@@ -236,11 +262,15 @@ function main() {
     process.exit(2);
   }
   const i = args.indexOf('--root');
-  const unknown = args.filter(
-    (a, k) => a !== '--stdin' && a !== '--root' && args[k - 1] !== '--root',
-  );
+  const rest = args.filter((a, k) => a !== '--stdin' && a !== '--root' && args[k - 1] !== '--root');
+  const unknown = args.includes('--stdin') ? rest.filter((a) => a.startsWith('--')) : rest;
   if (unknown.length > 0) {
     console.error(`知らない引数: ${unknown.join(' ')}\n${USAGE}`);
+    process.exit(2);
+  }
+  const issues = args.includes('--stdin') ? parseIssueNumbers(rest) : { numbers: [], error: null };
+  if (issues.error) {
+    console.error(`${issues.error}\n${USAGE}`);
     process.exit(2);
   }
   const here = fileURLToPath(new URL('.', import.meta.url));
@@ -251,7 +281,19 @@ function main() {
   const rules = JSON.parse(readFileSync(join(here, 'doc-rules.json'), 'utf8'));
   const root = resolve(i >= 0 ? args[i + 1] : join(here, '..'));
   let violations;
-  if (args.includes('--stdin')) {
+  if (issues.numbers.length > 0) {
+    violations = [];
+    for (const n of issues.numbers) {
+      let body;
+      try {
+        body = await fetchIssue(n);
+      } catch (e) {
+        console.error(`Issue #${n} を取得できない（${e.message}）`);
+        process.exit(2);
+      }
+      violations.push(...checkStdin(body, root, rules, `(Issue #${n})`));
+    }
+  } else if (args.includes('--stdin')) {
     violations = checkStdin(readFileSync(0, 'utf8'), root, rules);
   } else {
     violations = checkRoot(root, rules);
@@ -274,4 +316,4 @@ function main() {
   console.log('違反なし');
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

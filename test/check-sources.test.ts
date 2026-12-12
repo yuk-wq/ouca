@@ -3,6 +3,7 @@ import {
   containsQuote,
   extractText,
   formatResult,
+  judgeQuote,
   // @ts-expect-error .mjs には型がない
 } from '../scripts/check-sources.mjs';
 
@@ -51,5 +52,18 @@ describe('出力の行', () => {
     expect(formatResult('a', { status: 'error', reason: 'timeout' })).toBe(
       'a 取得できない（timeout）',
     );
+  });
+});
+
+describe('シナリオ: 原文に当たる文が見つからない主張は、資料にあるとして書かない', () => {
+  const page = 'The maximum size of a value is 100KB.';
+  it('原文がページの本文にあれば OK', () => {
+    expect(judgeQuote(page, 'maximum size of a value')).toEqual({ status: 'ok' });
+  });
+  it('原文がページの本文になければ、その行を OK にしない', () => {
+    expect(judgeQuote(page, 'maximum size of a value is 1MB')).toEqual({ status: 'missing' });
+  });
+  it('原文が空なら OK にしない', () => {
+    expect(judgeQuote(page, '')).toEqual({ status: 'missing' });
   });
 });

@@ -47,6 +47,11 @@ export function containsQuote(pageText, quote) {
   return q !== '' && squash(pageText).includes(q);
 }
 
+// ページの本文に原文があれば ok、なければ missing
+export function judgeQuote(pageText, quote) {
+  return { status: containsQuote(pageText, quote) ? 'ok' : 'missing' };
+}
+
 export function formatResult(id, result) {
   if (result.status === 'ok') return `${id} OK`;
   if (result.status === 'missing') return `${id} 原文が見つからない`;
@@ -95,7 +100,7 @@ async function main() {
     const page = await pageOf(r.url);
     const result = page.error
       ? { status: 'error', reason: page.error }
-      : { status: containsQuote(page.text, r.quote) ? 'ok' : 'missing' };
+      : judgeQuote(page.text, r.quote);
     if (result.status !== 'ok') failed = true;
     console.log(formatResult(r.id, result));
   }
