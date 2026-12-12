@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 // ローダーのテストが共有する補助。偽物の本体は test/fakes/gas.ts。
 import type { Gas } from './gas';
-import { makeBundle, moduleSource } from './gas';
+import { ACTIVE_BUNDLE_PROPERTY, SPREADSHEET_ID_PROPERTY, makeBundle, moduleSource } from './gas';
 
 /** テストの稼働中のシステムのバージョン */
 export const V = '1.0.0';
@@ -75,3 +75,42 @@ export const MENU_FUNCTIONS = [
   'menuExport_',
   'menuSetup_',
 ] as const;
+
+/**
+ * 初期設定を済ませた状態（setUpWith の後）から、原因を1つだけ外す一覧（docs/to-be/spec/loader.md §7）。
+ * notSetUp が false の行は対照（何も外さない）。その行が NOT_SET_UP にならないことを確かめて、
+ * 全部の行が別の理由で通っていないことを見分ける。Web アプリの経路と adminCall、adminUpload は全部の原因で NOT_SET_UP になる。
+ */
+export const SETUP_STATES: { name: string; apply: (gas: Gas) => void; notSetUp: boolean }[] = [
+  {
+    name: '保存した ID がない',
+    apply: (gas) => gas.deleteProperty(SPREADSHEET_ID_PROPERTY),
+    notSetUp: true,
+  },
+  {
+    name: 'openById が例外',
+    apply: (gas) => {
+      gas.config.openable = false;
+    },
+    notSetUp: true,
+  },
+  {
+    name: 'openById が null',
+    apply: (gas) => {
+      gas.config.openable = 'null';
+    },
+    notSetUp: true,
+  },
+  { name: '稼働バンドルの指定がない', apply: (gas) => gas.setPointer(null), notSetUp: true },
+  {
+    name: '稼働バンドルの指定が JSON として読めない',
+    apply: (gas) => gas.setProperty(ACTIVE_BUNDLE_PROPERTY, '{not json'),
+    notSetUp: true,
+  },
+  {
+    name: '稼働バンドルの指定の保存場所が A、B でない',
+    apply: (gas) => gas.setProperty(ACTIVE_BUNDLE_PROPERTY, '{"slot":"C","id":"id-a","prev":null}'),
+    notSetUp: true,
+  },
+  { name: '原因を外さない（対照）', apply: () => undefined, notSetUp: false },
+];

@@ -7,7 +7,12 @@ import {
   rawModuleSource,
   type Gas,
 } from '../../test/fakes/gas';
-import { AUTH_FAILURES, MENU_FUNCTIONS, setUpWith } from '../../test/fakes/loader-helpers';
+import {
+  AUTH_FAILURES,
+  MENU_FUNCTIONS,
+  SETUP_STATES,
+  setUpWith,
+} from '../../test/fakes/loader-helpers';
 import * as loader from './main';
 import { LOADER_TEXTS } from './texts';
 
@@ -16,6 +21,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** メニューは稼働バンドルの指定だけで判断する（保存した ID と openById は見ない）。 */
+const MENU_STATES = SETUP_STATES.filter(
+  (x) => !x.notSetUp || x.name.startsWith('稼働バンドルの指定'),
+);
 const run = (name: (typeof MENU_FUNCTIONS)[number]) => loader[name]();
 const source = (gas: Gas) => gas.globals.SpreadsheetApp.getActive();
 
@@ -109,12 +118,15 @@ describe('D16 onOpen のメニューの項目', () => {
     expect(labels(gas)).toEqual(['初期設定:menuSetup_']);
   });
 
-  it('D16 稼働バンドルの指定の形が違うときも「初期設定」だけ', () => {
-    const gas = installGas();
-    gas.setProperty('OUCA_L_ACTIVE_BUNDLE', '{"slot":"C"}');
-    open(gas);
-    expect(labels(gas)).toEqual(['初期設定:menuSetup_']);
-  });
+  for (const { name, apply, notSetUp } of MENU_STATES) {
+    it(`D16 初期設定が済んだ状態から、${name}と、${notSetUp ? '「初期設定」だけ' : '4つの項目、区切り、「初期設定」が並ぶ'}`, () => {
+      const gas = installGas();
+      setUpWith(gas);
+      apply(gas);
+      open(gas);
+      expect(labels(gas)).toEqual(notSetUp ? ['初期設定:menuSetup_'] : FULL);
+    });
+  }
 
   it('D16 あるときは、4つの項目、区切り、「初期設定」の順で、各項目が入口の関数を指す', () => {
     const gas = installGas();
@@ -167,15 +179,25 @@ describe('D16 onOpen のメニューの項目', () => {
 });
 
 describe('D17 メニュー OUCA の操作', () => {
-  it('D17 認証が通り、稼働バンドルの指定がないとき、「初期設定」以外の4つは「初期設定が済んでいない」のダイアログ', () => {
-    for (const fn of MENU_FUNCTIONS.filter((f) => f !== 'menuSetup_')) {
-      vi.unstubAllGlobals();
-      const gas = installGas();
-      expect(() => run(fn), fn).not.toThrow();
-      expect(gas.alerts, fn).toEqual([LOADER_TEXTS.menuNotSetUp]);
-      expect(gas.hook.evals).toBe(0);
-    }
-  });
+  const fourOps = MENU_FUNCTIONS.filter((f) => f !== 'menuSetup_');
+  for (const { name, apply, notSetUp } of MENU_STATES) {
+    it(`D17 認証が通り、初期設定が済んだ状態から、${name}と、「初期設定」以外の4つは${notSetUp ? '「初期設定が済んでいない」のダイアログ。モジュールを評価しない' : '「初期設定が済んでいない」のダイアログを出さない'}`, () => {
+      for (const fn of fourOps) {
+        vi.unstubAllGlobals();
+        const gas = installGas();
+        setUpWith(gas);
+        gas.resetRecords();
+        apply(gas);
+        expect(() => run(fn), fn).not.toThrow();
+        if (notSetUp) {
+          expect(gas.alerts, fn).toEqual([LOADER_TEXTS.menuNotSetUp]);
+          expect(gas.hook.evals, fn).toBe(0);
+        } else {
+          expect(gas.alerts, fn).not.toContain(LOADER_TEXTS.menuNotSetUp);
+        }
+      }
+    });
+  }
 
   it('D17 menuPublish_ は menu(ctx, "publish")、menuExport_ は menu(ctx, "export") を呼ぶ。ctx.spreadsheet は getActive() のもの', () => {
     const gas = installGas();

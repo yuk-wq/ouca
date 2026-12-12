@@ -23,7 +23,7 @@
 //   gas.removeCodeTab()              _コード タブを消す
 //   gas.cacheRemove(key)             キャッシュの項目を消す（期限より先に消える本物を再現）
 //   gas.setProperty(key, value) / gas.deleteProperty(key)
-//   gas.config.*                     呼ぶたびに読む設定（active、effective、所有アカウント、getActive、openById、例外にする呼び出し、ロック、トリガーの ID）
+//   gas.config.*                     呼ぶたびに読む設定（active、effective、所有アカウント、getActive、openById（openable: true は開ける、false は例外、'null' は null を返す）、例外にする呼び出し、ロック、トリガーの ID）
 //     例外にする呼び出し: getProperties、getSheetByName、範囲の特定の列（rangeThrowsColumn）、CacheService.getScriptCache、cache の get、getAll、put、putAll
 //
 // 記録（gas.resetRecords() で空にする）
@@ -66,8 +66,8 @@ type Config = {
   owner: string | null;
   /** getActive() がスプレッドシートを返すか（Web アプリの中では null になり得る） */
   hasActive: boolean;
-  /** openById が開けるか */
-  openable: boolean;
+  /** openById の結果。true は開ける、false は例外、'null' は例外の代わりに null を返す（本物がどちらかは未確認なので、どちらでも動くことを確かめる） */
+  openable: boolean | 'null';
   getPropertiesThrows: boolean;
   /** getSheetByName が例外になるか（シートを読む処理の失敗） */
   getSheetByNameThrows: boolean;
@@ -267,6 +267,7 @@ export function installGas(options: GasOptions = {}) {
   const SpreadsheetApp = {
     openById(id: string) {
       openedIds.push(id);
+      if (config.openable === 'null') return null;
       if (!config.openable || id !== spreadsheetId) {
         throw gasException(
           `Unexpected error while getting the method or property openById on object SpreadsheetApp.`,

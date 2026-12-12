@@ -11,6 +11,7 @@ import {
 import {
   AUTH_FAILURES,
   FULL_MODULE,
+  SETUP_STATES,
   V,
   adminJson,
   parse,
@@ -218,21 +219,30 @@ describe('D13 adminCall の順序', () => {
     expect(gas.openedIds).toEqual([]);
   });
 
-  it('D13(b) active と effective が同じで、保存した ID がなければ NOT_SET_UP', () => {
-    installGas({ savedId: false });
-    expect(adminCall(adminJson('getHome'))).toMatchObject({ ok: false, code: 'NOT_SET_UP' });
-    expect(adminCall(adminJson('getSystemVersion', {}, null))).toMatchObject({
-      code: 'NOT_SET_UP',
+  for (const { name, apply, notSetUp } of SETUP_STATES) {
+    it(`D13(b)(d) D15 初期設定が済んだ状態から、${name}と、${notSetUp ? 'adminCall、adminUpload とも NOT_SET_UP。シートに触れず、モジュールを評価しない' : 'adminCall、adminUpload とも NOT_SET_UP にならない'}`, () => {
+      const gas = installGas();
+      setUpWith(gas);
+      gas.resetRecords();
+      apply(gas);
+      const results = [
+        adminCall(adminJson('getHome')),
+        adminCall(adminJson('getSystemVersion', {}, null)),
+        adminUpload(form('uploadPhoto')),
+      ];
+      for (const result of results) {
+        if (notSetUp) expect(result).toMatchObject({ ok: false, code: 'NOT_SET_UP' });
+        else expect(result).not.toMatchObject({ code: 'NOT_SET_UP' });
+      }
+      if (notSetUp) {
+        expect(gas.sheetTouches).toEqual([]);
+        expect(gas.hook.evals).toBe(0);
+      } else {
+        expect(results[0]).toMatchObject({ ok: true });
+        expect(results[2]).toMatchObject({ ok: true });
+      }
     });
-  });
-
-  it('D13(b) ID はあっても openById が例外なら NOT_SET_UP。シートに触れない', () => {
-    const gas = installGas({ openable: false });
-    const result = adminCall(adminJson('getHome'));
-    expect(result).toMatchObject({ code: 'NOT_SET_UP' });
-    expect(gas.openedIds).toEqual([gas.spreadsheetId]);
-    expect(gas.sheetTouches).toEqual([]);
-  });
+  }
 
   it('D13(c) 開けたが所有アカウントと違えば NOT_OWNER（NOT_SET_UP より認証が先）', () => {
     const gas = installGas({
@@ -242,17 +252,6 @@ describe('D13 adminCall の順序', () => {
     expect(adminCall(adminJson('getHome'))).toMatchObject({ code: 'NOT_OWNER' });
     // 稼働バンドルの指定がなくても NOT_SET_UP を返さない
     expect(gas.sheetTouches).toEqual([]);
-  });
-
-  it('D13(d) 認証が通り、稼働バンドルの指定がなければ NOT_SET_UP', () => {
-    installGas();
-    expect(adminCall(adminJson('getHome'))).toMatchObject({ code: 'NOT_SET_UP' });
-  });
-
-  it('D13(d) 稼働バンドルの指定が壊れていても NOT_SET_UP', () => {
-    const gas = installGas();
-    gas.setProperty('OUCA_L_ACTIVE_BUNDLE', '{not json');
-    expect(adminCall(adminJson('getHome'))).toMatchObject({ code: 'NOT_SET_UP' });
   });
 
   describe('D13(e) モジュールの操作の形', () => {
@@ -589,19 +588,9 @@ describe('D15 adminUpload', () => {
     expect(gas.hook.evals).toBe(0);
   });
 
-  it('D15 認証と NOT_SET_UP は adminCall と同じ順', () => {
+  it('D15 認証は NOT_SET_UP より先（adminCall と同じ順）。保存した ID がなくても、active が空なら NOT_OWNER', () => {
     installGas({ savedId: false, activeEmail: '' });
     expect(adminUpload(form('uploadPhoto'))).toMatchObject({ code: 'NOT_OWNER' });
-    vi.unstubAllGlobals();
-    const gas = installGas({ savedId: false });
-    expect(adminUpload(form('uploadPhoto'))).toMatchObject({ code: 'NOT_SET_UP' });
-    expect(gas.sheetTouches).toEqual([]);
-    vi.unstubAllGlobals();
-    installGas({ openable: false });
-    expect(adminUpload(form('uploadPhoto'))).toMatchObject({ code: 'NOT_SET_UP' });
-    vi.unstubAllGlobals();
-    installGas();
-    expect(adminUpload(form('uploadPhoto'))).toMatchObject({ code: 'NOT_SET_UP' });
   });
 
   it('D15 upload が例外、評価が例外のときは FAILED（例外を投げない、@ を含まない）', () => {

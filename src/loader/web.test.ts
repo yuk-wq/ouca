@@ -9,7 +9,14 @@ import {
   rawModuleSource,
   type Gas,
 } from '../../test/fakes/gas';
-import { FULL_MODULE, V, parse, parseOutput, setUpWith } from '../../test/fakes/loader-helpers';
+import {
+  FULL_MODULE,
+  SETUP_STATES,
+  V,
+  parse,
+  parseOutput,
+  setUpWith,
+} from '../../test/fakes/loader-helpers';
 import * as loader from './main';
 import { LOADER_TEXTS } from './texts';
 
@@ -27,20 +34,23 @@ const doGet = (e?: unknown) => loader.doGet(e) as Page;
 const post = (body: unknown) => parseOutput(loader.doPost(postEvent(body)));
 
 describe('D10 doGet', () => {
-  const notSetUp: [string, () => Gas][] = [
-    ['保存した ID がない', () => installGas({ savedId: false })],
-    ['openById が例外', () => installGas({ openable: false })],
-    ['稼働バンドルの指定がない', () => installGas()],
-  ];
-  for (const [name, make] of notSetUp) {
-    it(`D10 ${name}ときは、「初期設定が済んでいない」固定の文のページを返し、シートに触れない`, () => {
-      const gas = make();
+  for (const { name, apply, notSetUp } of SETUP_STATES) {
+    it(`D10 初期設定が済んだ状態から、${name}と、${notSetUp ? '「初期設定が済んでいない」固定の文のページを返し、シートに触れない' : '「初期設定が済んでいない」にならず、モジュールの doGet に渡る'}`, () => {
+      const gas = installGas();
+      setUpWith(gas);
+      gas.resetRecords();
+      apply(gas);
       const page = doGet({});
-      expect(page.getContent()).toContain(LOADER_TEXTS.pageNotSetUp);
-      expect(page.getTitle()).toBe('OUCA');
-      expect(page.xFrameModes.at(-1)).toBe(gas.globals.HtmlService.XFrameOptionsMode.DEFAULT);
-      expect(gas.sheetTouches).toEqual([]);
-      expect(gas.hook.evals).toBe(0);
+      if (notSetUp) {
+        expect(page.getContent()).toContain(LOADER_TEXTS.pageNotSetUp);
+        expect(page.getTitle()).toBe('OUCA');
+        expect(page.xFrameModes.at(-1)).toBe(gas.globals.HtmlService.XFrameOptionsMode.DEFAULT);
+        expect(gas.sheetTouches).toEqual([]);
+        expect(gas.hook.evals).toBe(0);
+      } else {
+        expect(page.getContent()).not.toContain(LOADER_TEXTS.pageNotSetUp);
+        expect(page.getContent()).toContain('<p>module</p>');
+      }
     });
   }
 
@@ -201,23 +211,25 @@ describe('D11 doPost', () => {
     });
   }
 
-  const notSetUp: [string, () => Gas][] = [
-    ['保存した ID がない', () => installGas({ savedId: false })],
-    ['openById が例外', () => installGas({ openable: false })],
-    ['稼働バンドルの指定がない', () => installGas()],
-  ];
-  for (const [name, make] of notSetUp) {
-    it(`D11(d) ${name}ときは NOT_SET_UP で systemVersion は null。シートに触れない`, () => {
-      const gas = make();
+  for (const { name, apply, notSetUp } of SETUP_STATES) {
+    it(`D11(d) 初期設定が済んだ状態から、${name}と、${notSetUp ? 'NOT_SET_UP で systemVersion は null。シートに触れない' : 'NOT_SET_UP にならず、モジュールの api の結果を返す'}`, () => {
+      const gas = installGas();
+      setUpWith(gas);
+      gas.resetRecords();
+      apply(gas);
       const result = post({ op: 'getCatalog' });
-      expect(result).toEqual({
-        ok: false,
-        systemVersion: null,
-        code: 'NOT_SET_UP',
-        detail: expect.any(String),
-      });
-      expect(gas.sheetTouches).toEqual([]);
-      expect(gas.hook.evals).toBe(0);
+      if (notSetUp) {
+        expect(result).toEqual({
+          ok: false,
+          systemVersion: null,
+          code: 'NOT_SET_UP',
+          detail: expect.any(String),
+        });
+        expect(gas.sheetTouches).toEqual([]);
+        expect(gas.hook.evals).toBe(0);
+      } else {
+        expect(result).toMatchObject({ ok: true, systemVersion: V });
+      }
     });
   }
 
@@ -364,13 +376,24 @@ describe('D12 予備の経路 getCatalog と placeOrder', () => {
     expect(parse(loader.getCatalog('{"op":"getHome"}'))).toMatchObject({ code: 'BAD_REQUEST' });
   });
 
-  it('D12 初期設定の前は NOT_SET_UP（systemVersion は null）。例外を投げない', () => {
-    installGas();
-    expect(parse(loader.getCatalog())).toMatchObject({
-      ok: false,
-      code: 'NOT_SET_UP',
-      systemVersion: null,
+  for (const { name, apply, notSetUp } of SETUP_STATES) {
+    it(`D12 初期設定が済んだ状態から、${name}と、${notSetUp ? 'getCatalog と placeOrder は NOT_SET_UP（systemVersion は null）。例外を投げず、シートに触れない' : 'getCatalog と placeOrder は NOT_SET_UP にならない'}`, () => {
+      const gas = installGas();
+      setUpWith(gas);
+      gas.resetRecords();
+      apply(gas);
+      const results = [parse(loader.getCatalog()), parse(loader.placeOrder('{"op":"placeOrder"}'))];
+      for (const result of results) {
+        if (notSetUp) {
+          expect(result).toMatchObject({ ok: false, code: 'NOT_SET_UP', systemVersion: null });
+        } else {
+          expect(result).toMatchObject({ ok: true, systemVersion: V });
+        }
+      }
+      if (notSetUp) {
+        expect(gas.sheetTouches).toEqual([]);
+        expect(gas.hook.evals).toBe(0);
+      }
     });
-    expect(parse(loader.placeOrder('{"op":"placeOrder"}'))).toMatchObject({ code: 'NOT_SET_UP' });
-  });
+  }
 });

@@ -38,7 +38,9 @@ describe('admin-api.md §6.5 入口の拒否', () => {
   });
 
   it('E4 所有アカウントが、保存した ID がないスクリプトに getSystemVersion を送ると NOT_SET_UP', () => {
-    installGas({ savedId: false });
+    const gas = installGas();
+    setUpWith(gas);
+    gas.deleteProperty('OUCA_L_SPREADSHEET_ID');
     expect(call(adminJson('getSystemVersion', {}, null))).toMatchObject({ code: 'NOT_SET_UP' });
   });
 
