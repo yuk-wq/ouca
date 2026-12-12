@@ -493,29 +493,29 @@ describe('parseOrder: 読み取り', () => {
 });
 
 describe('シナリオアウトライン: 注文時の検証が、1つの code とお客さん向けの文言を返す', () => {
-  const rows: [string, OrderRequest, Catalog, string][] = [
-    ['受付停止中', makeOrder(), makeCatalog({ accepting: false }), 'CLOSED'],
-    ['名前が空', makeOrder({ name: '' }), catalog, 'INVALID'],
-    ['名前が31字', makeOrder({ name: 'あ'.repeat(31) }), catalog, 'INVALID'],
-    ['備考が501字', makeOrder({ note: 'あ'.repeat(501) }), catalog, 'INVALID'],
-    ['明細が0件', makeOrder({ lines: [] }), catalog, 'INVALID'],
-    ['売り切れの豆を含む', makeOrder({ lines: lines([S, 100]) }), catalog, 'SOLD_OUT'],
+  const rows: [string, string, OrderRequest, Catalog][] = [
+    ['受付停止中', 'CLOSED', makeOrder(), makeCatalog({ accepting: false })],
+    ['名前が空', 'INVALID', makeOrder({ name: '' }), catalog],
+    ['名前が31字', 'INVALID', makeOrder({ name: 'あ'.repeat(31) }), catalog],
+    ['備考が501字', 'INVALID', makeOrder({ note: 'あ'.repeat(501) }), catalog],
+    ['明細が0件', 'INVALID', makeOrder({ lines: [] }), catalog],
+    ['売り切れの豆を含む', 'SOLD_OUT', makeOrder({ lines: lines([S, 100]) }), catalog],
     [
       '種類数が上限を超える',
+      'LIMIT',
       makeOrder({ lines: lines([A, 100], [B, 100], [C, 100], [D, 100]) }),
       catalog,
-      'LIMIT',
     ],
     [
       '合計が上限を超える',
+      'LIMIT',
       makeOrder({ lines: lines([A, 200], [B, 200], [C, 150]) }),
       catalog,
-      'LIMIT',
     ],
-    ['無効な受け取り方法', makeOrder({ delivery: 'お届け' }), catalog, 'INVALID'],
-    ['存在しない豆を含む', makeOrder({ lines: lines(['b0nothing0', 100]) }), catalog, 'INVALID'],
+    ['無効な受け取り方法', 'INVALID', makeOrder({ delivery: 'お届け' }), catalog],
+    ['存在しない豆を含む', 'INVALID', makeOrder({ lines: lines(['b0nothing0', 100]) }), catalog],
   ];
-  it.each(rows)('%s の注文は、code %s と、お客さん向けの文言を返す', (_name, order, cat, code) => {
+  it.each(rows)('%s の注文は、code %s と、お客さん向けの文言を返す', (_name, code, order, cat) => {
     const r = validateOrder(order, cat);
     expect(r.ok).toBe(false);
     if (!r.ok) {

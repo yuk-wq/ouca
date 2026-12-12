@@ -143,6 +143,21 @@ describe('シナリオ: 用語集の中で同じ語を2行で定義すると、�
     const g = glossary + '\n| 使わない語 | 置き換え |\n|---|---|\n| ローダー | 別の語 |\n';
     expect(checkTermDuplicates(g)).toEqual([]);
   });
+  it('コードブロックの中の表は、定義にも重複にも数えない', () => {
+    const g = [
+      glossary,
+      '```',
+      '| 用語 | 意味 |',
+      '|---|---|',
+      '| ローダー | コードブロックの中の説明 |',
+      '| 書き写しの語 | 説明 |',
+      '```',
+      '',
+    ].join('\n');
+    expect(checkTermDuplicates(g)).toEqual([]);
+    expect(copies(doc(['| ローダー | スプレッドシートに紐づくスクリプト |']), g)).toEqual([]);
+    expect(copies(doc(['| 書き写しの語 | 説明 |']), g).map((v) => v.rule)).toEqual(['term-copy']);
+  });
 });
 
 describe('npm run check:docs での対象の文書', () => {
