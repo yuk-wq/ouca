@@ -273,10 +273,15 @@ describe('使わない語', () => {
   });
 });
 
+// 根拠の一覧がない仮のリポジトリは違反になるので、空の表の一覧を置く
+const EMPTY_SOURCES =
+  '## 一覧\n\n| ID | 資料と節 | URL | 取得日 | 原文 | 主張 |\n| --- | --- | --- | --- | --- | --- |\n';
+
 describe('用語集の書き分けの節', () => {
   it('checkRoot は用語集の「書き分けの決まり」の節の語を違反にせず、ほかの節は見る', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
     mkdirSync(join(root, 'docs/to-be'), { recursive: true });
+    writeFileSync(join(root, 'docs/to-be/sources.md'), EMPTY_SOURCES);
     writeFileSync(
       join(root, 'docs/to-be/glossary.md'),
       '## 1. 書き分けの決まり\nOka は使わない\n## 2. 次\nOka\n',
@@ -357,6 +362,8 @@ describe('コマンドの終了コード', () => {
   const make = (body: string) => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
     writeFileSync(join(root, 'README.md'), body);
+    mkdirSync(join(root, 'docs/to-be'), { recursive: true });
+    writeFileSync(join(root, 'docs/to-be/sources.md'), EMPTY_SOURCES);
     return root;
   };
   it('違反がなければ 0 で終わる', () => {

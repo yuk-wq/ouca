@@ -1,8 +1,24 @@
 // 文書が書き方の規則と用語集に沿っているかを確認する（npm run check:docs）。
 // checkText は純粋関数。ファイルを読んで結果を出す部分は、その下に分けてある。
+import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  SOURCES_PATH,
+  SPIKES_PATH,
+  checkCitations,
+  checkDuplicateHeadings,
+  checkDuplicates,
+  checkMissingPaths,
+  checkSourceByName,
+  checkUnsourcedLimits,
+  checkLinks,
+  checkSourceUrls,
+  checkSources,
+  parseSpikes,
+  sourceIds,
+} from './check-docs-refs.mjs';
 
 const DASH = /[—―]/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
@@ -120,6 +136,7 @@ export function collectTargets(root) {
     'work-plan.md',
     'admin-requirements.md',
     'glossary.md',
+    'sources.md',
   ].map((f) => join(toBe, f));
   const files = [
     ...named,
@@ -140,21 +157,124 @@ function optionsFor(file) {
     : {};
 }
 
+function readOrNull(file) {
+  return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') : null;
+}
+
+// 根拠の一覧、spikes.md、参照先の文書を、リポジトリの根から読む
+function refContext(root) {
+  const sourcesText = readOrNull(join(root, SOURCES_PATH));
+  const spikesText = readOrNull(join(root, SPIKES_PATH));
+  return {
+    sourcesText,
+    cite: {
+      spikes: parseSpikes(spikesText ?? ''),
+      sourceIds: sourceIds(sourcesText),
+    },
+    resolve: (path) => {
+      for (const base of ['', 'docs/to-be', 'docs/to-be/spec']) {
+        const text = readOrNull(join(root, base, path));
+        if (text !== null) return text;
+      }
+      return null;
+    },
+  };
+}
+
+// 作業の決まりの写しを調べる文書。この順が正本の順
+function duplicateTargets(root) {
+  return [
+    join(root, 'CLAUDE.md'),
+    join(root, 'docs/to-be/work-plan.md'),
+    ...listMd(join(root, '.claude/agents'), false).sort(),
+    join(root, 'AGENTS.md'),
+    join(root, '.github/pull_request_template.md'),
+    ...listMd(join(root, '.github/ISSUE_TEMPLATE'), false).sort(),
+  ].filter((f) => existsSync(f));
+}
+
+// 根拠と参照の規則。selfRefs は、パスの付かない § を調べるか（標準入力では調べない）。
+// urls は、公式の資料の URL を直接書いていないか（sources.md では調べない）
+function checkRefs(text, ctx, { selfRefs, urls = true }) {
+  return [
+    ...checkCitations(text, ctx.cite),
+    ...(urls ? checkSourceUrls(text) : []),
+    ...checkLinks(text, { resolve: ctx.resolve, self: selfRefs ? text : null }),
+  ];
+}
+
+const rel = (root, f) => relative(root, f).split('\\').join('/');
+
 export function checkRoot(root, rules) {
-  return collectTargets(root).flatMap((file) =>
-    checkText(readFileSync(file, 'utf8'), { kind: 'joutai', rules, ...optionsFor(file) }).map(
-      (v) => ({ file: relative(root, file), ...v }),
-    ),
+  const ctx = refContext(root);
+  const byName = (file) => /^docs\/to-be\/(design\.md|spec\/)/.test(rel(root, file));
+  const perFile = collectTargets(root).flatMap((file) => {
+    const text = readFileSync(file, 'utf8');
+    const isSources = rel(root, file) === SOURCES_PATH;
+    return [
+      ...checkText(text, { kind: 'joutai', rules, ...optionsFor(file) }),
+      ...checkRefs(text, ctx, { selfRefs: true, urls: !isSources }),
+      ...(byName(file) ? [...checkSourceByName(text), ...checkUnsourcedLimits(text)] : []),
+    ].map((v) => ({ file: rel(root, file), ...v }));
+  });
+  const sources = checkSources(ctx.sourcesText).map((v) => ({ file: SOURCES_PATH, ...v }));
+  const harness = duplicateTargets(root);
+  const dups = checkDuplicates(
+    harness.map((f) => ({ file: rel(root, f), text: readFileSync(f, 'utf8') })),
   );
+  const exists = (p) => existsSync(join(root, p));
+  const perHarness = harness.flatMap((file) => {
+    const text = readFileSync(file, 'utf8');
+    // 作業計画の §2 以降には、これから作るファイルの名前が予定として出る
+    const onlySection = rel(root, file) === 'docs/to-be/work-plan.md' ? '1' : undefined;
+    return [
+      ...checkDuplicateHeadings(text),
+      ...checkMissingPaths(text, { exists, onlySection }),
+    ].map((v) => ({ file: rel(root, file), ...v }));
+  });
+  return [...perFile, ...sources, ...dups, ...perHarness];
+}
+
+// Issue の本文など、標準入力の文章を確認する（写しと § だけの参照は調べない）
+export function checkStdin(text, root, rules, label = '(標準入力)') {
+  return [
+    ...checkText(text, { kind: 'joutai', rules }),
+    ...checkRefs(text, refContext(root), { selfRefs: false }),
+  ].map((v) => ({ file: label, ...v }));
+}
+
+// 引数の Issue の番号を読む。数（1 以上の整数）でないものがあれば error に理由を入れる
+export function parseIssueNumbers(args) {
+  const numbers = [];
+  for (const a of args) {
+    if (!/^[1-9]\d*$/.test(a)) {
+      return { numbers: [], error: `Issue の番号は数で書く: 「${a === '' ? '（空）' : a}」` };
+    }
+    if (!numbers.includes(+a)) numbers.push(+a);
+  }
+  return { numbers, error: null };
+}
+
+function fetchIssue(number) {
+  return new Promise((done, fail) => {
+    execFile(
+      'gh',
+      ['api', `repos/yuk-wq/ouca/issues/${number}`, '--jq', '"# "+.title+"\\n\\n"+.body'],
+      { maxBuffer: 16 * 1024 * 1024 },
+      (err, stdout, stderr) =>
+        err ? fail(new Error((stderr || err.message).trim().split('\n')[0])) : done(stdout),
+    );
+  });
 }
 
 const USAGE = [
   '使い方',
   '  文書の確認: npm run check:docs（--root <フォルダ> で対象のフォルダを変える）',
-  '  Issue の本文の確認: gh issue view <番号> --repo yuk-wq/ouca --json title,body --jq \'"# "+.title+"\\n\\n"+.body\' | npm run check:issue',
+  '  Issue の本文の確認: npm run check:issue -- <番号>...（gh api で本文を取る）',
+  '  標準入力の文章の確認: <文章を出すコマンド> | npm run check:issue',
 ].join('\n');
 
-function main() {
+async function main() {
   const args = process.argv.slice(2);
   if (process.env.npm_config_stdin) {
     console.error(
@@ -163,11 +283,15 @@ function main() {
     process.exit(2);
   }
   const i = args.indexOf('--root');
-  const unknown = args.filter(
-    (a, k) => a !== '--stdin' && a !== '--root' && args[k - 1] !== '--root',
-  );
+  const rest = args.filter((a, k) => a !== '--stdin' && a !== '--root' && args[k - 1] !== '--root');
+  const unknown = args.includes('--stdin') ? rest.filter((a) => a.startsWith('--')) : rest;
   if (unknown.length > 0) {
     console.error(`知らない引数: ${unknown.join(' ')}\n${USAGE}`);
+    process.exit(2);
+  }
+  const issues = args.includes('--stdin') ? parseIssueNumbers(rest) : { numbers: [], error: null };
+  if (issues.error) {
+    console.error(`${issues.error}\n${USAGE}`);
     process.exit(2);
   }
   const here = fileURLToPath(new URL('.', import.meta.url));
@@ -176,14 +300,24 @@ function main() {
     process.exit(2);
   }
   const rules = JSON.parse(readFileSync(join(here, 'doc-rules.json'), 'utf8'));
+  const root = resolve(i >= 0 ? args[i + 1] : join(here, '..'));
   let violations;
-  if (args.includes('--stdin')) {
-    violations = checkText(readFileSync(0, 'utf8'), { kind: 'joutai', rules }).map((v) => ({
-      file: '(標準入力)',
-      ...v,
-    }));
+  if (issues.numbers.length > 0) {
+    violations = [];
+    for (const n of issues.numbers) {
+      let body;
+      try {
+        body = await fetchIssue(n);
+      } catch (e) {
+        console.error(`Issue #${n} を取得できない（${e.message}）`);
+        process.exit(2);
+      }
+      violations.push(...checkStdin(body, root, rules, `(Issue #${n})`));
+    }
+  } else if (args.includes('--stdin')) {
+    violations = checkStdin(readFileSync(0, 'utf8'), root, rules);
   } else {
-    violations = checkRoot(resolve(i >= 0 ? args[i + 1] : join(here, '..')), rules);
+    violations = checkRoot(root, rules);
   }
   for (const v of violations) {
     console.log(
@@ -203,4 +337,4 @@ function main() {
   console.log('違反なし');
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

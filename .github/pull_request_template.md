@@ -6,6 +6,10 @@ Closes #
 
 （Issue の目的のうち、この PR で果たすこと。Issue にない事情があれば書く）
 
+## 使う人から見て変わること
+
+（オーナー、お客さん、開発者の誰に、何が変わるか。業務の言葉で書く。使いやすさの課題を後に回したなら、その理由と回す先の Issue）
+
 ## 何を変えたか
 
 -
@@ -14,13 +18,10 @@ Closes #
 
 - 追加・変更したテスト
   -
-- Issue の要件のシナリオとテストの対応
+- Issue の要件のシナリオとテストの対応（`npm run check:trace -- <番号> --markdown` の出力を貼る）
   - シナリオ「…」: `…test.ts` の「…」
 - 実行した結果
-  - [ ] `npm test`
-  - [ ] `npm run build`
-  - [ ] `npm run typecheck`
-  - [ ] `npm run format:check`
+  - [ ] `npm run verify -- --issue <番号>`（型、書式、テスト、ビルド、文書、TODO、シナリオの対応）
   - [ ] PR の CI（GitHub Actions）が通っている
 - 手で確認したこと（テスト用スプレッドシートでの操作など）
   -

@@ -268,7 +268,7 @@ function t16PhotoData(arg) {
 
 function t16ReadBytes_(method, id) {
   if (method === 'driveapp') return DriveApp.getFileById(id).getBlob().getBytes();
-  // TODO(論点): 高度なサービスで中身を読む方法は仮定（alt: 'media'）。実機の結果で決める
+  // 高度なサービスで中身を読む方法（alt: 'media'）は、実機では読めなかった（docs/to-be/spikes.md の T1-6 の D3）。記録のために残す
   return t16ToBytes_(Drive.Files.get(id, { alt: 'media' }));
 }
 

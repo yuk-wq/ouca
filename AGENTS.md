@@ -31,7 +31,7 @@
 5. ブランチを切る。名前と種類は `CLAUDE.md` の決まりに従い、`feat/<渡された Issue の番号>-T7-3-<内容>` の形とする。#42 の番号は使わない。例は `feat/90-T7-3-fruit-icons` である（番号は例）
 6. 依存は `npm ci` で入れる。`npm install` は使わない（`package-lock.json` が変わるため）
 7. `git add` するのは `assets/icons/` の下のファイルだけとする
-8. コミットのメッセージは `CLAUDE.md` の「コミット」の決まり（「種類: 日本語の要約」）に従う。末尾の `Co-Authored-By` の行は付けない（Codex はこの行の対象外とする）
+8. コミットのメッセージは `CLAUDE.md` の「Issue、ブランチ、プルリクエスト」の、コミットの決まり（「種類: 日本語の要約」）に従う。末尾の `Co-Authored-By` の行は付けない（Codex はこの行の対象外とする）
 9. `git push -u origin <ブランチ名>` で push し、`gh pr create --draft` で、既存の `.github/pull_request_template.md` の項目を埋めた Draft PR を作る。本文の1行目の `Closes` には、渡された Issue の番号だけを書く。#42 は書かない
 
 ## 触ってよい場所
@@ -72,13 +72,13 @@
 - ファイル名が「グループ_表示名.svg」で、`_` が半角であること
 - `viewBox="0 0 24 24"` であること
 - `<script>`、`on` で始まる属性、外部を指す `href` と `xlink:href`、`<image>`、`<text>`、`<filter>`、`<style>`、`<foreignObject>` を含まないこと
-- `npm test`、`npm run typecheck`、`npm run format:check` が通ること
+- `npm run verify` が通ること（型、書式、テスト、ビルド、文書の確認をまとめて動かす。`CLAUDE.md` の「点検のループ」）
 
 ## PR とレビュー
 
 - PR は Draft で出す。レビューで「マージしてよい」となった後に、メインのセッションが Draft を外してマージする
 - PR の本文は既存のテンプレートの項目をすべて埋める
-- 実行したコマンドは `npm test`、`npm run typecheck`、`npm run format:check` を基本とし、結果をテンプレートのチェック欄に書く。テンプレートの `npm run build` の欄も、実行して埋める（SVG の確認にはならない）
+- 実行したコマンドは `npm run verify` とし、結果の行をテンプレートのチェック欄に書く（ビルドは SVG の確認にはならない）
 - レビューの区分の欄は空けておく。メインのセッションが `CLAUDE.md` の「レビューの区分」に従って決める
 - 自分で決めなかったことは論点として書く（書き先は「止まったときの書き先」）。メインのセッションが決めるか、開発者に確認する
 

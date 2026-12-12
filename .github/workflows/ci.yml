@@ -4,9 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
 
 jobs:
   check:
@@ -23,3 +26,12 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:docs
+      - run: npm run check:todo
+      - name: Issue の要件のシナリオとテストの対応
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          npm run check:trace -- --pr-body "$RUNNER_TEMP/pr-body.md"
