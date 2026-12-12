@@ -1,7 +1,7 @@
 // Issue の要件のシナリオが、テストか実機の手順か決まりの文書で押さえられているかを確認する（npm run check:trace）。
 // 判断は純粋関数。Issue の本文の取得（gh）とファイルの読み込みは、その下に分けてある。
 import { execFile } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isTestFile } from './test-files.mjs';
@@ -63,8 +63,10 @@ function blankComments(text) {
   return out;
 }
 
+// 実行しないテスト（todo、skip、skipIf）は数えない
 const TEST_CALL =
-  /\b(?:describe|it|test)(?:\.\w+)*(?:\((?:[^()]|\([^()]*\))*\))?\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/g;
+  /\b(?:describe|it|test)((?:\.\w+)*)(?:\((?:[^()]|\([^()]*\))*\))?\(\s*(['"`])((?:\\.|(?!\2)[^\\])*)\2/g;
+const NOT_RUN = /^(?:todo|skip|skipIf)$/;
 
 // テストの名前に、シナリオの名前がそのまま入っているか（名前の続きが文字なら、一部だけの一致とみなす）
 function includesScenario(testName, scenario, outline) {
@@ -80,16 +82,22 @@ function includesScenario(testName, scenario, outline) {
   });
 }
 
-// files: { path, content }[]。シナリオの名前を含むテスト（describe、it、test）を { file, line, name }[] で返す
-export function findScenarioTests(scenario, files, { outline = false } = {}) {
+// files: { path, content }[]。シナリオの名前を含むテスト（describe、it、test）を { file, line, name }[] で返す。
+// others: 同じ Issue のほかのシナリオ。この名前で始まる、より長い名前のシナリオに当たるテストは、数えない
+export function findScenarioTests(scenario, files, { outline = false, others = [] } = {}) {
+  const longer = others.filter(
+    (o) => o.name.length > scenario.length && o.name.startsWith(scenario),
+  );
   const found = [];
   for (const { path, content } of files) {
     const text = blankComments(content);
     for (const m of text.matchAll(TEST_CALL)) {
-      if (includesScenario(m[2], scenario, outline)) {
-        const line = text.slice(0, m.index).split('\n').length;
-        found.push({ file: path, line, name: m[2] });
-      }
+      if (m[1].split('.').some((mod) => NOT_RUN.test(mod))) continue;
+      const name = m[3];
+      if (!includesScenario(name, scenario, outline)) continue;
+      if (longer.some((o) => includesScenario(name, o.name, o.outline))) continue;
+      const line = text.slice(0, m.index).split('\n').length;
+      found.push({ file: path, line, name });
     }
   }
   return found;
@@ -102,7 +110,7 @@ export function evaluateTrace(body, files) {
   if (scenarios.length === 0)
     violations.push('要件のシナリオがない（gherkin のブロックに「シナリオ:」がない）');
   const results = scenarios.map(({ name, tag, outline }) => {
-    const tests = findScenarioTests(name, files, { outline });
+    const tests = findScenarioTests(name, files, { outline, others: scenarios });
     if (tag) return { name, kind: TAG_KINDS[tag], tests };
     if (tests.length === 0) {
       violations.push(`シナリオ「${name}」にテストがない`);
@@ -132,14 +140,71 @@ export function formatMarkdown(results) {
   });
 }
 
-// PR の本文の「Closes #N」（大文字小文字を問わない。「closes #3, closes #4」「Closes #3, #4」を含む）
+// GitHub が Issue を閉じるキーワード
+const KW = '(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)';
+const SEP = '(?:[ \\t]*,[ \\t]*|[ \\t]+and[ \\t]+|[ \\t]*&[ \\t]*|[ \\t]+)';
+const CLOSES = new RegExp(`\\b${KW}:?[ \\t]+#(\\d+)((?:${SEP}(?:${KW}:?[ \\t]+)?#\\d+)*)`, 'gi');
+
+// PR の本文の「Closes #N」（GitHub の閉じるキーワード。「Closes #3, #4」「closes #7 and #8」を含む）
 export function parseClosedIssues(body) {
   const text = body.replace(/<!--[\s\S]*?-->/g, '');
   const numbers = [];
-  for (const m of text.matchAll(/\bcloses\s+#(\d+)((?:\s*,\s*#\d+)*)/gi)) {
+  for (const m of text.matchAll(CLOSES)) {
     numbers.push(Number(m[1]), ...[...m[2].matchAll(/\d+/g)].map((n) => Number(n[0])));
   }
   return [...new Set(numbers)];
+}
+
+// 閉じるキーワードで始まるのに番号を読めない1行目なら、違反の文を返す
+export function checkClosesLine(body) {
+  const first = body.replace(/\r\n/g, '\n').split('\n')[0] ?? '';
+  const starts = new RegExp(`^\\s*${KW}\\b:?\\s*(?:#|issue|\\d|https?:)`, 'i');
+  if (starts.test(first) && parseClosedIssues(first).length === 0) {
+    return `1行目「${first.trim()}」から閉じる Issue の番号を読めない（「Closes #<番号>」の形にする）`;
+  }
+  return null;
+}
+
+// PR のテンプレートの「## 」の見出し
+export function parseHeadings(templateText) {
+  return templateText
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => /^##\s+(.+?)\s*$/.exec(l))
+    .filter(Boolean)
+    .map((m) => m[1]);
+}
+
+// PR の本文の確認。issues: { number, body }[]（PR が閉じる Issue の本文）
+export function evaluatePr({ prBody, issues, files, templateText }) {
+  const violations = [];
+  if (parseClosedIssues(prBody).length === 0 && issues.length === 0) {
+    violations.push('閉じる Issue がない（PR の本文に Closes #<番号> がない）');
+  }
+  const closes = checkClosesLine(prBody);
+  if (closes) violations.push(closes);
+  const lines = prBody
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim());
+  for (const h of parseHeadings(templateText)) {
+    if (!lines.includes(`## ${h}`))
+      violations.push(`PR の本文にテンプレートの見出し「${h}」がない`);
+  }
+  const perIssue = issues.map(({ number, body }) => {
+    const r = evaluateTrace(body, files);
+    const v = r.violations.map((x) => `#${number}: ${x}`);
+    for (const sc of parseScenarios(body)) {
+      if (sc.tag && !prBody.includes(sc.name)) {
+        v.push(
+          `#${number}: @${sc.tag} のシナリオ「${sc.name}」の名前が PR の本文にない（${sc.tag === '実機' ? '確認の手順' : '満たす場所'}を、名前を付けて書く）`,
+        );
+      }
+    }
+    violations.push(...v);
+    return { number, results: r.results, violations: v };
+  });
+  return { violations, issues: perIssue };
 }
 
 // テストのファイルの範囲は scripts/test-files.mjs の一覧（vitest.config.ts と同じ）
@@ -179,6 +244,39 @@ const USAGE = [
   '  --markdown（PR の本文に貼る形）、--root <フォルダ>',
 ].join('\n');
 
+async function prMode(prBodyFile, extra, root, markdown) {
+  const prBody = readFileSync(prBodyFile, 'utf8');
+  const templateFile = join(root, '.github/pull_request_template.md');
+  if (!existsSync(templateFile)) {
+    console.error(`PR のテンプレートがない: ${templateFile}`);
+    process.exit(2);
+  }
+  const numbers = [...new Set([...parseClosedIssues(prBody), ...extra])];
+  const issues = [];
+  for (const n of numbers) {
+    try {
+      issues.push({ number: n, body: await fetchIssueBody(n) });
+    } catch (e) {
+      console.error(`Issue #${n} の本文を取得できない: ${e.message}`);
+      process.exit(2);
+    }
+  }
+  const r = evaluatePr({
+    prBody,
+    issues,
+    files: collectTestFiles(root),
+    templateText: readFileSync(templateFile, 'utf8'),
+  });
+  for (const i of r.issues) {
+    console.log(`## #${i.number}`);
+    for (const l of markdown ? formatMarkdown(i.results) : formatTraceLines(i.results))
+      console.log(l);
+  }
+  for (const v of r.violations) console.log(`違反: ${v}`);
+  if (r.violations.length > 0) process.exit(1);
+  console.log('違反なし');
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const fail = (msg) => {
@@ -202,14 +300,8 @@ async function main() {
     } else if (/^#?\d+$/.test(a)) numbers.push(Number(a.replace('#', '')));
     else fail(`知らない引数: ${a}`);
   }
-  if (prBody !== null) numbers.push(...parseClosedIssues(readFileSync(prBody, 'utf8')));
-  if (!stdin && numbers.length === 0) {
-    if (prBody !== null) {
-      console.log('閉じる Issue がない（PR の本文に Closes #<番号> がない）');
-      return;
-    }
-    fail('Issue の番号がない');
-  }
+  if (prBody !== null) return prMode(prBody, numbers, root, markdown);
+  if (!stdin && numbers.length === 0) fail('Issue の番号がない');
   const files = collectTestFiles(root);
   const targets = [];
   if (stdin) targets.push({ label: '(標準入力)', body: readFileSync(0, 'utf8') });

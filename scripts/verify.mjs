@@ -22,16 +22,30 @@ export function tailLines(text, n = TAIL) {
   return trimmed === '' ? [] : trimmed.split('\n').slice(-n);
 }
 
-export function summarize(results) {
+export function summarize(results, { stepLines = true } = {}) {
   const lines = [];
-  for (const r of results) lines.push(formatStepLine(r));
+  if (stepLines) for (const r of results) lines.push(formatStepLine(r));
   for (const r of results.filter((x) => !x.ok)) {
     lines.push('', `--- ${r.name} の出力の末尾 ---`, ...tailLines(r.output));
   }
   return { lines, exitCode: results.every((r) => r.ok) ? 0 : 1 };
 }
 
-export function buildSteps({ issue } = {}) {
+// --issue 112 --issue 113 と --issue 112,113 の番号を、重複なしで返す
+export function parseIssueArgs(args) {
+  const out = [];
+  args.forEach((a, i) => {
+    if (a !== '--issue') return;
+    const v = args[i + 1];
+    if (v === undefined || !/^\d+(,\d+)*$/.test(v)) {
+      throw new Error(`--issue には番号（112 か 112,113）を渡す: ${v ?? '(値なし)'}`);
+    }
+    out.push(...v.split(','));
+  });
+  return [...new Set(out)];
+}
+
+export function buildSteps({ issue, issues = issue ? String(issue).split(',') : [] } = {}) {
   const npm = (name, extra = []) => ({
     name,
     cmd: 'npm',
@@ -45,7 +59,7 @@ export function buildSteps({ issue } = {}) {
     npm('check:docs'),
     npm('check:todo'),
   ];
-  if (issue) steps.push(npm('check:trace', ['--', String(issue)]));
+  if (issues.length > 0) steps.push(npm('check:trace', ['--', ...issues.map(String)]));
   return steps;
 }
 
@@ -103,9 +117,15 @@ function main() {
     return v;
   };
   const root = resolve(take('--root') ?? join(fileURLToPath(new URL('.', import.meta.url)), '..'));
-  const issue = take('--issue');
+  let issues;
+  try {
+    issues = parseIssueArgs(args);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
   if (args.includes('--todo')) return runTodo(root);
-  const results = buildSteps({ issue }).map((s) => {
+  const results = buildSteps({ issues }).map((s) => {
     const t = Date.now();
     const r = spawnSync(s.cmd, s.args, {
       cwd: root,
@@ -118,8 +138,9 @@ function main() {
     console.log(formatStepLine(res));
     return res;
   });
-  const { lines, exitCode } = summarize(results);
-  console.log('\n' + lines.join('\n'));
+  const { lines, exitCode } = summarize(results, { stepLines: false });
+  if (lines.length > 0) console.log('\n' + lines.join('\n'));
+  console.log(exitCode === 0 ? '\n全部通った' : '\n落ちた手順がある');
   process.exit(exitCode);
 }
 

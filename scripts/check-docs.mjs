@@ -8,7 +8,10 @@ import {
   SOURCES_PATH,
   SPIKES_PATH,
   checkCitations,
+  checkDuplicateHeadings,
   checkDuplicates,
+  checkMissingPaths,
+  checkSourceByName,
   checkLinks,
   checkSourceUrls,
   checkSources,
@@ -132,6 +135,7 @@ export function collectTargets(root) {
     'work-plan.md',
     'admin-requirements.md',
     'glossary.md',
+    'sources.md',
   ].map((f) => join(toBe, f));
   const files = [
     ...named,
@@ -188,37 +192,53 @@ function duplicateTargets(root) {
   ].filter((f) => existsSync(f));
 }
 
-// 根拠と参照の規則。selfRefs は、パスの付かない § を調べるか（標準入力では調べない）
-function checkRefs(text, ctx, selfRefs) {
+// 根拠と参照の規則。selfRefs は、パスの付かない § を調べるか（標準入力では調べない）。
+// urls は、公式の資料の URL を直接書いていないか（sources.md では調べない）
+function checkRefs(text, ctx, { selfRefs, urls = true }) {
   return [
     ...checkCitations(text, ctx.cite),
-    ...checkSourceUrls(text),
+    ...(urls ? checkSourceUrls(text) : []),
     ...checkLinks(text, { resolve: ctx.resolve, self: selfRefs ? text : null }),
   ];
 }
 
+const rel = (root, f) => relative(root, f).split('\\').join('/');
+
 export function checkRoot(root, rules) {
   const ctx = refContext(root);
-  const rel = (f) => relative(root, f);
+  const byName = (file) => /^docs\/to-be\/(design\.md|spec\/)/.test(rel(root, file));
   const perFile = collectTargets(root).flatMap((file) => {
     const text = readFileSync(file, 'utf8');
+    const isSources = rel(root, file) === SOURCES_PATH;
     return [
       ...checkText(text, { kind: 'joutai', rules, ...optionsFor(file) }),
-      ...checkRefs(text, ctx, true),
-    ].map((v) => ({ file: rel(file), ...v }));
+      ...checkRefs(text, ctx, { selfRefs: true, urls: !isSources }),
+      ...(byName(file) ? checkSourceByName(text) : []),
+    ].map((v) => ({ file: rel(root, file), ...v }));
   });
   const sources = checkSources(ctx.sourcesText).map((v) => ({ file: SOURCES_PATH, ...v }));
+  const harness = duplicateTargets(root);
   const dups = checkDuplicates(
-    duplicateTargets(root).map((f) => ({ file: rel(f), text: readFileSync(f, 'utf8') })),
+    harness.map((f) => ({ file: rel(root, f), text: readFileSync(f, 'utf8') })),
   );
-  return [...perFile, ...sources, ...dups];
+  const exists = (p) => existsSync(join(root, p));
+  const perHarness = harness.flatMap((file) => {
+    const text = readFileSync(file, 'utf8');
+    // 作業計画の §2 以降には、これから作るファイルの名前が予定として出る
+    const onlySection = rel(root, file) === 'docs/to-be/work-plan.md' ? '1' : undefined;
+    return [
+      ...checkDuplicateHeadings(text),
+      ...checkMissingPaths(text, { exists, onlySection }),
+    ].map((v) => ({ file: rel(root, file), ...v }));
+  });
+  return [...perFile, ...sources, ...dups, ...perHarness];
 }
 
 // Issue の本文など、標準入力の文章を確認する（写しと § だけの参照は調べない）
 export function checkStdin(text, root, rules, label = '(標準入力)') {
   return [
     ...checkText(text, { kind: 'joutai', rules }),
-    ...checkRefs(text, refContext(root), false),
+    ...checkRefs(text, refContext(root), { selfRefs: false }),
   ].map((v) => ({ file: label, ...v }));
 }
 

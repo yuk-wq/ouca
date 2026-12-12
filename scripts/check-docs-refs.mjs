@@ -172,25 +172,36 @@ export function parseSpikes(text) {
   return map;
 }
 
-// 引用の項目の並び。数、追加の確認、記号（数か「-」を含むもの）、範囲
-const SYM = '[A-Z][A-Za-z]*(?:\\d[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*|(?:-[A-Za-z0-9]+)+)';
+// 引用の項目の並び。数、追加の確認、記号（数か「-」を含むもの。T1-6 のような節は除く）、範囲
+const SYM =
+  '(?!T\\d+-\\d+(?![A-Za-z0-9]))[A-Z][A-Za-z]*(?:\\d[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*|(?:-[A-Za-z0-9]+)+)';
 const CITE_ITEM = `(?:追加の確認|\\d+|${SYM}(?:〜${SYM})?)`;
-const SPIKE_CITE = new RegExp(`T(\\d+)-(\\d+) の (${CITE_ITEM}(?:、${CITE_ITEM})*)`, 'g');
+const CITE_SEP = '(?:、|\\s?と\\s?)';
+const SPIKE_CITE = new RegExp(
+  `T(\\d+)-(\\d+)(?:（[^）]*）)?\\s?の\\s?(${CITE_ITEM}(?:${CITE_SEP}${CITE_ITEM})*)`,
+  'g',
+);
 const LOAD_CITE = /読み込み方式 (\d+)/g;
 
+// 項目の並びを、1つずつの引用に分ける。範囲は1つの引用にまとめ、鍵はその全部
 function citedItems(list) {
   const items = [];
-  for (const part of list.split('、')) {
+  for (const part of list.split(new RegExp(CITE_SEP))) {
     const [a, b] = part.split('〜');
-    if (/^\d+$/.test(a) || a === '追加の確認') items.push(a);
+    if (/^\d+$/.test(a) || a === '追加の確認') items.push({ label: a, keys: [a] });
     else if (SYMBOL_ITEM.test(a) && /[\d-]/.test(a)) {
-      items.push(...(b ? expandRange(a, b) : [a]));
+      items.push({ label: part, keys: b ? expandRange(a, b) : [a] });
     }
   }
   return items;
 }
 
-const SOURCE_CITE = /資料 ([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?![A-Za-z0-9-])/g;
+// 「資料 ID」「資料 `ID`」「資料: ID」「資料：ID」
+const SOURCE_ID_PATTERN = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*';
+const SOURCE_CITE = new RegExp(
+  `資料(?:\\s|[:：]\\s?)\`?(${SOURCE_ID_PATTERN})(?![A-Za-z0-9-])`,
+  'g',
+);
 
 // ctx: { spikes: parseSpikes の結果, sourceIds: Set }
 export function checkCitations(text, { spikes, sourceIds: ids }) {
@@ -208,11 +219,11 @@ export function checkCitations(text, { spikes, sourceIds: ids }) {
         continue;
       }
       for (const item of citedItems(m[3])) {
-        if (!keys.has(item)) {
+        if (!item.keys.every((k) => keys.has(k))) {
           out.push({
             line: no,
             rule: 'unknown-spike',
-            message: `spikes.md の ${sec} に項目「${item}」がない（「${m[0]}」）`,
+            message: `spikes.md の ${sec} に項目「${item.label}」がない（「${m[0]}」）`,
           });
         }
       }
@@ -269,7 +280,8 @@ const ALIAS_SECTION = new RegExp(
   `(${ALIASES.map((a) => a[0]).join('|')})\\s?(${SECTION_LIST})`,
   'g',
 );
-const PATH_QUOTE = new RegExp(`${MD_PATH} の「([^」]+)」`, 'g');
+const PATH_QUOTE = new RegExp(`${MD_PATH} の((?:「[^」]+」)+)`, 'g');
+const SAME_SECTION = new RegExp(`同\\s?(${SECTION_LIST})`, 'g');
 const ANY_SECTION = /§(\d+(?:\.\d+)*)/g;
 
 function hasSection(docText, num) {
@@ -280,13 +292,18 @@ function hasSection(docText, num) {
     .some((l) => re.test(l));
 }
 
+// 本文の部分一致で通すのは、引いた文がこの字数以上のときだけ（短い語で節でないものが通らないように）
+const QUOTE_BODY_MIN_LEN = 10;
+
 function hasQuote(docText, quote) {
   const text = docText.replace(/\r\n/g, '\n');
   const q = quote.trim();
-  return (
-    text.split('\n').some((l) => /^#{1,6}\s/.test(l) && l.replace(/^#{1,6}\s+/, '').trim() === q) ||
-    text.includes(q)
-  );
+  const headings = text
+    .split('\n')
+    .filter((l) => /^#{1,6}\s/.test(l))
+    .map((l) => l.replace(/^#{1,6}\s+/, '').trim());
+  if (headings.some((h) => h === q || h.replace(/^\d+(?:\.\d+)*\.?\s+/, '') === q)) return true;
+  return [...q].length >= QUOTE_BODY_MIN_LEN && text.includes(q);
 }
 
 // 前の § に続く § をつなぐ言葉（「設計書 §2.14 の「検証の内容」と、§2.0」の「の「…」と、」など）
@@ -323,7 +340,18 @@ export function checkLinks(text, { resolve, self }) {
     for (const m of line.matchAll(PATH_QUOTE)) {
       const doc = resolve(m[1]);
       if (doc === null) add(no, `参照先の文書「${m[1]}」が見つからない`);
-      else if (!hasQuote(doc, m[2])) add(no, `\`${m[1]}\` に「${m[2]}」の見出しも文もない`);
+      else {
+        for (const q of m[2].matchAll(/「([^」]+)」/g)) {
+          if (!hasQuote(doc, q[1])) add(no, `\`${m[1]}\` に「${q[1]}」の見出しも文もない`);
+        }
+      }
+    }
+    // 「同 §N」は、同じ行の直前のパスの文書を指す
+    for (const m of line.matchAll(SAME_SECTION)) {
+      const prev = items.filter((r) => r.end <= m.index).sort((x, y) => y.end - x.end)[0];
+      const target = prev ?? { doc: self, label: 'この文書' };
+      if (target.doc !== null) checkNums(target.doc, target.label, m[1]);
+      items.push({ ...target, start: m.index, end: m.index + m[0].length });
     }
     for (const m of line.matchAll(ANY_SECTION)) {
       if (items.some((r) => m.index >= r.start && m.index < r.end)) continue;
@@ -334,7 +362,7 @@ export function checkLinks(text, { resolve, self }) {
       if (target.doc !== null && !hasSection(target.doc, m[1])) {
         add(no, `${target.label} に §${m[1]} の見出しがない`);
       }
-      items.push({ start: m.index, end: m.index + m[0].length, ...target });
+      items.push({ ...target, start: m.index, end: m.index + m[0].length });
     }
   });
   return out;
@@ -381,6 +409,105 @@ export function checkDuplicates(files, { minLen = DUP_MIN_LEN } = {}) {
       }
     });
     for (const [g, loc] of found) if (!seen.has(g)) seen.set(g, loc);
+  });
+  return out;
+}
+
+// ---------- 同じ見出し ----------
+
+export function checkDuplicateHeadings(text) {
+  const out = [];
+  const seen = new Map();
+  eachLine(text, (line, no) => {
+    const h = /^(#{1,6})\s+(.*?)\s*$/.exec(line);
+    if (!h) return;
+    const key = `${h[1].length} ${h[2]}`;
+    if (seen.has(key)) {
+      out.push({
+        line: no,
+        rule: 'duplicate-heading',
+        message: `${seen.get(key)} 行目と同じ見出し「${h[2]}」がある。1か所にまとめる`,
+      });
+    } else seen.set(key, no);
+  });
+  return out;
+}
+
+// ---------- 資料を名前で書いた文 ----------
+
+const SOURCE_NAMED = new RegExp(`資料(?:\\s|[:：]\\s?)\`?${SOURCE_ID_PATTERN}`);
+const BY_NAME = /Class [A-Z]\w+|の資料|資料（/;
+const UNCONFIRMED = '未確認';
+
+export function checkSourceByName(text) {
+  const out = [];
+  const add = (no, message) => out.push({ line: no, rule: 'source-by-name', message });
+  const lines = linesOutsideFences(text);
+  let sourceCol = null; // 今の表の「資料」の列の番号
+  lines.forEach((line, i) => {
+    if (line === null) {
+      sourceCol = null;
+      return;
+    }
+    const no = i + 1;
+    if (!line.trim().startsWith('|')) {
+      sourceCol = null;
+      if (BY_NAME.test(line) && !SOURCE_NAMED.test(line) && !line.includes(UNCONFIRMED)) {
+        add(no, '資料を名前で書いている。`資料 <ID>` で引くか、「未確認」と書く');
+      }
+      return;
+    }
+    const cells = splitCells(line);
+    const prevIsTable = i > 0 && lines[i - 1] !== null && lines[i - 1].trim().startsWith('|');
+    if (!prevIsTable) {
+      const col = cells.indexOf('資料');
+      sourceCol = col >= 0 ? col : null;
+      return;
+    }
+    if (/^[\s:|-]+$/.test(line)) return;
+    if (sourceCol !== null) {
+      const cell = cells[sourceCol] ?? '';
+      if (!SOURCE_NAMED.test(cell) && !cell.includes(UNCONFIRMED)) {
+        add(no, '「資料」の列には `資料 <ID>` を書く（確認していなければ「未確認」）');
+      }
+    } else if (BY_NAME.test(line) && !SOURCE_NAMED.test(line) && !line.includes(UNCONFIRMED)) {
+      add(no, '資料を名前で書いている。`資料 <ID>` で引くか、「未確認」と書く');
+    }
+  });
+  return out;
+}
+
+// ---------- リポジトリの中のパス ----------
+
+const REPO_PATH = /^(?:src|scripts|test|docs|\.claude|\.github)\//;
+
+// exists(パス) は、リポジトリの根からの相対パスが実在するか。
+// onlySection を渡すと、その番号の見出し（「## 1. …」）の節の中だけを見る
+export function checkMissingPaths(text, { exists, onlySection } = {}) {
+  const out = [];
+  let activeLevel = onlySection === undefined ? 0 : null;
+  eachLine(text, (line, no) => {
+    const h = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (h && onlySection !== undefined) {
+      const level = h[1].length;
+      if (activeLevel !== null && level <= activeLevel) activeLevel = null;
+      const num = /^(\d+(?:\.\d+)*)(?=\.?(?:\s|$))/.exec(h[2]);
+      if (activeLevel === null && num && num[1] === onlySection) activeLevel = level;
+    }
+    if (activeLevel === null) return;
+    for (const m of line.matchAll(/`([^`\s]+)`/g)) {
+      const path = m[1];
+      if (!REPO_PATH.test(path)) continue;
+      const glob = path.search(/[*<]/);
+      const target = glob < 0 ? path : path.slice(0, path.slice(0, glob).lastIndexOf('/'));
+      if (!exists(target)) {
+        out.push({
+          line: no,
+          rule: 'missing-path',
+          message: `実在しないパス「${path}」（${glob < 0 ? '' : '手前のフォルダ '}${target}）`,
+        });
+      }
+    }
   });
   return out;
 }

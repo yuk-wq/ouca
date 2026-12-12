@@ -8,6 +8,7 @@ import {
   collectTodoFiles,
   findTodoMarks,
   formatStepLine,
+  parseIssueArgs,
   summarize,
   tailLines,
   // @ts-expect-error .mjs には型がない
@@ -142,5 +143,56 @@ describe('コマンド check:todo', () => {
       encoding: 'utf8',
     });
     expect(r.status).toBe(0);
+  });
+});
+
+describe('--issue を複数取る', () => {
+  it('--issue を並べても、コンマで区切っても、番号を全部読む', () => {
+    expect(parseIssueArgs(['--issue', '112', '--issue', '113'])).toEqual(['112', '113']);
+    expect(parseIssueArgs(['--issue', '112,113'])).toEqual(['112', '113']);
+    expect(parseIssueArgs(['--issue', '1,2', '--issue', '3'])).toEqual(['1', '2', '3']);
+  });
+
+  it('重複は1つにし、--issue がなければ空（境界）', () => {
+    expect(parseIssueArgs(['--issue', '5,5', '--issue', '5'])).toEqual(['5']);
+    expect(parseIssueArgs(['--todo'])).toEqual([]);
+  });
+
+  it('番号でない値は誤りにする', () => {
+    expect(() => parseIssueArgs(['--issue', 'abc'])).toThrow();
+    expect(() => parseIssueArgs(['--issue'])).toThrow();
+    expect(() => parseIssueArgs(['--issue', '1,,2'])).toThrow();
+  });
+
+  it('check:trace の手順に、番号をすべて渡す', () => {
+    const step = buildSteps({ issues: ['112', '113'] }).at(-1);
+    expect(step.name).toBe('check:trace');
+    expect(step.args).toEqual(expect.arrayContaining(['112', '113']));
+  });
+
+  it('番号がなければ check:trace の手順を足さない（境界）', () => {
+    const names = buildSteps({ issues: [] }).map((s: { name: string }) => s.name);
+    expect(names).not.toContain('check:trace');
+  });
+});
+
+describe('手順の行を終わりに繰り返さない', () => {
+  it('手順の行を出さない指定では、行は落ちた手順の出力の末尾と終了コードだけになる', () => {
+    const s = summarize([step('a', true), step('b', false, 1000, '赤い出力')], {
+      stepLines: false,
+    });
+    expect(s.exitCode).toBe(1);
+    expect(s.lines.filter((l: string) => /^[✔✘] /.test(l))).toEqual([]);
+    expect(s.lines).toContain('赤い出力');
+  });
+
+  it('全部通れば、行は出さず終了コード 0', () => {
+    const s = summarize([step('a', true)], { stepLines: false });
+    expect(s.exitCode).toBe(0);
+    expect(s.lines.filter((l: string) => /^[✔✘] /.test(l))).toEqual([]);
+  });
+
+  it('指定がなければ、これまでどおり手順の行を含む（境界）', () => {
+    expect(summarize([step('a', true)]).lines).toEqual(['✔ a 1s']);
   });
 });

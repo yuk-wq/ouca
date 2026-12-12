@@ -9,6 +9,9 @@ import {
   findScenarioTests,
   formatMarkdown,
   formatTraceLines,
+  checkClosesLine,
+  evaluatePr,
+  parseHeadings,
   parseClosedIssues,
   parseScenarios,
   // @ts-expect-error .mjs には型がない
@@ -296,12 +299,14 @@ describe('コマンド', () => {
     expect(r.stdout).toContain('  - シナリオ「ある」: `test/a.test.ts` の「シナリオ: ある」');
   });
 
-  it('--pr-body に Closes がなければ「閉じる Issue がない」と出して通す', () => {
+  it('--pr-body に Closes がなければ「閉じる Issue がない」と出す', () => {
     const root = rootWith('');
+    mkdirSync(join(root, '.github'));
+    writeFileSync(join(root, '.github/pull_request_template.md'), '## 見出しA\n');
     const f = join(root, 'body.md');
     writeFileSync(f, '本文だけ');
     const r = run(['--pr-body', f, '--root', root]);
-    expect(r.status).toBe(0);
+    expect(r.status).toBe(1);
     expect(r.stdout).toContain('閉じる Issue がない');
   });
 
@@ -313,5 +318,225 @@ describe('コマンド', () => {
 
   it('知らない引数は終了コード 2', () => {
     expect(run(['--stdn']).status).toBe(2);
+  });
+});
+
+describe('実行しないテストは数えない', () => {
+  const find = (content: string) =>
+    findScenarioTests('甲', [{ path: 'a.test.ts', content }]).map((f: Found) => f.line);
+
+  it('todo、skip、skipIf は数えない', () => {
+    const content = [
+      "it.todo('シナリオ: 甲');",
+      "it.skip('シナリオ: 甲', () => {});",
+      "describe.skip('シナリオ: 甲', () => {});",
+      "describe.todo('シナリオ: 甲');",
+      "test.todo('シナリオ: 甲');",
+      "test.skip('シナリオ: 甲', () => {});",
+      "it.skipIf(true)('シナリオ: 甲', () => {});",
+      "describe.skipIf(true)('シナリオ: 甲', () => {});",
+      "it.concurrent.skip('シナリオ: 甲', () => {});",
+    ].join('\n');
+    expect(find(content)).toEqual([]);
+  });
+
+  it('only、each、concurrent、runIf は数える（境界）', () => {
+    const content = [
+      "it.only('シナリオ: 甲', () => {});",
+      "it.each([1])('シナリオ: 甲', () => {});",
+      "it.concurrent('シナリオ: 甲', () => {});",
+      "it.runIf(true)('シナリオ: 甲', () => {});",
+    ].join('\n');
+    expect(find(content)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('skip と通常のテストが並ぶとき、通常のものだけを数える', () => {
+    const content = "it.skip('シナリオ: 甲', () => {});\nit('シナリオ: 甲', () => {});";
+    expect(find(content)).toEqual([2]);
+  });
+});
+
+describe('名前が長いシナリオを優先する', () => {
+  const files = [{ path: 'a.test.ts', content: "it('シナリオ: 全角空白、0件', () => {});" }];
+  const kinds = (body: string) => evaluateTrace(body, files).results.map((r: Result) => r.kind);
+
+  it('短い名前のシナリオは、長い名前のシナリオのテストで ✔ にならない', () => {
+    const body = issueBody('機能: x\n  シナリオ: 全角空白\n  シナリオ: 全角空白、0件');
+    expect(kinds(body)).toEqual(['missing', 'test']);
+  });
+
+  it('長い名前のシナリオがなければ、短い名前のシナリオに数える（境界）', () => {
+    expect(kinds(issueBody('機能: x\n  シナリオ: 全角空白'))).toEqual(['test']);
+  });
+
+  it('同じ位置に一致しない別のシナリオは、影響しない（境界）', () => {
+    const body = issueBody('機能: x\n  シナリオ: 全角空白\n  シナリオ: 別の');
+    expect(kinds(body)).toEqual(['test', 'missing']);
+  });
+
+  it('アウトラインの名前でも同じ', () => {
+    const f = [{ path: 'a.test.ts', content: "it('シナリオアウトライン: 表、全部', () => {});" }];
+    const body = issueBody('機能: x\n  シナリオアウトライン: 表\n  シナリオアウトライン: 表、全部');
+    expect(evaluateTrace(body, f).results.map((r: Result) => r.kind)).toEqual(['missing', 'test']);
+  });
+});
+
+describe('PR の本文から閉じる Issue を読む（GitHub の閉じるキーワード）', () => {
+  it('続けて並べた番号を全部拾う', () => {
+    expect(parseClosedIssues('Closes #9 #10')).toEqual([9, 10]);
+    expect(parseClosedIssues('closes #7 and #8')).toEqual([7, 8]);
+    expect(parseClosedIssues('Closes #3, closes #4')).toEqual([3, 4]);
+  });
+
+  it('GitHub が閉じる形（fix、resolve の各形、コロン付き）を拾う', () => {
+    expect(parseClosedIssues('Fixes #5')).toEqual([5]);
+    expect(parseClosedIssues('Closes: #6')).toEqual([6]);
+    expect(parseClosedIssues('Resolves #2')).toEqual([2]);
+    expect(
+      parseClosedIssues('close #1\nclosed #2\nfix #3\nfixed #4\nresolve #5\nresolved #6'),
+    ).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('キーワードのない番号と、キーワードの一部だけの語は拾わない（境界）', () => {
+    expect(parseClosedIssues('参照 #8')).toEqual([]);
+    expect(parseClosedIssues('Prefixes #5')).toEqual([]);
+    expect(parseClosedIssues('Closes #3 のあとで #4 を見る')).toEqual([3]);
+  });
+});
+
+describe('1行目の閉じる Issue の確認', () => {
+  it('キーワードで始まるのに番号を読めない1行目は違反', () => {
+    for (const first of ['Closes #', 'Closes Issue 3', 'Closes 3', 'Fixes: #']) {
+      expect(checkClosesLine(`${first}\n\n本文`)).toContain('1行目');
+    }
+  });
+
+  it('番号が読める1行目と、キーワードで始まらない1行目は違反にしない（境界）', () => {
+    expect(checkClosesLine('Closes #3\n本文')).toBeNull();
+    expect(checkClosesLine('Closes: #6, #7\n本文')).toBeNull();
+    expect(checkClosesLine('本文だけ\n')).toBeNull();
+  });
+});
+
+describe('PR のテンプレートの見出し', () => {
+  const template = readFileSync(
+    resolve(import.meta.dirname, '../.github/pull_request_template.md'),
+    'utf8',
+  );
+
+  it('テンプレートの「## 」の見出しを、書かれた順に読む', () => {
+    expect(parseHeadings('# 題\n## 一\n本文\n### 小\n## 二 \n')).toEqual(['一', '二']);
+  });
+
+  it('実際のテンプレートから、PR の必須の4つの見出しを読める', () => {
+    const h: string[] = parseHeadings(template);
+    for (const need of [
+      'なぜこの変更が必要か',
+      '使う人から見て変わること',
+      '何を変えたか',
+      'テストは十分か',
+    ]) {
+      expect(h).toContain(need);
+    }
+  });
+});
+
+describe('PR の本文の確認（evaluatePr）', () => {
+  const template = '## 見出しA\n\n## 見出しB\n';
+  const files = [{ path: 'a.test.ts', content: "it('シナリオ: ある', () => {});" }];
+  const issue = (body: string, number = 1) => ({ number, body });
+  const run = (prBody: string, issues = [issue(issueBody('機能: x\n  シナリオ: ある'))]) =>
+    evaluatePr({ prBody, issues, files, templateText: template });
+  const okBody = 'Closes #1\n\n## 見出しA\n\n## 見出しB\n';
+
+  it('全部そろっていれば違反なし', () => {
+    expect(run(okBody).violations).toEqual([]);
+  });
+
+  it('閉じる Issue がなければ違反（「閉じる Issue がない」）', () => {
+    const r = run('## 見出しA\n\n## 見出しB\n', []);
+    expect(r.violations.join('\n')).toContain('閉じる Issue がない');
+  });
+
+  it('テンプレートの見出しが1つ欠ければ、その見出しを名指しして違反', () => {
+    const r = run('Closes #1\n\n## 見出しA\n');
+    expect(r.violations.join('\n')).toContain('見出しB');
+    expect(r.violations.join('\n')).not.toContain('見出しA');
+  });
+
+  it('見出しが「## 」の行でなく本文の中にあるだけなら、欠けているとみなす', () => {
+    const r = run('Closes #1\n\n## 見出しA\n\n見出しB と書いただけ');
+    expect(r.violations.join('\n')).toContain('見出しB');
+  });
+
+  it('1行目の閉じる Issue が読めなければ違反', () => {
+    const r = run('Closes Issue 1\n\n## 見出しA\n\n## 見出しB\n');
+    expect(r.violations.join('\n')).toContain('1行目');
+  });
+
+  it('Issue 側の違反（テストのないシナリオ）も違反にする', () => {
+    const r = run(okBody, [issue(issueBody('機能: x\n  シナリオ: ない'))]);
+    expect(r.violations.join('\n')).toContain('ない');
+  });
+
+  it('@実機 のシナリオの名前が PR の本文になければ違反', () => {
+    const iss = [issue(issueBody('機能: x\n  @実機\n  シナリオ: 実機の確認'))];
+    expect(run(okBody, iss).violations.join('\n')).toContain('実機の確認');
+  });
+
+  it('@文書 のシナリオの名前が PR の本文になければ違反', () => {
+    const iss = [issue(issueBody('機能: x\n  @文書\n  シナリオ: 文書で満たす'))];
+    expect(run(okBody, iss).violations.join('\n')).toContain('文書で満たす');
+  });
+
+  it('印のシナリオの名前が PR の本文にあれば違反にしない（境界）', () => {
+    const iss = [issue(issueBody('機能: x\n  @実機\n  シナリオ: 実機の確認'))];
+    expect(run(`${okBody}\n- 実機の確認: 手順は …\n`, iss).violations).toEqual([]);
+  });
+
+  it('印のないシナリオの名前は、PR の本文になくても違反にしない（境界）', () => {
+    expect(run(okBody).violations).toEqual([]);
+  });
+
+  it('閉じる Issue が複数なら、すべての Issue を確認する', () => {
+    const iss = [
+      issue(issueBody('機能: x\n  シナリオ: ある'), 1),
+      issue(issueBody('機能: x\n  シナリオ: ない'), 2),
+    ];
+    const r = run('Closes #1, closes #2\n\n## 見出しA\n\n## 見出しB\n', iss);
+    expect(r.violations.join('\n')).toContain('ない');
+  });
+});
+
+describe('コマンド --pr-body の終了コード', () => {
+  const script = resolve(import.meta.dirname, '../scripts/check-trace.mjs');
+  const setup = (prBody: string) => {
+    const root = mkdtempSync(join(tmpdir(), 'trace-'));
+    mkdirSync(join(root, 'test'));
+    mkdirSync(join(root, '.github'));
+    writeFileSync(join(root, '.github/pull_request_template.md'), '## 見出しA\n');
+    const f = join(root, 'body.md');
+    writeFileSync(f, prBody);
+    return spawnSync('node', [script, '--pr-body', f, '--root', root], { encoding: 'utf8' });
+  };
+
+  it('閉じる Issue が0件なら終了コード 1', () => {
+    const r = setup('## 見出しA\n');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('閉じる Issue がない');
+  });
+
+  it('1行目の閉じる Issue が読めなければ終了コード 1', () => {
+    const r = setup('Closes Issue 3\n\n## 見出しA\n');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('1行目');
+  });
+});
+
+describe('CI の設定', () => {
+  const ci = readFileSync(resolve(import.meta.dirname, '../.github/workflows/ci.yml'), 'utf8');
+
+  it('pull_request は、本文を直したときにも動く', () => {
+    expect(ci).toMatch(/pull_request:\s*\n\s*types: \[opened, synchronize, reopened, edited\]/);
   });
 });

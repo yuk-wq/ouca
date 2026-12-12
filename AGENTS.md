@@ -31,7 +31,7 @@
 5. ブランチを切る。名前と種類は `CLAUDE.md` の決まりに従い、`feat/<渡された Issue の番号>-T7-3-<内容>` の形とする。#42 の番号は使わない。例は `feat/90-T7-3-fruit-icons` である（番号は例）
 6. 依存は `npm ci` で入れる。`npm install` は使わない（`package-lock.json` が変わるため）
 7. `git add` するのは `assets/icons/` の下のファイルだけとする
-8. コミットのメッセージは `CLAUDE.md` の「コミット」の決まり（「種類: 日本語の要約」）に従う。末尾の `Co-Authored-By` の行は付けない（Codex はこの行の対象外とする）
+8. コミットのメッセージは `CLAUDE.md` の「Issue、ブランチ、プルリクエスト」の、コミットの決まり（「種類: 日本語の要約」）に従う。末尾の `Co-Authored-By` の行は付けない（Codex はこの行の対象外とする）
 9. `git push -u origin <ブランチ名>` で push し、`gh pr create --draft` で、既存の `.github/pull_request_template.md` の項目を埋めた Draft PR を作る。本文の1行目の `Closes` には、渡された Issue の番号だけを書く。#42 は書かない
 
 ## 触ってよい場所
