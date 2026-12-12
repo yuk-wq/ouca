@@ -1,0 +1,18 @@
+{
+  "app": "ouca",
+  "version": "0.0.0-initial",
+  "schemaVersion": 1,
+  "notes": "",
+  "files": [
+    {
+      "name": "Code",
+      "type": "SERVER_JS",
+      "source": "'use strict';\nreturn {\n  marker: 'initial-code',\n  doGet: function (ctx, e) {\n    return HtmlService.createHtmlOutput('<p>initial-code</p>').setTitle('initial');\n  },\n  api: function (ctx, body) {\n    return {\n      from: 'initial-code',\n      op: body.op,\n      systemVersion: ctx.systemVersion,\n      usingInitialCode: ctx.usingInitialCode,\n    };\n  },\n  adminOps: [],\n  admin: function () {\n    return { ok: false, code: 'UNKNOWN_OP', detail: 'unknown op' };\n  },\n  uploadOps: [],\n  upload: function () {\n    return { ok: false, code: 'UNKNOWN_OP', detail: 'unknown op' };\n  },\n  menu: function () {},\n  timer: function () {},\n};\n"
+    },
+    {
+      "name": "index",
+      "type": "HTML",
+      "source": "<!doctype html><html><body><p>initial</p></body></html>"
+    }
+  ]
+}

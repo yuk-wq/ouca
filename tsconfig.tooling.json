@@ -2,15 +2,17 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2022"],
-    "types": ["node"]
+    "types": ["node", "google-apps-script"]
   },
   "include": [
     "test/**/*.ts",
     "spikes/*/test/**/*.ts",
+    "spikes/T4-0-storage/src/*.ts",
     "src/**/*.test.ts",
     "vite.config.ts",
     "vitest.config.ts",
     "src/shared/*.ts",
+    "src/loader/*.ts",
     "mock/**/*.ts"
   ]
 }

@@ -1,0 +1,29 @@
+// ローダーとモジュールの取り決めの型（docs/to-be/spec/loader.md §6）。
+// モジュール（src/server/）は import type だけで参照し、ローダーのコードを取り込まない。
+import type { AdminRejection } from '../shared/admin-api';
+
+/** ローダーがモジュールの関数の第1引数に渡す。凍結されている。 */
+export type ModuleContext = Readonly<{
+  /** ローダーが開いたスプレッドシート。Web アプリの経路は保存した ID で開いたもの、メニューと時間主導のトリガーは getActive()。 */
+  spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet;
+  /** 稼働中のシステムのバージョン。 */
+  systemVersion: string;
+  /** 初期のコードで動いているか。 */
+  usingInitialCode: boolean;
+  /** 稼働中のバンドルのファイルを文字列で返す。見出しにない名前は null。あるのに読めないときは例外。 */
+  readFile(name: string): string | null;
+}>;
+
+export type ModuleAdminResponse = { ok: true; data: unknown } | AdminRejection;
+
+/** モジュールの評価が返すオブジェクト。入口が呼ぶ欄が関数（一覧は配列）でなければ、ローダーは失敗として扱う。 */
+export type OucaModule = {
+  doGet?: (ctx: ModuleContext, e: unknown) => GoogleAppsScript.HTML.HtmlOutput;
+  api?: (ctx: ModuleContext, body: Record<string, unknown>) => unknown;
+  adminOps?: readonly string[];
+  admin?: (ctx: ModuleContext, request: Record<string, unknown>) => ModuleAdminResponse;
+  uploadOps?: readonly string[];
+  upload?: (ctx: ModuleContext, op: string, form: unknown) => ModuleAdminResponse;
+  menu?: (ctx: ModuleContext, action: 'publish' | 'export') => void;
+  timer?: (ctx: ModuleContext, e: unknown) => void;
+};
