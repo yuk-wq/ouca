@@ -26,3 +26,10 @@ export function compareCells(expected: string[], actual: unknown[][]): CellCompa
   });
   return { rows: expected.length, matched, first };
 }
+
+/** 書く前の書式（getNumberFormats() の値）の種類。すべて同じならその書式、混ざれば mixed、空なら none。 */
+export function describeFormats(formats: string[][]): string {
+  const all = new Set(formats.flat());
+  if (all.size === 0) return 'none';
+  return all.size === 1 ? [...all][0]! : 'mixed';
+}

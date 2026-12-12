@@ -91,21 +91,29 @@ export function makeEmojiText(length: number): string {
 }
 
 const DECL_MAX = 300;
+const USE_STRICT = "'use strict';\n";
 const declName = (i: number): string => `pad${i}`;
 const declOverhead = (i: number): number => `function ${declName(i)}() { return ""; }\n`.length;
 
-/** 関数の本体 source（最後が `return <名前>;`）の最後の return の前に、日本語と絵文字の文字列を返す関数の宣言を並べ、ちょうど length 字にする。length が元より小さければ、理由を含む例外。 */
+/**
+ * 本物のモジュールと同じく、評価のたびに最上位の処理が動く本文にする（DESIGN.md §2）。
+ * 先頭に 'use strict';、元の Code を (function () { … })(); で包んだものを並べ、端数を日本語と絵文字の文字列を返す小さな関数の宣言で埋め、最後に元の Code を置いて、ちょうど length 字にする。
+ * 元の Code の最後は `return <名前>;`。length が最小（先頭 + 元の Code）より小さければ、理由を含む例外。
+ */
 export function padCodeSource(source: string, length: number, seed = 'code'): string {
-  const gap = length - source.length;
-  if (!Number.isInteger(length) || gap < 0) {
-    throw new RangeError(`指定の字数 ${length} が元の本文の字数 ${source.length} より小さい`);
+  const min = USE_STRICT.length + source.length;
+  if (!Number.isInteger(length) || length < min) {
+    throw new RangeError(
+      `指定の字数 ${length} が元の本文の字数 ${source.length} に先頭を足した ${min} より小さい`,
+    );
   }
-  const at = source.lastIndexOf('return ');
-  if (at < 0 || !/^return [A-Za-z_$][\w$]*;\s*$/.test(source.slice(at))) {
+  if (!/(^|\n)return [A-Za-z_$][\w$]*;\s*$/.test(source)) {
     throw new Error('元の本文の最後が `return <名前>;` でない');
   }
+  const wrapped = `(function () {\n${source}\n})();\n`;
+  const copies = Math.floor((length - min) / wrapped.length);
+  let remaining = length - min - copies * wrapped.length;
   const decls: string[] = [];
-  let remaining = gap;
   if (remaining > 0 && remaining < declOverhead(0)) {
     decls.push(' '.repeat(remaining)); // 宣言1つに足りない 1〜29 字ほどは空白で埋める
     remaining = 0;
@@ -116,5 +124,5 @@ export function padCodeSource(source: string, length: number, seed = 'code'): st
     decls.push(`function ${declName(i)}() { return "${payload}"; }\n`);
     remaining -= take;
   }
-  return source.slice(0, at) + decls.join('') + source.slice(at);
+  return USE_STRICT + wrapped.repeat(copies) + decls.join('') + source;
 }

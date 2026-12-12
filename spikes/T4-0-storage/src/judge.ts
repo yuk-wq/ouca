@@ -1,14 +1,21 @@
-// ログの事実から DESIGN.md §5 の判定を計算する純粋関数。1回目の依頼では形だけ。
+// ログの事実から DESIGN.md §5 の判定を計算する純粋関数。
 
-export type FactItem =
-  | 'rows' // target: 列 A〜D。書いた行数
-  | 'writeError' // target: 列。例外の種類。なければ ''
-  | 'matchedCells' // target: 列。一致したセルの数
-  | 'fileRestored' // target: 列、name: ファイル名。元の本文に戻ったか（boolean）
-  | 'cachePutError' // target: bundle | threeByte | emoji。例外の種類。なければ ''
-  | 'cacheRestored' // target: bundle | threeByte | emoji。読み直して元に戻ったか（boolean）
-  | 'totalMs' // target: cache | sheet | cacheLarge | sheetLarge、run: 回の番号。読む＋評価する合計
-  | 'cacheComplete'; // target と run は totalMs と同じ。読む前にキャッシュに見出しと Code の断片がすべてあったか（boolean）
+/** 判定に使う事実の項目。ログに書く項目の名前と同じ。ここにない項目は、判定に使わない補助の記録。 */
+export const FACT_ITEMS = [
+  'rows', // target: 列 A〜D。書いた行数
+  'writeError', // target: 列。例外の種類。なければ ''
+  'matchedCells', // target: 列。一致したセルの数
+  'fileRestored', // target: 列、name: ファイル名。書いた実行で元の本文に戻ったか（boolean）
+  'rereadRestored', // target: 列、name: ファイル名。別の実行での読み直しで元の本文に戻ったか（boolean）
+  'cachePutError', // target: bundle | bundleLarge | threeByte | emoji。例外の種類。なければ ''
+  'cacheRestored', // target: 同上。読み直して元に戻ったか（boolean）
+  'cacheSheetTouched', // target: bundle | bundleLarge。読む間にシートに触れたか（boolean）
+  'totalMs', // target: cache | sheet | cacheLarge | sheetLarge、run: 回の番号。読む＋評価する合計
+  'readFrom', // target と run は totalMs と同じ。'cache'（シートに触れなかった）か 'sheet'
+  'evalError', // 同上。評価の例外の種類。なければ ''
+  'evaluated', // 同上。評価したか（boolean）
+] as const;
+export type FactItem = (typeof FACT_ITEMS)[number];
 
 export type Fact = {
   item: FactItem;
@@ -18,15 +25,17 @@ export type Fact = {
   value: number | boolean | string;
 };
 
-export type JudgeCheck = 'V1' | 'V1b' | 'V2' | 'V3cache' | 'V3sheet' | 'V3b';
+export type JudgeCheck = 'V1' | 'V1b' | 'V2' | 'V2b' | 'V3cache' | 'V3sheet' | 'V3b';
 export type Verdict =
   | 'match'
   | 'mismatch'
   | 'cannot-write'
+  | 'large-only-cannot-write'
   | 'cache-ok'
   | 'cache-expiry-error'
   | 'cache-value-fail'
   | 'cache-bundle-put-fail'
+  | 'cache-large-put-fail'
   | 'cache-put-unreadable'
   | 'fast'
   | 'slow'
@@ -38,19 +47,44 @@ export type Judgment = {
   verdict: Verdict;
   /** 根拠の数値（例 mismatchedCells.A、maxMs、runs） */
   evidence: Record<string, number | string | boolean>;
-  /** unsettled のとき、足りない事実の名前（`<item>:<target>`） */
+  /** unsettled のとき、足りない事実の名前（`<item>:<target>` か `<item>:<target>:<name>`） */
   missing: string[];
+  /** unsettled のとき、押し直す項目（1a〜4b。README の表と同じ対応） */
+  redo: string[];
   /** 設計への影響の文（DESIGN.md §5） */
   impact: string;
 };
 
 const FILE_NAMES = ['Code', 'admin', 'index'];
-const CACHE_TARGETS = ['bundle', 'threeByte', 'emoji'] as const;
 const CACHE_MAX_MS = 250;
 const SHEET_MAX_MS = 2000;
 const MIN_RUNS = 5;
 
+/** 列を記録する項目 */
+const COLUMN_ITEM: Record<string, string> = { A: '1a', B: '1b', C: '2a', D: '2b' };
+const TIME_ITEM: Record<string, string> = {
+  cache: '4a',
+  sheet: '4a',
+  cacheLarge: '4b',
+  sheetLarge: '4b',
+};
+
+/** 別の実行での読み直しを記録する項目。見込み（A、B 列）は 3a、大きい（C、D 列）は 3b。 */
+const REREAD_ITEM: Record<string, string> = { A: '3a', B: '3a', C: '3b', D: '3b' };
+
+/** 事実を記録する項目（押し直す項目）。キャッシュは 3c。 */
+function redoItem(item: FactItem, target: string): string {
+  if (item === 'rereadRestored') return REREAD_ITEM[target] ?? '3a';
+  if (item.startsWith('cache')) return '3c';
+  if (item === 'totalMs' || item === 'readFrom' || item === 'evalError' || item === 'evaluated') {
+    return TIME_ITEM[target] ?? '4a';
+  }
+  return COLUMN_ITEM[target] ?? '1a';
+}
+
 const IMPACT: Record<string, string> = {
+  'V1.large-only-cannot-write':
+    'セルの字数は A 列と同じなので、1回の setValues で書く量が原因と考えられる。C 列を行の範囲に分けて書く検証をしてから、§3.3 の書く手順を「分けて書く」に直すかを、テンプレートの前に決める',
   'V1.cannot-write':
     '例外の種類と、そのときのセルの字数を記録する。断片の字数を下げて、もう一度検証する',
   'V1.mismatch':
@@ -68,116 +102,199 @@ const IMPACT: Record<string, string> = {
   'V2.cache-put-unreadable':
     '欠けた項目はシートから読むので動きは正しい。キャッシュが効かない分、V3 のシートから読む時間で判断する',
   'V2.cache-ok': '§3.6 のまま',
+  'V2b.cache-large-put-fail':
+    '見込みを超えて大きくなると、キャッシュに置けず、毎回シートから読む。§3.6 の置き方を、一度に置く量を分ける形に直すかを、V3b のシートからの時間と合わせて、テンプレートの前に決める',
+  'V2b.cache-put-unreadable': '同上',
+  'V2b.cache-ok': '§3.6 のまま',
   'V3cache.unsettled':
-    'V2 の判定と合わせて、メインのセッションが原因を調べる。キャッシュが効かないなら、V3 のシートから読む時間で判断する',
+    'V2 の判定と合わせて、メインのセッションが原因を調べる。シートに触れた回だけなら、キャッシュが期限より先に消えた見込みなので、3 と 4a を押し直す',
   'V3cache.slow':
     'お客さんの1回目の通信が3秒を超え得る。T5-1 で前回のメニューを先に出す処理を必須にする。あわせて、ビルドで Code を縮める（minify）かをメインのセッションが決める',
   'V3cache.fast': '§3.6 のまま',
-  'V3sheet.unsettled': '足りない回を測り直す',
+  'V3sheet.unsettled':
+    '足りない回を測り直す。シートに触れなかった回があれば、キャッシュの項目を消す処理が効いていないので、メインのセッションが原因を調べる',
   'V3sheet.slow':
     'キャッシュが切れた後の最初のお客さんが待つ。期限の前にキャッシュを置き直す処理をローダーに入れるかを、テンプレートの前に決める',
   'V3sheet.fast': '§3.6 のまま',
   'V3b.recorded': '判定しない。見込みを超えて大きくなったときの目安にする',
 };
 
+type Value = Fact['value'];
 type Index = {
-  scalar: (item: FactItem, target: string, name?: string) => Fact['value'] | undefined;
-  runs: (item: FactItem, target: string) => Map<number, Fact['value']>;
+  scalar: (item: FactItem, target: string, name?: string) => Value | undefined;
+  runs: (item: FactItem, target: string) => Map<number, Value>;
 };
 
 /** 同じ事実（item、target、name、run が同じ）は、後のものを使う。 */
 function index(facts: Fact[]): Index {
-  const map = new Map<string, Fact['value']>();
+  const map = new Map<string, Value>();
   for (const f of facts) map.set(`${f.item}|${f.target}|${f.name ?? ''}|${f.run ?? ''}`, f.value);
   return {
     scalar: (item, target, name) => map.get(`${item}|${target}|${name ?? ''}|`),
     runs: (item, target) => {
-      const out = new Map<number, Fact['value']>();
+      const out = new Map<number, Value>();
       const prefix = `${item}|${target}||`;
       for (const [k, v] of map) {
-        if (k.startsWith(prefix) && k.length > prefix.length)
+        if (k.startsWith(prefix) && k.length > prefix.length) {
           out.set(Number(k.slice(prefix.length)), v);
+        }
       }
       return out;
     },
   };
 }
 
+class Missing {
+  names: string[] = [];
+  redo = new Set<string>();
+  add(item: FactItem, target: string, name?: string): void {
+    this.names.push(name === undefined ? `${item}:${target}` : `${item}:${target}:${name}`);
+    this.redo.add(redoItem(item, target));
+  }
+  get redoList(): string[] {
+    return [...this.redo].sort();
+  }
+}
+
 function make(
   check: JudgeCheck,
   verdict: Verdict,
   evidence: Judgment['evidence'] = {},
-  missing: string[] = [],
+  missing: Missing = new Missing(),
 ): Judgment {
-  return { check, verdict, evidence, missing, impact: IMPACT[`${check}.${verdict}`] ?? '' };
+  return {
+    check,
+    verdict,
+    evidence,
+    missing: missing.names,
+    redo: missing.redoList,
+    impact: IMPACT[`${check}.${verdict}`] ?? '',
+  };
 }
 
-/** V1 と V1b: 書けない、一致しない、未確定、一致する の順。 */
-function judgeSave(check: 'V1' | 'V1b', columns: string[], idx: Index): Judgment {
+const isString = (v: unknown): v is string => typeof v === 'string';
+const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean';
+const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** V1 と V1b。順は表のとおり（書けない、一致しない、未確定、一致する）。V1 は先頭に「大きいだけ書けない」。 */
+function judgeSave(check: 'V1' | 'V1b', columns: [string, string], idx: Index): Judgment {
   const evidence: Judgment['evidence'] = {};
-  const missing: string[] = [];
-  let writeFailed = false;
+  const missing = new Missing();
+  const writeErrors: Record<string, boolean> = {};
+  const writeKnown: Record<string, boolean> = {};
   let mismatched = false;
   for (const col of columns) {
     const rows = idx.scalar('rows', col);
     const matched = idx.scalar('matchedCells', col);
     const error = idx.scalar('writeError', col);
-    if (typeof rows !== 'number') missing.push(`rows:${col}`);
-    if (typeof matched !== 'number') missing.push(`matchedCells:${col}`);
-    if (typeof error !== 'string') missing.push(`writeError:${col}`);
-    if (typeof rows === 'number') evidence[`rows.${col}`] = rows;
-    if (typeof error === 'string' && error !== '') {
-      writeFailed = true;
-      evidence[`writeError.${col}`] = error;
-    }
-    if (typeof rows === 'number' && typeof matched === 'number') {
+    if (!isFiniteNumber(rows)) missing.add('rows', col);
+    if (!isFiniteNumber(matched)) missing.add('matchedCells', col);
+    if (!isString(error)) missing.add('writeError', col);
+    writeKnown[col] = isString(error);
+    writeErrors[col] = isString(error) && error !== '';
+    if (writeErrors[col]) evidence[`writeError.${col}`] = error as string;
+    if (isFiniteNumber(rows)) evidence[`rows.${col}`] = rows;
+    if (isFiniteNumber(rows) && isFiniteNumber(matched)) {
       evidence[`mismatchedCells.${col}`] = rows - matched;
       if (matched !== rows) mismatched = true;
     }
     for (const name of FILE_NAMES) {
-      const restored = idx.scalar('fileRestored', col, name);
-      if (typeof restored !== 'boolean') missing.push(`fileRestored:${col}:${name}`);
-      else if (!restored) {
-        mismatched = true;
-        evidence[`fileNotRestored.${col}.${name}`] = true;
+      for (const item of ['fileRestored', 'rereadRestored'] as const) {
+        const restored = idx.scalar(item, col, name);
+        if (!isBoolean(restored)) missing.add(item, col, name);
+        else if (!restored) {
+          mismatched = true;
+          evidence[
+            `${item === 'fileRestored' ? 'fileNotRestored' : 'rereadNotRestored'}.${col}.${name}`
+          ] = true;
+        }
       }
     }
   }
-  if (writeFailed) return make(check, 'cannot-write', evidence);
+  const [first, second] = columns;
+  if (check === 'V1' && writeKnown[first] && !writeErrors[first] && writeErrors[second]) {
+    return make(check, 'large-only-cannot-write', evidence);
+  }
+  if (writeErrors[first] || writeErrors[second]) return make(check, 'cannot-write', evidence);
   if (mismatched) return make(check, 'mismatch', evidence);
-  if (missing.length > 0) return make(check, 'unsettled', evidence, missing);
+  if (missing.names.length > 0) return make(check, 'unsettled', evidence, missing);
   return make(check, 'match', evidence);
 }
 
-function judgeCache(idx: Index): Judgment {
-  const missing: string[] = [];
-  const failed: Record<string, boolean> = {};
+/** V2（バンドルは bundle、値の2つあり）と V2b（bundleLarge）。 */
+function judgeCache(idx: Index, large: boolean): Judgment {
+  const check: JudgeCheck = large ? 'V2b' : 'V2';
+  const targets = large ? ['bundleLarge'] : ['bundle', 'threeByte', 'emoji'];
+  const missing = new Missing();
   const putError: Record<string, boolean> = {};
-  for (const t of CACHE_TARGETS) {
+  const failed: Record<string, boolean> = {};
+  for (const t of targets) {
     const error = idx.scalar('cachePutError', t);
     const restored = idx.scalar('cacheRestored', t);
-    if (typeof error !== 'string') missing.push(`cachePutError:${t}`);
-    if (typeof restored !== 'boolean') missing.push(`cacheRestored:${t}`);
-    putError[t] = typeof error === 'string' && error !== '';
+    if (!isString(error)) missing.add('cachePutError', t);
+    if (!isBoolean(restored)) missing.add('cacheRestored', t);
+    putError[t] = isString(error) && error !== '';
     failed[t] = restored === false;
   }
-  if (missing.length > 0) return make('V2', 'unsettled', {}, missing);
-  const evidence: Judgment['evidence'] = {};
-  for (const t of CACHE_TARGETS) {
+  const bundle = large ? 'bundleLarge' : 'bundle';
+  const touched = idx.scalar('cacheSheetTouched', bundle);
+  if (!isBoolean(touched)) missing.add('cacheSheetTouched', bundle);
+  if (missing.names.length > 0) return make(check, 'unsettled', {}, missing);
+  const evidence: Judgment['evidence'] = { sheetTouched: touched as boolean };
+  for (const t of targets) {
     evidence[`putError.${t}`] = putError[t]!;
     evidence[`restored.${t}`] = !failed[t];
   }
-  if (CACHE_TARGETS.every((t) => putError[t])) return make('V2', 'cache-expiry-error', evidence);
-  if (putError.threeByte || putError.emoji || failed.threeByte || failed.emoji) {
-    return make('V2', 'cache-value-fail', evidence);
+  const unreadable = failed[bundle] || touched === true;
+  if (large) {
+    if (putError[bundle]) return make(check, 'cache-large-put-fail', evidence);
+    if (unreadable) return make(check, 'cache-put-unreadable', evidence);
+    return make(check, 'cache-ok', evidence);
   }
-  if (putError.bundle) return make('V2', 'cache-bundle-put-fail', evidence);
-  if (failed.bundle) return make('V2', 'cache-put-unreadable', evidence);
-  return make('V2', 'cache-ok', evidence);
+  if (targets.every((t) => putError[t])) return make(check, 'cache-expiry-error', evidence);
+  if (putError.threeByte || putError.emoji || failed.threeByte || failed.emoji) {
+    return make(check, 'cache-value-fail', evidence);
+  }
+  if (putError.bundle) return make(check, 'cache-bundle-put-fail', evidence);
+  if (unreadable) return make(check, 'cache-put-unreadable', evidence);
+  return make(check, 'cache-ok', evidence);
 }
 
-function maxOf(runs: Map<number, Fact['value']>): number {
-  return Math.max(...[...runs.values()].map(Number));
+type RunSummary = {
+  times: number[];
+  /** 時間が有限の数の回の番号 */
+  runs: number[];
+  wrongSource: number;
+  evalErrors: number;
+  notEvaluated: number;
+};
+
+/** target の回を調べる。事実が欠けた回は missing に足す。expectedFrom と違う readFrom の回は wrongSource に数える。 */
+function summarizeRuns(
+  idx: Index,
+  target: string,
+  expectedFrom: 'cache' | 'sheet',
+  missing: Missing,
+): RunSummary {
+  const totals = idx.runs('totalMs', target);
+  const out: RunSummary = { times: [], runs: [], wrongSource: 0, evalErrors: 0, notEvaluated: 0 };
+  const lack = new Set<FactItem>();
+  for (const [run, value] of totals) {
+    if (!isFiniteNumber(value)) continue;
+    out.times.push(value);
+    out.runs.push(run);
+    const from = idx.runs('readFrom', target).get(run);
+    const err = idx.runs('evalError', target).get(run);
+    const done = idx.runs('evaluated', target).get(run);
+    if (!isString(from)) lack.add('readFrom');
+    else if (from !== expectedFrom) out.wrongSource++;
+    if (!isString(err)) lack.add('evalError');
+    else if (err !== '') out.evalErrors++;
+    if (!isBoolean(done)) lack.add('evaluated');
+    else if (!done) out.notEvaluated++;
+  }
+  for (const item of lack) missing.add(item, target);
+  return out;
 }
 
 function judgeTime(
@@ -186,42 +303,55 @@ function judgeTime(
   limit: number,
   idx: Index,
 ): Judgment {
-  const times = idx.runs('totalMs', target);
-  const evidence: Judgment['evidence'] = { runs: times.size };
-  const missing: string[] = [];
-  if (times.size < MIN_RUNS) missing.push(`totalMs:${target}`);
-  if (target === 'cache') {
-    const complete = idx.runs('cacheComplete', target);
-    const allComplete = [...times.keys()].every((run) => complete.get(run) === true);
-    if (!allComplete) missing.push(`cacheComplete:${target}`);
+  const missing = new Missing();
+  const r = summarizeRuns(idx, target, target, missing);
+  if (r.times.length < MIN_RUNS) missing.add('totalMs', target);
+  const evidence: Judgment['evidence'] = { runs: r.times.length };
+  if (r.times.length > 0) evidence.maxMs = Math.max(...r.times);
+  evidence[target === 'cache' ? 'sheetTouchedRuns' : 'cacheHitRuns'] = r.wrongSource;
+  evidence.evalErrorRuns = r.evalErrors;
+  evidence.notEvaluatedRuns = r.notEvaluated;
+  const bad = missing.names.length > 0 || r.wrongSource + r.evalErrors + r.notEvaluated > 0;
+  if (bad) {
+    // 押し直す項目: キャッシュは 3c（置く）と 4a、シートは 4a
+    if (target === 'cache') missing.redo.add('3c');
+    missing.redo.add('4a');
+    return make(check, 'unsettled', evidence, missing);
   }
-  if (times.size > 0) evidence.maxMs = maxOf(times);
-  if (missing.length > 0) return make(check, 'unsettled', evidence, missing);
   return make(check, (evidence.maxMs as number) > limit ? 'slow' : 'fast', evidence);
 }
 
 function judgeLarge(idx: Index): Judgment {
   const evidence: Judgment['evidence'] = {};
-  const missing: string[] = [];
-  for (const target of ['cacheLarge', 'sheetLarge']) {
-    const times = idx.runs('totalMs', target);
-    if (times.size === 0) missing.push(`totalMs:${target}`);
-    else {
-      evidence[`maxMs.${target}`] = maxOf(times);
-      evidence[`runs.${target}`] = times.size;
-    }
+  const missing = new Missing();
+  for (const [target, from] of [
+    ['cacheLarge', 'cache'],
+    ['sheetLarge', 'sheet'],
+  ] as const) {
+    const r = summarizeRuns(idx, target, from, missing);
+    if (r.times.length === 0) missing.add('totalMs', target);
+    else evidence[`maxMs.${target}`] = Math.max(...r.times);
+    evidence[`runs.${target}`] = r.times.length;
+    evidence[`sheetTouchedRuns.${target}`] =
+      from === 'cache' ? r.wrongSource : r.times.length - r.wrongSource;
+    evidence[`evalErrorRuns.${target}`] = r.evalErrors;
   }
-  if (missing.length > 0) return make('V3b', 'unsettled', evidence, missing);
+  if (missing.names.length > 0) {
+    missing.redo.add('3c');
+    missing.redo.add('4b');
+    return make('V3b', 'unsettled', evidence, missing);
+  }
   return make('V3b', 'recorded', evidence);
 }
 
-/** V1、V1b、V2、V3cache、V3sheet、V3b の順に、互いに独立に判定する。 */
+/** V1、V1b、V2、V2b、V3cache、V3sheet、V3b の順に、互いに独立に判定する。 */
 export function judge(facts: Fact[]): Judgment[] {
   const idx = index(facts);
   return [
     judgeSave('V1', ['A', 'C'], idx),
     judgeSave('V1b', ['B', 'D'], idx),
-    judgeCache(idx),
+    judgeCache(idx, false),
+    judgeCache(idx, true),
     judgeTime('V3cache', 'cache', CACHE_MAX_MS, idx),
     judgeTime('V3sheet', 'sheet', SHEET_MAX_MS, idx),
     judgeLarge(idx),

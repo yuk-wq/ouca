@@ -1,7 +1,7 @@
 // doPost の応答を確かめる（docs/to-be/spec/loader.md §10.3 の V4、V7）。開発者の手元で動かす。
 // 使い方:
 //   npm run check:post -- <デプロイの URL> [回数] --scene=before-setup|initial-code
-//   npm run check:post -- --judge-size=<付けない中央値>,<3000 の中央値>,<V3 のキャッシュからの最大>
+//   npm run check:post -- --judge-size=<付けないもの1回目の中央値>,<付けないもの2回目の中央値>,<3000 のものの中央値>,<V3 キャッシュからの maxMs>
 // 出力に、URL の ID、メールアドレス、例外の文を出さない。
 import {
   formatLine,
@@ -13,7 +13,7 @@ import {
 
 const USAGE =
   '使い方: npm run check:post -- <デプロイの URL> [回数] --scene=before-setup|initial-code\n' +
-  '        npm run check:post -- --judge-size=<付けない中央値>,<3000 の中央値>,<V3 のキャッシュからの最大>';
+  '        npm run check:post -- --judge-size=<付けないもの1回目の中央値>,<付けないもの2回目の中央値>,<3000 のものの中央値>,<V3 キャッシュからの maxMs>';
 
 function fail(message) {
   console.error(message);
@@ -27,12 +27,19 @@ const positional = args.filter((a) => !a.startsWith('--'));
 
 const sizeFlag = flags.find((f) => f.startsWith('--judge-size='));
 if (sizeFlag) {
-  const [base, pad, v3] = sizeFlag
+  const values = sizeFlag
     .slice('--judge-size='.length)
     .split(',')
     .map((s) => (s === '' ? NaN : Number(s)));
+  if (values.length !== 4) fail('--judge-size には4つの値をコンマで区切って指定する');
+  const [base1, base2, pad, v3] = values;
   try {
-    const r = judgeLoaderSize({ baseMedianMs: base, pad3000MedianMs: pad, v3CacheMaxMs: v3 });
+    const r = judgeLoaderSize({
+      base1MedianMs: base1,
+      base2MedianMs: base2,
+      pad3000MedianMs: pad,
+      v3CacheMaxMs: v3,
+    });
     console.log(`addedMs=${r.addedMs} verdict=${r.verdict}`);
     process.exit(r.verdict === 'keep' ? 0 : 1);
   } catch (e) {

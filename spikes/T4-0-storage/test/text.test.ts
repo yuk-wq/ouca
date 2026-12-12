@@ -1,13 +1,7 @@
 // 検証用の本文を作る純粋関数のテスト（DESIGN.md §2、§3）。
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CACHE_CHUNK_CHARS, CODE_CELL_CHARS, splitText } from '../../../src/loader/codec';
-import {
-  makeBoundaryText,
-  makeEmojiText,
-  makeText,
-  makeThreeByteText,
-  padCodeSource,
-} from '../src/text';
+import { makeBoundaryText, makeEmojiText, makeText, makeThreeByteText } from '../src/text';
 
 const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 const wellFormed = (s: string): boolean => !LONE.test(s);
@@ -85,35 +79,5 @@ describe('キャッシュの検証用の値', () => {
   });
   it('絵文字の字数が奇数なら例外', () => {
     expect(() => makeEmojiText(3)).toThrow(RangeError);
-  });
-});
-
-describe('padCodeSource', () => {
-  const source =
-    "'use strict';\nfunction api() { return 1; }\nvar mod = { api: api, name: 'x' };\nreturn mod;";
-  for (const extra of [0, 1, 5, 30, 40, 500, 10000, 512000]) {
-    it(`元より ${extra} 字大きく、ちょうどの字数になる`, () => {
-      const out = padCodeSource(source, source.length + extra);
-      expect(out.length).toBe(source.length + extra);
-      expect(wellFormed(out)).toBe(true);
-    });
-  }
-  it('評価すると元と同じ欄を持つオブジェクトが返る', () => {
-    const out = padCodeSource(source, 20000);
-    const orig = new Function(source)() as Record<string, unknown>;
-    const got = new Function(out)() as Record<string, unknown>;
-    expect(Object.keys(got)).toEqual(Object.keys(orig));
-    expect((got.api as () => number)()).toBe(1);
-    expect(got.name).toBe('x');
-  });
-  it('コメントで埋めず、日本語と絵文字の文字列を持つ関数の宣言を並べる', () => {
-    const out = padCodeSource(source, 20000);
-    expect(out).not.toMatch(/\/\/|\/\*/);
-    expect(out).toMatch(/function \w+\(/);
-    expect(/[぀-鿿]/.test(out)).toBe(true);
-    expect(/[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(out)).toBe(true);
-  });
-  it('指定の字数が元より小さければ、理由を含む例外', () => {
-    expect(() => padCodeSource(source, source.length - 1)).toThrow(/元の本文/);
   });
 });

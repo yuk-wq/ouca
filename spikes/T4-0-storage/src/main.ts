@@ -6,10 +6,7 @@ import {
   CACHE_CHUNK_CHARS,
   describeError,
   encodeSlot,
-  fileCacheKey,
-  headerCacheKey,
   parseSlotHeader,
-  splitText,
   type Slot,
   type SlotHeader,
 } from '../../../src/loader/codec';
@@ -21,15 +18,19 @@ import {
   type SheetLike,
 } from '../../../src/loader/storage';
 import { makeVerifyBundle, type VerifySize } from './bundle';
-import { compareCells } from './compare';
+import { bundleCacheBatches, collectCacheKeys } from './cache-plan';
+import { compareCells, describeFormats } from './compare';
 import { judge } from './judge';
 import { factsFromLogRows, LOG_HEADER, logRowFromFact, summaryRows } from './log';
 import { makeEmojiText, makeThreeByteText } from './text';
+import { measureOnce, restoredFiles, verifyFromCache } from './verify';
 
 const LOG_TAB = 'T4-0 ログ';
 const SUMMARY_TAB = 'T4-0 まとめ';
 /** 1つの操作は 6 分に収める。これを超えそうなら、次の段に進まず、どこまで進んだかを記録して止まる。 */
 const SOFT_LIMIT_MS = 270_000;
+/** キャッシュの検証用の値の字数（loader.md §3.6 の1つの値の字数）。 */
+const CACHE_CHARS = CACHE_CHUNK_CHARS;
 
 /** 列 A〜D と、書く先（DESIGN.md §2）。tabIndex 1 は見込み、2 は大きい。 */
 const COLUMNS = {
@@ -85,6 +86,7 @@ function logFacts(facts: FactInput[]): void {
 
 /** 操作を囲む。例外は種類だけ記録する。 */
 function guarded(operation: string, body: () => void): void {
+  operationStart = Date.now();
   try {
     body();
     ss().toast(`${operation}: 終わりました`, 'T4-0 検証', 5);
@@ -98,11 +100,15 @@ function guarded(operation: string, body: () => void): void {
   }
 }
 
-// ---- 保存と読み直し（項目 1、2） ----
+// ---- 保存と読み直し（項目 1a〜2b） ----
 
 function codeSheet(column: ColumnName): GoogleAppsScript.Spreadsheet.Sheet {
   return tab(COLUMNS[column].tab);
 }
+
+/** 1つの操作の始まりの時刻。6 分の目安は、ここから数える。 */
+let operationStart = Date.now();
+const overLimit = (): boolean => Date.now() - operationStart > SOFT_LIMIT_MS;
 
 function saveAndVerify(column: ColumnName): void {
   const c = COLUMNS[column];
@@ -110,8 +116,9 @@ function saveAndVerify(column: ColumnName): void {
   const id = Utilities.getUuid();
   const cells = encodeSlot(bundle, id);
   const sheet = codeSheet(column);
-  if (sheet.getMaxRows() < cells.length)
+  if (sheet.getMaxRows() < cells.length) {
     sheet.insertRowsAfter(sheet.getMaxRows(), cells.length - sheet.getMaxRows());
+  }
   sheet.getRange(1, c.sheetColumn, sheet.getMaxRows(), 1).clearContent();
   const range = sheet.getRange(1, c.sheetColumn, cells.length, 1);
   const maxCellChars = cells.reduce((m, v) => Math.max(m, v.length), 0);
@@ -119,6 +126,14 @@ function saveAndVerify(column: ColumnName): void {
     { item: 'rows', target: column, value: cells.length },
     { item: 'maxCellChars', target: column, value: maxCellChars },
   ];
+  if (!c.formatText) {
+    // 書式を変えずに書く列は、書く前の書式の種類を記録する
+    facts.push({
+      item: 'preWriteFormat',
+      target: column,
+      value: describeFormats(range.getNumberFormats()),
+    });
+  }
 
   const writeStart = Date.now();
   try {
@@ -148,19 +163,13 @@ function saveAndVerify(column: ColumnName): void {
 
   // ファイルごとに、ローダーの読む関数（キャッシュなし）で元の本文に戻るか
   const header = readSlotHeader(sheet as SheetLike, NO_CACHE, c.slot, id);
-  for (const f of bundle.files) {
-    let restored = false;
-    let errorType = '';
-    try {
-      restored =
-        header !== null &&
-        readSlotFile(sheet as SheetLike, NO_CACHE, c.slot, header, f.name) === f.source;
-    } catch (error) {
-      errorType = describeError(error);
-    }
-    facts.push({ item: 'fileRestored', target: column, name: f.name, value: restored });
-    if (errorType)
-      facts.push({ item: 'readError', target: column, name: f.name, value: errorType });
+  const results = restoredFiles(bundle.files, (name) =>
+    header ? readSlotFile(sheet as SheetLike, NO_CACHE, c.slot, header, name) : null,
+  );
+  for (const r of results) {
+    facts.push({ item: 'fileRestored', target: column, name: r.name, value: r.restored });
+    if (r.errorType)
+      facts.push({ item: 'readError', target: column, name: r.name, value: r.errorType });
   }
   logFacts(facts);
 }
@@ -181,7 +190,7 @@ export function t40SaveLargeD(): void {
   guarded('2b. 保存と読み直し（大きい、D 列）', () => saveAndVerify('D'));
 }
 
-// ---- キャッシュ（項目 3） ----
+// ---- 別の実行での読み直しとキャッシュ（項目 3） ----
 
 function headerOf(column: ColumnName): SlotHeader | null {
   const c = COLUMNS[column];
@@ -189,86 +198,56 @@ function headerOf(column: ColumnName): SlotHeader | null {
   return parseSlotHeader(cell);
 }
 
-/** その保存場所のキャッシュの鍵（見出しと、各ファイルの断片の数と断片）。 */
-function slotCacheKeys(slot: Slot, header: SlotHeader): string[] {
-  const keys = [headerCacheKey(slot, header.id)];
-  for (const f of header.files) {
-    keys.push(fileCacheKey(slot, header.id, f.name, 'n'));
-    const chunks = Math.ceil(f.length / CACHE_CHUNK_CHARS) + 1;
-    for (let i = 0; i < chunks; i++) keys.push(fileCacheKey(slot, header.id, f.name, i));
-  }
-  return keys;
-}
-
-function cacheCheck(): void {
-  const cache = CacheService.getScriptCache();
-  const sheet = codeSheet('A');
-  const header = headerOf('A');
+/** バンドルを、ローダーと同じ項目と putAll で置き、ローダーの読む関数で読み直す。 */
+function cacheBundle(column: 'A' | 'C', target: 'bundle' | 'bundleLarge'): void {
+  const c = COLUMNS[column];
+  const header = headerOf(column);
   if (!header) {
-    logFacts([{ item: 'cachePutError', target: 'bundle', value: 'NoHeader' }]);
+    logFacts([{ item: 'noHeader', target: column, value: true }]);
     return;
   }
-  const slot = COLUMNS.A.slot;
-  const bundle = makeVerifyBundle('expected', __T40_CODE_SOURCE__);
-  cache.removeAll(slotCacheKeys(slot, header));
-  const facts: FactInput[] = [];
-
-  // バンドル: ローダーと同じ鍵と値で、見出しとファイルごとに置く（期限 21,600 秒）
-  let bundleError = '';
+  const cache = CacheService.getScriptCache();
+  const bundle = makeVerifyBundle(c.size, __T40_CODE_SOURCE__);
+  cache.removeAll(collectCacheKeys(c.slot, header.id, bundle.files));
+  let putError = '';
   const putStart = Date.now();
   try {
-    cache.putAll({ [headerCacheKey(slot, header.id)]: JSON.stringify(header) }, CACHE_SECONDS);
-    for (const f of bundle.files) {
-      const chunks = splitText(f.source, CACHE_CHUNK_CHARS);
-      const entries: Record<string, string> = {
-        [fileCacheKey(slot, header.id, f.name, 'n')]: String(chunks.length),
-      };
-      chunks.forEach((chunk, i) => {
-        entries[fileCacheKey(slot, header.id, f.name, i)] = chunk;
-      });
-      cache.putAll(entries, CACHE_SECONDS);
+    for (const batch of bundleCacheBatches(c.slot, header, bundle.files)) {
+      cache.putAll(batch, CACHE_SECONDS);
     }
   } catch (error) {
-    bundleError = describeError(error);
+    putError = describeError(error);
   }
-  facts.push(
-    { item: 'cachePutError', target: 'bundle', value: bundleError },
-    { item: 'cachePutMs', target: 'bundle', value: Date.now() - putStart },
-  );
-
-  // 読み直し: ローダーの読む関数。シートに触れたら、キャッシュから読めていない
-  let sheetTouched = false;
-  const lazy = (): SheetLike => {
-    sheetTouched = true;
-    return sheet as SheetLike;
-  };
+  const putMs = Date.now() - putStart;
   const getStart = Date.now();
-  let restored = false;
-  try {
-    const h = readSlotHeader(lazy, cache, slot, header.id);
-    restored =
-      h !== null &&
-      bundle.files.every((f) => readSlotFile(lazy, cache, slot, h, f.name) === f.source) &&
-      !sheetTouched;
-  } catch {
-    restored = false;
-  }
-  facts.push(
-    { item: 'cacheRestored', target: 'bundle', value: restored },
-    { item: 'cacheGetMs', target: 'bundle', value: Date.now() - getStart },
-  );
+  const verified = verifyFromCache({
+    sheet: codeSheet(column) as SheetLike,
+    cache: cache as CacheLike,
+    slot: c.slot,
+    id: header.id,
+    files: bundle.files,
+  });
+  logFacts([
+    { item: 'cachePutError', target, value: putError },
+    { item: 'cachePutMs', target, value: putMs },
+    { item: 'cacheRestored', target, value: verified.restored },
+    { item: 'cacheSheetTouched', target, value: verified.sheetTouched },
+    { item: 'cacheGetMs', target, value: Date.now() - getStart },
+  ]);
+}
 
-  // 30,000 字の値を2つ
+function cacheValues(): void {
+  const cache = CacheService.getScriptCache();
   const values = {
-    threeByte: makeThreeByteText(CACHE_CHUNK_CHARS),
-    emoji: makeEmojiText(CACHE_CHUNK_CHARS),
+    threeByte: makeThreeByteText(CACHE_CHARS),
+    emoji: makeEmojiText(CACHE_CHARS),
   };
   for (const [target, value] of Object.entries(values)) {
     const key = `OUCA_T40.${target}`;
     let error = '';
     const start = Date.now();
     try {
-      cache.put(key, value, CACHE_SECONDS);
+      cache.putAll({ [key]: value }, CACHE_SECONDS);
     } catch (e) {
       error = describeError(e);
     }
@@ -280,82 +259,120 @@ function cacheCheck(): void {
     } catch {
       ok = false;
     }
-    facts.push(
+    logFacts([
       { item: 'cachePutError', target, value: error },
       { item: 'cachePutMs', target, value: putMs },
       { item: 'cacheRestored', target, value: ok },
       { item: 'cacheGetMs', target, value: Date.now() - readStart },
-    );
-  }
-  logFacts(facts);
-}
-
-export function t40Cache(): void {
-  guarded('3. キャッシュ', cacheCheck);
-}
-
-// ---- 読む時間（項目 4） ----
-
-const RUNS = 5;
-
-function measureRuns(column: ColumnName, kind: 'cache' | 'sheet', target: string): void {
-  const cache = CacheService.getScriptCache();
-  const sheet = codeSheet(column);
-  const header = headerOf(column);
-  if (!header) {
-    logFacts([{ item: 'stopped', target, value: 'NoHeader' }]);
-    return;
-  }
-  const slot = COLUMNS[column].slot;
-  const started = Date.now();
-  for (let run = 0; run < RUNS; run++) {
-    if (Date.now() - started > SOFT_LIMIT_MS) {
-      logFacts([{ item: 'stopped', target, run, value: 'time' }]);
-      return;
-    }
-    if (kind === 'sheet') cache.removeAll(slotCacheKeys(slot, header));
-    const complete = isCacheComplete(cache, slot, header);
-    let sheetTouched = false;
-    const lazy = (): SheetLike => {
-      sheetTouched = true;
-      return sheet as SheetLike;
-    };
-    const t0 = Date.now();
-    const h = readSlotHeader(lazy, cache, slot, header.id);
-    const source = h ? readSlotFile(lazy, cache, slot, h, 'Code') : null;
-    const t1 = Date.now();
-    let evalError = '';
-    try {
-      if (source !== null) new Function(source)();
-    } catch (error) {
-      evalError = describeError(error);
-    }
-    const t2 = Date.now();
-    logFacts([
-      { item: 'cacheComplete', target, run, value: complete },
-      { item: 'readMs', target, run, value: t1 - t0 },
-      { item: 'evalMs', target, run, value: t2 - t1 },
-      { item: 'readFrom', target, run, value: sheetTouched ? 'sheet' : 'cache' },
-      ...(evalError ? [{ item: 'evalError', target, run, value: evalError }] : []),
-      { item: 'totalMs', target, run, value: t2 - t0 },
     ]);
   }
 }
 
-/** 読む前に、キャッシュに見出しと Code の断片がすべてあるか。 */
-function isCacheComplete(
-  cache: GoogleAppsScript.Cache.Cache,
-  slot: Slot,
-  header: SlotHeader,
-): boolean {
-  if (cache.get(headerCacheKey(slot, header.id)) === null) return false;
-  const n = cache.get(fileCacheKey(slot, header.id, 'Code', 'n'));
-  if (n === null || !/^\d+$/.test(n)) return false;
-  const keys = Array.from({ length: Number(n) }, (_, i) =>
-    fileCacheKey(slot, header.id, 'Code', i),
-  );
-  const all = cache.getAll(keys);
-  return keys.every((k) => typeof all[k] === 'string');
+/** 列の全ファイルを、キャッシュを使わずにローダーの読む関数で読み直す（書いた実行と別の実行）。 */
+function rereadColumns(columns: ColumnName[], operation: '3a' | '3b'): void {
+  const bundles: Record<VerifySize, ReturnType<typeof makeVerifyBundle> | null> = {
+    expected: null,
+    large: null,
+  };
+  for (const column of columns) {
+    if (overLimit()) {
+      logFacts([{ item: 'stoppedAt', target: operation, name: column, value: 'time' }]);
+      return;
+    }
+    const c = COLUMNS[column];
+    const header = headerOf(column);
+    if (!header) {
+      logFacts([{ item: 'noHeader', target: column, value: true }]);
+      continue;
+    }
+    const bundle = (bundles[c.size] ??= makeVerifyBundle(c.size, __T40_CODE_SOURCE__));
+    const sheet = codeSheet(column) as SheetLike;
+    const results = restoredFiles(bundle.files, (name) =>
+      readSlotFile(sheet, NO_CACHE, c.slot, header, name),
+    );
+    logFacts(
+      results.flatMap((r): FactInput[] => [
+        { item: 'rereadRestored', target: column, name: r.name, value: r.restored },
+        ...(r.errorType
+          ? [{ item: 'rereadError', target: column, name: r.name, value: r.errorType }]
+          : []),
+      ]),
+    );
+  }
+}
+
+/** 見込みと大きいのバンドルと、30,000 字の2つの値を、ローダーと同じ項目と putAll で置いて読む。 */
+function cacheAll(): void {
+  cacheBundle('A', 'bundle');
+  if (overLimit()) {
+    logFacts([{ item: 'stoppedAt', target: '3c', name: 'bundleLarge', value: 'time' }]);
+    return;
+  }
+  cacheBundle('C', 'bundleLarge');
+  if (overLimit()) {
+    logFacts([{ item: 'stoppedAt', target: '3c', name: 'values', value: 'time' }]);
+    return;
+  }
+  cacheValues();
+}
+
+export function t40RereadExpected(): void {
+  guarded('3a. 別の実行での読み直し（見込み）', () => rereadColumns(['A', 'B'], '3a'));
+}
+
+export function t40RereadLarge(): void {
+  guarded('3b. 別の実行での読み直し（大きい）', () => rereadColumns(['C', 'D'], '3b'));
+}
+
+export function t40Cache(): void {
+  guarded('3c. キャッシュ', cacheAll);
+}
+
+// ---- 読む時間（項目 4a、4b） ----
+
+const RUNS = 5;
+
+function measureRuns(column: ColumnName, kind: 'cache' | 'sheet', target: string): void {
+  const c = COLUMNS[column];
+  const header = headerOf(column);
+  if (!header) {
+    logFacts([{ item: 'noHeader', target: column, value: true }]);
+    return;
+  }
+  const bundle = makeVerifyBundle(c.size, __T40_CODE_SOURCE__);
+  const keys = collectCacheKeys(c.slot, header.id, bundle.files);
+  const env = {
+    now: () => Date.now(),
+    getCache: () =>
+      CacheService.getScriptCache() as CacheLike & { removeAll(keys: string[]): void },
+    findSheet: () => ss().getSheetByName(c.tab) as SheetLike | null,
+    evaluate: (source: string) => {
+      new Function(source)();
+    },
+  };
+  for (let run = 0; run < RUNS; run++) {
+    if (overLimit()) {
+      logFacts([{ item: 'stoppedAt', target, run, value: 'time' }]);
+      return;
+    }
+    const r = measureOnce(env, {
+      slot: c.slot,
+      id: header.id,
+      kind,
+      run,
+      startedAt: operationStart,
+      keys,
+    });
+    logFacts([
+      { item: 'readMs', target, run, value: r.readMs },
+      { item: 'evalMs', target, run, value: r.evalMs },
+      { item: 'readFrom', target, run, value: r.readFrom },
+      { item: 'evalError', target, run, value: r.evalError },
+      { item: 'evaluated', target, run, value: r.evaluated },
+      ...(r.readError ? [{ item: 'readError', target, run, value: r.readError }] : []),
+      { item: 'totalMs', target, run, value: r.totalMs },
+    ]);
+  }
 }
 
 export function t40TimeExpected(): void {
@@ -367,17 +384,6 @@ export function t40TimeExpected(): void {
 
 export function t40TimeLarge(): void {
   guarded('4b. 読む時間（大きい）', () => {
-    // キャッシュから測る前に、ローダーの読む関数で一度読んで、キャッシュに置く
-    const header = headerOf('C');
-    if (header) {
-      const sheet = codeSheet('C');
-      const cache = CacheService.getScriptCache();
-      cache.removeAll(slotCacheKeys(COLUMNS.C.slot, header));
-      for (const f of header.files) {
-        readSlotFile(sheet as SheetLike, cache, COLUMNS.C.slot, header, f.name);
-      }
-      readSlotHeader(sheet as SheetLike, cache, COLUMNS.C.slot, header.id);
-    }
     measureRuns('C', 'cache', 'cacheLarge');
     measureRuns('C', 'sheet', 'sheetLarge');
   });
@@ -406,7 +412,9 @@ export function onOpen(): void {
     .addItem('1b. 保存と読み直し（見込み、B 列）', 't40SaveExpectedB')
     .addItem('2a. 保存と読み直し（大きい、C 列）', 't40SaveLargeC')
     .addItem('2b. 保存と読み直し（大きい、D 列）', 't40SaveLargeD')
-    .addItem('3. キャッシュ', 't40Cache')
+    .addItem('3a. 別の実行での読み直し（見込み）', 't40RereadExpected')
+    .addItem('3b. 別の実行での読み直し（大きい）', 't40RereadLarge')
+    .addItem('3c. キャッシュ', 't40Cache')
     .addItem('4a. 読む時間（見込み）', 't40TimeExpected')
     .addItem('4b. 読む時間（大きい）', 't40TimeLarge')
     .addItem('5. まとめを作る', 't40Summary')

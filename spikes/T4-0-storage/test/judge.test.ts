@@ -1,76 +1,63 @@
 // DESIGN.md §5 の判定の表のテスト。判定の種類と根拠の数値を確認する（設計への影響の文は見ない）。
 import { describe, expect, it } from 'vitest';
 import { judge, type Fact, type Judgment, type JudgeCheck } from '../src/judge';
+import { allOk, cache, FILES, five, save, times, without, type CacheOpt } from './facts';
 
 const pick = (js: Judgment[], c: JudgeCheck): Judgment => js.find((j) => j.check === c)!;
+const E = 'Exception';
 
-const FILES = { Code: true, admin: true, index: true };
-type SaveOpt = { rows?: number; matched?: number; files?: Record<string, boolean>; error?: string };
-const save = (col: string, o: SaveOpt = {}): Fact[] => {
-  const rows = o.rows ?? 100;
-  return [
-    { item: 'rows', target: col, value: rows },
-    { item: 'writeError', target: col, value: o.error ?? '' },
-    { item: 'matchedCells', target: col, value: o.matched ?? rows },
-    ...Object.entries(o.files ?? FILES).map(([name, v]): Fact => ({
-      item: 'fileRestored',
-      target: col,
-      name,
-      value: v,
-    })),
-  ];
-};
-type CacheTarget = 'bundle' | 'threeByte' | 'emoji';
-type CacheOpt = {
-  putError?: Partial<Record<CacheTarget, string>>;
-  restored?: Partial<Record<CacheTarget, boolean>>;
-};
-const cache = (o: CacheOpt = {}): Fact[] =>
-  (['bundle', 'threeByte', 'emoji'] as const).flatMap((t): Fact[] => [
-    { item: 'cachePutError', target: t, value: o.putError?.[t] ?? '' },
-    { item: 'cacheRestored', target: t, value: o.restored?.[t] ?? true },
-  ]);
-/** target の回ごとの時間。キャッシュから読む回は、cacheComplete も付ける。 */
-const times = (target: string, ms: number[], complete = true): Fact[] =>
-  ms.flatMap((value, run): Fact[] => [
-    { item: 'totalMs', target, run, value },
-    ...(target.startsWith('cache')
-      ? [{ item: 'cacheComplete', target, run, value: complete } as Fact]
-      : []),
-  ]);
-const five = (max: number): number[] => [1, 2, 3, 4, max];
-
-const without = (facts: Fact[], pred: (f: Fact) => boolean): Fact[] =>
-  facts.filter((f) => !pred(f));
-
-const allOk = (): Fact[] => [
-  ...save('A'),
-  ...save('B'),
-  ...save('C'),
-  ...save('D'),
-  ...cache(),
-  ...times('cache', five(10)),
-  ...times('sheet', five(10)),
-];
+describe('すべて期待どおりの事実', () => {
+  it('判定は、一致する、置けて読める、速い、記録だけ', () => {
+    const js = judge(allOk());
+    expect(js.map((j) => [j.check, j.verdict])).toEqual([
+      ['V1', 'match'],
+      ['V1b', 'match'],
+      ['V2', 'cache-ok'],
+      ['V2b', 'cache-ok'],
+      ['V3cache', 'fast'],
+      ['V3sheet', 'fast'],
+      ['V3b', 'recorded'],
+    ]);
+  });
+});
 
 describe('同じ事実が2回あるとき', () => {
   it('後のものを使う（押し直した項目）', () => {
-    const f = [...save('A', { matched: 3 }), ...allOk()];
-    expect(pick(judge(f), 'V1').verdict).toBe('match');
-    const g = [...allOk(), ...save('A', { matched: 3 })];
-    expect(pick(judge(g), 'V1').verdict).toBe('mismatch');
+    expect(pick(judge([...save('A', { matched: 3 }), ...allOk()]), 'V1').verdict).toBe('match');
+    expect(pick(judge([...allOk(), ...save('A', { matched: 3 })]), 'V1').verdict).toBe('mismatch');
   });
   it('時間も、同じ回の後のものを使う', () => {
     const f = [...times('sheet', five(5000)), ...times('sheet', five(100))];
-    expect(
-      pick(judge([...without(allOk(), (x) => x.item === 'totalMs'), ...f]), 'V3sheet').verdict,
-    ).toBe('fast');
+    const base = without(allOk(), (x) => x.target === 'sheet');
+    expect(pick(judge([...base, ...f]), 'V3sheet').verdict).toBe('fast');
   });
 });
 
 describe('V1 書式なしテキストと |（A 列、C 列）', () => {
-  it('両方のすべてのセルが一致し、3つのファイルが戻れば「一致する」', () => {
-    expect(pick(judge(allOk()), 'V1').verdict).toBe('match');
+  it('A 列は書けて、C 列だけ書く処理が例外なら「大きいだけ書けない」', () => {
+    const f = [...allOk(), ...save('C', { error: E, matched: 0 })];
+    expect(pick(judge(f), 'V1').verdict).toBe('large-only-cannot-write');
+  });
+  it('「大きいだけ書けない」は、一致しないより先', () => {
+    const f = [
+      ...allOk(),
+      ...save('C', { error: E }),
+      ...save('A', { matched: 1 }),
+      ...save('A', { matched: 1, error: '' }),
+    ];
+    expect(pick(judge(f), 'V1').verdict).toBe('large-only-cannot-write');
+  });
+  it('A 列も書けなければ「書けない」', () => {
+    const f = [...allOk(), ...save('A', { error: E }), ...save('C', { error: E })];
+    expect(pick(judge(f), 'V1').verdict).toBe('cannot-write');
+  });
+  it('A 列だけ書けなければ「書けない」', () => {
+    expect(pick(judge([...allOk(), ...save('A', { error: E })]), 'V1').verdict).toBe(
+      'cannot-write',
+    );
+  });
+  it('C 列の書く処理の例外が見えても、A 列の事実がなければ「書けない」（大きいだけとは言えない）', () => {
+    expect(pick(judge(save('C', { error: E })), 'V1').verdict).toBe('cannot-write');
   });
   it('A 列のセルが1つ一致しなければ「一致しない」。一致しない数が根拠', () => {
     const j = pick(judge([...allOk(), ...save('A', { matched: 97 })]), 'V1');
@@ -81,26 +68,62 @@ describe('V1 書式なしテキストと |（A 列、C 列）', () => {
     const f = [...allOk(), ...save('C', { files: { ...FILES, admin: false } })];
     expect(pick(judge(f), 'V1').verdict).toBe('mismatch');
   });
-  it('書く処理の例外は「書けない」。一致しないより先', () => {
-    const f = [
-      ...allOk(),
-      ...save('C', { error: 'Exception', matched: 0 }),
-      ...save('A', { matched: 1 }),
-    ];
-    expect(pick(judge(f), 'V1').verdict).toBe('cannot-write');
+  it('別の実行での読み直しで戻らないファイルがあれば「一致しない」', () => {
+    const f = [...allOk(), ...save('C', { reread: { ...FILES, index: false } })];
+    expect(pick(judge(f), 'V1').verdict).toBe('mismatch');
   });
-  it('C 列の事実がなければ「未確定」で、足りない事実の名前を返す', () => {
+  it('別の実行での読み直しの事実がなければ「未確定」。足りない事実と、押し直す項目 3a', () => {
+    const j = pick(
+      judge(
+        without(
+          allOk(),
+          (x) => x.item === 'rereadRestored' && x.target === 'A' && x.name === 'Code',
+        ),
+      ),
+      'V1',
+    );
+    expect(j.verdict).toBe('unsettled');
+    expect(j.missing).toEqual(['rereadRestored:A:Code']);
+    expect(j.redo).toEqual(['3a']);
+  });
+  it('C 列の事実がなければ「未確定」。足りない事実と、押し直す項目 2a と 3b', () => {
     const j = pick(judge(without(allOk(), (x) => x.target === 'C')), 'V1');
     expect(j.verdict).toBe('unsettled');
     expect(j.missing).toEqual(
       expect.arrayContaining([
         'rows:C',
         'matchedCells:C',
+        'writeError:C',
         'fileRestored:C:Code',
-        'fileRestored:C:admin',
-        'fileRestored:C:index',
+        'rereadRestored:C:index',
       ]),
     );
+    expect(j.redo).toEqual(['2a', '3b']);
+  });
+  it('列と押し直す項目の対応は、A 列 1a、B 列 1b、C 列 2a、D 列 2b', () => {
+    for (const [col, redo, check] of [
+      ['A', '1a', 'V1'],
+      ['B', '1b', 'V1b'],
+      ['C', '2a', 'V1'],
+      ['D', '2b', 'V1b'],
+    ] as const) {
+      const j = pick(judge(without(allOk(), (x) => x.item === 'rows' && x.target === col)), check);
+      expect(j.redo).toEqual([redo]);
+    }
+  });
+  it('別の実行での読み直しを押し直す項目は、A、B 列が 3a、C、D 列が 3b', () => {
+    for (const [col, redo, check] of [
+      ['A', '3a', 'V1'],
+      ['B', '3a', 'V1b'],
+      ['C', '3b', 'V1'],
+      ['D', '3b', 'V1b'],
+    ] as const) {
+      const f = without(
+        allOk(),
+        (x) => x.item === 'rereadRestored' && x.target === col && x.name === 'Code',
+      );
+      expect(pick(judge(f), check).redo).toEqual([redo]);
+    }
   });
   it('3つのファイルのうち1つでも欠ければ、その名前で「未確定」', () => {
     const j = pick(
@@ -115,15 +138,15 @@ describe('V1 書式なしテキストと |（A 列、C 列）', () => {
     expect(j.verdict).toBe('unsettled');
     expect(j.missing).toEqual(['fileRestored:A:index']);
   });
+  it('値が真偽の値でなければ、足りない事実として扱う', () => {
+    const f = [
+      ...allOk(),
+      { item: 'fileRestored', target: 'A', name: 'Code', value: 'yes' } as Fact,
+    ];
+    expect(pick(judge(f), 'V1').missing).toEqual(['fileRestored:A:Code']);
+  });
   it('一方の列の不一致が見えていれば、他方が未測定でも「一致しない」', () => {
     expect(pick(judge(save('A', { matched: 5 })), 'V1').verdict).toBe('mismatch');
-  });
-  it('元に戻らないファイルが見えていれば、ほかのファイルが欠けても「一致しない」', () => {
-    const f = [...save('A', { files: { Code: false } }), ...save('C')];
-    expect(pick(judge(f), 'V1').verdict).toBe('mismatch');
-  });
-  it('書けないが見えていれば、ほかが欠けても「書けない」', () => {
-    expect(pick(judge(save('C', { error: 'Exception' })), 'V1').verdict).toBe('cannot-write');
   });
   it('事実が空なら「未確定」', () => {
     expect(pick(judge([]), 'V1').verdict).toBe('unsettled');
@@ -131,67 +154,51 @@ describe('V1 書式なしテキストと |（A 列、C 列）', () => {
 });
 
 describe('V1b | だけ（B 列、D 列）', () => {
-  it('一致すれば「一致する」', () => {
-    expect(pick(judge(allOk()), 'V1b').verdict).toBe('match');
-  });
   it('D 列が一致しなければ「一致しない」', () => {
     const j = pick(judge([...allOk(), ...save('D', { matched: 99 })]), 'V1b');
     expect(j.verdict).toBe('mismatch');
     expect(j.evidence['mismatchedCells.D']).toBe(1);
   });
   it('B 列のファイルが戻らなければ「一致しない」', () => {
-    const f = [...allOk(), ...save('B', { files: { ...FILES, Code: false } })];
-    expect(pick(judge(f), 'V1b').verdict).toBe('mismatch');
+    expect(
+      pick(judge([...allOk(), ...save('B', { files: { ...FILES, Code: false } })]), 'V1b').verdict,
+    ).toBe('mismatch');
+  });
+  it('別の実行での読み直しで戻らなければ「一致しない」', () => {
+    expect(
+      pick(judge([...allOk(), ...save('D', { reread: { ...FILES, admin: false } })]), 'V1b')
+        .verdict,
+    ).toBe('mismatch');
   });
   it('書く処理の例外は「書けない」。一致しないより先', () => {
-    const f = [
-      ...allOk(),
-      ...save('B', { error: 'Exception', matched: 0 }),
-      ...save('D', { matched: 1 }),
-    ];
+    const f = [...allOk(), ...save('B', { error: E, matched: 0 }), ...save('D', { matched: 1 })];
     expect(pick(judge(f), 'V1b').verdict).toBe('cannot-write');
+  });
+  it('D 列だけ書けなくても「書けない」（大きいだけの区別は V1b にない）', () => {
+    expect(pick(judge([...allOk(), ...save('D', { error: E })]), 'V1b').verdict).toBe(
+      'cannot-write',
+    );
   });
   it('事実がなければ「未確定」', () => {
     const j = pick(judge(without(allOk(), (x) => x.target === 'B')), 'V1b');
     expect(j.verdict).toBe('unsettled');
     expect(j.missing).toContain('rows:B');
   });
-  it('ファイルが欠ければ、その名前で「未確定」', () => {
-    const j = pick(
-      judge(
-        without(
-          allOk(),
-          (x) => x.item === 'fileRestored' && x.target === 'D' && x.name === 'admin',
-        ),
-      ),
-      'V1b',
-    );
-    expect(j.verdict).toBe('unsettled');
-    expect(j.missing).toEqual(['fileRestored:D:admin']);
-  });
   it('V1 の結果と独立している', () => {
     const js = judge([...allOk(), ...save('A', { matched: 1 })]);
     expect(pick(js, 'V1').verdict).toBe('mismatch');
     expect(pick(js, 'V1b').verdict).toBe('match');
-    const js2 = judge([...allOk(), ...save('B', { error: 'Exception' })]);
+    const js2 = judge([...allOk(), ...save('B', { error: E })]);
     expect(pick(js2, 'V1').verdict).toBe('match');
     expect(pick(js2, 'V1b').verdict).toBe('cannot-write');
   });
 });
 
-describe('V2 キャッシュ', () => {
-  const v2 = (o: CacheOpt, rest: Fact[] = []): Judgment =>
-    pick(
-      judge([
-        ...without(allOk(), (x) => x.item.startsWith('cache') && x.item !== 'cacheComplete'),
-        ...cache(o),
-        ...rest,
-      ]),
-      'V2',
-    );
-  const E = 'Exception';
+describe('V2 キャッシュ（見込み）', () => {
+  const v2 = (o: CacheOpt): Judgment =>
+    pick(judge([...without(allOk(), (x) => x.item.startsWith('cache')), ...cache(o)]), 'V2');
 
-  it('3つとも置けて元に戻れば「置けて読める」', () => {
+  it('3つとも置けて、シートに触れず元に戻れば「置けて読める」', () => {
     expect(v2({}).verdict).toBe('cache-ok');
   });
   it('3つとも置く処理が例外なら「期限で例外」', () => {
@@ -199,6 +206,10 @@ describe('V2 キャッシュ', () => {
       putError: { bundle: E, threeByte: E, emoji: E },
       restored: { bundle: false, threeByte: false, emoji: false },
     });
+    expect(j.verdict).toBe('cache-expiry-error');
+  });
+  it('3つとも例外でも、大きいバンドルは関係しない', () => {
+    const j = v2({ putError: { bundle: E, threeByte: E, emoji: E, bundleLarge: '' } });
     expect(j.verdict).toBe('cache-expiry-error');
   });
   it('3バイトの値が元に戻らなければ「値が置けない」', () => {
@@ -219,27 +230,88 @@ describe('V2 キャッシュ', () => {
     const j = v2({ putError: { bundle: E, emoji: E }, restored: { bundle: false, emoji: false } });
     expect(j.verdict).toBe('cache-value-fail');
   });
-  it('2つの値は置けて、バンドルを置く処理が例外なら「バンドルを置けない」', () => {
+  it('2つの値は置けて、見込みのバンドルを置く処理が例外なら「バンドルを置けない」', () => {
     expect(v2({ putError: { bundle: E }, restored: { bundle: false } }).verdict).toBe(
       'cache-bundle-put-fail',
     );
   });
-  it('バンドルの置く処理は例外でなく、元に戻らなければ「置けたのに読めない」', () => {
+  it('バンドルが元に戻らなければ「置けたのに読めない」', () => {
     expect(v2({ restored: { bundle: false } }).verdict).toBe('cache-put-unreadable');
   });
-  it('事実が欠ければ「未確定」で、足りない事実の名前を返す', () => {
-    const f = without(allOk(), (x) => x.target === 'emoji');
-    const j = pick(judge(f), 'V2');
+  it('元に戻っても、読む間にシートに触れたら「置けたのに読めない」', () => {
+    expect(v2({ sheetTouched: { bundle: true } }).verdict).toBe('cache-put-unreadable');
+  });
+  it('大きいバンドルの失敗は V2 に混ざらない', () => {
+    expect(
+      v2({
+        putError: { bundleLarge: E },
+        restored: { bundleLarge: false },
+        sheetTouched: { bundleLarge: true },
+      }).verdict,
+    ).toBe('cache-ok');
+  });
+  it('事実が欠ければ「未確定」。足りない事実と、押し直す項目 3c', () => {
+    const j = pick(
+      judge(
+        without(
+          allOk(),
+          (x) => x.target === 'emoji' || (x.item === 'cacheSheetTouched' && x.target === 'bundle'),
+        ),
+      ),
+      'V2',
+    );
     expect(j.verdict).toBe('unsettled');
     expect(j.missing).toEqual(
-      expect.arrayContaining(['cacheRestored:emoji', 'cachePutError:emoji']),
+      expect.arrayContaining([
+        'cacheRestored:emoji',
+        'cachePutError:emoji',
+        'cacheSheetTouched:bundle',
+      ]),
     );
+    expect(j.redo).toEqual(['3c']);
+  });
+});
+
+describe('V2b キャッシュ（大きい）', () => {
+  const v2b = (o: CacheOpt): Judgment =>
+    pick(judge([...without(allOk(), (x) => x.item.startsWith('cache')), ...cache(o)]), 'V2b');
+  it('置けて、シートに触れず元に戻れば「置けて読める」', () => {
+    expect(v2b({}).verdict).toBe('cache-ok');
+  });
+  it('置く処理が例外なら「置けない」', () => {
+    expect(v2b({ putError: { bundleLarge: E }, restored: { bundleLarge: false } }).verdict).toBe(
+      'cache-large-put-fail',
+    );
+  });
+  it('元に戻らなければ「置けたのに読めない」', () => {
+    expect(v2b({ restored: { bundleLarge: false } }).verdict).toBe('cache-put-unreadable');
+  });
+  it('シートに触れたら「置けたのに読めない」', () => {
+    expect(v2b({ sheetTouched: { bundleLarge: true } }).verdict).toBe('cache-put-unreadable');
+  });
+  it('見込みのバンドルや値の失敗は混ざらない', () => {
+    expect(v2b({ putError: { bundle: E, emoji: E }, restored: { bundle: false } }).verdict).toBe(
+      'cache-ok',
+    );
+  });
+  it('事実がなければ「未確定」', () => {
+    const j = pick(judge(without(allOk(), (x) => x.target === 'bundleLarge')), 'V2b');
+    expect(j.verdict).toBe('unsettled');
+    expect(j.missing).toContain('cacheRestored:bundleLarge');
+    expect(j.redo).toEqual(['3c']);
   });
 });
 
 describe('V3 読む時間（見込み）', () => {
   const withTimes = (...t: Fact[][]): Fact[] => [
-    ...without(allOk(), (x) => x.item === 'totalMs' || x.item === 'cacheComplete'),
+    ...without(
+      allOk(),
+      (x) =>
+        x.item === 'totalMs' ||
+        x.item === 'readFrom' ||
+        x.item === 'evalError' ||
+        x.item === 'evaluated',
+    ),
     ...t.flat(),
   ];
 
@@ -252,12 +324,10 @@ describe('V3 読む時間（見込み）', () => {
   it('キャッシュから 250 ms を超えれば「遅い」', () => {
     expect(pick(judge(withTimes(times('cache', five(251)))), 'V3cache').verdict).toBe('slow');
   });
-  it('平均でなく最大で判定する', () => {
+  it('平均でなく最大で判定する。6回あれば全部の最大', () => {
     expect(pick(judge(withTimes(times('cache', [1, 1, 1, 1, 300]))), 'V3cache').verdict).toBe(
       'slow',
     );
-  });
-  it('6回あれば、全部の最大で判定する', () => {
     expect(pick(judge(withTimes(times('cache', [1, 1, 1, 1, 1, 300]))), 'V3cache').verdict).toBe(
       'slow',
     );
@@ -266,50 +336,98 @@ describe('V3 読む時間（見込み）', () => {
     expect(pick(judge(withTimes(times('sheet', five(2000)))), 'V3sheet').verdict).toBe('fast');
     expect(pick(judge(withTimes(times('sheet', five(2001)))), 'V3sheet').verdict).toBe('slow');
   });
-  it('キャッシュからの回が5回に満たなければ「未確定」', () => {
+  it('5回に満たなければ「未確定」。足りない事実と回数', () => {
     const j = pick(judge(withTimes(times('cache', [1, 2, 3, 4]))), 'V3cache');
     expect(j.verdict).toBe('unsettled');
     expect(j.missing).toContain('totalMs:cache');
     expect(j.evidence.runs).toBe(4);
+    const k = pick(judge(withTimes(times('sheet', [1, 2, 3, 4]))), 'V3sheet');
+    expect(k.verdict).toBe('unsettled');
+    expect(k.missing).toContain('totalMs:sheet');
   });
-  it('シートからの回が5回に満たなければ「未確定」', () => {
-    const j = pick(judge(withTimes(times('sheet', [1, 2, 3, 4]))), 'V3sheet');
-    expect(j.verdict).toBe('unsettled');
-    expect(j.missing).toContain('totalMs:sheet');
+  it('時間が有限の数でない回は、数えず「足りない事実」とする', () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, 'abc']) {
+      const j = pick(
+        judge(withTimes(times('cache', five(10), (run) => (run === 0 ? { totalMs: bad } : {})))),
+        'V3cache',
+      );
+      expect(j.verdict).toBe('unsettled');
+      expect(j.missing).toContain('totalMs:cache');
+      expect(j.evidence.runs).toBe(4);
+    }
   });
-  it('時間がなければ「未確定」', () => {
-    expect(pick(judge(withTimes()), 'V3sheet').verdict).toBe('unsettled');
-    expect(pick(judge(withTimes()), 'V3cache').verdict).toBe('unsettled');
+  it('時間がなければ「未確定」。押し直す項目は、キャッシュは 3c と 4a、シートは 4a', () => {
+    const js = judge(withTimes());
+    expect(pick(js, 'V3cache').verdict).toBe('unsettled');
+    expect(pick(js, 'V3cache').redo).toEqual(['3c', '4a']);
+    expect(pick(js, 'V3sheet').verdict).toBe('unsettled');
+    expect(pick(js, 'V3sheet').redo).toEqual(['4a']);
   });
-  it('キャッシュから読む回に、キャッシュに欠けがあった回があれば、時間が遅くても速くても「未確定」', () => {
+  it('キャッシュから測った回で、シートに触れた回があれば、時間が速くても遅くても「未確定」', () => {
     for (const max of [10, 9999]) {
       const f = withTimes(
-        times('cache', five(max)).map((x) =>
-          x.item === 'cacheComplete' && x.run === 2 ? { ...x, value: false } : x,
-        ),
+        times('cache', five(max), (run) => (run === 2 ? { readFrom: 'sheet' } : {})),
       );
       const j = pick(judge(f), 'V3cache');
       expect(j.verdict).toBe('unsettled');
-      expect(j.missing).toContain('cacheComplete:cache');
+      expect(j.evidence.sheetTouchedRuns).toBe(1);
     }
   });
-  it('cacheComplete の事実がなければ「未確定」', () => {
-    const f = withTimes(times('cache', five(10)).filter((x) => x.item !== 'cacheComplete'));
+  it('キャッシュから測った回で、評価が例外になった回があれば「未確定」', () => {
+    const f = withTimes(
+      times('cache', five(10), (run) => (run === 1 ? { evalError: 'SyntaxError' } : {})),
+    );
     const j = pick(judge(f), 'V3cache');
     expect(j.verdict).toBe('unsettled');
-    expect(j.missing).toContain('cacheComplete:cache');
+    expect(j.evidence.evalErrorRuns).toBe(1);
   });
-  it('シートからの判定は cacheComplete を見ない', () => {
-    const f = withTimes([
-      ...times('sheet', five(100)),
+  it('キャッシュから測った回で、評価しなかった回があれば「未確定」', () => {
+    const f = withTimes(times('cache', five(10), (run) => (run === 4 ? { evaluated: false } : {})));
+    const j = pick(judge(f), 'V3cache');
+    expect(j.verdict).toBe('unsettled');
+    expect(j.evidence.notEvaluatedRuns).toBe(1);
+  });
+  it('回ごとの事実（readFrom、evalError、evaluated）がなければ「未確定」', () => {
+    for (const item of ['readFrom', 'evalError', 'evaluated']) {
+      const f = without(withTimes(times('cache', five(10))), (x) => x.item === item && x.run === 3);
+      const j = pick(judge(f), 'V3cache');
+      expect(j.verdict).toBe('unsettled');
+      expect(j.missing).toContain(`${item}:cache`);
+    }
+  });
+  it('シートから測った回で、シートに触れなかった回があれば「未確定」', () => {
+    const f = withTimes(
+      times('sheet', five(100), (run) => (run === 0 ? { readFrom: 'cache' } : {})),
+    );
+    const j = pick(judge(f), 'V3sheet');
+    expect(j.verdict).toBe('unsettled');
+    expect(j.evidence.cacheHitRuns).toBe(1);
+  });
+  it('シートから測った回で、評価が例外になった回、評価しなかった回があれば「未確定」', () => {
+    expect(
+      pick(
+        judge(withTimes(times('sheet', five(100), (r) => (r === 0 ? { evalError: 'Error' } : {})))),
+        'V3sheet',
+      ).verdict,
+    ).toBe('unsettled');
+    expect(
+      pick(
+        judge(withTimes(times('sheet', five(100), (r) => (r === 0 ? { evaluated: false } : {})))),
+        'V3sheet',
+      ).verdict,
+    ).toBe('unsettled');
+  });
+  it('旧い事実 cacheComplete があっても、判定に使わない', () => {
+    const f = [
+      ...withTimes(times('cache', five(10))),
       ...[0, 1, 2, 3, 4].map((run): Fact => ({
-        item: 'cacheComplete',
-        target: 'sheet',
+        item: 'cacheComplete' as never,
+        target: 'cache',
         run,
         value: false,
       })),
-    ]);
-    expect(pick(judge(f), 'V3sheet').verdict).toBe('fast');
+    ];
+    expect(pick(judge(f), 'V3cache').verdict).toBe('fast');
   });
   it('キャッシュとシートは独立に判定する', () => {
     const js = judge(withTimes(times('cache', five(900)), times('sheet', five(100))));
@@ -332,19 +450,49 @@ describe('V3 読む時間（見込み）', () => {
 
 describe('V3b 読む時間（大きい）', () => {
   it('時間があれば判定せず「記録だけ」。最大を根拠に持つ', () => {
-    const f = [...allOk(), ...times('cacheLarge', five(700)), ...times('sheetLarge', five(5000))];
+    const f = [
+      ...without(allOk(), (x) => x.target.endsWith('Large') && x.item === 'totalMs'),
+      ...times('cacheLarge', five(700)),
+      ...times('sheetLarge', five(5000)),
+    ];
     const j = pick(judge(f), 'V3b');
     expect(j.verdict).toBe('recorded');
     expect(j.evidence['maxMs.cacheLarge']).toBe(700);
     expect(j.evidence['maxMs.sheetLarge']).toBe(5000);
   });
-  it('時間がなければ「未確定」', () => {
-    expect(pick(judge(allOk()), 'V3b').verdict).toBe('unsettled');
+  it('シートに触れた回の数と、評価が例外になった回の数を根拠に持つ', () => {
+    const f = [
+      ...without(allOk(), (x) => x.target.endsWith('Large')),
+      ...times('cacheLarge', five(10), (r) => (r < 2 ? { readFrom: 'sheet' } : {})),
+      ...times('sheetLarge', five(10), (r) => (r === 0 ? { evalError: 'Error' } : {})),
+    ];
+    const j = pick(judge(f), 'V3b');
+    expect(j.verdict).toBe('recorded');
+    expect(j.evidence['sheetTouchedRuns.cacheLarge']).toBe(2);
+    expect(j.evidence['sheetTouchedRuns.sheetLarge']).toBe(5);
+    expect(j.evidence['evalErrorRuns.cacheLarge']).toBe(0);
+    expect(j.evidence['evalErrorRuns.sheetLarge']).toBe(1);
+  });
+  it('時間がなければ「未確定」。押し直す項目は 3c と 4b', () => {
+    const j = pick(
+      judge(without(allOk(), (x) => x.target.endsWith('Large') && x.item === 'totalMs')),
+      'V3b',
+    );
+    expect(j.verdict).toBe('unsettled');
+    expect(j.redo).toEqual(['3c', '4b']);
   });
 });
 
 describe('judge の形', () => {
-  it('6つの判定を、確認ごとに1つずつ返す', () => {
-    expect(judge([]).map((j) => j.check)).toEqual(['V1', 'V1b', 'V2', 'V3cache', 'V3sheet', 'V3b']);
+  it('7つの判定を、確認ごとに1つずつ返す', () => {
+    expect(judge([]).map((j) => j.check)).toEqual([
+      'V1',
+      'V1b',
+      'V2',
+      'V2b',
+      'V3cache',
+      'V3sheet',
+      'V3b',
+    ]);
   });
 });

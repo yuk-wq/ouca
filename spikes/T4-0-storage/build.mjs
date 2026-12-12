@@ -16,6 +16,8 @@ export const OUTER_NAMES = [
   't40SaveExpectedB',
   't40SaveLargeC',
   't40SaveLargeD',
+  't40RereadExpected',
+  't40RereadLarge',
   't40Cache',
   't40TimeExpected',
   't40TimeLarge',

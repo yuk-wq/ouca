@@ -1,16 +1,7 @@
 // ログの行とまとめの行（DESIGN.md §4）。例外の文、メールアドレス、本文は書かない。
-import type { Fact, FactItem, Judgment } from './judge';
+import { FACT_ITEMS, type Fact, type FactItem, type Judgment } from './judge';
 
-const JUDGE_ITEMS: readonly string[] = [
-  'rows',
-  'writeError',
-  'matchedCells',
-  'fileRestored',
-  'cachePutError',
-  'cacheRestored',
-  'totalMs',
-  'cacheComplete',
-] satisfies FactItem[];
+const JUDGE_ITEMS: readonly string[] = FACT_ITEMS;
 
 export const LOG_HEADER = ['時刻', '項目', '対象', '名前', '回', '値'];
 
@@ -49,12 +40,13 @@ export function factsFromLogRows(rows: unknown[][]): Fact[] {
 /** まとめのタブの行。1行目が見出し。 */
 export function summaryRows(judgments: Judgment[]): string[][] {
   return [
-    ['確認', '判定', '根拠', '足りない事実', '設計への影響'],
+    ['確認', '判定', '根拠', '足りない事実', '押し直す項目', '設計への影響'],
     ...judgments.map((j) => [
       j.check,
       j.verdict,
       JSON.stringify(j.evidence),
       j.missing.join(', '),
+      j.redo.join(', '),
       j.impact,
     ]),
   ];

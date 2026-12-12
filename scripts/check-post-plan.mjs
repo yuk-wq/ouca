@@ -87,14 +87,15 @@ export function summarizeTimes(times) {
   return { median: s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2, max: s[s.length - 1] };
 }
 
-/** V4 の判定。addedMs = max(0, pad3000MedianMs - baseMedianMs) + v3CacheMaxMs。250 以下は 'keep'、超えれば 'over'。数でない値は理由を含む例外。 */
+/** V4 の判定。addedMs = max(0, pad3000MedianMs - min(base1MedianMs, base2MedianMs)) + v3CacheMaxMs。250 以下は 'keep'、超えれば 'over'。数でない値は理由を含む例外。 */
 export function judgeLoaderSize(input) {
-  for (const key of ['baseMedianMs', 'pad3000MedianMs', 'v3CacheMaxMs']) {
+  for (const key of ['base1MedianMs', 'base2MedianMs', 'pad3000MedianMs', 'v3CacheMaxMs']) {
     if (typeof input?.[key] !== 'number' || !Number.isFinite(input[key])) {
       throw new Error(`${key} は有限の数で指定する`);
     }
   }
-  const addedMs = Math.max(0, input.pad3000MedianMs - input.baseMedianMs) + input.v3CacheMaxMs;
+  const base = Math.min(input.base1MedianMs, input.base2MedianMs);
+  const addedMs = Math.max(0, input.pad3000MedianMs - base) + input.v3CacheMaxMs;
   return { addedMs, verdict: addedMs <= LOADER_ADDED_MAX_MS ? 'keep' : 'over' };
 }
 

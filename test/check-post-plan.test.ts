@@ -126,7 +126,7 @@ describe('judgeScene 初期のコードで動く', () => {
 
 describe('judgeScene 封筒の形', () => {
   const bad: [string, unknown][] = [
-    ['ok が true', { ok: true, systemVersion: '1.0.0', data: {} }],
+    ['ok が true', { ok: true, systemVersion: '1.0.0', code: 'FAILED', detail: 'x' }],
     ['code が4つにない', rej('OTHER', '1.0.0')],
     ['detail が文字列でない', { ok: false, systemVersion: '1.0.0', code: 'FAILED', detail: 1 }],
     ['オブジェクトでない', 'text'],
@@ -214,35 +214,37 @@ describe('formatLine', () => {
 });
 
 describe('judgeLoaderSize（loader.md §10.3 の V4）', () => {
-  it('足す時間は、3000 と付けないものの中央値の差と、V3 のキャッシュから読む最大の和', () => {
-    expect(
-      judgeLoaderSize({ baseMedianMs: 300, pad3000MedianMs: 400, v3CacheMaxMs: 50 }).addedMs,
-    ).toBe(150);
+  const input = (o: object = {}) => ({
+    base1MedianMs: 300,
+    base2MedianMs: 320,
+    pad3000MedianMs: 400,
+    v3CacheMaxMs: 50,
+    ...o,
   });
-  it('250 ms ちょうどは「keep」', () => {
-    const r = judgeLoaderSize({ baseMedianMs: 300, pad3000MedianMs: 400, v3CacheMaxMs: 150 });
+  it('足す時間は、3000 のものから付けないもの2回の小さいほうを引いた差と、V3 のキャッシュから読む最大の和', () => {
+    expect(judgeLoaderSize(input()).addedMs).toBe(150);
+  });
+  it('付けないものの2回目のほうが小さければ、2回目を引く', () => {
+    expect(judgeLoaderSize(input({ base1MedianMs: 350, base2MedianMs: 280 })).addedMs).toBe(170);
+  });
+  it('250 ms ちょうどは「keep」、超えれば「over」', () => {
+    const r = judgeLoaderSize(input({ v3CacheMaxMs: 150 }));
     expect(r.addedMs).toBe(250);
     expect(r.verdict).toBe('keep');
-  });
-  it('250 ms を超えれば「over」', () => {
-    const r = judgeLoaderSize({ baseMedianMs: 300, pad3000MedianMs: 400, v3CacheMaxMs: 151 });
-    expect(r.verdict).toBe('over');
+    expect(judgeLoaderSize(input({ v3CacheMaxMs: 151 })).verdict).toBe('over');
   });
   it('差が負なら 0 として足す', () => {
-    const r = judgeLoaderSize({ baseMedianMs: 500, pad3000MedianMs: 400, v3CacheMaxMs: 30 });
+    const r = judgeLoaderSize(input({ base1MedianMs: 500, base2MedianMs: 600, v3CacheMaxMs: 30 }));
     expect(r.addedMs).toBe(30);
     expect(r.verdict).toBe('keep');
-  });
-  it('差が負でも、V3 の最大だけで超えれば「over」', () => {
     expect(
-      judgeLoaderSize({ baseMedianMs: 500, pad3000MedianMs: 400, v3CacheMaxMs: 251 }).verdict,
+      judgeLoaderSize(input({ base1MedianMs: 500, base2MedianMs: 600, v3CacheMaxMs: 251 })).verdict,
     ).toBe('over');
   });
-  for (const key of ['baseMedianMs', 'pad3000MedianMs', 'v3CacheMaxMs']) {
+  for (const key of ['base1MedianMs', 'base2MedianMs', 'pad3000MedianMs', 'v3CacheMaxMs']) {
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, '10', null, undefined]) {
       it(`${key} が ${String(bad)} なら、${key} に触れた理由を含む例外`, () => {
-        const input = { baseMedianMs: 1, pad3000MedianMs: 2, v3CacheMaxMs: 3, [key]: bad };
-        expect(() => judgeLoaderSize(input)).toThrow(new RegExp(key));
+        expect(() => judgeLoaderSize(input({ [key]: bad }))).toThrow(new RegExp(key));
       });
     }
   }

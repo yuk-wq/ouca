@@ -1,9 +1,11 @@
 // 検証用バンドル、セルの照合、ログの行の純粋関数のテスト。
 import { describe, expect, it } from 'vitest';
+
 import { makeVerifyBundle, VERIFY_SIZES } from '../src/bundle';
-import { compareCells } from '../src/compare';
+import { compareCells, describeFormats } from '../src/compare';
 import { factsFromLogRows, logRowFromFact, summaryRows } from '../src/log';
-import { judge, type Fact } from '../src/judge';
+import { judge } from '../src/judge';
+import { allOk } from './facts';
 
 const SOURCE = "'use strict';\nvar m = { api: function () { return 1; } };\nreturn m;\n";
 
@@ -54,33 +56,68 @@ describe('compareCells', () => {
   });
 });
 
-describe('ログの行', () => {
-  const facts: Fact[] = [
-    { item: 'rows', target: 'A', value: 5 },
-    { item: 'fileRestored', target: 'A', name: 'Code', value: true },
-    { item: 'totalMs', target: 'cache', run: 2, value: 12 },
-    { item: 'writeError', target: 'B', value: '' },
-  ];
-  it('事実を行にして、また事実に戻せる', () => {
-    const rows = facts.map((f) => logRowFromFact(new Date(0), f));
-    expect(factsFromLogRows(rows)).toEqual(facts);
-  });
-  it('判定に使わない項目は事実に戻さない', () => {
-    expect(factsFromLogRows([['t', 'writeMs', 'A', '', '', 100]])).toEqual([]);
-  });
-  it('時刻の列は文字列（日付に変換されないよう、書く側が書式を決める）', () => {
-    expect(typeof logRowFromFact(new Date(0), facts[0]!)[0]).toBe('string');
-  });
-});
-
 describe('summaryRows', () => {
   it('見出しの行の後に、判定ごとに1行。セルは = で始まらない', () => {
     const rows = summaryRows(judge([]));
-    expect(rows.length).toBe(7);
+    expect(rows.length).toBe(8);
     for (const r of rows) for (const c of r) expect(c.startsWith('=')).toBe(false);
   });
   it('未確定の行には、足りない事実の名前が入る', () => {
     const rows = summaryRows(judge([]));
     expect(rows[1]!.join(' ')).toContain('rows:A');
+  });
+});
+
+describe('ログの行と事実の往復', () => {
+  const facts = allOk();
+  it('判定に使うすべての項目の事実が、行にして戻しても同じ', () => {
+    const rows = facts.map((f) => logRowFromFact(new Date(0), f));
+    expect(factsFromLogRows(rows)).toEqual(facts);
+  });
+  it('戻した事実の判定は、元の事実の判定と同じ', () => {
+    const back = factsFromLogRows(facts.map((f) => logRowFromFact(new Date(0), f)));
+    expect(judge(back)).toEqual(judge(facts));
+  });
+  it('allOk() は、判定が読むすべての項目を含む', () => {
+    const items = new Set(facts.map((f) => f.item));
+    for (const item of [
+      'rows',
+      'writeError',
+      'matchedCells',
+      'fileRestored',
+      'rereadRestored',
+      'cachePutError',
+      'cacheRestored',
+      'cacheSheetTouched',
+      'totalMs',
+      'readFrom',
+      'evalError',
+      'evaluated',
+    ]) {
+      expect(items.has(item as never)).toBe(true);
+    }
+  });
+  it('判定に使わない項目は事実に戻さない', () => {
+    expect(factsFromLogRows([['t', 'writeMs', 'A', '', '', 100]])).toEqual([]);
+    expect(factsFromLogRows([['t', 'noHeader', 'A', '', '', true]])).toEqual([]);
+  });
+  it('時刻の列は文字列（日付に変換されないよう、書く側が列の書式を決める）', () => {
+    expect(typeof logRowFromFact(new Date(0), facts[0]!)[0]).toBe('string');
+  });
+  it('空の文字列の値（例外なし）も戻る', () => {
+    const f = { item: 'writeError', target: 'A', value: '' } as const;
+    expect(factsFromLogRows([logRowFromFact(new Date(0), f)])).toEqual([f]);
+  });
+});
+
+describe('describeFormats（書く前の書式の種類）', () => {
+  it('すべて同じならその書式', () => {
+    expect(describeFormats([['General'], ['General']])).toBe('General');
+  });
+  it('違うものが混ざれば mixed', () => {
+    expect(describeFormats([['General'], ['@']])).toBe('mixed');
+  });
+  it('空なら none', () => {
+    expect(describeFormats([])).toBe('none');
   });
 });
