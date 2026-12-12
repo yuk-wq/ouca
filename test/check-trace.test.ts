@@ -210,9 +210,9 @@ describe('PR の本文から閉じる Issue を読む', () => {
     expect(parseClosedIssues('closes #3\nCLOSES #4\ncLoSeS #5')).toEqual([3, 4, 5]);
   });
 
-  it('「closes #3, closes #4」と「Closes #3, #4」の形を読む', () => {
+  it('「closes #3, closes #4」は両方、「Closes #3, #4」は最初の番号だけを読む', () => {
     expect(parseClosedIssues('closes #3, closes #4')).toEqual([3, 4]);
-    expect(parseClosedIssues('Closes #3, #4')).toEqual([3, 4]);
+    expect(parseClosedIssues('Closes #3, #4')).toEqual([3]);
   });
 
   it('重複は1つにし、番号のない「Closes #」と注釈の中は読まない', () => {
@@ -382,9 +382,10 @@ describe('名前が長いシナリオを優先する', () => {
 });
 
 describe('PR の本文から閉じる Issue を読む（GitHub の閉じるキーワード）', () => {
-  it('続けて並べた番号を全部拾う', () => {
-    expect(parseClosedIssues('Closes #9 #10')).toEqual([9, 10]);
-    expect(parseClosedIssues('closes #7 and #8')).toEqual([7, 8]);
+  it('番号ごとにキーワードがあるものだけを拾う（続けた番号は最初の1つ）', () => {
+    expect(parseClosedIssues('Closes #9 #10')).toEqual([9]);
+    expect(parseClosedIssues('closes #7 and #8')).toEqual([7]);
+    expect(parseClosedIssues('Closes #112、#113')).toEqual([112]);
     expect(parseClosedIssues('Closes #3, closes #4')).toEqual([3, 4]);
   });
 
@@ -413,7 +414,7 @@ describe('1行目の閉じる Issue の確認', () => {
 
   it('番号が読める1行目と、キーワードで始まらない1行目は違反にしない（境界）', () => {
     expect(checkClosesLine('Closes #3\n本文')).toBeNull();
-    expect(checkClosesLine('Closes: #6, #7\n本文')).toBeNull();
+    expect(checkClosesLine('Closes #3, closes #4\n本文')).toBeNull();
     expect(checkClosesLine('本文だけ\n')).toBeNull();
   });
 });
@@ -538,5 +539,61 @@ describe('CI の設定', () => {
 
   it('pull_request は、本文を直したときにも動く', () => {
     expect(ci).toMatch(/pull_request:\s*\n\s*types: \[opened, synchronize, reopened, edited\]/);
+  });
+});
+
+describe('1行目の番号に閉じるキーワードがないものを違反にする', () => {
+  it('キーワードのない番号を名指しして違反にする', () => {
+    for (const first of [
+      'Closes #3, #4',
+      'Closes #9 #10',
+      'closes #7 and #8',
+      'Closes #112、#113',
+    ]) {
+      const v = checkClosesLine(`${first}\n\n本文`);
+      expect(v).toContain('1行目');
+      expect(v).toContain('閉じるキーワード');
+    }
+    expect(checkClosesLine('Closes #3, #4\n')).toContain('#4');
+    expect(checkClosesLine('Closes #9 #10\n')).toContain('#10');
+  });
+
+  it('番号ごとにキーワードがあれば違反にしない（境界）', () => {
+    expect(checkClosesLine('Closes #3, closes #4\n')).toBeNull();
+    expect(checkClosesLine('Closes #3 and fixes #4\n')).toBeNull();
+    expect(checkClosesLine('Closes #3\n')).toBeNull();
+  });
+
+  it('2行目以降の番号は見ない（境界）', () => {
+    expect(checkClosesLine('Closes #3\n\n参照 #4')).toBeNull();
+  });
+
+  it('1行目に閉じるキーワードがなく番号だけでも、読めなかった番号として違反にする', () => {
+    expect(checkClosesLine('#4 を直す\n')).toContain('#4');
+  });
+
+  it('コメントの中の番号は見ない（境界）', () => {
+    expect(checkClosesLine('Closes #3 <!-- #4 -->\n')).toBeNull();
+  });
+});
+
+describe('evaluatePr は番号を引数で渡しても、本文の閉じる Issue を求める', () => {
+  const template = '## 見出しA\n';
+  const files = [{ path: 'a.test.ts', content: "it('シナリオ: ある', () => {});" }];
+  const issues = [{ number: 1, body: issueBody('機能: x\n  シナリオ: ある') }];
+  const run = (prBody: string) => evaluatePr({ prBody, issues, files, templateText: template });
+
+  it('本文に Closes がなく、番号だけを引数で渡したときは違反', () => {
+    expect(run('## 見出しA\n').violations.join('\n')).toContain('閉じる Issue がない');
+  });
+
+  it('本文に Closes があり、番号も渡したときは違反にしない（境界）', () => {
+    expect(run('Closes #1\n\n## 見出しA\n').violations).toEqual([]);
+  });
+
+  it('本文の Closes が引数の番号と違っても、0件とはみなさない（境界）', () => {
+    expect(run('Closes #9\n\n## 見出しA\n').violations.join('\n')).not.toContain(
+      '閉じる Issue がない',
+    );
   });
 });

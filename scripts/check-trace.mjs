@@ -142,25 +142,31 @@ export function formatMarkdown(results) {
 
 // GitHub が Issue を閉じるキーワード
 const KW = '(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)';
-const SEP = '(?:[ \\t]*,[ \\t]*|[ \\t]+and[ \\t]+|[ \\t]*&[ \\t]*|[ \\t]+)';
-const CLOSES = new RegExp(`\\b${KW}:?[ \\t]+#(\\d+)((?:${SEP}(?:${KW}:?[ \\t]+)?#\\d+)*)`, 'gi');
+const CLOSES = new RegExp(`\\b${KW}:?[ \\t]+#(\\d+)`, 'gi');
 
-// PR の本文の「Closes #N」（GitHub の閉じるキーワード。「Closes #3, #4」「closes #7 and #8」を含む）
+// PR の本文の「Closes #N」（GitHub の閉じるキーワード。番号ごとにキーワードが要る。「Closes #3, #4」は 3 だけ）
 export function parseClosedIssues(body) {
   const text = body.replace(/<!--[\s\S]*?-->/g, '');
   const numbers = [];
   for (const m of text.matchAll(CLOSES)) {
-    numbers.push(Number(m[1]), ...[...m[2].matchAll(/\d+/g)].map((n) => Number(n[0])));
+    numbers.push(Number(m[1]));
   }
   return [...new Set(numbers)];
 }
 
 // 閉じるキーワードで始まるのに番号を読めない1行目なら、違反の文を返す
 export function checkClosesLine(body) {
-  const first = body.replace(/\r\n/g, '\n').split('\n')[0] ?? '';
+  const first = (body.replace(/\r\n/g, '\n').split('\n')[0] ?? '').replace(/<!--[\s\S]*?-->/g, '');
   const starts = new RegExp(`^\\s*${KW}\\b:?\\s*(?:#|issue|\\d|https?:)`, 'i');
   if (starts.test(first) && parseClosedIssues(first).length === 0) {
     return `1行目「${first.trim()}」から閉じる Issue の番号を読めない（「Closes #<番号>」の形にする）`;
+  }
+  const read = new Set(parseClosedIssues(first));
+  const unread = [...first.matchAll(/#(\d+)/g)]
+    .map((m) => Number(m[1]))
+    .filter((n) => !read.has(n));
+  if (unread.length > 0) {
+    return `1行目の ${unread.map((n) => `#${n}`).join('、')} は閉じるキーワードがないので閉じない（${unread.map((n) => `closes #${n}`).join('、')} と書く）`;
   }
   return null;
 }
@@ -178,7 +184,7 @@ export function parseHeadings(templateText) {
 // PR の本文の確認。issues: { number, body }[]（PR が閉じる Issue の本文）
 export function evaluatePr({ prBody, issues, files, templateText }) {
   const violations = [];
-  if (parseClosedIssues(prBody).length === 0 && issues.length === 0) {
+  if (parseClosedIssues(prBody).length === 0) {
     violations.push('閉じる Issue がない（PR の本文に Closes #<番号> がない）');
   }
   const closes = checkClosesLine(prBody);
