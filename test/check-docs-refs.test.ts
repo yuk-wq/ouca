@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -381,6 +381,43 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
         { file: 'AGENTS.md', text: `別の前置き「${a}」\n` },
       ]),
     ).toHaveLength(1);
+  });
+  it('短い「」の句でできた決まりの行の写しは、違反になる', () => {
+    const rule =
+      '- 「直す」「足す」は、「再現するテストを書いて通す」「誤った入力のテストを書いて通す」の形に直す（「テスト駆動」）';
+    const vs = dup([
+      { file: 'CLAUDE.md', text: `## テスト駆動\n${rule}\n` },
+      { file: 'AGENTS.md', text: `${rule}\n` },
+    ]);
+    expect(vs).toHaveLength(1);
+    expect(vs[0]).toMatchObject({ file: 'AGENTS.md', line: 1 });
+  });
+  it('本物の CLAUDE.md の決まりの行は、見出しの名前の「」を除いても閾値以上あれば、写すと違反になる', () => {
+    const text = readFileSync(resolve(import.meta.dirname, '..', 'CLAUDE.md'), 'utf8');
+    const lines = text.split('\n');
+    const headings = new Set(
+      lines.filter((l) => /^#+\s/.test(l)).map((l) => l.replace(/^#+\s+/, '').trim()),
+    );
+    let fenced = false;
+    const targets: string[] = [];
+    for (const line of lines) {
+      if (/^\s*```/.test(line)) fenced = !fenced;
+      if (fenced || /^#/.test(line)) continue;
+      const rest = line
+        .replace(/`[^`]*`/g, '')
+        .replace(/「([^「」]*)」/g, (m, n: string) => (headings.has(n) ? '' : m))
+        .replace(/[\s|]|^\s*(?:[-*+]|\d+\.)\s+/g, '');
+      if (rest.length >= DUP_MIN_LEN) targets.push(line);
+    }
+    expect(targets.length).toBeGreaterThan(0);
+    const missed = targets.filter(
+      (line) =>
+        dup([
+          { file: 'CLAUDE.md', text },
+          { file: 'AGENTS.md', text: `${line}\n` },
+        ]).length === 0,
+    );
+    expect(missed).toEqual([]);
   });
   it('「」の外にある閾値の長さの写しは、「」を含む行でも違反になる', () => {
     expect(
