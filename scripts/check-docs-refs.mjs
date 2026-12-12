@@ -379,12 +379,15 @@ export function checkLinks(text, { resolve, self }) {
 // ---------- 作業の決まりの写し ----------
 
 export const DUP_MIN_LEN = 40;
+// 節や用語の名前を「」で囲んで並べた参照は、写しと読まない。中身がこの長さを超える「」は比べる
+export const DUP_NAME_MAX_LEN = 20;
 
 function normalizedLines(text) {
   return linesOutsideFences(text).map((line) => {
     if (line === null) return '';
     const s = line
       .replace(/`[^`]*`/g, '')
+      .replace(/「([^「」]*)」/g, (m, name) => (name.length <= DUP_NAME_MAX_LEN ? '' : m))
       .replace(/^\s*(?:[-*+]|\d+\.)\s+/, '')
       .replace(/\|/g, '')
       .replace(/\s+/g, '');

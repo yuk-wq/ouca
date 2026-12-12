@@ -1,15 +1,21 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 const repo = resolve(import.meta.dirname, '..');
 const tsc = join(repo, 'node_modules/.bin/tsc');
 
+const tempDirs: string[] = [];
+afterAll(() => {
+  for (const d of tempDirs) rmSync(d, { recursive: true, force: true });
+});
+
 // tsconfig.base.json を extends する仮のフォルダに、ファイルを置いて tsc を動かす
 function typecheck(files: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), 'unused-'));
+  tempDirs.push(dir);
   writeFileSync(
     join(dir, 'tsconfig.json'),
     JSON.stringify({ extends: join(repo, 'tsconfig.base.json'), include: ['*.ts'] }),
@@ -89,5 +95,22 @@ describe('シナリオ: 自分の変更で使われなくなった名前が残�
     });
     expect(r.stdout).toBe('');
     expect(r.status).toBe(0);
+  });
+
+  it('npm run typecheck の対象は、どれも未使用の変数と引数を検出する設定になっている', () => {
+    const script: string = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).scripts
+      .typecheck;
+    const targets = [...script.matchAll(/tsc\s+-p\s+(\S+)/g)].map((m) => m[1]!);
+    expect(targets.length).toBeGreaterThan(0);
+    for (const target of targets) {
+      const r = spawnSync(tsc, ['-p', join(repo, target), '--showConfig'], {
+        encoding: 'utf8',
+        cwd: repo,
+      });
+      expect(r.status, target).toBe(0);
+      const opts = JSON.parse(r.stdout).compilerOptions;
+      expect(opts.noUnusedLocals, `${target} の noUnusedLocals`).toBe(true);
+      expect(opts.noUnusedParameters, `${target} の noUnusedParameters`).toBe(true);
+    }
   });
 });

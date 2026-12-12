@@ -362,6 +362,34 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
       ]),
     ).toEqual([]);
   });
+  it('「」で囲んだ節の名前を並べただけの参照は、写しと読まない', () => {
+    const names =
+      '「実行役とレビュー役に共通の決まり」「判断の根拠」「書く前と書くときの原則」「点検のループ」';
+    expect(names.length).toBeGreaterThan(DUP_MIN_LEN);
+    expect(
+      dup([
+        { file: 'CLAUDE.md', text: `## 決まり\n${names}\n` },
+        { file: '.claude/agents/implementer.md', text: `- 次を読む。${names}に従う\n` },
+        { file: '.claude/agents/spec-writer.md', text: `参照: ${names}\n` },
+      ]),
+    ).toEqual([]);
+  });
+  it('「」の中に閾値の長さ以上の同じ文を写した2つの文書は、違反になる', () => {
+    expect(
+      dup([
+        { file: 'CLAUDE.md', text: `決まり「${a}」\n` },
+        { file: 'AGENTS.md', text: `別の前置き「${a}」\n` },
+      ]),
+    ).toHaveLength(1);
+  });
+  it('「」の外にある閾値の長さの写しは、「」を含む行でも違反になる', () => {
+    expect(
+      dup([
+        { file: 'CLAUDE.md', text: `「節の名前」${a}「別の節」\n` },
+        { file: 'AGENTS.md', text: `「ほかの名前」${a}\n` },
+      ]),
+    ).toHaveLength(1);
+  });
   it('行をまたぐ連なりは比べない', () => {
     const half = 'う'.repeat(DUP_MIN_LEN / 2);
     expect(
