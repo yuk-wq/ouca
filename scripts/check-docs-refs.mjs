@@ -542,6 +542,10 @@ const UNIT = '(?:通|回|件|KB|MB|秒|分|時間|字)';
 const DIGIT = '[0-9０-９]';
 // 5万字、4万5千字 のように、漢数字の位が続く書き方も数として読む
 const LIMIT_NUMBER = new RegExp(`${DIGIT}+(?:\\s?[万千百十億]\\s?${DIGIT}*)*\\s?${UNIT}`);
+// 上限を言う書き方だけを違反にする（プロジェクトが自分で決めた数を誤検出しないため）。
+// 数と単位の直後の「まで」「以内」「以下」、または同じ行の「上限」「最大」「最長」「最小」
+const LIMIT_BOUNDED = new RegExp(`${LIMIT_NUMBER.source}\\s?(?:まで|以内|以下)`);
+const LIMIT_WORD = /上限|最大|最長|最小/;
 const SERVICE_RE = new RegExp(`(?<![A-Za-z0-9_])(${GAS_SERVICES.join('|')})(?![A-Za-z0-9_])`);
 const SPIKE_CITATION = new RegExp(`T\\d+-\\d+(?:（[^）]*）)?\\s?の\\s?|読み込み方式 \\d+`);
 
@@ -552,6 +556,7 @@ export function checkUnsourcedLimits(text) {
     if (/^#{1,6}\s/.test(line)) return;
     const service = SERVICE_RE.exec(line);
     if (!service || !LIMIT_NUMBER.test(line)) return;
+    if (!LIMIT_BOUNDED.test(line) && !LIMIT_WORD.test(line)) return;
     if (SOURCE_NAMED.test(line) || SPIKE_CITATION.test(line) || line.includes(UNCONFIRMED)) return;
     out.push({
       line: no,

@@ -353,14 +353,35 @@ describe('unsourced-limit', () => {
     expect(ul('CacheServiceX は 100 件')).toEqual([]); // サービス名の一部ではない
     expect(ul('数字だけの 100 と CacheService')).toEqual([]);
   });
+  it('上限を言う言葉（まで、以内、以下の直後、上限、最大、最長、最小）があるときだけ違反にする', () => {
+    expect(ul('CacheService の値は 100KB まで')).toHaveLength(1);
+    expect(ul('CacheService の値は 100KB以内')).toHaveLength(1);
+    expect(ul('CacheService の値は 100 KB 以下')).toHaveLength(1);
+    expect(ul('MailApp は1日100通が上限')).toHaveLength(1);
+    expect(ul('MailApp の最大は 100 通')).toHaveLength(1);
+    expect(ul('CacheService の最長は 6時間')).toHaveLength(1);
+    expect(ul('MailApp の最小は 1 通')).toHaveLength(1);
+  });
+  it('プロジェクトが自分で決めた数（上限を言う言葉がないもの）は違反にしない', () => {
+    expect(ul('| PropertiesService の偽物 | どの値も 200 字に収まる |')).toEqual([]);
+    expect(ul('PropertiesService の値はどれも 200 字に収まる')).toEqual([]);
+    expect(ul('CacheService に6時間置く')).toEqual([]);
+    expect(ul('MailApp で 3 通送る')).toEqual([]);
+  });
+  it('サービス名の前に英数字や _ が続くものは、サービス名と読まない', () => {
+    expect(ul('myMailApp は 5 回まで')).toEqual([]);
+    expect(ul('_MailApp は 5 回まで')).toEqual([]);
+    expect(ul('1MailApp は 5 回まで')).toEqual([]);
+    expect(ul('の MailApp は 5 回まで')).toHaveLength(1);
+  });
   it('表の行は対象にする', () => {
-    const vs = ul('| 項目 | 値 |\n| --- | --- |\n| MailApp | 100 通 |\n');
+    const vs = ul('| 項目 | 値 |\n| --- | --- |\n| MailApp | 100 通まで |\n');
     expect(vs.map((v) => v.line)).toEqual([3]);
   });
   it('コードブロックと見出しは対象にしない', () => {
     expect(ul('```\nMailApp 100 通\n```')).toEqual([]);
     expect(ul('### MailApp の 100 通')).toEqual([]);
-    expect(ul('本文 MailApp の 100 通\n### MailApp の 100 通')).toHaveLength(1);
+    expect(ul('本文 MailApp の 100 通まで\n### MailApp の 100 通まで')).toHaveLength(1);
   });
   it('npm run check:docs では design.md と spec/ だけに働く', () => {
     const root = mkdtempSync(join(tmpdir(), 'ouca-ul-'));
