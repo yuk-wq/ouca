@@ -41,7 +41,7 @@ const fail = (code: string, message: string, productIds?: string[]) => ({
   ...(productIds ? { productIds } : {}),
 });
 
-describe('validateOrder: validation.md §4.4 の表（判定）', () => {
+describe('シナリオ: 注文時の検証は、検証規則の仕様の例と境界のとおりに結果を返す: validateOrder: validation.md §4.4 の表（判定）', () => {
   type Row = [string, OrderRequest, Catalog, ReturnType<typeof fail> | 'ok'];
   const cat = catalog;
   const hiddenId = 'b0hidden00'; // 公開中のメニューにない豆
@@ -208,7 +208,7 @@ describe('validateOrder: validation.md §4.4 の表（判定）', () => {
     else expect(r).toEqual(expected);
   });
 
-  it('公開中の受付中がオン、設定タブの下書きの受付中がオフでも、CLOSED を返さない（公開中の値だけを見る）', () => {
+  it('シナリオ: 受付中かどうかは、公開中のメニューの値で判定する: 公開中の受付中がオン、設定タブの下書きの受付中がオフでも、CLOSED を返さない（公開中の値だけを見る）', () => {
     // Catalog は公開中の値だけを持つので、受付中がオンの Catalog なら通る
     expect(validateOrder(makeOrder(), makeCatalog({ accepting: true })).ok).toBe(true);
   });
@@ -239,7 +239,7 @@ describe('validateOrder: validation.md §4.4 の表（判定）', () => {
   });
 });
 
-describe('validateOrder: 整えた注文と金額', () => {
+describe('シナリオ: 注文が通ると、整えた注文と金額を返す: validateOrder: 整えた注文と金額', () => {
   it('通ると、前後の全角の空白を除いた名前と、豆代、送料、合計、合計 g を返す', () => {
     const r = validateOrder(
       makeOrder({ name: '　テスト太郎　', delivery: '郵送', lines: lines([A, 200]) }),
@@ -314,7 +314,7 @@ describe('validateOrder: 整えた注文と金額', () => {
   });
 });
 
-describe('validateOrder: 判定の順（CLOSED、INVALID、SOLD_OUT、LIMIT）', () => {
+describe('シナリオ: 判定の順は、受付停止、入力の誤り、売り切れ、上限の順である: validateOrder: 判定の順（CLOSED、INVALID、SOLD_OUT、LIMIT）', () => {
   it('受付中がオフ、名前が空、売り切れの豆、種類数の超過があるとき、受付中をオン、名前を入れる、S を外す、の順に CLOSED、INVALID、SOLD_OUT、LIMIT', () => {
     const five = lines([S, 100], [A, 100], [B, 100], [C, 100], [D, 100]);
     const code = (o: OrderRequest, c: Catalog) => {
@@ -489,5 +489,48 @@ describe('parseOrder: 読み取り', () => {
         code: 'INVALID',
         message: MSG.badProduct,
       });
+  });
+});
+
+describe('シナリオアウトライン: 注文時の検証が、1つの code とお客さん向けの文言を返す', () => {
+  const rows: [string, OrderRequest, Catalog, string][] = [
+    ['受付停止中', makeOrder(), makeCatalog({ accepting: false }), 'CLOSED'],
+    ['名前が空', makeOrder({ name: '' }), catalog, 'INVALID'],
+    ['名前が31字', makeOrder({ name: 'あ'.repeat(31) }), catalog, 'INVALID'],
+    ['備考が501字', makeOrder({ note: 'あ'.repeat(501) }), catalog, 'INVALID'],
+    ['明細が0件', makeOrder({ lines: [] }), catalog, 'INVALID'],
+    ['売り切れの豆を含む', makeOrder({ lines: lines([S, 100]) }), catalog, 'SOLD_OUT'],
+    [
+      '種類数が上限を超える',
+      makeOrder({ lines: lines([A, 100], [B, 100], [C, 100], [D, 100]) }),
+      catalog,
+      'LIMIT',
+    ],
+    [
+      '合計が上限を超える',
+      makeOrder({ lines: lines([A, 200], [B, 200], [C, 150]) }),
+      catalog,
+      'LIMIT',
+    ],
+    ['無効な受け取り方法', makeOrder({ delivery: 'お届け' }), catalog, 'INVALID'],
+    ['存在しない豆を含む', makeOrder({ lines: lines(['b0nothing0', 100]) }), catalog, 'INVALID'],
+  ];
+  it.each(rows)('%s の注文は、code %s と、お客さん向けの文言を返す', (_name, order, cat, code) => {
+    const r = validateOrder(order, cat);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.code).toBe(code);
+      expect(r.message.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('シナリオ: 名前と備考の長さの境界', () => {
+  it.each([
+    ['名前が1字', makeOrder({ name: 'あ' })],
+    ['名前が30字', makeOrder({ name: 'あ'.repeat(30) })],
+    ['備考が500字', makeOrder({ note: 'あ'.repeat(500) })],
+  ])('%s は誤りにならない', (_name, order) => {
+    expect(validateOrder(order, catalog).ok).toBe(true);
   });
 });
