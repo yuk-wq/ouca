@@ -1,6 +1,7 @@
 // 失敗の扱い（docs/to-be/spec/loader.md §5 の 3、4、§6.1、§8.1）。レビューで決めた分かれ道のテスト。
 // F10 失敗の detail の形、F11 失敗のログ、F12 拒否はログを書かない、F14 シートを読む処理の例外、
-// F15 キャッシュの例外、F16 1回の実行の中の読み直し、F17 初期のコードの readFile、F18 種類を調べる処理の例外。
+// F15 キャッシュの例外、F16 1回の実行の中の読み直し、F17 初期のコードの readFile、F18 種類を調べる処理の例外、
+// F20 認証の途中の例外、F21 getActive の例外、F22 unknown、F23 describeError、F24 応答の文字列化は1回。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   THROWING_CODE,
@@ -20,6 +21,7 @@ import {
   parseOutput,
   setUpWith,
 } from '../../test/fakes/loader-helpers';
+import { describeError } from './codec';
 import { readPointer, createRun } from './runtime';
 import * as loader from './main';
 import { LOADER_TEXTS } from './texts';
@@ -453,7 +455,7 @@ describe('F18 例外の種類を調べる処理が例外になるときも、入
     timer: THROW_NASTY,
   });
 
-  it('F18 getCatalog、placeOrder は FAILED の封筒を返す（detail は failed: module.api Error）', () => {
+  it('F18 getCatalog、placeOrder は FAILED の応答を返す（detail は failed: module.api Error）', () => {
     errorSpy();
     gasWith(code);
     for (const result of [
@@ -467,7 +469,7 @@ describe('F18 例外の種類を調べる処理が例外になるときも、入
     }
   });
 
-  it('F18 doPost は例外を投げず、FAILED の封筒を返す', () => {
+  it('F18 doPost は例外を投げず、FAILED の応答を返す', () => {
     errorSpy();
     gasWith(code);
     let out: unknown;
@@ -686,5 +688,284 @@ describe('F19 止まった所の表（§8.1）', () => {
       () => loader.onTimer_({ triggerUid: TRIGGER }),
       `onTimer_: ${E}`,
     );
+  });
+});
+
+describe('F20 所有アカウント認証の途中の例外は、拒否でなく失敗（failed: auth <種類>。§8.1、§12）', () => {
+  const causes: [string, 'activeUserThrows' | 'effectiveUserThrows' | 'getOwnerThrows'][] = [
+    ['Session.getActiveUser().getEmail() の例外', 'activeUserThrows'],
+    ['Session.getEffectiveUser().getEmail() の例外', 'effectiveUserThrows'],
+    ['getOwner() の例外', 'getOwnerThrows'],
+  ];
+
+  for (const fn of MENU_FUNCTIONS) {
+    for (const [name, key] of causes) {
+      it(`F20 ${fn}: ${name}は、「操作を完了できなかった」のダイアログと ${fn}: failed: auth の1行。「この操作は使えない」にしない。シートに触れない`, () => {
+        const spy = errorSpy();
+        const gas = gasWith(FULL_MODULE);
+        gas.config[key] = true;
+        expect(() => loader[fn]()).not.toThrow();
+        expect(gas.alerts).toEqual([LOADER_TEXTS.menuFailed]);
+        expect(logged(spy)).toEqual([`${fn}: failed: auth Exception`]);
+        expect(gas.sheetTouches).toEqual([]);
+        expect(gas.hook.evals).toBe(0);
+      });
+    }
+  }
+
+  for (const [name, key] of [
+    ...causes,
+    ['ScriptApp.getProjectTriggers() の例外', 'getProjectTriggersThrows'],
+  ] as const) {
+    it(`F20 onTimer_: ${name}は、onTimer_: failed: auth の1行で、timer を呼ばない`, () => {
+      const spy = errorSpy();
+      const gas = gasWith(FULL_MODULE);
+      gas.config[key] = true;
+      expect(() => loader.onTimer_({ triggerUid: TRIGGER })).not.toThrow();
+      expect(logged(spy)).toEqual(['onTimer_: failed: auth Exception']);
+      expect(gas.moduleCalls('timer')).toHaveLength(0);
+      expect(gas.hook.evals).toBe(0);
+    });
+  }
+
+  it('F20 adminCall、adminUpload: getOwner() の例外は FAILED（detail は failed: auth <種類>）。NOT_OWNER にしない', () => {
+    const spy = errorSpy();
+    const gas = gasWith(FULL_MODULE);
+    gas.config.getOwnerThrows = true;
+    expect(parse(loader.adminCall(adminJson('getHome')))).toEqual({
+      ok: false,
+      code: 'FAILED',
+      detail: 'failed: auth Exception',
+    });
+    expect(parse(loader.adminUpload({ op: 'uploadPhoto', systemVersion: V }))).toEqual({
+      ok: false,
+      code: 'FAILED',
+      detail: 'failed: auth Exception',
+    });
+    expect(logged(spy)).toEqual([
+      'adminCall: failed: auth Exception',
+      'adminUpload: failed: auth Exception',
+    ]);
+    expect(gas.hook.evals).toBe(0);
+  });
+});
+
+describe('F21 開いているスプレッドシートを取り出す getActive() の例外は failed: open <種類>', () => {
+  for (const fn of MENU_FUNCTIONS) {
+    it(`F21 ${fn}: 「操作を完了できなかった」のダイアログと ${fn}: failed: open の1行`, () => {
+      const spy = errorSpy();
+      const gas = gasWith(FULL_MODULE);
+      gas.config.getActiveThrows = true;
+      expect(() => loader[fn]()).not.toThrow();
+      expect(gas.alerts).toEqual([LOADER_TEXTS.menuFailed]);
+      expect(logged(spy)).toEqual([`${fn}: failed: open Exception`]);
+      expect(gas.hook.evals).toBe(0);
+    });
+  }
+
+  it('F21 onTimer_: onTimer_: failed: open の1行で、timer を呼ばない', () => {
+    const spy = errorSpy();
+    const gas = gasWith(FULL_MODULE);
+    gas.config.getActiveThrows = true;
+    expect(() => loader.onTimer_({ triggerUid: TRIGGER })).not.toThrow();
+    expect(logged(spy)).toEqual(['onTimer_: failed: open Exception']);
+    expect(gas.moduleCalls('timer')).toHaveLength(0);
+  });
+});
+
+describe('F22 止まった所のない例外は failed: unknown <種類>（ローダーの不具合の印）', () => {
+  it('F22 onTimer_: e.triggerUid を読むと例外になるときも、例外を投げず、onTimer_: failed: unknown TypeError の1行', () => {
+    const spy = errorSpy();
+    const gas = gasWith(FULL_MODULE);
+    const e = {
+      get triggerUid(): string {
+        throw new TypeError('secret@example.com');
+      },
+    };
+    expect(() => loader.onTimer_(e)).not.toThrow();
+    expect(logged(spy)).toEqual(['onTimer_: failed: unknown TypeError']);
+    expect(gas.moduleCalls('timer')).toHaveLength(0);
+  });
+
+  it('F22 adminUpload: form の欄を読むと例外になるときも、FAILED（failed: unknown TypeError）。例外を投げない', () => {
+    const spy = errorSpy();
+    gasWith(FULL_MODULE);
+    const form = {
+      get op(): string {
+        throw new TypeError('secret@example.com');
+      },
+    };
+    let out: unknown;
+    expect(() => (out = loader.adminUpload(form))).not.toThrow();
+    expect(parse(out)).toEqual({ ok: false, code: 'FAILED', detail: 'failed: unknown TypeError' });
+    expect(logged(spy)).toEqual(['adminUpload: failed: unknown TypeError']);
+  });
+
+  it('F22 doPost: e.postData を読むと例外になるときも、例外を投げず、FAILED の応答（failed: unknown TypeError）を返す', () => {
+    const spy = errorSpy();
+    gasWith(FULL_MODULE);
+    const e = {
+      get postData(): unknown {
+        throw new TypeError('secret@example.com');
+      },
+    };
+    let out: unknown;
+    expect(() => (out = loader.doPost(e))).not.toThrow();
+    expect(parseOutput(out)).toMatchObject({ ok: false, code: 'FAILED' });
+    expect(JSON.stringify(parseOutput(out))).not.toContain('@');
+    expect(logged(spy)).toEqual(['doPost: failed: unknown TypeError']);
+  });
+});
+
+describe('F23 describeError は、name が何であっても、英字だけの 40 字以下の文字列を返す（例外を投げない）', () => {
+  const KIND = /^[A-Za-z]{1,40}$/;
+  const withName = (name: () => unknown): Error => {
+    const e = new Error('secret@example.com');
+    Object.defineProperty(e, 'name', { get: name });
+    return e;
+  };
+  // 1回目は種類として正しい値、2回目からは英字だけでない値を返す（確かめた値と返す値が別になる）
+  const flipping = () => {
+    let n = 0;
+    return withName(() => (++n === 1 ? 'TypeError' : 'secret@example.com'));
+  };
+  const objects: [string, Error][] = [
+    [
+      'name が toString を持つオブジェクト（文字列でない）',
+      withName(() => ({ toString: () => 'x@example.com' })),
+    ],
+    [
+      'name の toString が例外を投げるオブジェクト',
+      withName(() => ({
+        toString: () => {
+          throw new RangeError('x@example.com');
+        },
+      })),
+    ],
+    ['name が呼ぶたびに違う値を返す', flipping()],
+  ];
+
+  for (const [name, error] of objects) {
+    it(`F23 ${name}ときは、英字だけの種類を返し、メールアドレスや例外の文を含まない`, () => {
+      const kind = describeError(error);
+      expect(kind).toMatch(KIND);
+      expect(kind).not.toContain('@');
+    });
+  }
+
+  for (const [name, make] of [
+    ['toString を持つオブジェクト', () => withName(() => ({ toString: () => 'x@example.com' }))],
+    [
+      'toString が例外を投げるオブジェクト',
+      () =>
+        withName(() => ({
+          toString: () => {
+            throw new RangeError('x@example.com');
+          },
+        })),
+    ],
+    ['呼ぶたびに違う値', flipping],
+  ] as [string, () => Error][]) {
+    it(`F23 入口: モジュールが name が${name}の例外を投げても、入口は例外を投げず、detail とログに @ が出ない`, () => {
+      const spy = errorSpy();
+      const gas = gasWith(FULL_MODULE);
+      (globalThis as Record<string, unknown>).__NASTY__ = make;
+      const nasty = moduleSource({
+        api: '() => { throw globalThis.__NASTY__(); }',
+        adminOps: '["getHome"]',
+        admin: '() => { throw globalThis.__NASTY__(); }',
+      });
+      gas.setUp(makeBundle({ code: nasty }));
+      let a: unknown;
+      let c: unknown;
+      expect(() => (a = loader.adminCall(adminJson('getHome')))).not.toThrow();
+      expect(() => (c = loader.getCatalog())).not.toThrow();
+      for (const out of [a, c]) {
+        expect(parse(out)).toMatchObject({ ok: false, code: 'FAILED' });
+        expect(String(out)).not.toContain('@');
+        expect(String(out)).toMatch(/failed: module\.(api|admin) [A-Za-z]{1,40}/);
+      }
+      expect(logged(spy).join('\n')).not.toContain('@');
+      delete (globalThis as Record<string, unknown>).__NASTY__;
+    });
+  }
+});
+
+describe('F24 応答を文字列にするのは1回だけで、その結果を返す（api の data の toJSON は1回だけ呼ばれる）', () => {
+  const TO_JSON = `(ctx, body) => ({
+    toJSON() {
+      hook.calls.push({ name: 'toJSON', args: [] });
+      if (hook.calls.filter((c) => c.name === 'toJSON').length > 1) throw new TypeError('second@example.com');
+      return { a: 1 };
+    },
+  })`;
+  const toJsonCalls = (gas: Gas) => gas.moduleCalls('toJSON').length;
+  const outcomes: [string, (gas: Gas) => Record<string, any>][] = [
+    ['doPost', () => parseOutput(loader.doPost(postEvent({ op: 'getCatalog' })))],
+    ['getCatalog', () => parse(loader.getCatalog())],
+    ['placeOrder', () => parse(loader.placeOrder('{"op":"placeOrder"}'))],
+  ];
+  for (const [name, call] of outcomes) {
+    it(`F24 ${name}: toJSON が2回目に例外を投げても、入口は例外を投げず、toJSON は1回だけ呼ばれ、ok の応答を返す`, () => {
+      errorSpy();
+      const gas = gasWith(moduleSource({ api: TO_JSON }));
+      let result: Record<string, any> = {};
+      expect(() => (result = call(gas))).not.toThrow();
+      expect(toJsonCalls(gas)).toBe(1);
+      expect(result).toMatchObject({ ok: true, systemVersion: V, data: { a: 1 } });
+      expect(JSON.stringify(result)).not.toContain('@');
+    });
+
+    it(`F24 ${name}: toJSON が1回目に例外を投げるときは FAILED（failed: module.api TypeError）。例外を投げず、@ を含まない`, () => {
+      const spy = errorSpy();
+      const gas = gasWith(
+        moduleSource({
+          api: `() => ({ toJSON() { hook.calls.push({ name: 'toJSON', args: [] }); throw new TypeError('first@example.com'); } })`,
+        }),
+      );
+      let result: Record<string, any> = {};
+      expect(() => (result = call(gas))).not.toThrow();
+      expect(result).toMatchObject({
+        ok: false,
+        code: 'FAILED',
+        detail: 'failed: module.api TypeError',
+      });
+      expect(JSON.stringify(result)).not.toContain('@');
+      expect(logged(spy).join('\n')).not.toContain('@');
+    });
+  }
+});
+
+describe('F25 モジュールの評価は、1回の入口の呼び出しで1回だけ', () => {
+  const runs: [string, () => unknown][] = [
+    [
+      'adminCall のモジュールの操作（list と method の両方を通る）',
+      () => loader.adminCall(adminJson('getHome')),
+    ],
+    ['adminUpload', () => loader.adminUpload({ op: 'uploadPhoto', systemVersion: V })],
+    ['doGet', () => loader.doGet({})],
+    ['doPost', () => loader.doPost(postEvent({ op: 'getCatalog' }))],
+    ['メニューの publish', () => loader.menuPublish_()],
+  ];
+  for (const [name, run] of runs) {
+    it(`F25 ${name}で、評価の回数は1回`, () => {
+      errorSpy();
+      const gas = gasWith(FULL_MODULE);
+      run();
+      expect(gas.hook.evals).toBe(1);
+    });
+  }
+});
+
+describe('F26 onTimer_ は、トリガーの確認（§7.8 の 1）を、所有アカウント認証より先に行う', () => {
+  it('F26 triggerUid が一覧になく、所有アカウントでもないときは、ログは onTimer_: unknown trigger だけで、Session と getActive を呼ばない', () => {
+    const spy = errorSpy();
+    const gas = gasWith(FULL_MODULE);
+    gas.config.activeEmail = '';
+    expect(() => loader.onTimer_({ triggerUid: 'other-trigger' })).not.toThrow();
+    expect(logged(spy)).toEqual(['onTimer_: unknown trigger']);
+    expect(gas.sessionCalls).toBe(0);
+    expect(gas.getActiveCalls).toBe(0);
+    expect(gas.moduleCalls('timer')).toHaveLength(0);
   });
 });

@@ -228,7 +228,8 @@ export function fileCacheEntries(
 export function describeError(error: unknown): string {
   try {
     if (error instanceof Error) {
-      return /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : 'Error';
+      const name: unknown = error.name; // 1回だけ読む（確かめた値と返す値を同じにする）
+      return typeof name === 'string' && /^[A-Za-z]{1,40}$/.test(name) ? name : 'Error';
     }
     return typeof error;
   } catch {

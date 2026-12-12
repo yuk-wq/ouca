@@ -242,6 +242,23 @@ describe('D7 スクリプトのプロパティの読み方', () => {
     }
   });
 
+  it('D7 adminCall の getSystemVersion は、getProperties を1回だけ呼び、getProperty を1回も呼ばない（lastUpdatedAt と stoppedAt も getProperties の結果から読む）', () => {
+    const gas = installGas();
+    setUpWith(gas);
+    gas.setProperty('OUCA_L_LAST_UPDATED_AT', '2026-01-01T00:00:00+09:00');
+    gas.setProperty('OUCA_L_STOPPED_AT', '2026-01-02T00:00:00+09:00');
+    gas.resetRecords();
+    const result = JSON.parse(loader.adminCall(adminJson('getSystemVersion', {}, null))) as {
+      data: Record<string, unknown>;
+    };
+    expect(result.data).toMatchObject({
+      lastUpdatedAt: '2026-01-01T00:00:00+09:00',
+      stoppedAt: '2026-01-02T00:00:00+09:00',
+    });
+    expect(gas.getPropertiesCalls).toBe(1);
+    expect(gas.getPropertyCalls).toBe(0);
+  });
+
   it('D7 getProperties が例外なら、adminCall は FAILED', () => {
     const gas = installGas();
     setUpWith(gas);

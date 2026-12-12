@@ -24,14 +24,14 @@
 //   gas.cacheRemove(key)             キャッシュの項目を消す（期限より先に消える本物を再現）
 //   gas.setProperty(key, value) / gas.deleteProperty(key)
 //   gas.config.*                     呼ぶたびに読む設定（active、effective、所有アカウント、getActive、openById（openable: true は開ける、false は例外、'null' は null を返す）、例外にする呼び出し、ロック、トリガーの ID）
-//     例外にする呼び出し: getProperties、getSheetByName、範囲の特定の列（rangeThrowsColumn）、CacheService.getScriptCache、cache の get、getAll、put、putAll
+//     例外にする呼び出し: activeUserThrows、effectiveUserThrows（Session の getEmail）、getOwnerThrows、getActiveThrows、getProjectTriggersThrows、getProperties、getSheetByName、範囲の特定の列（rangeThrowsColumn）、CacheService.getScriptCache、cache の get、getAll、put、putAll
 //
 // 記録（gas.resetRecords() で空にする）
 //   openedIds           openById の引数
 //   rangeReads          範囲の getValues、getValue で読んだ { row, col, numRows, numCols }
 //   sheetTouches        シートの中に触れた呼び出し（getSheetByName、getSheets、insertSheet、範囲の読み書き）。getId、getOwner は残さない
 //   propertyWrites      スクリプトのプロパティへの書き込み（setProperty、deleteProperty）
-//   getPropertiesCalls  getProperties の呼び出しの回数（getPropertyCalls は getProperty、getUiCalls は SpreadsheetApp.getUi() の回数）
+//   getPropertiesCalls  getProperties の呼び出しの回数（getPropertyCalls は getProperty、getUiCalls は SpreadsheetApp.getUi() の回数、sessionCalls は Session の getEmail、getActiveCalls は SpreadsheetApp.getActive() の回数）
 //   cachePuts           put、putAll で置いた { key, value, seconds }
 //   cacheGets           get、getAll で読んだ鍵
 //   menus               createMenu で作ったメニュー { caption, items, added }
@@ -68,6 +68,16 @@ type Config = {
   hasActive: boolean;
   /** openById の結果。true は開ける、false は例外、'null' は例外の代わりに null を返す（本物がどちらかは未確認なので、どちらでも動くことを確かめる） */
   openable: boolean | 'null';
+  /** Session.getActiveUser().getEmail() が例外になるか */
+  activeUserThrows: boolean;
+  /** Session.getEffectiveUser().getEmail() が例外になるか */
+  effectiveUserThrows: boolean;
+  /** スプレッドシートの getOwner() が例外になるか */
+  getOwnerThrows: boolean;
+  /** SpreadsheetApp.getActive() が例外になるか */
+  getActiveThrows: boolean;
+  /** ScriptApp.getProjectTriggers() が例外になるか */
+  getProjectTriggersThrows: boolean;
   getPropertiesThrows: boolean;
   /** getSheetByName が例外になるか（シートを読む処理の失敗） */
   getSheetByNameThrows: boolean;
@@ -119,6 +129,11 @@ export function installGas(options: GasOptions = {}) {
     owner: OWNER_EMAIL,
     hasActive: true,
     openable: true,
+    activeUserThrows: false,
+    effectiveUserThrows: false,
+    getOwnerThrows: false,
+    getActiveThrows: false,
+    getProjectTriggersThrows: false,
     getPropertiesThrows: false,
     getSheetByNameThrows: false,
     cachePutThrows: false,
@@ -143,7 +158,13 @@ export function installGas(options: GasOptions = {}) {
   const alerts: string[] = [];
   const lockCalls: string[] = [];
   const hook: { evals: number; calls: HookCall[] } = { evals: 0, calls: [] };
-  const counters = { getPropertiesCalls: 0, getPropertyCalls: 0, getUiCalls: 0 };
+  const counters = {
+    getPropertiesCalls: 0,
+    getPropertyCalls: 0,
+    getUiCalls: 0,
+    sessionCalls: 0,
+    getActiveCalls: 0,
+  };
 
   // ---- 状態 ----
   const props = new Map<string, string>(Object.entries(options.properties ?? {}));
@@ -241,7 +262,10 @@ export function installGas(options: GasOptions = {}) {
     /** どの呼び出しで得たか（ctx.spreadsheet の出どころをテストが見分けるための印。本物にはない） */
     via,
     getId: () => spreadsheetId,
-    getOwner: () => (config.owner === null ? null : { getEmail: () => config.owner as string }),
+    getOwner() {
+      if (config.getOwnerThrows) throw gasException('Service error: Spreadsheets');
+      return config.owner === null ? null : { getEmail: () => config.owner as string };
+    },
     getSheetByName(name: string) {
       touch(`getSheetByName:${name}`);
       if (config.getSheetByNameThrows) throw gasException('Service error: Spreadsheets');
@@ -261,8 +285,20 @@ export function installGas(options: GasOptions = {}) {
 
   // ---- GAS のグローバル ----
   const Session = {
-    getActiveUser: () => ({ getEmail: () => config.activeEmail }),
-    getEffectiveUser: () => ({ getEmail: () => config.effectiveEmail }),
+    getActiveUser: () => ({
+      getEmail() {
+        counters.sessionCalls++;
+        if (config.activeUserThrows) throw gasException('Service error: Session');
+        return config.activeEmail;
+      },
+    }),
+    getEffectiveUser: () => ({
+      getEmail() {
+        counters.sessionCalls++;
+        if (config.effectiveUserThrows) throw gasException('Service error: Session');
+        return config.effectiveEmail;
+      },
+    }),
   };
   const SpreadsheetApp = {
     openById(id: string) {
@@ -275,7 +311,11 @@ export function installGas(options: GasOptions = {}) {
       }
       return makeSpreadsheet('openById');
     },
-    getActive: () => (config.hasActive ? makeSpreadsheet('getActive') : null),
+    getActive() {
+      counters.getActiveCalls++;
+      if (config.getActiveThrows) throw gasException('Service error: Spreadsheets');
+      return config.hasActive ? makeSpreadsheet('getActive') : null;
+    },
     getUi: () => {
       counters.getUiCalls++;
       return {
@@ -426,7 +466,10 @@ export function installGas(options: GasOptions = {}) {
       },
     },
     ScriptApp: {
-      getProjectTriggers: () => config.triggerIds.map((id) => ({ getUniqueId: () => id })),
+      getProjectTriggers() {
+        if (config.getProjectTriggersThrows) throw gasException('Service error: Script');
+        return config.triggerIds.map((id) => ({ getUniqueId: () => id }));
+      },
     },
     HtmlService,
     ContentService,
@@ -463,6 +506,12 @@ export function installGas(options: GasOptions = {}) {
     get getUiCalls() {
       return counters.getUiCalls;
     },
+    get sessionCalls() {
+      return counters.sessionCalls;
+    },
+    get getActiveCalls() {
+      return counters.getActiveCalls;
+    },
     spreadsheetId,
     /** 本物の menus のうち、addToUi まで呼ばれたもの */
     addedMenus: () => menus.filter((m) => m.added),
@@ -483,6 +532,8 @@ export function installGas(options: GasOptions = {}) {
       counters.getPropertiesCalls = 0;
       counters.getPropertyCalls = 0;
       counters.getUiCalls = 0;
+      counters.sessionCalls = 0;
+      counters.getActiveCalls = 0;
     },
     setColumn(col: 'A' | 'B' | 'C', cells: unknown[]) {
       const grid = ensureCodeTab();

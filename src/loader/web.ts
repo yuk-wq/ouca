@@ -4,7 +4,7 @@ import type { AppApiRejectionCode } from '../shared/app-api';
 import { recordFailure, stage } from './failure';
 import { LOADER_TEXTS } from './texts';
 import { createRun, openSavedSpreadsheet, readPointer, readProps } from './runtime';
-import { fixedPage, isRecord, type ApiEnvelope } from './responses';
+import { fixedPage, isRecord } from './responses';
 
 export function doGet(e?: unknown): unknown {
   try {
@@ -44,16 +44,17 @@ function parseBody(contents: unknown): { body: Record<string, unknown> } | { bad
   return { body };
 }
 
-/** doPost と予備の経路の共通の処理。expectedOp があれば、本文の op がそれと同じでなければ BAD_REQUEST。 */
-function handleApi(entry: string, contents: unknown, expectedOp: string | null): ApiEnvelope {
+/**
+ * doPost と予備の経路の共通の処理。応答の JSON の文字列を返す（応答を文字列にするのは、この中で1回だけ）。
+ * readContents は本文を取り出す処理で、例外になったときも FAILED にする。
+ * expectedOp があれば、本文の op がそれと同じでなければ BAD_REQUEST。
+ */
+function handleApi(entry: string, readContents: () => unknown, expectedOp: string | null): string {
   let version: string | null = null;
-  const reject = (code: AppApiRejectionCode, detail: string): ApiEnvelope => ({
-    ok: false,
-    systemVersion: version,
-    code,
-    detail,
-  });
+  const reject = (code: AppApiRejectionCode, detail: string): string =>
+    JSON.stringify({ ok: false, systemVersion: version, code, detail });
   try {
+    const contents = readContents();
     const props = readProps();
     const spreadsheet = openSavedSpreadsheet(props);
     const pointer = readPointer(props);
@@ -71,12 +72,12 @@ function handleApi(entry: string, contents: unknown, expectedOp: string | null):
     }
     const api = run.method('api');
     const ctx = run.ctx();
-    const data = stage('module.api', () => {
-      const result = api(ctx, body);
-      if (typeof JSON.stringify(result) !== 'string') throw new TypeError('not serializable');
-      return result;
+    const dataJson = stage('module.api', () => {
+      const json: unknown = JSON.stringify(api(ctx, body));
+      if (typeof json !== 'string') throw new TypeError('not serializable');
+      return json;
     });
-    return { ok: true, systemVersion: version, data };
+    return `{"ok":true,"systemVersion":${JSON.stringify(version)},"data":${dataJson}}`;
   } catch (error) {
     return reject('FAILED', recordFailure(entry, error));
   }
@@ -87,15 +88,18 @@ const contentsOf = (e: unknown): unknown =>
 
 export function doPost(e?: unknown): GoogleAppsScript.Content.TextOutput {
   return ContentService.createTextOutput(
-    JSON.stringify(handleApi('doPost', contentsOf(e), null)),
+    handleApi('doPost', () => contentsOf(e), null),
   ).setMimeType(ContentService.MimeType.JSON);
 }
 
 export function getCatalog(bodyJson?: unknown): string {
-  const contents = bodyJson === undefined ? '{"op":"getCatalog"}' : bodyJson;
-  return JSON.stringify(handleApi('getCatalog', contents, 'getCatalog'));
+  return handleApi(
+    'getCatalog',
+    () => (bodyJson === undefined ? '{"op":"getCatalog"}' : bodyJson),
+    'getCatalog',
+  );
 }
 
 export function placeOrder(bodyJson?: unknown): string {
-  return JSON.stringify(handleApi('placeOrder', bodyJson, 'placeOrder'));
+  return handleApi('placeOrder', () => bodyJson, 'placeOrder');
 }
