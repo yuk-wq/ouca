@@ -255,6 +255,6 @@ describe('measureOnce（読む時間の1回分）', () => {
     const { env } = makeEnv(makeFakeCache(), makeFakeSheet([bad]));
     const r = measureOnce(env, params('sheet'));
     expect(r.evaluated).toBe(false);
-    expect(r.readError).toBe('Error');
+    expect(r.readError).toBe('CodeUnreadable');
   });
 });

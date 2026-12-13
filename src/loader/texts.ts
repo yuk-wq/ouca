@@ -14,4 +14,9 @@ export const LOADER_TEXTS = {
   /** メニュー OUCA で、操作を完了できなかった */
   menuFailed:
     '操作を完了できませんでした。もう一度押してください。解決しないときは、開発者に連絡してください。',
+  /** doGet で、システムを読み込めない（CodeUnreadable） */
+  pageCodeUnreadable:
+    'ページを表示できませんでした。お店の方は、復旧用のページを開くか、スプレッドシートの「OUCA ▸ システムを更新」を押して、システムを更新してください。',
+  /** メニュー OUCA の「メニューを公開」「調査用に書き出す」で、システムを読み込めなかった（CodeUnreadable） */
+  menuCodeUnreadable: 'システムを読み込めませんでした。「OUCA ▸ システムを更新」を押してください。',
 } as const;

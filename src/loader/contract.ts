@@ -8,8 +8,6 @@ export type ModuleContext = Readonly<{
   spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet;
   /** 稼働中のシステムのバージョン。 */
   systemVersion: string;
-  /** 初期のコードで動いているか。 */
-  usingInitialCode: boolean;
   /** 稼働中のバンドルのファイルを文字列で返す。見出しにない名前は null。あるのに読めないときは例外。 */
   readFile(name: string): string | null;
 }>;

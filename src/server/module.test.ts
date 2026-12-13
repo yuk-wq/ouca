@@ -14,7 +14,6 @@ const ctxWith = (files: Record<string, string | null>, systemVersion = '1.2.3'):
   ({
     spreadsheet: {} as GoogleAppsScript.Spreadsheet.Spreadsheet,
     systemVersion,
-    usingInitialCode: false,
     readFile: (name: string) => files[name] ?? null,
   }) as ModuleContext;
 

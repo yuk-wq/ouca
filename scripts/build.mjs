@@ -58,11 +58,10 @@ const bundle = {
     },
   ],
 };
-const bundleJson = JSON.stringify(bundle);
 mkdirSync(resolve(dist, 'bundle'), { recursive: true });
-writeFileSync(resolve(dist, 'bundle/ouca-bundle.json'), bundleJson);
+writeFileSync(resolve(dist, 'bundle/ouca-bundle.json'), JSON.stringify(bundle));
 
 // 4. ローダーとマニフェスト
-await buildLoader(root, bundleJson, makeEntryFooter(GAS_ENTRIES));
+await buildLoader(root, makeEntryFooter(GAS_ENTRIES));
 copyFileSync(resolve(root, 'appsscript.json'), resolve(dist, 'gas/appsscript.json'));
 console.log('built: dist/gas/Code.js, dist/gas/appsscript.json, dist/bundle/ouca-bundle.json');

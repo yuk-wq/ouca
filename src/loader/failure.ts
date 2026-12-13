@@ -1,16 +1,22 @@
 // 失敗の記録（docs/to-be/spec/loader.md §8.1）。止まった所を付け、detail を作り、console.error に1行を書くのはここだけ。
-import { describeError } from './codec';
+import { CodeUnreadableError, describeError } from './codec';
 
 /** 止まった所を持つ例外。元の例外の文は持たない（メールアドレスが入り得る）。 */
 export class StageError extends Error {
   readonly stage: string;
   readonly kind: string;
+  /** 稼働中のバンドルが読めない失敗か（§5）。入口が専用の固定の文を出す */
+  readonly codeUnreadable: boolean;
   constructor(stage: string, cause: unknown) {
     super(stage);
     this.stage = stage;
     this.kind = describeError(cause);
+    this.codeUnreadable = cause instanceof CodeUnreadableError;
   }
 }
+
+export const isCodeUnreadable = (error: unknown): boolean =>
+  error instanceof StageError && error.codeUnreadable;
 
 /** fn の例外に止まった所を付けて投げ直す。すでに止まった所がある例外は、そのまま（内側の所を残す）。 */
 export function stage<T>(name: string, fn: () => T): T {

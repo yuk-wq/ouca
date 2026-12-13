@@ -184,14 +184,12 @@ export type LoaderOpMap = {
   getSystemVersion: {
     args: Record<string, never>;
     data: {
-      /** 稼働中のシステムのバージョン（v は付けない）。 */
-      systemVersion: string;
-      /** 稼働バンドルの指定の保存場所（初期のコードで動いているときも、指定が指す保存場所）。指定がないときは NOT_SET_UP で拒否するので、null はない。 */
+      /** 稼働中のシステムのバージョン（v は付けない）。稼働中のバンドルが読めないとき（`_コード` タブが読めない）は null。 */
+      systemVersion: string | null;
+      /** 稼働バンドルの指定の保存場所（稼働中のバンドルが読めないときも、指定が指す保存場所）。指定がないときは NOT_SET_UP で拒否するので、null はない。 */
       activeSlot: 'A' | 'B';
       /** 戻す先があるか。 */
       canRollback: boolean;
-      /** 初期のコードで動いているか（`_コード` タブが読めないとき）。 */
-      usingInitialCode: boolean;
       /** 最後に更新した日時。更新したことがなければ null。 */
       lastUpdatedAt: IsoDateTime | null;
       /** 止まった場所。止まっていなければ null。 */

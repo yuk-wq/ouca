@@ -454,15 +454,12 @@ describe('D14 getSystemVersion の返り値', () => {
   };
   const bundleOf = (version: string) => makeBundle({ version, code: FULL_MODULE });
 
-  it('D14 稼働中の保存場所の版、activeSlot、usingInitialCode を返す', () => {
+  it('D14 稼働中の保存場所の版と activeSlot を返し、usingInitialCode の欄はない', () => {
     const gas = installGas();
     gas.putSlot('B', bundleOf('2.0.0'), 'id-b');
     gas.setPointer({ slot: 'B', id: 'id-b', prev: null });
-    expect(data()).toMatchObject({
-      systemVersion: '2.0.0',
-      activeSlot: 'B',
-      usingInitialCode: false,
-    });
+    expect(data()).toMatchObject({ systemVersion: '2.0.0', activeSlot: 'B' });
+    expect(Object.keys(data())).not.toContain('usingInitialCode');
   });
 
   it('D14 prev が null なら canRollback は偽', () => {
@@ -497,14 +494,11 @@ describe('D14 getSystemVersion の返り値', () => {
     expect(data().canRollback).toBe(false);
   });
 
-  it('D14 保存場所が読めず初期のコードで動くとき、usingInitialCode は真で、版は 0.0.0-initial、activeSlot は指定の保存場所', () => {
+  it('D14 保存場所が読めないとき（CodeUnreadable）は、ok が真で、systemVersion は null、activeSlot は指定の保存場所。usingInitialCode の欄はない', () => {
     const gas = installGas();
     gas.setPointer({ slot: 'B', id: 'id-b', prev: null });
-    expect(data()).toMatchObject({
-      systemVersion: '0.0.0-initial',
-      usingInitialCode: true,
-      activeSlot: 'B',
-    });
+    expect(data()).toMatchObject({ systemVersion: null, activeSlot: 'B', canRollback: false });
+    expect(Object.keys(data())).not.toContain('usingInitialCode');
   });
 
   it('D14 lastUpdatedAt は OUCA_L_LAST_UPDATED_AT の値。ないか、+09:00 の ISO 8601 の形でなければ null', () => {

@@ -1,6 +1,7 @@
 // 保存場所（`_コード` タブの列）とキャッシュからの読み込み（docs/to-be/spec/loader.md §3.5、§3.6）。
 // GAS のグローバルを使わず、Sheet と Cache を引数で受け取る（spikes/T4-0-storage/ の検証コードも使う）。
 import {
+  CodeUnreadableError,
   HEADER_MAX_CHARS,
   decodeCells,
   fileCacheEntries,
@@ -77,7 +78,7 @@ export function readSlotHeader(
   return header;
 }
 
-/** 保存場所の1つのファイル。見出しにない名前は null。あるのに読めない（§3.5）ときは例外。 */
+/** 保存場所の1つのファイル。見出しにない名前は null。あるのに読めない（§3.5）ときは CodeUnreadableError。 */
 export function readSlotFile(
   sheet: SheetSource,
   cache: CacheLike,
@@ -109,14 +110,14 @@ export function readSlotFile(
     text = decodeCells([], rows.length);
   } else {
     const target = resolveSheet(sheet);
-    if (!target) throw new Error('code tab is missing');
+    if (!target) throw new CodeUnreadableError();
     const values = target.getRange(rows.row, SLOT_COLUMN[slot], rows.count, 1).getValues();
     text = decodeCells(
       values.map((r) => r[0]),
       rows.length,
     );
   }
-  if (text === null) throw new Error('file is unreadable');
+  if (text === null) throw new CodeUnreadableError();
   cachePutAll(cache, fileCacheEntries(slot, header.id, name, text));
   return text;
 }

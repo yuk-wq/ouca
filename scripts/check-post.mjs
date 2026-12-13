@@ -1,7 +1,7 @@
 // doPost の応答を確かめる（docs/to-be/spec/loader.md §10.3 の V4、V7）。開発者の手元で動かす。
 // 使い方:
-//   npm run check:post -- <デプロイの URL> [回数] --scene=before-setup|initial-code
-//   npm run check:post -- --judge-size=<付けないもの1回目の中央値>,<付けないもの2回目の中央値>,<3000 のものの中央値>,<V3 キャッシュからの maxMs>
+//   npm run check:post -- <デプロイの URL> [回数] --scene=before-setup|code-unreadable
+//   npm run check:post -- --judge-size=<付けないもの1回目の中央値>,<付けないもの2回目の中央値>,<3000 のものの中央値>,<ローダーの大きさ KB>,<V3 キャッシュからの maxMs>
 // 出力に、URL の ID、メールアドレス、例外の文を出さない。
 import {
   formatLine,
@@ -12,8 +12,8 @@ import {
 } from './check-post-plan.mjs';
 
 const USAGE =
-  '使い方: npm run check:post -- <デプロイの URL> [回数] --scene=before-setup|initial-code\n' +
-  '        npm run check:post -- --judge-size=<付けないもの1回目の中央値>,<付けないもの2回目の中央値>,<3000 のものの中央値>,<V3 キャッシュからの maxMs>';
+  '使い方: npm run check:post -- <デプロイの URL> [回数] --scene=before-setup|code-unreadable\n' +
+  '        npm run check:post -- --judge-size=<付けないもの1回目の中央値>,<付けないもの2回目の中央値>,<3000 のものの中央値>,<ローダーの大きさ KB>,<V3 キャッシュからの maxMs>';
 
 function fail(message) {
   console.error(message);
@@ -31,13 +31,14 @@ if (sizeFlag) {
     .slice('--judge-size='.length)
     .split(',')
     .map((s) => (s === '' ? NaN : Number(s)));
-  if (values.length !== 4) fail('--judge-size には4つの値をコンマで区切って指定する');
-  const [base1, base2, pad, v3] = values;
+  if (values.length !== 5) fail('--judge-size には5つの値をコンマで区切って指定する');
+  const [base1, base2, pad, loaderKb, v3] = values;
   try {
     const r = judgeLoaderSize({
       base1MedianMs: base1,
       base2MedianMs: base2,
       pad3000MedianMs: pad,
+      loaderKb,
       v3CacheMaxMs: v3,
     });
     console.log(`addedMs=${r.addedMs} verdict=${r.verdict}`);
@@ -49,8 +50,8 @@ if (sizeFlag) {
 
 const sceneFlag = flags.find((f) => f.startsWith('--scene='));
 const scene = sceneFlag?.slice('--scene='.length);
-if (scene !== 'before-setup' && scene !== 'initial-code') {
-  fail('--scene=before-setup か --scene=initial-code を指定する');
+if (scene !== 'before-setup' && scene !== 'code-unreadable') {
+  fail('--scene=before-setup か --scene=code-unreadable を指定する');
 }
 let parsed;
 try {

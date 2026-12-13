@@ -53,10 +53,14 @@ describe('D10 doGet', () => {
     });
   }
 
-  it('D10 稼働バンドルの指定が読めない保存場所を指すときは、初期のコードの doGet に渡る（固定の文にしない）', () => {
+  it('D10 稼働バンドルの指定が読めない保存場所を指すときは、「システムを読み込めない」固定の文のページ。モジュールの doGet に渡さない', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const gas = installGas();
     gas.setPointer({ slot: 'A', id: 'id-a', prev: null });
-    expect(doGet({}).getContent()).toContain('initial-code');
+    const page = doGet({});
+    expect(page.getContent()).toContain(LOADER_TEXTS.pageCodeUnreadable);
+    expect(page.getContent()).not.toContain(LOADER_TEXTS.pageUnavailable);
+    expect(gas.hook.evals).toBe(0);
   });
 
   const failures: [string, string][] = [
@@ -254,17 +258,14 @@ describe('D11 doPost', () => {
     });
   }
 
-  it('D11(e) 初期のコードで動くときの systemVersion は 0.0.0-initial', () => {
+  it('D11(e) 稼働中のバンドルの見出しが読めないときは、systemVersion が null の FAILED（detail は failed: bundle CodeUnreadable）', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     installGas().setPointer({ slot: 'A', id: 'id-a', prev: null });
     expect(post({ op: 'getCatalog' })).toEqual({
-      ok: true,
-      systemVersion: '0.0.0-initial',
-      data: {
-        from: 'initial-code',
-        op: 'getCatalog',
-        systemVersion: '0.0.0-initial',
-        usingInitialCode: true,
-      },
+      ok: false,
+      systemVersion: null,
+      code: 'FAILED',
+      detail: 'failed: bundle CodeUnreadable',
     });
   });
 

@@ -8,10 +8,10 @@ import {
   moduleSource,
   postEvent,
   rawModuleSource,
-  type Gas,
 } from '../../test/fakes/gas';
 import {
   FULL_MODULE,
+  UNREADABLE_BUNDLE_STATES,
   V,
   adminJson,
   parse,
@@ -33,61 +33,26 @@ const post = (body: unknown = { op: 'getCatalog' }) => parseOutput(loader.doPost
 const READ_INDEX = moduleSource({ api: '(ctx) => ({ index: ctx.readFile("index") })' });
 
 describe('D5 稼働中のバンドルを決める', () => {
-  it('D5(a) 見出しが読めれば、その保存場所の版で動く（usingInitialCode は偽）', () => {
+  it('D5(a) 見出しが読めれば、その保存場所の版で動く（usingInitialCode の欄はない）', () => {
     const gas = installGas();
     gas.putSlot('A', makeBundle({ version: '1.2.3' }), 'id-a');
     gas.setPointer({ slot: 'A', id: 'id-a', prev: null });
-    expect(systemVersion().data).toMatchObject({ systemVersion: '1.2.3', usingInitialCode: false });
+    expect(systemVersion().data).toMatchObject({ systemVersion: '1.2.3' });
+    expect(Object.keys(systemVersion().data)).not.toContain('usingInitialCode');
   });
 
-  const initial: [string, (gas: Gas) => void][] = [
-    ['_コード タブがない', (gas) => gas.setPointer({ slot: 'A', id: 'id-a', prev: null })],
-    [
-      '見出しが壊れている',
-      (gas) => {
-        gas.setColumn('A', ['|{broken']);
-        gas.setPointer({ slot: 'A', id: 'id-a', prev: null });
-      },
-    ],
-    [
-      '見出しが | で始まらない',
-      (gas) => {
-        gas.setColumn('A', ['not a header']);
-        gas.setPointer({ slot: 'A', id: 'id-a', prev: null });
-      },
-    ],
-    [
-      '見出しの id が指定と違う',
-      (gas) => {
-        gas.putSlot('A', makeBundle({ version: '1.2.3' }), 'id-other');
-        gas.setPointer({ slot: 'A', id: 'id-a', prev: null });
-      },
-    ],
-    [
-      '指す保存場所が空',
-      (gas) => {
-        gas.putSlot('A', makeBundle({ version: '1.2.3' }), 'id-a');
-        gas.setPointer({ slot: 'B', id: 'id-b', prev: null });
-      },
-    ],
-  ];
-  for (const [name, arrange] of initial) {
-    it(`D5(b) ${name}ときは初期のコードで動く（usingInitialCode は真、版は 0.0.0-initial）`, () => {
+  for (const { name, apply } of UNREADABLE_BUNDLE_STATES) {
+    it(`D5(b) ${name}ときは、初期のコードに切り替えず、モジュールを評価しない（失敗の扱いは code-unreadable.test.ts）`, () => {
       const gas = installGas();
-      arrange(gas);
-      expect(systemVersion().data).toMatchObject({
-        systemVersion: '0.0.0-initial',
-        usingInitialCode: true,
-      });
-      expect(post()).toMatchObject({
-        ok: true,
-        systemVersion: '0.0.0-initial',
-        data: { from: 'initial-code' },
-      });
+      apply(gas);
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      expect(systemVersion().data).toMatchObject({ systemVersion: null });
+      expect(post()).toMatchObject({ ok: false, systemVersion: null, code: 'FAILED' });
+      expect(gas.hook.evals).toBe(0);
     });
   }
 
-  it('D5(b) シートを読む処理が例外のときは、初期のコードに切り替えずに失敗にする（§5 の 4）', () => {
+  it('D5(b) シートを読む処理が例外のときは、CodeUnreadable にせず失敗にする（§5 の 4）', () => {
     const gas = installGas();
     gas.putSlot('A', makeBundle({ version: '1.2.3' }), 'id-a');
     gas.putSlot('B', makeBundle({ version: '1.0.0' }), 'id-b');
@@ -101,17 +66,17 @@ describe('D5 稼働中のバンドルを決める', () => {
     expect(gas.hook.evals).toBe(0);
   });
 
-  it('D5(c) 見出しは読めるが Code の断片が壊れている（| で始まらない）ときは FAILED。初期のコードに切り替えない', () => {
+  it('D5(c) 見出しは読めるが Code の断片が壊れている（| で始まらない）ときは FAILED', () => {
     const gas = installGas();
     setUpWith(gas, moduleSource({ api: '() => 1' }));
     const column = gas.readColumn('A');
     column[1] = (column[1] as string).slice(1);
     gas.setColumn('A', column);
     expect(post()).toMatchObject({ ok: false, systemVersion: V, code: 'FAILED' });
-    expect(systemVersion().data).toMatchObject({ systemVersion: V, usingInitialCode: false });
+    expect(systemVersion().data).toMatchObject({ systemVersion: V });
   });
 
-  it('D5(c) Code の断片の字数が見出しの length と違うときも FAILED（初期のコードに切り替えない）', () => {
+  it('D5(c) Code の断片の字数が見出しの length と違うときも FAILED', () => {
     const gas = installGas();
     setUpWith(gas, moduleSource({ api: '() => 1' }));
     const column = gas.readColumn('A');
@@ -300,27 +265,6 @@ describe('ローダーの状態は、1回の入口の呼び出しの中だけに
   });
 });
 
-describe('S3 読める保存場所で動くときは、初期のコードの文字列を読まない', () => {
-  it('S3 doPost と adminCall の getHome で、__OUCA_INITIAL_BUNDLE__ を JSON.parse に渡さない', () => {
-    const gas = installGas();
-    setUpWith(gas);
-    const spy = vi.spyOn(JSON, 'parse');
-    post();
-    loader.adminCall(adminJson('getHome'));
-    loader.adminCall(adminJson('getSystemVersion', {}, null));
-    expect(spy).toHaveBeenCalled(); // 呼び出しの JSON などは読む（確認の前提）
-    for (const call of spy.mock.calls) expect(call[0]).not.toBe(__OUCA_INITIAL_BUNDLE__);
-  });
-
-  it('S3 前提の確認: 読めない保存場所のときは、初期のコードの文字列を読む', () => {
-    const gas = installGas();
-    gas.setPointer({ slot: 'A', id: 'unreadable', prev: null });
-    const spy = vi.spyOn(JSON, 'parse');
-    post();
-    expect(spy.mock.calls.some((c) => c[0] === __OUCA_INITIAL_BUNDLE__)).toBe(true);
-  });
-});
-
 describe('D8 ctx', () => {
   const CODE = moduleSource({
     api: '() => 1',
@@ -330,7 +274,7 @@ describe('D8 ctx', () => {
     adminOps: '["getHome"]',
   });
 
-  it('D8 凍結されている。spreadsheet は Web アプリの経路（doPost、adminCall）では openById のもの。systemVersion、usingInitialCode が正しい', () => {
+  it('D8 凍結されている。spreadsheet は Web アプリの経路（doPost、adminCall）では openById のもの。systemVersion が正しく、usingInitialCode の欄がない', () => {
     const gas = installGas();
     setUpWith(gas, CODE);
     post();
@@ -343,7 +287,7 @@ describe('D8 ctx', () => {
       expect(Object.isFrozen(ctx)).toBe(true);
       expect(ctx.spreadsheet.via).toBe('openById');
       expect(ctx.systemVersion).toBe(V);
-      expect(ctx.usingInitialCode).toBe(false);
+      expect('usingInitialCode' in ctx).toBe(false);
       expect(typeof ctx.readFile).toBe('function');
     }
   });
@@ -356,12 +300,6 @@ describe('D8 ctx', () => {
     const calls = [...gas.moduleCalls('menu'), ...gas.moduleCalls('timer')];
     expect(calls).toHaveLength(2);
     for (const c of calls) expect((c.args[0] as any).spreadsheet.via).toBe('getActive');
-  });
-
-  it('D8 初期のコードで動くとき、usingInitialCode は真、systemVersion は 0.0.0-initial', () => {
-    const gas = installGas();
-    gas.setPointer({ slot: 'A', id: 'id-a', prev: null });
-    expect(post().data).toMatchObject({ usingInitialCode: true, systemVersion: '0.0.0-initial' });
   });
 
   const readFileCode = moduleSource({

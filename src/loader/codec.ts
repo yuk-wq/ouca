@@ -224,6 +224,14 @@ export function fileCacheEntries(
   return entries;
 }
 
+/** 稼働中のバンドルが読めないときの例外（§5）。種類（name）は CodeUnreadable。 */
+export class CodeUnreadableError extends Error {
+  constructor() {
+    super('code unreadable');
+    this.name = 'CodeUnreadable';
+  }
+}
+
 /** §8.1 の例外の種類（英字だけの 40 字以下の name か typeof の結果）。例外の message は含めない。 */
 export function describeError(error: unknown): string {
   try {

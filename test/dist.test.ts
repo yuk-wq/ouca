@@ -3,7 +3,14 @@ import { resolve } from 'node:path';
 import vm from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installGas } from './fakes/gas';
-import { HEADER_MAX_CHARS, makeSlotHeader, validateBundle } from '../src/loader/codec';
+import {
+  HEADER_MAX_CHARS,
+  CELL_PREFIX,
+  encodeSlot,
+  makeSlotHeader,
+  parseSlotHeader,
+  validateBundle,
+} from '../src/loader/codec';
 import { SCHEMA_VERSION } from '../src/shared/types';
 
 const dist = resolve(__dirname, '../dist');
@@ -49,23 +56,64 @@ describe('S1 シナリオ: ローダーとバンドルの2つにビルドされ�
     expect(bundle.files[1]!.source).toBe(read('client/index.html'));
   });
 
-  it('S1 バンドルから作った保存場所の見出しの JSON は 30,000 字以下', () => {
-    const header = makeSlotHeader(validateBundle(bundleJson())!, 'x'.repeat(36));
-    expect(JSON.stringify(header).length).toBeLessThanOrEqual(HEADER_MAX_CHARS);
+  it('S1 バンドルから作った保存場所の見出しが §3.2 の決まりを満たす（読める形で、ファイルの名前と種類が決まりどおり、Code がある、30,000 字以下）', () => {
+    const bundle = validateBundle(bundleJson())!;
+    const id = 'x'.repeat(36);
+    const cell = encodeSlot(bundle, id)[0]!; // 30,000 字を超えれば RangeError
+    expect(cell.startsWith(CELL_PREFIX)).toBe(true);
+    expect(cell.length - CELL_PREFIX.length).toBeLessThanOrEqual(HEADER_MAX_CHARS);
+    const header = parseSlotHeader(cell);
+    expect(header).toEqual(makeSlotHeader(bundle, id));
+    expect(header!.files.map((f) => [f.name, f.type])).toEqual([
+      ['Code', 'SERVER_JS'],
+      ['index', 'HTML'],
+    ]);
   });
 });
 
-describe('S1 埋め込んだ初期のコードは dist/bundle/ouca-bundle.json と同じ', () => {
+describe('シナリオ: ローダーはバンドルを持たない', () => {
+  const read = (path: string) => readFileSync(resolve(dist, path), 'utf8');
+  const bundleFile = (name: string) =>
+    validateBundle(JSON.parse(read('bundle/ouca-bundle.json')))!.files.find((f) => f.name === name)!
+      .source;
+
+  // 埋め込むと、文字列の定数としてエスケープされた形で入る。エスケープの違いを無くして比べる（改行、バックスラッシュ、引用符を除く）
+  const normalize = (text: string) =>
+    text
+      .replace(/\\n/g, '')
+      .replace(/\n/g, '')
+      .replace(/[\\"'`]/g, '');
+
+  it('シナリオ: ローダーはバンドルを持たない（Code と index の本文の全体が、ローダーのファイルにない）', () => {
+    const loader = normalize(read('gas/Code.js'));
+    for (const name of ['Code', 'index']) {
+      const source = bundleFile(name);
+      expect(source.length, name).toBeGreaterThan(1000); // 確認の前提: 比べる本文が小さすぎない
+      expect(loader.includes(normalize(source)), name).toBe(false);
+    }
+  });
+
+  it('シナリオ: ローダーはバンドルを持たない（index の本文の一部だけを埋めてもいない）', () => {
+    // Code の一部は src/shared/ の同じコードをローダーも持つので比べない。index は画面の HTML でローダーと重ならない
+    const loader = normalize(read('gas/Code.js'));
+    const index = normalize(bundleFile('index'));
+    for (let at = 0; at + 100 <= index.length; at += 100) {
+      expect(loader.includes(index.slice(at, at + 100)), `index の ${at} 字目`).toBe(false);
+    }
+  });
+});
+
+describe('ローダーのビルド結果は、_コード タブのバンドルを読んで動く', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
   const bundle = () =>
     validateBundle(JSON.parse(readFileSync(resolve(dist, 'bundle/ouca-bundle.json'), 'utf8')))!;
 
-  // 稼働バンドルの指定が読めない保存場所を指す状態で、dist/gas/Code.js を vm で動かす
-  function runLoader() {
+  // ビルドで出たバンドルを _コード タブに書いた状態で、dist/gas/Code.js を vm で動かす
+  function runLoader(arrange: (gas: ReturnType<typeof installGas>) => void) {
     const gas = installGas();
-    gas.setPointer({ slot: 'A', id: 'unreadable', prev: null });
+    arrange(gas);
     const context = vm.createContext({ ...gas.globals, console });
     vm.runInContext(readFileSync(resolve(dist, 'gas/Code.js'), 'utf8'), context, {
       filename: 'Code.js',
@@ -73,22 +121,40 @@ describe('S1 埋め込んだ初期のコードは dist/bundle/ouca-bundle.json �
     return context;
   }
 
-  it('S1 adminCall の getSystemVersion は、バンドルの version を返し、usingInitialCode は真', () => {
-    const context = runLoader();
+  it('S1 adminCall の getSystemVersion は、バンドルの version を返し、usingInitialCode の欄はない', () => {
+    const context = runLoader((gas) => gas.setUp(bundle()));
     const raw = vm.runInContext(
       'adminCall(JSON.stringify({ op: "getSystemVersion", args: {} }))',
       context,
     ) as string;
-    expect(JSON.parse(raw)).toMatchObject({
-      ok: true,
-      data: { systemVersion: bundle().version, usingInitialCode: true },
-    });
+    const result = JSON.parse(raw) as { ok: boolean; data: Record<string, unknown> };
+    expect(result).toMatchObject({ ok: true, data: { systemVersion: bundle().version } });
+    expect(Object.keys(result.data)).not.toContain('usingInitialCode');
   });
 
   it('S1 doGet の中身は、バンドルの index の source と同じ', () => {
-    const context = runLoader();
+    const context = runLoader((gas) => gas.setUp(bundle()));
     const page = vm.runInContext('doGet({})', context) as { getContent(): string };
     expect(page.getContent()).toBe(bundle().files.find((f) => f.name === 'index')!.source);
+  });
+
+  it('シナリオ: `_コード` が読めないときは、「システムを更新」を押すよう案内する（ビルド結果のローダーで、_コード タブがないとき）', () => {
+    const context = runLoader((gas) => gas.setPointer({ slot: 'A', id: 'id-a', prev: null }));
+    const raw = vm.runInContext(
+      'adminCall(JSON.stringify({ op: "getSystemVersion", args: {} }))',
+      context,
+    ) as string;
+    expect(JSON.parse(raw)).toMatchObject({ ok: true, data: { systemVersion: null } });
+    const post = vm.runInContext(
+      'doPost({ postData: { contents: JSON.stringify({ op: "getCatalog" }) } })',
+      context,
+    ) as { getContent(): string };
+    expect(JSON.parse(post.getContent())).toEqual({
+      ok: false,
+      systemVersion: null,
+      code: 'FAILED',
+      detail: 'failed: bundle CodeUnreadable',
+    });
   });
 });
 

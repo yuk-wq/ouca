@@ -1,7 +1,7 @@
 // Web アプリの経路の入口: doGet、doPost、予備の経路 getCatalog と placeOrder（docs/to-be/spec/loader.md §7.1〜§7.3）。
 import { APP_API_OPS } from '../shared/app-api';
 import type { AppApiRejectionCode } from '../shared/app-api';
-import { recordFailure, stage } from './failure';
+import { isCodeUnreadable, recordFailure, stage } from './failure';
 import { LOADER_TEXTS } from './texts';
 import { createRun, openSavedSpreadsheet, readPointer, readProps } from './runtime';
 import { fixedPage, isRecord } from './responses';
@@ -26,7 +26,9 @@ export function doGet(e?: unknown): unknown {
     });
   } catch (error) {
     recordFailure('doGet', error);
-    return fixedPage(LOADER_TEXTS.pageUnavailable);
+    return fixedPage(
+      isCodeUnreadable(error) ? LOADER_TEXTS.pageCodeUnreadable : LOADER_TEXTS.pageUnavailable,
+    );
   }
 }
 

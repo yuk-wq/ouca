@@ -2,7 +2,7 @@
 import { LOADER_OPS, UPLOAD_FIELDS } from '../shared/admin-api';
 import type { LoaderOp } from '../shared/admin-api';
 import { isOwnerOf, sessionEmail } from './auth';
-import { recordFailure, stage } from './failure';
+import { isCodeUnreadable, recordFailure, stage } from './failure';
 import {
   LAST_UPDATED_AT_PROPERTY,
   STOPPED_AT_PROPERTY,
@@ -16,15 +16,23 @@ import { adminRejection, isRecord } from './responses';
 
 const LAST_UPDATED_AT_FORM = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/;
 
+/** 稼働中のバンドルの見出しが読めないとき（CodeUnreadable）は、失敗にせず null。シートを読む処理の例外は失敗（§7.4） */
+function activeVersion(run: Run): string | null {
+  try {
+    return run.active().version;
+  } catch (error) {
+    if (isCodeUnreadable(error)) return null;
+    throw error;
+  }
+}
+
 function getSystemVersion(run: Run): unknown {
-  const active = run.active();
   const lastUpdatedAt = run.props[LAST_UPDATED_AT_PROPERTY];
   const stoppedAt = run.props[STOPPED_AT_PROPERTY];
   return {
-    systemVersion: active.version,
+    systemVersion: activeVersion(run),
     activeSlot: run.pointer.slot,
     canRollback: run.prevReadable(),
-    usingInitialCode: active.usingInitialCode,
     lastUpdatedAt:
       typeof lastUpdatedAt === 'string' && LAST_UPDATED_AT_FORM.test(lastUpdatedAt)
         ? lastUpdatedAt

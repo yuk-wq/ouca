@@ -68,6 +68,45 @@ export const AUTH_FAILURES: [string, Partial<Gas['config']>][] = [
   ],
 ];
 
+/**
+ * 稼働中のバンドルの見出しが読めない状態の一覧（docs/to-be/spec/loader.md §5 の 3）。
+ * 稼働バンドルの指定は保存場所 A の id-a を指す。どれも保存した ID と稼働バンドルの指定はある（初期設定の前ではない）。
+ */
+export const UNREADABLE_BUNDLE_STATES: { name: string; apply: (gas: Gas) => void }[] = [
+  {
+    name: '_コード タブがない',
+    apply: (gas) => gas.setPointer({ slot: 'A', id: 'id-a', prev: null }),
+  },
+  {
+    name: '見出しが壊れている',
+    apply: (gas) => {
+      gas.setColumn('A', ['|{broken']);
+      gas.setPointer({ slot: 'A', id: 'id-a', prev: null });
+    },
+  },
+  {
+    name: '見出しが | で始まらない',
+    apply: (gas) => {
+      gas.setColumn('A', ['not a header']);
+      gas.setPointer({ slot: 'A', id: 'id-a', prev: null });
+    },
+  },
+  {
+    name: '見出しの id が指定と違う',
+    apply: (gas) => {
+      gas.putSlot('A', makeBundle({ version: '1.2.3', code: FULL_MODULE }), 'id-other');
+      gas.setPointer({ slot: 'A', id: 'id-a', prev: null });
+    },
+  },
+  {
+    name: '指す保存場所が空',
+    apply: (gas) => {
+      gas.putSlot('A', makeBundle({ version: '1.2.3', code: FULL_MODULE }), 'id-a');
+      gas.setPointer({ slot: 'B', id: 'id-b', prev: null });
+    },
+  },
+];
+
 export const MENU_FUNCTIONS = [
   'menuPublish_',
   'menuUpdate_',

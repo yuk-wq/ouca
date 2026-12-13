@@ -1,10 +1,9 @@
 // 1回の入口の呼び出しの中だけで使う状態（docs/to-be/spec/loader.md §4、§5、§6）。呼び出しをまたいで覚えを残さない。
 import type { ModuleContext, OucaModule } from './contract';
 import {
+  CodeUnreadableError,
   parsePointer,
-  validateBundle,
   type ActivePointer,
-  type Bundle,
   type Slot,
   type SlotHeader,
 } from './codec';
@@ -38,7 +37,6 @@ export function openSavedSpreadsheet(props: Props): Spreadsheet | null {
 /** 稼働中のバンドル。1回の実行の中では決めた後に変えない。 */
 export type Active = {
   version: string;
-  usingInitialCode: boolean;
   readFile(name: string): string | null;
 };
 
@@ -47,7 +45,7 @@ type ModuleField = keyof OucaModule;
 export type Run = {
   pointer: ActivePointer;
   props: Props;
-  /** 止まった所 bundle。タブがない、見出しが読めない、id が違うときだけ初期のコード。シートを読む処理の例外は失敗 */
+  /** 止まった所 bundle。タブがない、見出しが読めない、id が違うときは CodeUnreadableError。シートを読む処理の例外はそのまま */
   active(): Active;
   /** pointer.prev の保存場所の見出しが読めるか（§7.4 の canRollback）。読む処理の例外は、読めない */
   prevReadable(): boolean;
@@ -74,13 +72,6 @@ function scriptCache(): CacheLike {
   }
 }
 
-/** 初期のコード。使うときだけ読む（§2）。 */
-function loadInitialBundle(): Bundle {
-  const bundle = validateBundle(JSON.parse(__OUCA_INITIAL_BUNDLE__));
-  if (bundle === null) throw new Error('initial bundle is invalid');
-  return bundle;
-}
-
 export function createRun(props: Props, spreadsheet: Spreadsheet, pointer: ActivePointer): Run {
   let sheet: ReturnType<Spreadsheet['getSheetByName']> | undefined;
   const sheetSource = () => {
@@ -92,24 +83,16 @@ export function createRun(props: Props, spreadsheet: Spreadsheet, pointer: Activ
 
   const resolveActive = (): Active => {
     const header = headerOf(pointer.slot, pointer.id);
-    if (header) {
-      const files = new Map<string, string | null>();
-      return {
-        version: header.version,
-        usingInitialCode: false,
-        readFile(name) {
-          if (files.has(name)) return files.get(name) ?? null;
-          const text = readSlotFile(sheetSource, scriptCache(), pointer.slot, header, name);
-          files.set(name, text);
-          return text;
-        },
-      };
-    }
-    const bundle = loadInitialBundle();
+    if (!header) throw new CodeUnreadableError();
+    const files = new Map<string, string | null>();
     return {
-      version: bundle.version,
-      usingInitialCode: true,
-      readFile: (name) => bundle.files.find((f) => f.name === name)?.source ?? null,
+      version: header.version,
+      readFile(name) {
+        if (files.has(name)) return files.get(name) ?? null;
+        const text = readSlotFile(sheetSource, scriptCache(), pointer.slot, header, name);
+        files.set(name, text);
+        return text;
+      },
     };
   };
 
@@ -172,7 +155,6 @@ export function createRun(props: Props, spreadsheet: Spreadsheet, pointer: Activ
         context = Object.freeze({
           spreadsheet,
           systemVersion: a.version,
-          usingInitialCode: a.usingInitialCode,
           readFile: (name: string) => a.readFile(name),
         });
       }

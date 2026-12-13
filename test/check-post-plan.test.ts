@@ -79,10 +79,12 @@ const setupEntries = (r = rej('NOT_SET_UP', null)) => [
   { label: 'notJson', response: r },
   { label: 'unknownOp', response: r },
 ];
-const codeEntries = (v: string | null = '1.0.0') => [
-  { label: 'getCatalog', response: rej('FAILED', v) },
-  { label: 'notJson', response: rej('BAD_REQUEST', v) },
-  { label: 'unknownOp', response: rej('UNKNOWN_OP', v) },
+// _コード が読めない形（loader.md §7.2: 稼働中のバンドルを本文の検証より先に決めるので、3つとも同じ失敗になる）
+const UNREADABLE = 'failed: bundle CodeUnreadable';
+const unreadableEntries = (r = rej('FAILED', null, UNREADABLE)) => [
+  { label: 'getCatalog', response: r },
+  { label: 'notJson', response: r },
+  { label: 'unknownOp', response: r },
 ];
 
 describe('judgeScene 初期設定の前', () => {
@@ -101,49 +103,60 @@ describe('judgeScene 初期設定の前', () => {
   });
 });
 
-describe('judgeScene 初期のコードで動く', () => {
-  it('FAILED、BAD_REQUEST、UNKNOWN_OP が同じ systemVersion 付きで返れば合格', () => {
-    expect(judgeScene('initial-code', codeEntries()).pass).toBe(true);
+describe('judgeScene _コード が読めない', () => {
+  it('3種類すべてが systemVersion が null の FAILED（detail は failed: bundle CodeUnreadable）なら合格', () => {
+    expect(judgeScene('code-unreadable', unreadableEntries()).pass).toBe(true);
   });
-  it('systemVersion が null なら不合格', () => {
-    expect(judgeScene('initial-code', codeEntries(null)).pass).toBe(false);
+  it('systemVersion が文字列なら不合格', () => {
+    const r = judgeScene('code-unreadable', unreadableEntries(rej('FAILED', '1.0.0', UNREADABLE)));
+    expect(r.pass).toBe(false);
+    expect(r.problems.length).toBeGreaterThan(0);
   });
-  it('systemVersion が空文字なら不合格', () => {
-    expect(judgeScene('initial-code', codeEntries('')).pass).toBe(false);
+  it('detail が違えば不合格', () => {
+    expect(
+      judgeScene(
+        'code-unreadable',
+        unreadableEntries(rej('FAILED', null, 'failed: module.eval Error')),
+      ).pass,
+    ).toBe(false);
+    expect(
+      judgeScene('code-unreadable', unreadableEntries(rej('FAILED', null, 'failed'))).pass,
+    ).toBe(false);
   });
-  it('systemVersion が応答ごとに違えば不合格', () => {
-    const e = codeEntries();
-    e[2] = { label: 'unknownOp', response: rej('UNKNOWN_OP', '2.0.0') };
-    expect(judgeScene('initial-code', e).pass).toBe(false);
-  });
-  it('操作と code の対応が違えば不合格', () => {
-    const e = codeEntries();
-    e[0] = { label: 'getCatalog', response: rej('UNKNOWN_OP', '1.0.0') };
-    expect(judgeScene('initial-code', e).pass).toBe(false);
+  it('FAILED のほかの code（操作の検証が先に動いた形）は不合格', () => {
+    const e = unreadableEntries();
+    e[1] = { label: 'notJson', response: rej('BAD_REQUEST', null, UNREADABLE) };
+    expect(judgeScene('code-unreadable', e).pass).toBe(false);
+    e[1] = { label: 'notJson', response: rej('FAILED', null, UNREADABLE) };
+    e[2] = { label: 'unknownOp', response: rej('UNKNOWN_OP', null, UNREADABLE) };
+    expect(judgeScene('code-unreadable', e).pass).toBe(false);
   });
   it('NOT_SET_UP が返れば不合格', () => {
-    expect(judgeScene('initial-code', setupEntries()).pass).toBe(false);
+    expect(judgeScene('code-unreadable', setupEntries()).pass).toBe(false);
+  });
+  it('一覧にない場面（initial-code）は理由を含む例外', () => {
+    expect(() => judgeScene('initial-code', unreadableEntries())).toThrow(/scene/);
   });
 });
 
 describe('judgeScene §7.2 の応答の形', () => {
   const bad: [string, unknown][] = [
-    ['ok が true', { ok: true, systemVersion: '1.0.0', code: 'FAILED', detail: 'x' }],
-    ['code が4つにない', rej('OTHER', '1.0.0')],
-    ['detail が文字列でない', { ok: false, systemVersion: '1.0.0', code: 'FAILED', detail: 1 }],
+    ['ok が true', { ok: true, systemVersion: null, code: 'FAILED', detail: UNREADABLE }],
+    ['code が4つにない', rej('OTHER', null, UNREADABLE)],
+    ['detail が文字列でない', { ok: false, systemVersion: null, code: 'FAILED', detail: 1 }],
     ['オブジェクトでない', 'text'],
     ['null', null],
     ['配列', []],
   ];
   for (const [name, response] of bad) {
     it(`${name}なら不合格`, () => {
-      const e = codeEntries();
+      const e = unreadableEntries();
       e[0] = { label: 'getCatalog', response } as never;
-      expect(judgeScene('initial-code', e).pass).toBe(false);
+      expect(judgeScene('code-unreadable', e).pass).toBe(false);
     });
   }
   it('応答が足りなければ不合格', () => {
-    expect(judgeScene('initial-code', codeEntries().slice(0, 2)).pass).toBe(false);
+    expect(judgeScene('code-unreadable', unreadableEntries().slice(0, 2)).pass).toBe(false);
   });
 });
 
@@ -178,7 +191,7 @@ describe('formatLine', () => {
   ];
   const input = {
     url: URL_OK,
-    scene: 'initial-code',
+    scene: 'code-unreadable',
     times: [100, 200, 300],
     entries,
     result: { pass: true, problems: [] },
@@ -216,34 +229,61 @@ describe('formatLine', () => {
 });
 
 describe('judgeLoaderSize（loader.md §10.3 の V4）', () => {
+  // 3000KB を付けたもの（pad3000MedianMs）と付けないもの（base1MedianMs、base2MedianMs）の差を、ローダーの大きさ（loaderKb）に比例させる
   const input = (o: object = {}) => ({
     base1MedianMs: 300,
     base2MedianMs: 320,
-    pad3000MedianMs: 400,
+    pad3000MedianMs: 600,
+    loaderKb: 1500,
     v3CacheMaxMs: 50,
     ...o,
   });
-  it('足す時間は、3000 のものから付けないもの2回の小さいほうを引いた差と、V3 のキャッシュから読む最大の和', () => {
-    expect(judgeLoaderSize(input()).addedMs).toBe(150);
+  it('ファイルの大きさの分は、3000 の中央値から付けないもの2回の小さいほうを引いた差を、ローダーの大きさ ÷ 3000 倍したもの。足す時間はそれと V3 のキャッシュから読む最大の和', () => {
+    // (600 - 300) × 1500 ÷ 3000 = 150、足す 50
+    expect(judgeLoaderSize(input()).addedMs).toBe(200);
+  });
+  it('ローダーの大きさが 3000KB なら、差をそのまま足す', () => {
+    expect(judgeLoaderSize(input({ loaderKb: 3000 })).addedMs).toBe(350);
+  });
+  it('ローダーの大きさが 0KB なら、V3 のキャッシュから読む最大だけ', () => {
+    expect(judgeLoaderSize(input({ loaderKb: 0 })).addedMs).toBe(50);
   });
   it('付けないものの2回目のほうが小さければ、2回目を引く', () => {
-    expect(judgeLoaderSize(input({ base1MedianMs: 350, base2MedianMs: 280 })).addedMs).toBe(170);
+    // (600 - 280) × 1500 ÷ 3000 = 160、足す 50
+    expect(judgeLoaderSize(input({ base1MedianMs: 350, base2MedianMs: 280 })).addedMs).toBe(210);
   });
   it('250 ms ちょうどは「keep」、超えれば「over」', () => {
-    const r = judgeLoaderSize(input({ v3CacheMaxMs: 150 }));
+    const r = judgeLoaderSize(input({ v3CacheMaxMs: 100 }));
     expect(r.addedMs).toBe(250);
     expect(r.verdict).toBe('keep');
-    expect(judgeLoaderSize(input({ v3CacheMaxMs: 151 })).verdict).toBe('over');
+    expect(judgeLoaderSize(input({ v3CacheMaxMs: 101 })).verdict).toBe('over');
   });
   it('差が負なら 0 として足す', () => {
-    const r = judgeLoaderSize(input({ base1MedianMs: 500, base2MedianMs: 600, v3CacheMaxMs: 30 }));
+    const r = judgeLoaderSize(
+      input({ base1MedianMs: 700, base2MedianMs: 800, pad3000MedianMs: 600, v3CacheMaxMs: 30 }),
+    );
     expect(r.addedMs).toBe(30);
     expect(r.verdict).toBe('keep');
     expect(
-      judgeLoaderSize(input({ base1MedianMs: 500, base2MedianMs: 600, v3CacheMaxMs: 251 })).verdict,
+      judgeLoaderSize(
+        input({ base1MedianMs: 700, base2MedianMs: 800, pad3000MedianMs: 600, v3CacheMaxMs: 251 }),
+      ).verdict,
     ).toBe('over');
   });
-  for (const key of ['base1MedianMs', 'base2MedianMs', 'pad3000MedianMs', 'v3CacheMaxMs']) {
+  it('ローダーの大きさが 3000KB で差が大きければ、差と V3 の和で over', () => {
+    // (1600 - 400) × 3000 ÷ 3000 = 1200、足す 125
+    expect(
+      judgeLoaderSize({
+        base1MedianMs: 400,
+        base2MedianMs: 430,
+        pad3000MedianMs: 1600,
+        loaderKb: 3000,
+        v3CacheMaxMs: 125,
+      }),
+    ).toEqual({ addedMs: 1325, verdict: 'over' });
+  });
+  const keys = ['base1MedianMs', 'base2MedianMs', 'pad3000MedianMs', 'loaderKb', 'v3CacheMaxMs'];
+  for (const key of keys) {
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, '10', null, undefined]) {
       it(`${key} が ${String(bad)} なら、${key} に触れた理由を含む例外`, () => {
         expect(() => judgeLoaderSize(input({ [key]: bad }))).toThrow(new RegExp(key));
@@ -264,17 +304,37 @@ describe('check:post の --judge-size（コマンドの入口）', () => {
       cwd: resolve(import.meta.dirname, '..'),
       encoding: 'utf8',
     });
+  it('5つの値は、付けないもの1回目、2回目、3000 のもの、ローダーの大きさ（KB）、V3 の最大の順', () => {
+    // (600 - 300) × 1500 ÷ 3000 = 150、足す 50 = 200
+    const r = run('300,320,600,1500,50');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('addedMs=200');
+    expect(r.stdout).toContain('verdict=keep');
+  });
+  it('超えれば over を出す', () => {
+    const r = run('300,320,1600,3000,50');
+    expect(r.stdout).toContain('verdict=over');
+  });
   it('負の数を含むと受け付けず、判定を出さずに終わる', () => {
-    for (const value of ['-1,100,100,10', '300,-300,400,10', '300,300,-400,10', '300,300,300,-5']) {
+    for (const value of [
+      '-1,100,100,1500,10',
+      '300,-300,400,1500,10',
+      '300,300,-400,1500,10',
+      '300,300,400,-1500,10',
+      '300,300,300,1500,-5',
+    ]) {
       const r = run(value);
       expect(r.status, value).not.toBe(0);
       expect(r.stdout, value).not.toContain('verdict=');
       expect(r.stderr, value).not.toBe('');
     }
   });
-  it('0 以上の数なら判定を出す', () => {
-    const r = run('300,320,400,50');
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain('verdict=keep');
+  it('値の数が5つでないと（前の4つの形を含む）受け付けず、判定を出さずに終わる', () => {
+    for (const value of ['300,320,400,50', '300,320,600,1500', '300,320,600,1500,50,1', '']) {
+      const r = run(value);
+      expect(r.status, value).not.toBe(0);
+      expect(r.stdout, value).not.toContain('verdict=');
+      expect(r.stderr, value).not.toBe('');
+    }
   });
 });

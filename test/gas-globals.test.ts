@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import vm from 'node:vm';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import * as loaderMain from '../src/loader/main';
+import { validateBundle } from '../src/loader/codec';
 import { installGas } from './fakes/gas';
 
 // @ts-expect-error .mjs には型がない
@@ -97,6 +98,11 @@ describe('S3 シナリオ: モジュールを評価しても一番外側の名�
     return bundle.files.find((f) => f.name === 'Code')!.source;
   };
 
+  // ローダーはバンドルを持たない。ビルドで出たバンドルを、_コード タブに書いた状態にする
+  const builtBundle = () =>
+    validateBundle(JSON.parse(readFileSync(resolve(dist, 'bundle/ouca-bundle.json'), 'utf8')))!;
+  const setUpBuiltBundle = (gas: ReturnType<typeof installGas>) => gas.setUp(builtBundle());
+
   it('S3(a) Code.js を読み込むだけでは、GAS の偽物のどのメソッドも呼ばれない', () => {
     const gas = installGas();
     const log: string[] = [];
@@ -105,9 +111,9 @@ describe('S3 シナリオ: モジュールを評価しても一番外側の名�
     expect(log).toEqual([]);
   });
 
-  it('S3(a) JSON.parse を呼んだ回数を数える。Code.js を読み込んだだけでは0回、初期のコードで doGet を呼んだ後は1回以上', () => {
+  it('S3(a) JSON.parse を呼んだ回数を数える。Code.js を読み込んだだけでは0回、_コード のバンドルで doGet を呼んだ後は1回以上', () => {
     const gas = installGas();
-    gas.setPointer({ slot: 'A', id: 'unreadable', prev: null });
+    setUpBuiltBundle(gas);
     let count = 0;
     const CountingJSON = new Proxy(JSON, {
       get(target, key) {
@@ -129,7 +135,7 @@ describe('S3 シナリオ: モジュールを評価しても一番外側の名�
 
   it('S3 Function を作った回数を数える。Code.js を読み込んだだけでは0回、doGet を呼んだ後は1回以上', () => {
     const gas = installGas();
-    gas.setPointer({ slot: 'A', id: 'unreadable', prev: null }); // 初期のコードで動く
+    setUpBuiltBundle(gas);
     let count = 0;
     const CountingFunction = new Proxy(Function, {
       construct(target, args) {
@@ -144,13 +150,14 @@ describe('S3 シナリオ: モジュールを評価しても一番外側の名�
     expect(count).toBeGreaterThanOrEqual(1);
   });
 
-  it('S3(b) 初期のコードのモジュールを評価する入口（doGet）を呼んだ後も、一番外側の名前が変わらない', () => {
+  it('S3(b) _コード のバンドルのモジュールを評価する入口（doGet、doPost、adminCall）を呼んだ後も、一番外側の名前が変わらない', () => {
     const gas = installGas();
-    gas.setPointer({ slot: 'A', id: 'unreadable', prev: null }); // 読めない保存場所を指す。初期のコードで動く
+    setUpBuiltBundle(gas);
     const context = vm.createContext({ ...gas.globals, console });
     vm.runInContext(loaderCode(), context, { filename: 'Code.js' });
     const before = Object.getOwnPropertyNames(context).sort();
-    vm.runInContext('doGet({})', context);
+    const page = vm.runInContext('doGet({})', context) as { getContent(): string };
+    expect(page.getContent()).toBe(builtBundle().files.find((f) => f.name === 'index')!.source);
     vm.runInContext(
       'doPost({ postData: { contents: JSON.stringify({ op: "getCatalog" }) } })',
       context,

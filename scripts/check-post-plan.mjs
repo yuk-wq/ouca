@@ -2,13 +2,11 @@
 
 const URL_PATTERN = /^https:\/\/script\.google\.com\/macros\/s\/([A-Za-z0-9_-]+)\/exec$/;
 const CODES = ['BAD_REQUEST', 'UNKNOWN_OP', 'NOT_SET_UP', 'FAILED'];
-const INITIAL_CODE_EXPECTED = {
-  getCatalog: 'FAILED',
-  notJson: 'BAD_REQUEST',
-  unknownOp: 'UNKNOWN_OP',
-};
+// _コード が読めないとき、稼働中のバンドルを本文の検証より先に決めるので、3つとも同じ失敗になる（§7.2）
+const CODE_UNREADABLE_DETAIL = 'failed: bundle CodeUnreadable';
 const LABELS = ['getCatalog', 'notJson', 'unknownOp'];
 const LOADER_ADDED_MAX_MS = 250;
+const PADDED_KB = 3000;
 const DEFAULT_COUNT = 10;
 
 /** argv は [URL, 回数?]。URL は https://script.google.com/macros/s/<ID>/exec だけ。回数は1以上の整数で既定は10。違えば理由を含む例外。 */
@@ -36,27 +34,21 @@ export function makePostBodies(count) {
 
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** §7.2 の応答の形の問題の一覧（空なら形は合う）。 */
+/** §7.2 の応答の形の問題の一覧（空なら形は合う）。systemVersion が文字列か null かは、場面ごとの判定で見る。 */
 function responseShapeProblems(label, r) {
   if (!isObject(r)) return [`${label}: 応答がオブジェクトでない`];
   const p = [];
   if (r.ok !== false) p.push(`${label}: ok が false でない`);
   if (!CODES.includes(r.code)) p.push(`${label}: code が4つのどれでもない`);
   if (typeof r.detail !== 'string') p.push(`${label}: detail が文字列でない`);
-  if (r.code === 'NOT_SET_UP') {
-    if (r.systemVersion !== null)
-      p.push(`${label}: NOT_SET_UP なのに systemVersion が null でない`);
-  } else if (typeof r.systemVersion !== 'string' || r.systemVersion === '') {
-    p.push(`${label}: systemVersion が空でない文字列でない`);
-  }
   return p;
 }
 
-/** scene は 'before-setup' か 'initial-code'。entries は [{ label, response }]（response は JSON として読んだ値）。{ pass, problems } を返す。 */
+/** scene は 'before-setup' か 'code-unreadable'。entries は [{ label, response }]（response は JSON として読んだ値）。{ pass, problems } を返す。 */
 export function judgeScene(scene, entries) {
   const problems = [];
-  if (scene !== 'before-setup' && scene !== 'initial-code') {
-    throw new Error('scene は before-setup か initial-code');
+  if (scene !== 'before-setup' && scene !== 'code-unreadable') {
+    throw new Error('scene は before-setup か code-unreadable');
   }
   for (const label of LABELS) {
     if (!entries.some((e) => e.label === label)) problems.push(`${label}: 応答がない`);
@@ -66,15 +58,14 @@ export function judgeScene(scene, entries) {
     if (!isObject(response)) continue;
     if (scene === 'before-setup') {
       if (response.code !== 'NOT_SET_UP') problems.push(`${label}: code が NOT_SET_UP でない`);
-    } else if (response.code !== INITIAL_CODE_EXPECTED[label]) {
-      problems.push(`${label}: code が ${INITIAL_CODE_EXPECTED[label]} でない`);
+    } else if (response.code !== 'FAILED') {
+      problems.push(`${label}: code が FAILED でない`);
+    } else if (response.detail !== CODE_UNREADABLE_DETAIL) {
+      problems.push(`${label}: detail が ${CODE_UNREADABLE_DETAIL} でない`);
     }
-  }
-  if (scene === 'initial-code') {
-    const versions = new Set(
-      entries.filter((e) => isObject(e.response)).map((e) => e.response.systemVersion),
-    );
-    if (versions.size > 1) problems.push('systemVersion が応答ごとに違う');
+    if (response.systemVersion !== null) {
+      problems.push(`${label}: systemVersion が null でない`);
+    }
   }
   return { pass: problems.length === 0, problems };
 }
@@ -87,15 +78,25 @@ export function summarizeTimes(times) {
   return { median: s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2, max: s[s.length - 1] };
 }
 
-/** V4 の判定。addedMs = max(0, pad3000MedianMs - min(base1MedianMs, base2MedianMs)) + v3CacheMaxMs。250 以下は 'keep'、超えれば 'over'。数でない値は理由を含む例外。 */
+/**
+ * V4 の判定。ファイルの大きさの分 = max(0, pad3000MedianMs - min(base1MedianMs, base2MedianMs)) × loaderKb ÷ 3000。
+ * addedMs = ファイルの大きさの分 + v3CacheMaxMs。250 以下は 'keep'、超えれば 'over'。数でない値は理由を含む例外。
+ */
 export function judgeLoaderSize(input) {
-  for (const key of ['base1MedianMs', 'base2MedianMs', 'pad3000MedianMs', 'v3CacheMaxMs']) {
+  for (const key of [
+    'base1MedianMs',
+    'base2MedianMs',
+    'pad3000MedianMs',
+    'loaderKb',
+    'v3CacheMaxMs',
+  ]) {
     if (typeof input?.[key] !== 'number' || !Number.isFinite(input[key]) || input[key] < 0) {
       throw new Error(`${key} は 0 以上の有限の数で指定する`);
     }
   }
   const base = Math.min(input.base1MedianMs, input.base2MedianMs);
-  const addedMs = Math.max(0, input.pad3000MedianMs - base) + input.v3CacheMaxMs;
+  const fileSizeMs = (Math.max(0, input.pad3000MedianMs - base) * input.loaderKb) / PADDED_KB;
+  const addedMs = fileSizeMs + input.v3CacheMaxMs;
   return { addedMs, verdict: addedMs <= LOADER_ADDED_MAX_MS ? 'keep' : 'over' };
 }
 

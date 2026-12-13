@@ -1,6 +1,6 @@
 // 失敗の扱い（docs/to-be/spec/loader.md §5 の 3、4、§6.1、§8.1）。レビューで決めた分かれ道のテスト。
 // F10 失敗の detail の形、F11 失敗のログ、F12 拒否はログを書かない、F14 シートを読む処理の例外、
-// F15 キャッシュの例外、F16 1回の実行の中の読み直し、F17 初期のコードの readFile、F18 種類を調べる処理の例外、
+// F15 キャッシュの例外、F16 1回の実行の中の読み直し、F18 種類を調べる処理の例外、
 // F20 認証の途中の例外、F21 getActive の例外、F22 unknown、F23 describeError、F24 応答の文字列化は1回。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -22,7 +22,6 @@ import {
   setUpWith,
 } from '../../test/fakes/loader-helpers';
 import { describeError } from './codec';
-import { readPointer, createRun } from './runtime';
 import * as loader from './main';
 import { LOADER_TEXTS } from './texts';
 
@@ -252,7 +251,7 @@ describe('F12 拒否では console.error を書かない', () => {
   }
 });
 
-describe('F14 シートを読む処理が例外のときは、初期のコードに切り替えずに失敗にする（§5 の 4）', () => {
+describe('F14 シートを読む処理が例外のときは、CodeUnreadable にせず失敗にする（§5 の 4）', () => {
   const broken = () => {
     const spy = errorSpy();
     const gas = gasWith(FULL_MODULE);
@@ -260,11 +259,11 @@ describe('F14 シートを読む処理が例外のときは、初期のコード
     return { gas, spy };
   };
 
-  it('F14 doGet は「ページを表示できない」。初期のコードの内容を返さない', () => {
+  it('F14 doGet は「ページを表示できない」。「システムを読み込めない」の文にしない', () => {
     const { gas } = broken();
     const out = page().getContent();
     expect(out).toContain(LOADER_TEXTS.pageUnavailable);
-    expect(out).not.toContain('initial-code');
+    expect(out).not.toContain(LOADER_TEXTS.pageCodeUnreadable);
     expect(gas.hook.evals).toBe(0);
   });
 
@@ -294,7 +293,7 @@ describe('F14 シートを読む処理が例外のときは、初期のコード
     });
   });
 
-  it('F14 メニューは「操作を完了できなかった」。menu を呼ばない', () => {
+  it('F14 メニューは「操作を完了できなかった」（「システムを読み込めなかった」にしない）。menu を呼ばない', () => {
     const { gas } = broken();
     loader.menuPublish_();
     expect(gas.alerts).toEqual([LOADER_TEXTS.menuFailed]);
@@ -308,7 +307,7 @@ describe('F14 シートを読む処理が例外のときは、初期のコード
     expect(gas.hook.evals).toBe(0);
   });
 
-  it('F14 稼働中の保存場所の列を読む処理（getRange）だけが例外のときも、初期のコードに切り替えず FAILED（failed: bundle <種類>）', () => {
+  it('F14 稼働中の保存場所の列を読む処理（getRange）だけが例外のときも、CodeUnreadable にせず FAILED（failed: bundle <種類>）', () => {
     const spy = errorSpy();
     const gas = gasWith(FULL_MODULE);
     gas.config.rangeThrowsColumn = 1; // 保存場所 A（稼働中）の読み取りだけが例外
@@ -328,7 +327,7 @@ describe('F14 シートを読む処理が例外のときは、初期のコード
     });
     const out = page().getContent();
     expect(out).toContain(LOADER_TEXTS.pageUnavailable);
-    expect(out).not.toContain('initial-code');
+    expect(out).not.toContain(LOADER_TEXTS.pageCodeUnreadable);
     expect(gas.hook.evals).toBe(0);
     expect(logged(spy).every((l) => l.endsWith('failed: bundle Exception'))).toBe(true);
   });
@@ -341,7 +340,7 @@ describe('F14 シートを読む処理が例外のときは、初期のコード
     gas.config.rangeThrowsColumn = 2; // 保存場所 B の読み取りだけが例外
     expect(parse(loader.adminCall(adminJson('getSystemVersion', {}, null)))).toMatchObject({
       ok: true,
-      data: { systemVersion: V, usingInitialCode: false, canRollback: false, activeSlot: 'A' },
+      data: { systemVersion: V, canRollback: false, activeSlot: 'A' },
     });
     expect(parseOutput(loader.doPost(postEvent({ op: 'getCatalog' })))).toMatchObject({
       ok: true,
@@ -350,18 +349,17 @@ describe('F14 シートを読む処理が例外のときは、初期のコード
   });
 });
 
-describe('F15 キャッシュの例外は、キャッシュにない場合として扱い、シートから読む（初期のコードにならない）', () => {
+describe('F15 キャッシュの例外は、キャッシュにない場合として扱い、シートから読む（CodeUnreadable にならない）', () => {
   const READ = moduleSource({
-    api: '(ctx) => ({ index: ctx.readFile("index"), initial: ctx.usingInitialCode })',
+    api: '(ctx) => ({ index: ctx.readFile("index") })',
   });
   const expectFromSheet = (gas: Gas) => {
     expect(parseOutput(loader.doPost(postEvent({ op: 'getCatalog' })))).toEqual({
       ok: true,
       systemVersion: V,
-      data: { index: '<p>index</p>', initial: false },
+      data: { index: '<p>index</p>' },
     });
     expect(parse(loader.adminCall(adminJson('getSystemVersion', {}, null))).data).toMatchObject({
-      usingInitialCode: false,
       systemVersion: V,
     });
     expect(gas.sheetTouches.length).toBeGreaterThan(0);
@@ -424,22 +422,6 @@ describe('F16 1回の実行の中では、同じものを読み直さない', ()
   it('F16 稼働中のバンドルの見出し（1行目）は1回だけ読む', () => {
     const rows = reads(rereading, () => loader.doPost(postEvent({ op: 'getCatalog' })));
     expect(rows.filter((r) => r.row === 1 && r.col === 1)).toHaveLength(1);
-  });
-});
-
-describe('F17 初期のコードで動くときの readFile', () => {
-  it('F17 バンドルにない名前は null（空の文字列ではない）。ある名前は中身', () => {
-    const gas = installGas();
-    const pointer = { slot: 'A', id: 'unreadable', prev: null } as const;
-    gas.setPointer(pointer);
-    const props = gas.globals.PropertiesService.getScriptProperties().getProperties();
-    const spreadsheet = gas.globals.SpreadsheetApp.getActive() as never;
-    expect(readPointer(props)).toEqual(pointer);
-    const ctx = createRun(props, spreadsheet, pointer).ctx();
-    expect(ctx.usingInitialCode).toBe(true);
-    expect(ctx.readFile('nope')).toBeNull();
-    expect(ctx.readFile('toString')).toBeNull();
-    expect(ctx.readFile('index')).toContain('<p>initial</p>');
   });
 });
 

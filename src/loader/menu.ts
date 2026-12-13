@@ -1,7 +1,7 @@
 // onOpen とメニュー OUCA の操作（docs/to-be/spec/loader.md §7.6、§7.7）。getUi を呼ぶのはここだけ。
 import { isOwnerAccount } from './auth';
 import { LOADER_TEXTS } from './texts';
-import { recordFailure, stage } from './failure';
+import { isCodeUnreadable, recordFailure, stage } from './failure';
 import { createRun, readPointer, readProps, type Run } from './runtime';
 
 function showAlert(text: string): void {
@@ -52,7 +52,7 @@ function menuAction(entry: string, body: (spreadsheet: Spreadsheet) => void): vo
     body(spreadsheet);
   } catch (error) {
     recordFailure(entry, error);
-    showAlert(LOADER_TEXTS.menuFailed);
+    showAlert(isCodeUnreadable(error) ? LOADER_TEXTS.menuCodeUnreadable : LOADER_TEXTS.menuFailed);
   }
 }
 
