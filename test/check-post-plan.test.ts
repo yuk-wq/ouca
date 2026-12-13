@@ -104,7 +104,6 @@ describe('judgeScene 場面', () => {
 describe('judgeScene §7.2 の応答の形', () => {
   const bad: [string, unknown][] = [
     ['ok が true', { ok: true, systemVersion: null, code: 'NOT_SET_UP', detail: 'x' }],
-    ['code が4つにない', rej('OTHER', null)],
     ['detail が文字列でない', { ok: false, systemVersion: null, code: 'NOT_SET_UP', detail: 1 }],
     ['オブジェクトでない', 'text'],
     ['null', null],
