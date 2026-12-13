@@ -41,6 +41,7 @@ afterEach(() => {
 const saveAll = () => {
   main.t40SaveExpectedA();
   main.t40SaveExpectedB();
+  main.t40SaveWide();
   main.t40SaveLargeC();
   main.t40SaveLargeD();
 };
@@ -87,12 +88,13 @@ function recordEvaluations(): string[] {
 
 describe('すべての項目を順に押す', () => {
   it(
-    '7つの判定が期待どおり（一致する、置けて読める、速いなど）',
+    '8つの判定が期待どおり（一致する、置けて読める、速いなど）',
     () => {
       allSteps();
       expect(summaryVerdicts(env)).toEqual({
         V1: 'match',
         V1b: 'match',
+        V1c: 'match',
         V2: 'cache-ok',
         V2b: 'cache-ok',
         V3cache: 'fast',
@@ -187,6 +189,61 @@ describe('3a、3b 別の実行での読み直し', () => {
     },
     SLOW,
   );
+});
+
+describe('1c 5万字のセル', () => {
+  const TAB3 = '_T4-0検証3';
+  it('1行目と2行目は 50,000 字ちょうどで書けて読み直せ、3行目（50,001 字）が書けないことが記録に出る', () => {
+    main.t40SaveWide();
+    const tab3 = env.tab(TAB3);
+    expect((tab3.peek(1, 1) as string).length).toBe(50000);
+    expect((tab3.peek(2, 1) as string).length).toBe(50000);
+    expect(fact(env, 'wideWriteError', 'cell1')).toBe('');
+    expect(fact(env, 'wideWriteError', 'cell2')).toBe('');
+    expect(fact(env, 'wideMatched', 'cell1')).toBe(true);
+    expect(fact(env, 'wideMatched', 'cell2')).toBe(true);
+    expect(fact(env, 'wideChars', 'cell1')).toBe(50000);
+    expect(fact(env, 'wideWriteError', 'cell3')).not.toBe('');
+    expect(hasFact(env, 'operationError')).toBe(false);
+  });
+  it('書く前に列の書式を書式なしテキストにする', () => {
+    main.t40SaveWide();
+    expect(env.tab(TAB3).formatOf(1, 1)).toBe('@');
+  });
+  it('3a が `_T4-0検証3` の1行目と2行目を読み直し、元と一致したかを記録する', () => {
+    main.t40SaveWide();
+    main.t40RereadExpected();
+    expect(fact(env, 'wideRereadMatched', 'cell1')).toBe(true);
+    expect(fact(env, 'wideRereadMatched', 'cell2')).toBe(true);
+    env.tab(TAB3).poke(2, 1, 'x');
+    main.t40RereadExpected();
+    expect(fact(env, 'wideRereadMatched', 'cell2')).toBe(false);
+    main.t40Summary();
+    expect(summaryVerdicts(env).V1c).toBe('mismatch');
+  });
+  it('1c を押さずに 3a だけ押すと、まとめの V1c は未確定', () => {
+    main.t40RereadExpected();
+    main.t40Summary();
+    expect(summaryVerdicts(env).V1c).toBe('unsettled');
+  });
+  it('1行目を書く処理が例外なら、まとめの V1c は書けない', () => {
+    env.ensureTab(TAB3).failSetValues = new RangeError('x');
+    main.t40SaveWide();
+    main.t40RereadExpected();
+    main.t40Summary();
+    expect(summaryVerdicts(env).V1c).toBe('cannot-write');
+  });
+  it('まとめの V1c の根拠に、3行目の例外の種類が出る', () => {
+    main.t40SaveWide();
+    main.t40RereadExpected();
+    main.t40Summary();
+    const sheet = env.tab('T4-0 まとめ');
+    const row = sheet
+      .getRange(1, 1, sheet.getLastRow(), 6)
+      .getValues()
+      .find((r) => r[0] === 'V1c')!;
+    expect(String(row[2])).toContain('writeError.cell3');
+  });
 });
 
 describe('1a〜2b 保存と読み直し', () => {
@@ -560,9 +617,9 @@ describe('メニューと一番外側の名前', () => {
   it('メニューに項目 1a〜5 がすべてある（番号は重ならない）', () => {
     main.onOpen();
     const labels = env.menu.flatMap((m) => m.items.map((i) => i.label));
-    const numbers = labels.map((l) => /^(1a|1b|2a|2b|3a|3b|3c|4a|4b|5)\./.exec(l)?.[1]);
+    const numbers = labels.map((l) => /^(1a|1b|1c|2a|2b|3a|3b|3c|4a|4b|5)\./.exec(l)?.[1]);
     expect([...numbers].sort()).toEqual(
-      ['1a', '1b', '2a', '2b', '3a', '3b', '3c', '4a', '4b', '5'].sort(),
+      ['1a', '1b', '1c', '2a', '2b', '3a', '3b', '3c', '4a', '4b', '5'].sort(),
     );
   });
 });

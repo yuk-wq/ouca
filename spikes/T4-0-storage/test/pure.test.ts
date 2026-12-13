@@ -59,7 +59,7 @@ describe('compareCells', () => {
 describe('summaryRows', () => {
   it('見出しの行の後に、判定ごとに1行。セルは = で始まらない', () => {
     const rows = summaryRows(judge([]));
-    expect(rows.length).toBe(8);
+    expect(rows.length).toBe(9);
     for (const r of rows) for (const c of r) expect(c.startsWith('=')).toBe(false);
   });
   it('未確定の行には、足りない事実の名前が入る', () => {

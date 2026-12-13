@@ -13,6 +13,7 @@ describe('すべて期待どおりの事実', () => {
     expect(js.map((j) => [j.check, j.verdict])).toEqual([
       ['V1', 'match'],
       ['V1b', 'match'],
+      ['V1c', 'match'],
       ['V2', 'cache-ok'],
       ['V2b', 'cache-ok'],
       ['V3cache', 'fast'],
@@ -485,10 +486,11 @@ describe('V3b 読む時間（大きい）', () => {
 });
 
 describe('judge の形', () => {
-  it('7つの判定を、確認ごとに1つずつ返す', () => {
+  it('8つの判定を、確認ごとに1つずつ返す', () => {
     expect(judge([]).map((j) => j.check)).toEqual([
       'V1',
       'V1b',
+      'V1c',
       'V2',
       'V2b',
       'V3cache',

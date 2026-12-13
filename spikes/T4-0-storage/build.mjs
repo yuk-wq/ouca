@@ -14,6 +14,7 @@ export const OUTER_NAMES = [
   'onOpen',
   't40SaveExpectedA',
   't40SaveExpectedB',
+  't40SaveWide',
   't40SaveLargeC',
   't40SaveLargeD',
   't40RereadExpected',

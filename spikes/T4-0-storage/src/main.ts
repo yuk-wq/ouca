@@ -22,7 +22,7 @@ import { bundleCacheBatches, collectCacheKeys } from './cache-plan';
 import { compareCells, describeFormats } from './compare';
 import { judge } from './judge';
 import { factsFromLogRows, LOG_HEADER, logRowFromFact, summaryRows } from './log';
-import { makeEmojiText, makeThreeByteText } from './text';
+import { makeAsciiText, makeEmojiText, makeMixedText, makeThreeByteText } from './text';
 import { measureOnce, restoredFiles, verifyFromCache } from './verify';
 
 const LOG_TAB = 'T4-0 ログ';
@@ -200,6 +200,62 @@ export function t40SaveLargeD(): void {
   guarded('2b. 保存と読み直し（大きい、D 列）', () => saveAndVerify('D'));
 }
 
+// ---- 5万字のセル（項目 1c） ----
+
+const WIDE_TAB = '_T4-0検証3';
+const WIDE_CELLS = ['cell1', 'cell2', 'cell3'] as const;
+/** 1行目: 英数字だけ 50,000 字、2行目: 日本語と絵文字 50,000 字、3行目: 英数字だけ 50,001 字（記録だけ）。 */
+const wideTexts = (): string[] => [
+  makeAsciiText(50000),
+  makeMixedText(50000),
+  makeAsciiText(50001),
+];
+
+function saveWide(): void {
+  const sheet = tab(WIDE_TAB);
+  const texts = wideTexts();
+  if (sheet.getMaxRows() < texts.length) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), texts.length - sheet.getMaxRows());
+  }
+  sheet.getRange(1, 1, sheet.getMaxRows(), 1).clearContent();
+  sheet.getRange(1, 1, texts.length, 1).setNumberFormat('@');
+  texts.forEach((text, i) => {
+    const target = WIDE_CELLS[i]!;
+    const range = sheet.getRange(i + 1, 1, 1, 1);
+    try {
+      range.setValues([[text]]);
+      SpreadsheetApp.flush();
+    } catch (error) {
+      logFacts([{ item: 'wideWriteError', target, value: describeError(error) }]);
+      return;
+    }
+    const actual = range.getValues()[0]?.[0];
+    logFacts([
+      { item: 'wideWriteError', target, value: '' },
+      { item: 'wideMatched', target, value: actual === text },
+      { item: 'wideChars', target, value: typeof actual === 'string' ? actual.length : 0 },
+    ]);
+  });
+}
+
+export function t40SaveWide(): void {
+  guarded('1c. 5万字のセル', saveWide);
+}
+
+/** 1行目と2行目を、別の実行で読み直して元の文字と比べる。タブがなければ事実を残さない（まとめが未確定にする）。 */
+function rereadWide(): void {
+  const sheet = ss().getSheetByName(WIDE_TAB);
+  if (!sheet) return;
+  const texts = wideTexts();
+  logFacts(
+    ([0, 1] as const).map((i) => ({
+      item: 'wideRereadMatched',
+      target: WIDE_CELLS[i]!,
+      value: sheet.getRange(i + 1, 1, 1, 1).getValues()[0]?.[0] === texts[i],
+    })),
+  );
+}
+
 // ---- 別の実行での読み直しとキャッシュ（項目 3） ----
 
 function headerOf(column: ColumnName): SlotHeader | null {
@@ -329,7 +385,14 @@ function cacheAll(): void {
 }
 
 export function t40RereadExpected(): void {
-  guarded('3a. 別の実行での読み直し（見込み）', () => rereadColumns(['A', 'B'], '3a'));
+  guarded('3a. 別の実行での読み直し（見込み）', () => {
+    rereadColumns(['A', 'B'], '3a');
+    if (overLimit()) {
+      logFacts([{ item: 'stoppedAt', target: '3a', name: 'wide', value: 'time' }]);
+      return;
+    }
+    rereadWide();
+  });
 }
 
 export function t40RereadLarge(): void {
@@ -422,6 +485,7 @@ export function onOpen(): void {
     .createMenu('T4-0 検証')
     .addItem('1a. 保存と読み直し（見込み、A 列）', 't40SaveExpectedA')
     .addItem('1b. 保存と読み直し（見込み、B 列）', 't40SaveExpectedB')
+    .addItem('1c. 5万字のセル', 't40SaveWide')
     .addItem('2a. 保存と読み直し（大きい、C 列）', 't40SaveLargeC')
     .addItem('2b. 保存と読み直し（大きい、D 列）', 't40SaveLargeD')
     .addItem('3a. 別の実行での読み直し（見込み）', 't40RereadExpected')

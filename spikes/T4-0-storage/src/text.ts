@@ -126,3 +126,22 @@ export function padCodeSource(source: string, length: number, seed = 'code'): st
   }
   return USE_STRICT + wrapped.repeat(copies) + decls.join('') + source;
 }
+
+const ALNUM = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+/** 英数字だけの、ちょうど length 字の文字列（1c の1行目と3行目）。先頭は英字（数に読まれない）。同じ字数なら同じ。 */
+export function makeAsciiText(length: number): string {
+  if (!Number.isInteger(length) || length < 0) throw new RangeError('length は0以上の整数');
+  const random = makeRandom('wide-ascii');
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    const pool = i === 0 ? ALNUM.slice(0, 52) : ALNUM;
+    out += pool[Math.floor(random() * pool.length)]!;
+  }
+  return out;
+}
+
+/** 日本語と絵文字を含む、UTF-16 の単位でちょうど length 字の文字列（1c の2行目）。ペアを割らない。同じ字数なら同じ。 */
+export function makeMixedText(length: number): string {
+  return makeText('wide-mixed', length);
+}

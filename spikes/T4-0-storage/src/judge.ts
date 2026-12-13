@@ -9,6 +9,10 @@ export const FACT_ITEMS = [
   'matchedCells', // target: 列。一致したセルの数
   'fileRestored', // target: 列、name: ファイル名。書いた実行で元の本文に戻ったか（boolean）
   'rereadRestored', // target: 列、name: ファイル名。別の実行での読み直しで元の本文に戻ったか（boolean）
+  'wideWriteError', // target: cell1〜cell3（1c の行）。書く処理の例外の種類。なければ ''
+  'wideMatched', // target: cell1〜cell3。同じ実行での読み直しで元と一致したか（boolean）
+  'wideChars', // target: cell1〜cell3。読み直した字数（3行目は記録だけ）
+  'wideRereadMatched', // target: cell1、cell2。別の実行（3a）での読み直しで元と一致したか（boolean）
   'cachePutError', // target: bundle | bundleLarge | threeByte | emoji。例外の種類。なければ ''
   'cacheRestored', // target: 同上。読み直して元に戻ったか（boolean）
   'cacheSheetTouched', // target: bundle | bundleLarge。読む間にシートに触れたか（boolean）
@@ -27,7 +31,7 @@ export type Fact = {
   value: number | boolean | string;
 };
 
-export type JudgeCheck = 'V1' | 'V1b' | 'V2' | 'V2b' | 'V3cache' | 'V3sheet' | 'V3b';
+export type JudgeCheck = 'V1' | 'V1b' | 'V1c' | 'V2' | 'V2b' | 'V3cache' | 'V3sheet' | 'V3b';
 export type Verdict =
   | 'match'
   | 'mismatch'
@@ -76,6 +80,8 @@ const REREAD_ITEM: Record<string, string> = { A: '3a', B: '3a', C: '3b', D: '3b'
 
 /** 事実を記録する項目（押し直す項目）。キャッシュは 3c。 */
 function redoItem(item: FactItem, target: string): string {
+  if (item === 'wideRereadMatched') return '3a';
+  if (item.startsWith('wide')) return '1c';
   if (item === 'rereadRestored') return REREAD_ITEM[target] ?? '3a';
   if (item.startsWith('cache')) return '3c';
   if (item === 'totalMs' || item === 'readFrom' || item === 'evalError' || item === 'evaluated') {
@@ -98,6 +104,12 @@ const IMPACT: Record<string, string> = {
     '書式なしテキストが要る。T4-1 と T4-7 の書く処理で、書く前に書式を設定することを、レビューで必ず確認する（§3.3 のまま）',
   'V1b.mismatch': '同上',
   'V1b.match': '`|` だけでも文字のまま残る。書式は念のための重ねとして §3.3 のまま',
+  'V1c.unsettled': '1c と 3a を押し直す',
+  'V1c.cannot-write':
+    '1つのセルの上限を 45,000 字にそろえる。`src/server/sheets/schema.ts` の `CELL_LIMITS.maxChars` を 45,000 にし、設計書 §2.13（`_公開の履歴` は 45,000 字を超えたら分ける）と §2.17（アイコンの data URL は 45,000 字未満）を直す。直すのは T3-5（#110）と T4-2（#27）で、テンプレートの前に終える',
+  'V1c.mismatch': '「書けない」と同じ',
+  'V1c.match':
+    '設計書 §2.13 と §2.17 のまま。設計書の「5万字まで入ることは未確認」を、検証済み（T4-0 の V1c）に直し、`docs/to-be/spikes.md` に結果を書く',
   'V2.cache-expiry-error': '期限を下げる（§3.6 を直す）',
   'V2.cache-value-fail':
     '1つの値の字数（30,000 字）を下げる。ローダーの定数なので、テンプレートの前に §3.6 を直す',
@@ -249,6 +261,51 @@ function judgeSave(check: 'V1' | 'V1b', columns: [string, string], idx: Index): 
   return make(check, 'match', evidence);
 }
 
+const WIDE_CELLS = ['cell1', 'cell2'] as const;
+
+/**
+ * V1c。順は表のとおり（事実がない、書けない、書けたのに読み直しがない、一致しない、一致する）。
+ * 3行目（cell3）は判定に使わず、書けたか、例外か、読み直した字数を根拠に出す。
+ */
+function judgeWide(idx: Index): Judgment {
+  const evidence: Judgment['evidence'] = {};
+  const all = new Missing();
+  const lack1c = new Missing();
+  const lack3a = new Missing();
+  let writeFailed = false;
+  let mismatched = false;
+  for (const t of [...WIDE_CELLS, 'cell3']) {
+    const error = idx.scalar('wideWriteError', t);
+    const chars = idx.scalar('wideChars', t);
+    if (isString(error) && error !== '') evidence[`writeError.${t}`] = error;
+    if (isFiniteNumber(chars)) evidence[`chars.${t}`] = chars;
+    if (t === 'cell3') continue;
+    const matched = idx.scalar('wideMatched', t);
+    const reread = idx.scalar('wideRereadMatched', t);
+    if (!isString(error)) {
+      lack1c.add('wideWriteError', t);
+      all.add('wideWriteError', t);
+      all.add('wideRereadMatched', t);
+    } else if (error !== '') {
+      writeFailed = true;
+    } else {
+      if (!isBoolean(matched)) {
+        lack1c.add('wideMatched', t);
+        all.add('wideMatched', t);
+      } else if (!matched) mismatched = true;
+      if (!isBoolean(reread)) {
+        lack3a.add('wideRereadMatched', t);
+        all.add('wideRereadMatched', t);
+      } else if (!reread) mismatched = true;
+    }
+  }
+  if (lack1c.names.length > 0) return make('V1c', 'unsettled', evidence, all);
+  if (writeFailed) return make('V1c', 'cannot-write', evidence);
+  if (lack3a.names.length > 0) return make('V1c', 'unsettled', evidence, lack3a);
+  if (mismatched) return make('V1c', 'mismatch', evidence);
+  return make('V1c', 'match', evidence);
+}
+
 /** V2（バンドルは bundle、値の2つあり）と V2b（bundleLarge）。 */
 function judgeCache(idx: Index, large: boolean): Judgment {
   const check: JudgeCheck = large ? 'V2b' : 'V2';
@@ -374,12 +431,13 @@ function judgeLarge(idx: Index): Judgment {
   return make('V3b', 'recorded', evidence);
 }
 
-/** V1、V1b、V2、V2b、V3cache、V3sheet、V3b の順に、互いに独立に判定する。 */
+/** V1、V1b、V1c、V2、V2b、V3cache、V3sheet、V3b の順に、互いに独立に判定する。 */
 export function judge(facts: Fact[]): Judgment[] {
   const idx = index(facts);
   return [
     judgeSave('V1', ['A', 'C'], idx),
     judgeSave('V1b', ['B', 'D'], idx),
+    judgeWide(idx),
     judgeCache(idx, false),
     judgeCache(idx, true),
     judgeTime('V3cache', 'cache', CACHE_MAX_MS, idx),

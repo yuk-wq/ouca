@@ -31,6 +31,27 @@ export const save = (col: string, o: SaveOpt = {}): Fact[] => {
   ];
 };
 
+export type WideOpt = {
+  /** 行（cell1〜cell3）ごとの書く処理の例外の種類。なければ '' */
+  error?: Partial<Record<'cell1' | 'cell2' | 'cell3', string>>;
+  /** 行ごとの、同じ実行での読み直しで元と一致したか */
+  matched?: Partial<Record<'cell1' | 'cell2' | 'cell3', boolean>>;
+  /** 行ごとの、別の実行（3a）での読み直しで元と一致したか（cell1、cell2 だけ） */
+  reread?: Partial<Record<'cell1' | 'cell2', boolean>>;
+  /** 3行目（50,001 字）の読み直した字数 */
+  chars3?: number;
+};
+/** V1c（5万字のセル）の事実。すべて期待どおり。 */
+export const wide = (o: WideOpt = {}): Fact[] => [
+  ...(['cell1', 'cell2', 'cell3'] as const).flatMap((t): Fact[] => [
+    { item: 'wideWriteError', target: t, value: o.error?.[t] ?? '' },
+    { item: 'wideMatched', target: t, value: o.matched?.[t] ?? true },
+    { item: 'wideChars', target: t, value: t === 'cell3' ? (o.chars3 ?? 50001) : 50000 },
+  ]),
+  { item: 'wideRereadMatched', target: 'cell1', value: o.reread?.cell1 ?? true },
+  { item: 'wideRereadMatched', target: 'cell2', value: o.reread?.cell2 ?? true },
+];
+
 export type CacheTarget = 'bundle' | 'bundleLarge' | 'threeByte' | 'emoji';
 export type CacheOpt = {
   putError?: Partial<Record<CacheTarget, string>>;
@@ -88,6 +109,7 @@ export const allOk = (): Fact[] => [
   ...save('D'),
   { item: 'preWriteFormat', target: 'B', value: 'General' },
   { item: 'preWriteFormat', target: 'D', value: 'General' },
+  ...wide(),
   ...cache(),
   ...times('cache', five(10)),
   ...times('sheet', five(10)),
