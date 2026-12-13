@@ -112,9 +112,9 @@
 
 - 本文を 45,000 字（UTF-16 の単位）ずつに分ける。サロゲートペアの途中では切らない（その場合は1字少なく切る）
 - 見出し、断片、C1 の写しのすべてのセルの値の先頭に `|` を付ける。読むときは先頭の `|` を除く
-  - 理由: `setValue` と `setValues` は、`=` で始まる値を数式として扱う（Range の資料）。`|` は数式、数、日付、真偽の値の始まりにならない
+  - 理由: `setValue` と `setValues` は、`=` で始まる値を数式として扱う（資料 range-setvalue-formula、資料 range-setvalues-formula）。`|` は数式、数、日付、真偽の値の始まりにならない
 - 書く処理は、書く前に範囲の書式を書式なしテキスト（`@`）にし、書いた後に読み直して、書いた値と一致することを確認する（`docs/to-be/delivery-flow.md` §5.2 の工程2）。一致しなければ稼働バンドルの指定を切り替えない
-- 1つのセルの字数は、`|` を含めて 45,001 字以下になる。Drive の資料の「Excel から変換すると 5万字を超えるセルは消える」と、`src/server/sheets/schema.ts` の `CELL_LIMITS` の 5万字に収まる。Sheets のセルの字数の上限は資料にないので、本番の大きさで読み直せることは本物の GAS で検証する（§10.3 の V1）。読み直しの確認があるので、収まらなかったときも、壊れた保存場所に切り替わらない
+- 1つのセルの字数は、`|` を含めて 45,001 字以下になる。資料 drive-sheets-cell-chars（Excel から変換すると 5万字を超えるセルは消える）と、`src/server/sheets/schema.ts` の `CELL_LIMITS` の 5万字に収まる。Sheets のセルの字数の上限は資料にないので、本番の大きさで読み直せることは本物の GAS で検証する（§10.3 の V1）。読み直しの確認があるので、収まらなかったときも、壊れた保存場所に切り替わらない
 
 ### 3.4 稼働バンドルの指定
 
@@ -148,15 +148,15 @@
 | `OUCA_L.<保存場所>.<id>.<ファイル名>.n` | 断片の数 |
 | `OUCA_L.<保存場所>.<id>.<ファイル名>.<番号>` | 本文を 30,000 字（UTF-16 の単位）ずつに分けた断片（0 から数える。サロゲートペアの途中で切らない） |
 
-- 鍵に保存場所と `id` を含むので、切り替えと上書きの後に古い内容を読まない。鍵は 250 字以下（Cache の資料）。ファイル名が 40 字以下なので、最も長い鍵でも 100 字に収まる
-- 1つの値は 30,000 字以下。UTF-8 で1字（UTF-16 の1単位）は3バイト以下なので 90,000 バイト以下になり、Cache の資料の 100KB に収まる
-- 期限は 21,600 秒（Cache の資料の最大）。期限は目安で、先に消えることがある（Cache の資料）。1つでも欠けているか、つないだ字数が見出しの `length` と違えば、シートから読み、置き直す
+- 鍵に保存場所と `id` を含むので、切り替えと上書きの後に古い内容を読まない。鍵は 250 字以下（資料 cache-put-limits）。ファイル名が 40 字以下なので、最も長い鍵でも 100 字に収まる
+- 1つの値は 30,000 字以下。UTF-8 で1字（UTF-16 の1単位）は3バイト以下なので 90,000 バイト以下になり、資料 cache-put-limits の 100KB に収まる
+- 期限は 21,600 秒（資料 cache-expiration-max の最大）。期限は目安で、先に消えることがある（資料 cache-expiration-hint）。1つでも欠けているか、つないだ字数が見出しの `length` と違えば、シートから読み、置き直す
 - 置くのに失敗しても（例外）、読んだ内容で処理を続ける
 - 1回の実行の中では、読んだ見出しと本文を覚えておき、読み直さない
 
 ## 4. スクリプトのプロパティ
 
-1回の実行で、`getProperties()` を1回だけ呼んで全部を読む（Quotas の資料。個人のアカウントでは読み書きが1日 50,000 回まで）。
+1回の実行で、`getProperties()` を1回だけ呼んで全部を読む（資料 quotas-properties-rw。個人のアカウントでは読み書きが1日 50,000 回まで）。
 
 | 名前 | 中身 | 書く処理 |
 |---|---|---|
@@ -166,7 +166,7 @@
 | `OUCA_L_STOPPED_AT` | 「システムを更新」が止まった工程の名前。止まっていなければ、ない | ローダーの処理（T4-7）。工程の名前は T4-7 で決める |
 
 - `OUCA_L` で始まる鍵はローダーだけが書く。モジュールの鍵は `OUCA_M` で始める
-- 値の大きさの上限は1つ 9KB（Quotas の資料）。どの値も 200 字に収まる
+- 値の大きさの上限は1つ 9KB（資料 quotas-properties-value）。どの値も 200 字に収まる
 
 ## 5. 稼働中のバンドルを決める
 
@@ -235,15 +235,15 @@
 共通の決まり
 
 - どの入口も例外を投げない。入口の中身は1つの `try` で囲み、例外は §8 の形で返す
-- 所有アカウント認証は、`Session.getActiveUser().getEmail()` が空でなく、`Session.getEffectiveUser().getEmail()` と同じで、開いたスプレッドシートが null でなく（`getActive()` は、開いているスプレッドシートがなければ null を返す。SpreadsheetApp の資料）、その `getOwner()` が null でなく、その `getEmail()` とも同じとき通る（設計書 §3.3、`docs/to-be/spikes.md` の T1-3 の S10、S11）。比べるのは文字列の完全な一致
-- `SpreadsheetApp.getUi()` を呼ぶのは `onOpen` とメニュー OUCA の操作だけにする。Web アプリの経路（`doGet`、`doPost`、予備の経路、`adminCall`、`adminUpload`）と `onTimer_` は、失敗のときも呼ばない（SpreadsheetApp の資料: スクリプトが画面に触れられるのは、開いているスプレッドシートの画面だけ。それ以外の場面で呼んだときの動きは資料にないので、呼ばない作りにして頼らない）
+- 所有アカウント認証は、`Session.getActiveUser().getEmail()` が空でなく、`Session.getEffectiveUser().getEmail()` と同じで、開いたスプレッドシートが null でなく（`getActive()` は、開いているスプレッドシートがなければ null を返す。資料 spreadsheetapp-getactive）、その `getOwner()` が null でなく、その `getEmail()` とも同じとき通る（設計書 §3.3、`docs/to-be/spikes.md` の T1-3 の S10、S11）。比べるのは文字列の完全な一致
+- `SpreadsheetApp.getUi()` を呼ぶのは `onOpen` とメニュー OUCA の操作だけにする。Web アプリの経路（`doGet`、`doPost`、予備の経路、`adminCall`、`adminUpload`）と `onTimer_` は、失敗のときも呼ばない（資料 spreadsheetapp-getui: スクリプトが画面に触れられるのは、開いているスプレッドシートの画面だけ。それ以外の場面で呼んだときの動きは資料にないので、呼ばない作りにして頼らない）
 - 「シートに触れない」は、`getSheets`、`getSheetByName`、`getRange` などシートの中を読み書きする呼び出しと、モジュールの読み込み、スクリプトのプロパティの書き込みをしないこと。スプレッドシートを開くこと（`getActive`、`openById`）、`getId`、`getOwner`、ダイアログを出すことは含めない
 
 ### 7.1 `doGet(e)`
 
 1. 保存した ID で開く。ID がない、`openById` が例外、稼働バンドルの指定がないときは、固定の文「初期設定が済んでいない」（§8.2）のページを返す
 2. 稼働中のバンドルを決め、モジュールを評価し、`doGet(ctx, e)` を呼ぶ
-3. 返った `HtmlOutput` に `setXFrameOptionsMode(DEFAULT)` を付け直して返す。ほかのサイトの中に表示させない（設計書 §3.3。HtmlOutput の資料: 設定しなければ DEFAULT）
+3. 返った `HtmlOutput` に `setXFrameOptionsMode(DEFAULT)` を付け直して返す。ほかのサイトの中に表示させない（設計書 §3.3。資料 htmloutput-xframe-default: 設定しなければ DEFAULT）
 4. 失敗（スクリプトのプロパティを読む処理の例外、§5 の失敗、関数がない、例外、`setXFrameOptionsMode` を持たない値）は、固定の文「ページを表示できない」のページを返す
 
 - `page=recovery` のときは、1の前に、シートを開かずにローダーの復旧用のページを返す（振り分けは T4-3（#28）、ページは T4-9（#61））
@@ -318,7 +318,7 @@
 ### 7.5 `adminUpload(form)`
 
 - 1〜4 は `adminCall` と同じ
-- 5の代わりに、`form` がオブジェクトで、隠した入力欄 `op` と `systemVersion`（`UPLOAD_FIELDS`）が文字列か。違えば `BAD_REQUEST`（google.script.run の資料: form は欄の名前を鍵にしたオブジェクトで届き、file の入力は Blob）
+- 5の代わりに、`form` がオブジェクトで、隠した入力欄 `op` と `systemVersion`（`UPLOAD_FIELDS`）が文字列か。違えば `BAD_REQUEST`（資料 script-run-form-object、資料 script-run-form: form は欄の名前を鍵にしたオブジェクトで届き、file の入力は Blob）
 - ローダーの処理はない。7〜11 を、`uploadOps` と `upload(ctx, op, form)` で行う
 
 ### 7.6 `onOpen(e)` とメニュー OUCA
@@ -330,7 +330,7 @@
   - 初期設定の前（§3.4）: 「初期設定」だけ
   - それ以外: 「メニューを公開」「システムを更新」「前のバージョンに戻す」「調査用に書き出す」、区切り、「初期設定」
   - スクリプトのプロパティを読む処理が例外になったとき: それ以外と同じ全部の項目（押されたときに状態を確認し直す）
-- 所有アカウント認証をしない（シンプルトリガーでは active が空になり得る。Session の資料、設計書 §3.3）
+- 所有アカウント認証をしない（シンプルトリガーでは active が空になり得る。資料 session-active-user-contexts、設計書 §3.3）
 - シンプルトリガーの中でスクリプトのプロパティを読み、項目を変えられる（`docs/to-be/spikes.md` の読み込み方式 1、T1-2）
 
 ### 7.7 メニュー OUCA の操作
@@ -346,12 +346,12 @@
 
 ### 7.8 `onTimer_(e)`
 
-1. `e` がオブジェクトで、`e.triggerUid` が文字列で、`ScriptApp.getProjectTriggers()` のどれかの `getUniqueId()` と同じか（`docs/to-be/spikes.md` の T1-3 の S12。Events の資料: 時間主導のイベントの `triggerUid` は、イベントを出したトリガーの ID）
+1. `e` がオブジェクトで、`e.triggerUid` が文字列で、`ScriptApp.getProjectTriggers()` のどれかの `getUniqueId()` と同じか（`docs/to-be/spikes.md` の T1-3 の S12。資料 events-trigger-uid: インストール型のトリガーのイベントの `triggerUid` は、イベントを出したトリガーの ID）
 2. `getActive()` のスプレッドシートで所有アカウント認証（`getActive()` が null なら通らない。時間主導のトリガーで `SpreadsheetApp.getActive().getOwner()` を使えた。`docs/to-be/spikes.md` の T1-3 の S10、S14）
 3. 稼働バンドルの指定があるか
 4. モジュールを評価し、`timer(ctx, e)` を呼ぶ
 
-- 1〜3 で止まったときと失敗は、ログ（`console.error`）に、入口の名前と止まった理由の種類だけを書く（§8.1）。例外を投げない（投げると失敗のまとめのメールが届く。Installable Triggers の資料）
+- 1〜3 で止まったときと失敗は、ログ（`console.error`）に、入口の名前と止まった理由の種類だけを書く（§8.1）。例外を投げない（投げると失敗のまとめのメールが届く。資料 installable-triggers-error-email）
 
 ## 8. 失敗の返し方と固定の文
 
@@ -404,8 +404,8 @@
 
 ## 9. ロックの補助
 
-- `withLock(lock, timeoutMs, fn)`（`src/shared/lock.ts`）は、`lock.tryLock(timeoutMs)` が偽なら `{ ok: false, code: 'BUSY' }` を返し、真なら `fn()` を呼んで `{ ok: true, value }` を返す。`fn` が例外を出しても、`finally` で `releaseLock()` を呼ぶ。Lock の資料（releaseLock）では、ロックは実行が終わると外れるが、要らなくなったらすぐ外すのがよいとされている。`finally` で外すのは、例外の後に同じ実行で別の処理を続けても、ほかの実行を待たせないため
-- ロックの中でスプレッドシートに書く処理は、`fn` の中の `finally` で `SpreadsheetApp.flush()` を呼ぶ（書く途中で例外になったときも、ロックを外す前に呼ぶ。書きかけの変更が、ロックを外した後に別の実行の書く処理と重なって確定しないように）。Lock の資料（releaseLock）に、スプレッドシートを使うときは、外す前に flush を呼び、待っている変更をロックを持つ間に確定させるとある。`withLock` は GAS のグローバルを使わない（偽物を置かずにテストできるように）ので、flush は呼ぶ側が持つ。書くかどうかを知っているのは呼ぶ側だけでもある。T4-0 の入口は `withLock` を使わない。使う T4-4、T4-7、T4-8 が、flush を呼ぶことと、外す前に呼ぶ順番をテストで確認する（§13）
+- `withLock(lock, timeoutMs, fn)`（`src/shared/lock.ts`）は、`lock.tryLock(timeoutMs)` が偽なら `{ ok: false, code: 'BUSY' }` を返し、真なら `fn()` を呼んで `{ ok: true, value }` を返す。`fn` が例外を出しても、`finally` で `releaseLock()` を呼ぶ。資料 lock-release では、ロックは実行が終わると外れるが、要らなくなったらすぐ外すのがよいとされている。`finally` で外すのは、例外の後に同じ実行で別の処理を続けても、ほかの実行を待たせないため
+- ロックの中でスプレッドシートに書く処理は、`fn` の中の `finally` で `SpreadsheetApp.flush()` を呼ぶ（書く途中で例外になったときも、ロックを外す前に呼ぶ。書きかけの変更が、ロックを外した後に別の実行の書く処理と重なって確定しないように）。資料 lock-flush に、スプレッドシートを使うときは、外す前に flush を呼び、待っている変更をロックを持つ間に確定させるとある。`withLock` は GAS のグローバルを使わない（偽物を置かずにテストできるように）ので、flush は呼ぶ側が持つ。書くかどうかを知っているのは呼ぶ側だけでもある。T4-0 の入口は `withLock` を使わない。使う T4-4、T4-7、T4-8 が、flush を呼ぶことと、外す前に呼ぶ順番をテストで確認する（§13）
 - ローダーとモジュールは、どちらも `LockService.getScriptLock()` を渡す。同じスクリプトのロックなので、ローダーの処理とモジュールの操作は同時に動かない
 - 待つ時間は、使う処理ごとに決める（ローダーの処理は T4-7、モジュールの操作は T4-4、T4-8）
 
@@ -421,7 +421,7 @@
 | 所有アカウントが、メニュー、画像のボタン、インストール型の編集トリガー、時間主導のトリガーから動かすと、active、effective、`SpreadsheetApp.getActive().getOwner()` のメールアドレスが取れて一致する。知らない人とログインしていない人がデプロイから呼ぶと active が空 | T1-3 の S10、S14、S11 |
 | `triggerUid` は `getProjectTriggers()` の `getUniqueId()` と一致する | T1-3 の S12 |
 | 値だけのオブジェクトと Blob は、本物のシートのオブジェクトの確認を通らない | T1-3 の S13 |
-| 末尾が `_` の関数を、メニュー、時間主導のトリガー、インストール型の編集トリガーから呼べる（google.script.run から呼べないことは §10.2 の資料） | T1-3 の S02、S03、S09 |
+| 末尾が `_` の関数を、メニュー、時間主導のトリガー、インストール型の編集トリガーから呼べる（google.script.run から呼べないことは 資料 script-run-private） | T1-3 の S02、S03、S09 |
 | doGet の中の `getUrl()` は開いたデプロイの URL、メニューからの `getUrl()` はアーカイブ済みの古いデプロイの URL | T1-3 の S17、T1-6 の G1 |
 | 画面が `fetch` の POST（`Content-Type` は `text/plain`、本文は JSON の文字列、独自のヘッダーなし）で `doPost` を呼ぶと、応答の JSON を iPhone の Safari と Chrome、PC の Chrome で読めた。`doPost` が例外を捕まえて JSON で返すと読めた。捕まえずに投げると、画面は応答を読めなかった | T1-7 の P1、P3、P3-throw |
 
@@ -431,22 +431,22 @@
 
 | 動作 | 資料 | 設計の扱い |
 |---|---|---|
-| キャッシュの鍵は 250 字まで、値は 100KB まで、項目は 1,000 まで。期限は最大 21,600 秒で、目安にすぎない | Class Cache | 上限に頼る（§3.6 の値の字数と期限）。V2 で検証する。期限より先に消えることには頼らない（欠けたらシートから読む。D6 のテスト） |
-| `setValue`、`setValues` は `=` で始まる値を数式として扱う | Class Range | 数式にならないことに頼る（`\|` の接頭辞と書式なしテキスト）。V1 で検証する |
-| `getOwner()` は、共有ドライブのファイルでは null | Class Spreadsheet | 頼らない。null なら所有アカウント認証が通らない（S4 のテスト） |
-| `getActive()` は、開いているスプレッドシートがなければ null を返す | Class SpreadsheetApp | 頼らない。null なら所有アカウント認証が通らない（F8 のテスト） |
-| `getUi()` で画面に触れられるのは、開いているスプレッドシートの画面で、スクリプトがそのスプレッドシートに紐づくときだけ（それ以外の場面で呼んだときの動きは書かれていない） | Class SpreadsheetApp | Web アプリの経路と `onTimer_` では呼ばない（F4 のテスト）。onOpen とメニューで画面に触れられることは検証済み（読み込み方式 1）。V5 で、ローダーのメニューでもう一度確認する |
-| シンプルトリガーは承認の要るサービスを使えず、動かした人を特定できないことがあり、30 秒まで。`doGet`、`doPost` にはこの制限がない | Simple Triggers の Restrictions | 頼らない。onOpen は所有アカウント認証をせず、モジュールを読まない（D16、S9 のテスト）。onOpen の中でプロパティを読めることは検証済み（読み込み方式 1、T1-2） |
-| Open のイベントは `source` を持つ。時間主導のイベントは `triggerUid` を持つ | Event Objects | `source` に頼る（§7.6 の確認）。V5 で検証する。`triggerUid` は検証済み（T1-3 の S12） |
-| `doPost` の本文は `e.postData.contents`。応答は `HtmlOutput` か `TextOutput` | Web Apps | 本文の読み方と JSON の応答に頼る。V7 で、§7.2 の応答の形でもう一度検証する（`text/plain` の本文と応答を画面が読めることは T1-7 で検証済み） |
-| `getActiveUser()` のメールアドレスは、その人の承認なしに動く場面（シンプルトリガー、「自分として実行」の Web アプリなど）では取れず、空になる。開発者本人が動かすときと、開発者と同じ Google Workspace のドメインの人には、この制限がふつう当たらない | Class Session | 空なら認証が通らない（S4 のテスト）。所有アカウントで取れることと、知らない人で空になることは検証済み（T1-3 の S10、S14、S11）。V6 で、ローダーの `adminCall` でもう一度確認する |
-| google.script.run は、値、オブジェクト、配列、ただ1つの引数の form を渡せる。form は欄の名前を鍵にしたオブジェクトで届き、file は Blob。末尾 `_` の関数は呼べない | HTML Service: Communicate with Server Functions | form の欄が文字列で届くことに頼る（§7.5 の検証。D15 のテスト）。V6 で検証する。末尾 `_` の関数を呼べないことには頼らない（メニューの操作も所有アカウント認証をする。S4 のテスト） |
-| `setXFrameOptionsMode` を設定しなければ DEFAULT | Class HtmlOutput | 頼らない。ローダーが DEFAULT を付け直す（D10 のテスト） |
-| `tryLock(timeoutInMillis)` は取れなければ偽 | Class Lock | T4-0 の入口は、ロックの補助の関数を呼ばない。例外になっても `fn` は呼ばれない（D20 のテスト）。ロックで同時に動かないことに頼るのは T4-7（#32）からで、そこで検証する |
-| `getProjectTriggers()` は、このプロジェクトと今のアカウントに紐づく、インストール型のトリガーをすべて返す | Class ScriptApp | `triggerUid` との一致は検証済み（T1-3 の S12）。一致しなければ止まる（S8 のテスト） |
-| インストール型のトリガーの関数が例外を出すと、画面には何も出ず、失敗のまとめのメールが届く | Installable Triggers の Errors in triggers | 頼らない。`onTimer_` は例外を投げずにログを出す（S8、F3 のテスト） |
-| スクリプトのプロパティは、値 9KB まで、全体 500KB まで、読み書きは個人のアカウントで1日 50,000 回まで。1回の実行は 6 分まで | Quotas for Google Services | 読むのは1回の実行で1回だけ（D7 のテスト）。値はどれも 1KB に満たない。6 分は V1〜V3 の操作を分けて収める |
-| Excel から変換すると、5万字を超えるセルは消える（Sheets のセルの上限そのものは書かれていない） | Google ドライブのヘルプ「ドライブに保存できるファイル」 | セルの字数（45,001 字）に頼る。V1 で検証する |
+| キャッシュの鍵は 250 字まで、値は 100KB まで、項目は 1,000 まで。期限は最大 21,600 秒で、目安にすぎない | 資料 cache-put-limits、資料 cache-item-cap、資料 cache-expiration-max、資料 cache-expiration-hint | 上限に頼る（§3.6 の値の字数と期限）。V2 で検証する。期限より先に消えることには頼らない（欠けたらシートから読む。D6 のテスト） |
+| `setValue`、`setValues` は `=` で始まる値を数式として扱う | 資料 range-setvalue-formula、資料 range-setvalues-formula | 数式にならないことに頼る（`\|` の接頭辞と書式なしテキスト）。V1 で検証する |
+| `getOwner()` は、共有ドライブのファイルでは null | 資料 spreadsheet-getowner | 頼らない。null なら所有アカウント認証が通らない（S4 のテスト） |
+| `getActive()` は、開いているスプレッドシートがなければ null を返す | 資料 spreadsheetapp-getactive | 頼らない。null なら所有アカウント認証が通らない（F8 のテスト） |
+| `getUi()` で画面に触れられるのは、開いているスプレッドシートの画面で、スクリプトがそのスプレッドシートに紐づくときだけ（それ以外の場面で呼んだときの動きは書かれていない） | 資料 spreadsheetapp-getui | Web アプリの経路と `onTimer_` では呼ばない（F4 のテスト）。onOpen とメニューで画面に触れられることは検証済み（読み込み方式 1）。V5 で、ローダーのメニューでもう一度確認する |
+| シンプルトリガーは承認の要るサービスを使えず、動かした人を特定できないことがあり、30 秒まで。`doGet`、`doPost` にはこの制限がない | 資料 simple-triggers-auth、資料 simple-triggers-identity、資料 simple-triggers-time、資料 simple-triggers-web | 頼らない。onOpen は所有アカウント認証をせず、モジュールを読まない（D16、S9 のテスト）。onOpen の中でプロパティを読めることは検証済み（読み込み方式 1、T1-2） |
+| Open のイベントは `source` を持つ。時間主導のイベントは `triggerUid` を持つ | 資料 events-open-source、資料 events-trigger-uid | `source` に頼る（§7.6 の確認）。V5 で検証する。`triggerUid` は検証済み（T1-3 の S12） |
+| `doPost` の本文は `e.postData.contents`。応答は `HtmlOutput` か `TextOutput` | 資料 web-output、資料 web-post-contents | 本文の読み方と JSON の応答に頼る。V7 で、§7.2 の応答の形でもう一度検証する（`text/plain` の本文と応答を画面が読めることは T1-7 で検証済み） |
+| `getActiveUser()` のメールアドレスは、その人の承認なしに動く場面（シンプルトリガー、「自分として実行」の Web アプリなど）では取れず、空になる。開発者本人が動かすときと、開発者と同じ Google Workspace のドメインの人には、この制限がふつう当たらない | 資料 session-active-user、資料 session-active-user-contexts、資料 session-active-user-exception | 空なら認証が通らない（S4 のテスト）。所有アカウントで取れることと、知らない人で空になることは検証済み（T1-3 の S10、S14、S11）。V6 で、ローダーの `adminCall` でもう一度確認する |
+| google.script.run は、値、オブジェクト、配列、ただ1つの引数の form を渡せる。form は欄の名前を鍵にしたオブジェクトで届き、file は Blob。末尾 `_` の関数は呼べない | 資料 script-run-params、資料 script-run-form-object、資料 script-run-form、資料 script-run-private | form の欄が文字列で届くことに頼る（§7.5 の検証。D15 のテスト）。V6 で検証する。末尾 `_` の関数を呼べないことには頼らない（メニューの操作も所有アカウント認証をする。S4 のテスト） |
+| `setXFrameOptionsMode` を設定しなければ DEFAULT | 資料 htmloutput-xframe-default | 頼らない。ローダーが DEFAULT を付け直す（D10 のテスト） |
+| `tryLock(timeoutInMillis)` は取れなければ偽 | 資料 lock-trylock | T4-0 の入口は、ロックの補助の関数を呼ばない。例外になっても `fn` は呼ばれない（D20 のテスト）。ロックで同時に動かないことに頼るのは T4-7（#32）からで、そこで検証する |
+| `getProjectTriggers()` は、このプロジェクトと今のアカウントに紐づく、インストール型のトリガーをすべて返す | 資料 scriptapp-project-triggers | `triggerUid` との一致は検証済み（T1-3 の S12）。一致しなければ止まる（S8 のテスト） |
+| インストール型のトリガーの関数が例外を出すと、画面には何も出ず、失敗のまとめのメールが届く | 資料 installable-triggers-error-email、資料 installable-triggers-errors | 頼らない。`onTimer_` は例外を投げずにログを出す（S8、F3 のテスト） |
+| スクリプトのプロパティは、値 9KB まで、全体 500KB まで、読み書きは個人のアカウントで1日 50,000 回まで。1回の実行は 6 分まで | 資料 quotas-properties-value、資料 quotas-properties-total、資料 quotas-properties-rw、資料 quotas-runtime | 読むのは1回の実行で1回だけ（D7 のテスト）。値はどれも 1KB に満たない。6 分は V1〜V3 の操作を分けて収める |
+| Excel から変換すると、5万字を超えるセルは消える（Sheets のセルの上限そのものは書かれていない） | 資料 drive-sheets-cell-chars | セルの字数（45,001 字）に頼る。V1 で検証する |
 
 ### 10.3 本物の GAS での検証（#70 で行う。マージの前）
 
@@ -473,14 +473,14 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いた偽物でテストす�
 
 | 偽物 | 本物と同じにする点（根拠） | 違い得る点 |
 |---|---|---|
-| `Session` | active、effective の `getEmail()` が文字列を返す。知らない人では active が空（T1-3 の S11、Session の資料） | 同じドメインの人の扱い。このシステムは個人のアカウントで使うので、テストしない |
-| `SpreadsheetApp` | `getOwner()` は null になり得る（Spreadsheet の資料）。`getActive()` は null になり得る（SpreadsheetApp の資料）。`getUi()` の呼び出しを記録する | 開けないときの `openById` の動き。資料（SpreadsheetApp の openById）にも検証の結果にもない（例外と書かれているのは openByUrl だけ）。偽物は既定で例外を投げ、設定で null も返す。ローダーはどちらも開けないとして扱い、そのことをテストで確認する（D13(b)、D10 などの「openById が null」の行）。例外の文の中身（ローダーは使わない）。`getUi()` はどの場面でも使える（本物で Web アプリとトリガーから呼んだときの動きは資料にない。ローダーがそこで呼ばないことをテストで確認する。§7）。`ui.alert` の返り値（ローダーは使わない）。開いたスプレッドシートの `via` は、`ctx.spreadsheet` の出どころをテストが見分けるための、偽物だけの印 |
-| シートの範囲（`_コード`） | `getValues` は2次元の配列で、空のセルは空の文字列（Range の資料）。書いた値をそのまま返す（本物で元どおりに読めることは V1 で検証する） | 書式なしテキストでの保ち方と、`=` で始まる値を数式にする動き（再現しない。`\|` を付けるので頼らない。§3.3、§10.3）。範囲の大きさの上限（偽物は 1000 行、26 列を超えると例外。本物の行と列の数はタブごとに違う。見出しを読むときは、空のセル（§3.5 で読めない）は初期のコードへ、例外は失敗（止まった所 `bundle`）にする。§5 の 3、4。稼働中のバンドルのファイルの断片を読むときは、例外も空のセルも失敗にする。§5 の後の決まり） |
-| `PropertiesService` | `getProperties()` は全部の鍵と文字列の値のオブジェクト。`getProperties` と `getProperty` の呼び出しを数える | 値の大きさと全体の上限（再現しない。どの値も 200 字に収まる。§4） |
-| `CacheService` | 値は文字列。`getAll` はない鍵を結果に含めない。項目が先に消えることがある（テストが消す。Cache の資料） | 100KB の数え方（30,000 字に抑えるので、どちらでも収まる）。上限を超えたときの動き（偽物は例外。ローダーは置くのに失敗しても続ける。§3.6）。期限では消えない。1,000 項目の上限（ローダーは欠けた項目をシートから読み直すので頼らない） |
-| `ScriptApp` | `getProjectTriggers()` の要素が `getUniqueId()` を持つ（ScriptApp と Trigger の資料、T1-3 の S12） | ID の形 |
-| `HtmlService`、`ContentService` | `setXFrameOptionsMode`、`setTitle`、`setMimeType` が自分を返す（HtmlOutput、TextOutput の資料） | 出力の中身の扱い。`setXFrameOptionsMode` の呼び出しの記録は偽物だけの欄（本物の HtmlOutput には読み取る方法がない） |
-| `LockService` | `tryLock` は取れなければ偽を返す（Lock の資料） | 待つ時間（偽物は待たない） |
+| `Session` | active、effective の `getEmail()` が文字列を返す。知らない人では active が空（T1-3 の S11、資料 session-active-user） | 同じドメインの人の扱い。このシステムは個人のアカウントで使うので、テストしない |
+| `SpreadsheetApp` | `getOwner()` は null になり得る（資料 spreadsheet-getowner）。`getActive()` は null になり得る（資料 spreadsheetapp-getactive）。`getUi()` の呼び出しを記録する | 開けないときの `openById` の動き。未確認（SpreadsheetApp の openById の説明にも検証の結果にもない。例外と書かれているのは openByUrl だけ）。偽物は既定で例外を投げ、設定で null も返す。ローダーはどちらも開けないとして扱い、そのことをテストで確認する（D13(b)、D10 などの「openById が null」の行）。例外の文の中身（ローダーは使わない）。`getUi()` はどの場面でも使える（本物で Web アプリとトリガーから呼んだときの動きは、`資料 spreadsheetapp-getui` に書かれていない。ローダーがそこで呼ばないことをテストで確認する。§7）。`ui.alert` の返り値（ローダーは使わない）。開いたスプレッドシートの `via` は、`ctx.spreadsheet` の出どころをテストが見分けるための、偽物だけの印 |
+| シートの範囲（`_コード`） | `getValues` は2次元の配列で、空のセルは空の文字列（資料 range-getvalues-2d、資料 range-getvalues-empty）。書いた値をそのまま返す（本物で元どおりに読めることは V1 で検証する） | 書式なしテキストでの保ち方と、`=` で始まる値を数式にする動き（再現しない。`\|` を付けるので頼らない。§3.3、§10.3）。範囲の大きさの上限（偽物は 1000 行、26 列を超えると例外。本物の行と列の数はタブごとに違う。見出しを読むときは、空のセル（§3.5 で読めない）は初期のコードへ、例外は失敗（止まった所 `bundle`）にする。§5 の 3、4。稼働中のバンドルのファイルの断片を読むときは、例外も空のセルも失敗にする。§5 の後の決まり） |
+| `PropertiesService` | `getProperties()` は全部の鍵と文字列の値のオブジェクト（資料 properties-getproperties）。`getProperties` と `getProperty` の呼び出しを数える | 値の大きさと全体の上限（資料 quotas-properties-value、資料 quotas-properties-total。再現しない。どの値も 200 字に収まる。§4） |
+| `CacheService` | 値は文字列。`getAll` はない鍵を結果に含めない（資料 cache-getall）。項目が先に消えることがある（テストが消す。資料 cache-expiration-hint） | 100KB の数え方（資料 cache-put-limits。30,000 字に抑えるので、どちらでも収まる）。上限を超えたときの動き（偽物は例外。ローダーは置くのに失敗しても続ける。§3.6）。期限では消えない。1,000 項目の上限（資料 cache-item-cap。ローダーは欠けた項目をシートから読み直すので頼らない） |
+| `ScriptApp` | `getProjectTriggers()` の要素が `getUniqueId()` を持つ（資料 scriptapp-project-triggers、資料 trigger-unique-id、T1-3 の S12） | ID の形 |
+| `HtmlService`、`ContentService` | `setXFrameOptionsMode`、`setTitle`、`setMimeType` が自分を返す（資料 htmloutput-chaining、資料 textoutput-chaining） | 出力の中身の扱い。`setXFrameOptionsMode` の呼び出しの記録は偽物だけの欄（本物の HtmlOutput には読み取る方法がない） |
+| `LockService` | `tryLock` は取れなければ偽を返す（資料 lock-trylock） | 待つ時間（偽物は待たない） |
 
 ## 12. 決めたこと
 
@@ -490,9 +490,9 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いた偽物でテストす�
 |---|---|
 | ビルドをローダー（`dist/gas/`）とバンドル（`dist/bundle/`）に分け、初期のコードはローダーの `OUCA_` の中に文字列で埋め込む | 一番外側の名前を `OUCA_` と入口だけに保てる（設計書 §3.3）。別のファイルにすると一番外側の変数が増える |
 | `_コード` は列を保存場所にし、1行目に見出し、2行目から下にファイルごとの断片を置く | 1つのファイルだけを読め、アプリの経路で管理画面の HTML を読まない（設計書 §1）。T1-1 の読み込み方式の検証コード（`spikes/T1-1-loader/gas/Loader.js`）も列に 4 万字ずつ置き、保存したバンドルを動かせた（読み込み方式 1。結果には保存の形を書いていない）。この形が本番の大きさと 45,000 字の断片で元どおりに読めるかは、V1〜V3 で検証する |
-| セルの値の先頭に `\|` を付ける | `=` で始まる値は数式になる（Range の資料）。書式なしテキストにしたときの扱いは資料にないので、それに頼らない |
+| セルの値の先頭に `\|` を付ける | `=` で始まる値は数式になる（資料 range-setvalue-formula、資料 range-setvalues-formula）。書式なしテキストにしたときの扱いは資料にないので、それに頼らない |
 | 稼働バンドルの指定は `id` と戻す先 `prev` を持つ JSON にし、ふだんはスクリプトのプロパティだけを見る | 保存場所の中身が書き換わったことを見分けられる。セルを使うのは、プロパティが引き継がれないコピーの初期設定だけ（T1-2） |
-| キャッシュの鍵に保存場所と `id` を入れ、値は 30,000 字ずつにする | 切り替えの後に古い内容を読まない。UTF-8 で 90,000 バイト以下になり、100KB に収まる（Cache の資料） |
+| キャッシュの鍵に保存場所と `id` を入れ、値は 30,000 字ずつにする | 切り替えの後に古い内容を読まない。UTF-8 で 90,000 バイト以下になり、100KB に収まる（資料 cache-put-limits） |
 | スプレッドシートの ID のプロパティは `OUCA_L_SPREADSHEET_ID`。ローダーが開いたスプレッドシートを `ctx.spreadsheet` で渡す | 経路ごとの開き方（Web アプリは ID、メニューとトリガーは `getActive()`）をローダーだけが知る。所有アカウント認証のために、ローダーがすでに開いている |
 | 管理画面の操作の一覧はモジュールが持ち、ローダーはモジュールを評価した後に `includes` で照らす | ローダーに一覧を持つと、テンプレートの後に操作を足せない。設計書 §3.3 の「管理画面の操作は「システムを更新」で増やせる」と、写真のアップロード（`docs/to-be/spec/admin-api.md` §7）に合わせる |
 | 画面のバージョンの確認は、稼働中のバンドルを決めた後、モジュールを評価する前に行う | 比べる相手が実際に動く版になる。古い画面は、新しいモジュールが壊れていても `OUTDATED` で再読み込みに進む |
@@ -500,8 +500,8 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いた偽物でテストす�
 | `doPost` と予備の経路は、同じ本文を受け取り、同じ応答を返す。応答はローダーが `ok`、`systemVersion`、`data` か `code` と `detail` で包む | 画面は経路によらず1つの関数で読める。ローダーの検証が1つになる。モジュールの結果と、ローダーとモジュールが動いたかを分けられる |
 | 注文は本文の `order` にオブジェクトで入れる | 二重の JSON にならない。`OrderRequest` の型をそのまま使える |
 | メニュー OUCA はローダーが作る | 項目が指す関数は入口の一覧で決まる。モジュールが壊れても、メニューが出る |
-| 時間主導トリガーの入口関数は `onTimer_` | 末尾 `_` の関数は google.script.run から呼べず（Communicate with Server Functions の資料）、時間主導のトリガーからは呼べる（T1-3 の S03） |
-| 入口は例外を投げず、入口ごとに決めた形で返す。固定の文はローダーに持つ | 例外の文にはメールアドレスが入り得る。トリガーの例外は失敗のまとめのメールになる（Installable Triggers の資料） |
+| 時間主導トリガーの入口関数は `onTimer_` | 末尾 `_` の関数は google.script.run から呼べず（資料 script-run-private）、時間主導のトリガーからは呼べる（T1-3 の S03） |
+| 入口は例外を投げず、入口ごとに決めた形で返す。固定の文はローダーに持つ | 例外の文にはメールアドレスが入り得る。トリガーの例外は失敗のまとめのメールになる（資料 installable-triggers-error-email） |
 | シートを読む処理の例外では、初期のコードに切り替えずに失敗とする（§5 の 4） | 一時的な失敗のときに、古い初期のコードで書く処理が動かない。タブがない、見出しが壊れたなど、押し直しても変わらない状態だけを初期のコードで動かす。テンプレートの後に変えられないので、T4-0 で決めた（2026-12-11、#70 のレビュー） |
 | 入口の失敗は `console.error` に入口の名前と止まった所と例外の種類を1行で書く（§8.1） | オーナーから連絡を受けたときに、開発者が実行の記録で調べられる。例外の文とメールアドレスは書かない。拒否は書かない（2026-12-11、#70 のレビュー） |
 | 止まった所の名前は入口によらず同じにする（§8.1） | ログの行の先頭の入口の名前で、入口は区別できる。名前が少ないほど、ログを読むときに迷わない（2026-12-11、#70 のレビュー） |
