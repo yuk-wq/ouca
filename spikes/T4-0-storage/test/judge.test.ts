@@ -634,6 +634,14 @@ describe('IMPACT の押し直しの文が、redo と同じ項目を指す', () =
     const mentioned = [...new Set([...j.impact.matchAll(ITEM_TOKEN)].map((m) => m[1]!))].sort();
     expect(mentioned).toEqual([...j.redo].sort());
   });
+  it('V1c の未確定で 3a だけが欠けたとき: 文が指す項目は、どれも redo にある', () => {
+    const f = without(allOk(), (x) => x.item === 'wideRereadMatched');
+    const j = pick(judge(f), 'V1c');
+    expect(j.verdict).toBe('unsettled');
+    expect(j.redo).toEqual(['3a']);
+    const mentioned = [...new Set([...j.impact.matchAll(ITEM_TOKEN)].map((m) => m[1]!))];
+    expect(mentioned.filter((m) => !j.redo.includes(m))).toEqual([]);
+  });
 });
 
 describe('書いた後に時間で止まった列は、止まる前の読み直しの事実を使わない（DESIGN.md §4）', () => {

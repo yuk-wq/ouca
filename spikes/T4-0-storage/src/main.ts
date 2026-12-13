@@ -370,7 +370,7 @@ function rereadColumns(columns: ColumnName[], operation: '3a' | '3b'): void {
 
 /** 見込みと大きいのバンドルと、30,000 字の2つの値を、ローダーと同じ項目と putAll で置いて読む。 */
 function cacheAll(): void {
-  // 多くを置くと先に置いた項目が期限の前に消え得るので、4a で使う見込みを最後に置く
+  // 多くを置くと期限の前に消え得る（資料 cache-expiration-hint。どの項目から消えるかは資料に書かれていない。未確認）ので、4a で使う見込みを最後に置いて残りやすくする
   cacheBundle('C', 'bundleLarge');
   if (overLimit()) {
     logFacts([{ item: 'stoppedAt', target: '3c', name: 'values', value: 'time' }]);
