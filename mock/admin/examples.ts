@@ -213,7 +213,6 @@ export const loaderData = {
     systemVersion: V,
     activeSlot: 'A',
     canRollback: false,
-    usingInitialCode: false,
     lastUpdatedAt: null,
     stoppedAt: null,
   },
@@ -417,7 +416,8 @@ export const moduleData = {
 // ---------------------------------------------------------------------------
 
 export const rejections: { [C in RejectionCode]: (AdminRejection & { code: C })[] } = {
-  NOT_OWNER: [{ ok: false, code: 'NOT_OWNER', detail: 'owner check failed' }],
+  NOT_OWNER: [{ ok: false, code: 'NOT_OWNER', detail: 'not owner' }],
+  NOT_SET_UP: [{ ok: false, code: 'NOT_SET_UP', detail: 'not set up' }],
   CONFLICT: [
     {
       ok: false,

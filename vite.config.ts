@@ -15,7 +15,7 @@ export default defineConfig({
   plugins: [preact(), viteSingleFile()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   build: {
-    outDir: resolve(import.meta.dirname, 'dist'),
+    outDir: resolve(import.meta.dirname, 'dist/client'),
     emptyOutDir: true,
     target: 'es2020',
   },

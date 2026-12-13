@@ -10,7 +10,9 @@ const { version } = JSON.parse(
 };
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+  },
   test: {
     include: TEST_INCLUDE,
     globalSetup: ['test/global-setup.ts'],
