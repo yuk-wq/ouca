@@ -58,7 +58,7 @@ describe('S4 メニュー OUCA の5つの操作は、所有アカウント認証
   }
 });
 
-describe('S9 シンプルトリガー onOpen は、本物のシートのオブジェクトだけで動く', () => {
+describe('S9 シナリオ: シンプルトリガーは本物のシートのオブジェクトだけで動く', () => {
   const blob = { getName: () => 'a.png', getBytes: () => [1], getContentType: () => 'image/png' };
   const nothing: [string, (gas: Gas) => unknown][] = [
     ['e がない', () => undefined],
@@ -251,7 +251,7 @@ describe('D17 メニュー OUCA の操作', () => {
   });
 });
 
-describe('S8 時間主導トリガーの入口関数 onTimer_', () => {
+describe('S8 シナリオ: 時間主導トリガーの入口関数は triggerUid が違うと止まる', () => {
   const ready = (triggerIds = ['trigger-1']) => {
     const gas = installGas({ triggerIds });
     setUpWith(gas);

@@ -54,7 +54,7 @@ function recordCalls<T extends object>(target: T, path: string[], log: string[])
   });
 }
 
-describe('S2 ローダーの一番外側の関数は入口の一覧と一致する', () => {
+describe('S2 シナリオ: ローダーの一番外側の関数は入口の一覧と一致する', () => {
   const loaderCode = () => readFileSync(resolve(dist, 'gas/Code.js'), 'utf8');
 
   it('S2 一覧は、設計書 §3.3 の6つの種類をすべて持つ', () => {
@@ -88,7 +88,7 @@ describe('S2 ローダーの一番外側の関数は入口の一覧と一致す�
   });
 });
 
-describe('S3 モジュールを評価しても、一番外側の名前が増えない', () => {
+describe('S3 シナリオ: モジュールを評価しても一番外側の名前が増えない', () => {
   const loaderCode = () => readFileSync(resolve(dist, 'gas/Code.js'), 'utf8');
   const bundleCode = () => {
     const bundle = JSON.parse(readFileSync(resolve(dist, 'bundle/ouca-bundle.json'), 'utf8')) as {

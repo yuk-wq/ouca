@@ -7,7 +7,6 @@ import {
   moduleSource,
   postEvent,
   rawModuleSource,
-  type Gas,
 } from '../../test/fakes/gas';
 import {
   FULL_MODULE,

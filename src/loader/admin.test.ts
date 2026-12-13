@@ -33,7 +33,7 @@ const noTouch = (gas: Gas) => {
   expect(gas.hook.evals).toBe(0);
 };
 
-describe('S4 adminCall と adminUpload は、所有アカウント認証が通らないとき、シートに触れずに止まる', () => {
+describe('S4 シナリオ: 所有アカウント認証が通らないとき、シートに触れずに止まる', () => {
   for (const [name, config] of AUTH_FAILURES) {
     it(`S4 adminCall: ${name}は NOT_OWNER。シートに触れず、プロパティを書かず、モジュールを評価しない`, () => {
       const gas = installGas();
@@ -75,7 +75,7 @@ describe('S4 adminCall と adminUpload は、所有アカウント認証が通�
   });
 });
 
-describe('S5 adminCall は引数と操作の名前を検証する', () => {
+describe('S5 シナリオ: adminCall が引数と操作の名前を検証する', () => {
   const ready = () => {
     const gas = installGas();
     setUpWith(gas);
@@ -133,7 +133,7 @@ describe('S5 adminCall は引数と操作の名前を検証する', () => {
   }
 });
 
-describe('S6 ローダーの処理は、モジュールを読み込む前に振り分ける', () => {
+describe('S6 シナリオ: ローダーの処理はモジュールを読み込む前に振り分ける', () => {
   it('S6 モジュールの評価が例外になる Code でも、getSystemVersion は { ok: true } を返す', () => {
     const gas = installGas();
     setUpWith(gas, THROWING_CODE);
@@ -178,7 +178,7 @@ describe('S6 ローダーの処理は、モジュールを読み込む前に振�
   }
 });
 
-describe('S7 画面のバージョンの確認はモジュールの操作だけに行う', () => {
+describe('S7 シナリオ: 画面のバージョンの確認はモジュールの操作だけに行う', () => {
   it('S7 systemVersion が古いとき、ローダーの4つの処理は OUTDATED にならない', () => {
     const gas = installGas();
     setUpWith(gas);

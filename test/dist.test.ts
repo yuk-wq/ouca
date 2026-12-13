@@ -9,7 +9,7 @@ import { SCHEMA_VERSION } from '../src/shared/types';
 const dist = resolve(__dirname, '../dist');
 
 // T4-0（#70）。ローダーとバンドルの2つにビルドする（docs/to-be/spec/loader.md §2）。
-describe('S1 ローダーとバンドルの2つにビルドされる', () => {
+describe('S1 シナリオ: ローダーとバンドルの2つにビルドされる', () => {
   const read = (path: string) => readFileSync(resolve(dist, path), 'utf8');
   const bundleJson = () => JSON.parse(read('bundle/ouca-bundle.json')) as unknown;
 
