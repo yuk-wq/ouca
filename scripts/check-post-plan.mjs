@@ -1,7 +1,6 @@
-// check:post の補助の純粋関数（docs/to-be/spec/loader.md §7.2、§10.3 の V4、V7）。
+// check:post の補助の純粋関数（docs/to-be/spec/loader.md §7.2、§10.3 の V4）。
 
 const URL_PATTERN = /^https:\/\/script\.google\.com\/macros\/s\/([A-Za-z0-9_-]+)\/exec$/;
-const CODES = ['BAD_REQUEST', 'UNKNOWN_OP', 'NOT_SET_UP', 'FAILED'];
 const LABELS = ['getCatalog', 'notJson', 'unknownOp'];
 const LOADER_ADDED_MAX_MS = 250;
 const PADDED_KB = 3000;
@@ -37,7 +36,6 @@ function responseShapeProblems(label, r) {
   if (!isObject(r)) return [`${label}: 応答がオブジェクトでない`];
   const p = [];
   if (r.ok !== false) p.push(`${label}: ok が false でない`);
-  if (!CODES.includes(r.code)) p.push(`${label}: code が4つのどれでもない`);
   if (typeof r.detail !== 'string') p.push(`${label}: detail が文字列でない`);
   return p;
 }

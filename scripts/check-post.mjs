@@ -1,4 +1,4 @@
-// doPost の応答を確かめる（docs/to-be/spec/loader.md §10.3 の V4、V7）。開発者の手元で動かす。
+// doPost の応答を確かめる（docs/to-be/spec/loader.md §10.3 の V4）。開発者の手元で動かす。
 // 使い方:
 //   npm run check:post -- <デプロイの URL> [回数] --scene=before-setup
 //   npm run check:post -- --judge-size=<付けないもの1回目の中央値>,<付けないもの2回目の中央値>,<3000 のものの中央値>,<ローダーの大きさ KB>,<V3 キャッシュからの maxMs>
