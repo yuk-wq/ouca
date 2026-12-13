@@ -2,8 +2,6 @@
 
 const URL_PATTERN = /^https:\/\/script\.google\.com\/macros\/s\/([A-Za-z0-9_-]+)\/exec$/;
 const CODES = ['BAD_REQUEST', 'UNKNOWN_OP', 'NOT_SET_UP', 'FAILED'];
-// _コード が読めないとき、稼働中のバンドルを本文の検証より先に決めるので、3つとも同じ失敗になる（§7.2）
-const CODE_UNREADABLE_DETAIL = 'failed: bundle CodeUnreadable';
 const LABELS = ['getCatalog', 'notJson', 'unknownOp'];
 const LOADER_ADDED_MAX_MS = 250;
 const PADDED_KB = 3000;
@@ -44,25 +42,17 @@ function responseShapeProblems(label, r) {
   return p;
 }
 
-/** scene は 'before-setup' か 'code-unreadable'。entries は [{ label, response }]（response は JSON として読んだ値）。{ pass, problems } を返す。 */
+/** scene は 'before-setup'。entries は [{ label, response }]（response は JSON として読んだ値）。{ pass, problems } を返す。 */
 export function judgeScene(scene, entries) {
   const problems = [];
-  if (scene !== 'before-setup' && scene !== 'code-unreadable') {
-    throw new Error('scene は before-setup か code-unreadable');
-  }
+  if (scene !== 'before-setup') throw new Error('scene は before-setup だけ');
   for (const label of LABELS) {
     if (!entries.some((e) => e.label === label)) problems.push(`${label}: 応答がない`);
   }
   for (const { label, response } of entries) {
     problems.push(...responseShapeProblems(label, response));
     if (!isObject(response)) continue;
-    if (scene === 'before-setup') {
-      if (response.code !== 'NOT_SET_UP') problems.push(`${label}: code が NOT_SET_UP でない`);
-    } else if (response.code !== 'FAILED') {
-      problems.push(`${label}: code が FAILED でない`);
-    } else if (response.detail !== CODE_UNREADABLE_DETAIL) {
-      problems.push(`${label}: detail が ${CODE_UNREADABLE_DETAIL} でない`);
-    }
+    if (response.code !== 'NOT_SET_UP') problems.push(`${label}: code が NOT_SET_UP でない`);
     if (response.systemVersion !== null) {
       problems.push(`${label}: systemVersion が null でない`);
     }

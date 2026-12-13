@@ -1,6 +1,6 @@
 // doPost の応答を確かめる（docs/to-be/spec/loader.md §10.3 の V4、V7）。開発者の手元で動かす。
 // 使い方:
-//   npm run check:post -- <デプロイの URL> [回数] --scene=before-setup|code-unreadable
+//   npm run check:post -- <デプロイの URL> [回数] --scene=before-setup
 //   npm run check:post -- --judge-size=<付けないもの1回目の中央値>,<付けないもの2回目の中央値>,<3000 のものの中央値>,<ローダーの大きさ KB>,<V3 キャッシュからの maxMs>
 // 出力に、URL の ID、メールアドレス、例外の文を出さない。
 import {
@@ -12,7 +12,7 @@ import {
 } from './check-post-plan.mjs';
 
 const USAGE =
-  '使い方: npm run check:post -- <デプロイの URL> [回数] --scene=before-setup|code-unreadable\n' +
+  '使い方: npm run check:post -- <デプロイの URL> [回数] --scene=before-setup\n' +
   '        npm run check:post -- --judge-size=<付けないもの1回目の中央値>,<付けないもの2回目の中央値>,<3000 のものの中央値>,<ローダーの大きさ KB>,<V3 キャッシュからの maxMs>';
 
 function fail(message) {
@@ -50,8 +50,8 @@ if (sizeFlag) {
 
 const sceneFlag = flags.find((f) => f.startsWith('--scene='));
 const scene = sceneFlag?.slice('--scene='.length);
-if (scene !== 'before-setup' && scene !== 'code-unreadable') {
-  fail('--scene=before-setup か --scene=code-unreadable を指定する');
+if (scene !== 'before-setup') {
+  fail('--scene=before-setup を指定する');
 }
 let parsed;
 try {

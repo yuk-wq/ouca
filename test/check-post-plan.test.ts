@@ -79,14 +79,6 @@ const setupEntries = (r = rej('NOT_SET_UP', null)) => [
   { label: 'notJson', response: r },
   { label: 'unknownOp', response: r },
 ];
-// _コード が読めない形（loader.md §7.2: 稼働中のバンドルを本文の検証より先に決めるので、3つとも同じ失敗になる）
-const UNREADABLE = 'failed: bundle CodeUnreadable';
-const unreadableEntries = (r = rej('FAILED', null, UNREADABLE)) => [
-  { label: 'getCatalog', response: r },
-  { label: 'notJson', response: r },
-  { label: 'unknownOp', response: r },
-];
-
 describe('judgeScene 初期設定の前', () => {
   it('3種類すべてが NOT_SET_UP（systemVersion は null）なら合格', () => {
     expect(judgeScene('before-setup', setupEntries()).pass).toBe(true);
@@ -103,60 +95,30 @@ describe('judgeScene 初期設定の前', () => {
   });
 });
 
-describe('judgeScene _コード が読めない', () => {
-  it('3種類すべてが systemVersion が null の FAILED（detail は failed: bundle CodeUnreadable）なら合格', () => {
-    expect(judgeScene('code-unreadable', unreadableEntries()).pass).toBe(true);
-  });
-  it('systemVersion が文字列なら不合格', () => {
-    const r = judgeScene('code-unreadable', unreadableEntries(rej('FAILED', '1.0.0', UNREADABLE)));
-    expect(r.pass).toBe(false);
-    expect(r.problems.length).toBeGreaterThan(0);
-  });
-  it('detail が違えば不合格', () => {
-    expect(
-      judgeScene(
-        'code-unreadable',
-        unreadableEntries(rej('FAILED', null, 'failed: module.eval Error')),
-      ).pass,
-    ).toBe(false);
-    expect(
-      judgeScene('code-unreadable', unreadableEntries(rej('FAILED', null, 'failed'))).pass,
-    ).toBe(false);
-  });
-  it('FAILED のほかの code（操作の検証が先に動いた形）は不合格', () => {
-    const e = unreadableEntries();
-    e[1] = { label: 'notJson', response: rej('BAD_REQUEST', null, UNREADABLE) };
-    expect(judgeScene('code-unreadable', e).pass).toBe(false);
-    e[1] = { label: 'notJson', response: rej('FAILED', null, UNREADABLE) };
-    e[2] = { label: 'unknownOp', response: rej('UNKNOWN_OP', null, UNREADABLE) };
-    expect(judgeScene('code-unreadable', e).pass).toBe(false);
-  });
-  it('NOT_SET_UP が返れば不合格', () => {
-    expect(judgeScene('code-unreadable', setupEntries()).pass).toBe(false);
-  });
-  it('一覧にない場面（initial-code）は理由を含む例外', () => {
-    expect(() => judgeScene('initial-code', unreadableEntries())).toThrow(/scene/);
+describe('judgeScene 場面', () => {
+  it('一覧にない場面（code-unreadable）は理由を含む例外', () => {
+    expect(() => judgeScene('code-unreadable', setupEntries())).toThrow(/scene/);
   });
 });
 
 describe('judgeScene §7.2 の応答の形', () => {
   const bad: [string, unknown][] = [
-    ['ok が true', { ok: true, systemVersion: null, code: 'FAILED', detail: UNREADABLE }],
-    ['code が4つにない', rej('OTHER', null, UNREADABLE)],
-    ['detail が文字列でない', { ok: false, systemVersion: null, code: 'FAILED', detail: 1 }],
+    ['ok が true', { ok: true, systemVersion: null, code: 'NOT_SET_UP', detail: 'x' }],
+    ['code が4つにない', rej('OTHER', null)],
+    ['detail が文字列でない', { ok: false, systemVersion: null, code: 'NOT_SET_UP', detail: 1 }],
     ['オブジェクトでない', 'text'],
     ['null', null],
     ['配列', []],
   ];
   for (const [name, response] of bad) {
     it(`${name}なら不合格`, () => {
-      const e = unreadableEntries();
+      const e = setupEntries();
       e[0] = { label: 'getCatalog', response } as never;
-      expect(judgeScene('code-unreadable', e).pass).toBe(false);
+      expect(judgeScene('before-setup', e).pass).toBe(false);
     });
   }
   it('応答が足りなければ不合格', () => {
-    expect(judgeScene('code-unreadable', unreadableEntries().slice(0, 2)).pass).toBe(false);
+    expect(judgeScene('before-setup', setupEntries().slice(0, 2)).pass).toBe(false);
   });
 });
 
@@ -191,7 +153,7 @@ describe('formatLine', () => {
   ];
   const input = {
     url: URL_OK,
-    scene: 'code-unreadable',
+    scene: 'before-setup',
     times: [100, 200, 300],
     entries,
     result: { pass: true, problems: [] },

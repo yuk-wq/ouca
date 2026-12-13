@@ -85,12 +85,11 @@ describe('シナリオ: `_コード` が読めないときは、「システム�
         expect(logged(spy)).toEqual([`menuPublish_: ${DETAIL}`, `menuExport_: ${DETAIL}`]);
       });
 
-      it('adminCall の getSystemVersion は失敗にせず、systemVersion が null。usingInitialCode の欄はない。ログを書かない', () => {
+      it('adminCall の getSystemVersion は失敗にせず、systemVersion が null。ログを書かない', () => {
         const { spy } = arrange();
         const result = parse(loader.adminCall(adminJson('getSystemVersion', {}, null)));
         expect(result.ok).toBe(true);
         expect(result.data.systemVersion).toBeNull();
-        expect(Object.keys(result.data)).not.toContain('usingInitialCode');
         expect(result.data).toHaveProperty('activeSlot');
         expect(result.data).toHaveProperty('canRollback');
         expect(spy).not.toHaveBeenCalled();
@@ -222,6 +221,47 @@ describe('シナリオ: `_コード` が読めないときは、「システム�
   it('index が読めなくても、読まない入口は動く（1つのファイルだけを読む）', () => {
     breakRow(2, FULL_MODULE);
     expect(parseOutput(loader.doPost(postEvent({ op: 'getCatalog' })))).toMatchObject({ ok: true });
+  });
+});
+
+describe('シナリオ: `_コード` が読めないときは、「システムを更新」を押すよう案内する（見出しを読んだ後にタブが消えた）', () => {
+  it('見出しと Code がキャッシュにあり、index を読むときに `_コード` タブがなければ、止まった所はその欄で、専用の固定の文', () => {
+    const spy = errorSpy();
+    const gas = installGas({ triggerIds: [TRIGGER] });
+    setUpWith(
+      gas,
+      moduleSource({
+        doGet: '(ctx) => HtmlService.createHtmlOutput(ctx.readFile("index"))',
+        api: '(ctx, body) => ({ got: body })',
+        menu: '(ctx) => { ctx.readFile("index"); }',
+      }),
+    );
+    expect(parseOutput(loader.doPost(postEvent({ op: 'getCatalog' })))).toMatchObject({ ok: true });
+    gas.removeCodeTab();
+    gas.resetRecords();
+    expect(page().getContent()).toContain(LOADER_TEXTS.pageCodeUnreadable);
+    loader.menuPublish_();
+    expect(gas.alerts).toEqual([LOADER_TEXTS.menuCodeUnreadable]);
+    expect(logged(spy)).toEqual([
+      'doGet: failed: module.doGet CodeUnreadable',
+      'menuPublish_: failed: module.menu CodeUnreadable',
+    ]);
+  });
+});
+
+describe('シナリオ: `_コード` が読めないときは、「システムを更新」を押すよう案内する（モジュール自身の例外は案内しない）', () => {
+  it('モジュールが name を CodeUnreadable にした例外を投げても、doGet は pageUnavailable、メニューは menuFailed', () => {
+    const spy = errorSpy();
+    const gas = installGas({ triggerIds: [TRIGGER] });
+    const thrower = '() => { const e = new Error("own"); e.name = "CodeUnreadable"; throw e; }';
+    setUpWith(gas, moduleSource({ doGet: thrower, menu: thrower }));
+    gas.resetRecords();
+    const out = page().getContent();
+    expect(out).toContain(LOADER_TEXTS.pageUnavailable);
+    expect(out).not.toContain(LOADER_TEXTS.pageCodeUnreadable);
+    loader.menuPublish_();
+    expect(gas.alerts).toEqual([LOADER_TEXTS.menuFailed]);
+    expect(logged(spy)).toContain('doGet: failed: module.doGet CodeUnreadable');
   });
 });
 
