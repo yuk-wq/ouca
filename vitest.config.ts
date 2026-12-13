@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
+import { TEST_INCLUDE } from './scripts/test-files.mjs';
 
 const { version } = JSON.parse(
   readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8'),
@@ -20,7 +21,7 @@ export default defineConfig({
     __OUCA_INITIAL_BUNDLE__: JSON.stringify(initialBundle),
   },
   test: {
-    include: ['src/**/*.test.ts', 'test/**/*.test.ts', 'spikes/*/test/**/*.test.ts'],
+    include: TEST_INCLUDE,
     globalSetup: ['test/global-setup.ts'],
   },
 });

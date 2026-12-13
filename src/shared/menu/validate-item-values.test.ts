@@ -107,7 +107,7 @@ describe('validation.md §2.6 の例（複数選択の値、選択肢タブ）',
 describe('シナリオ: 項目の値の欄が JSON として読めないときは、その誤りだけを知らせる', () => {
   const jsonError = kenya('豆 5行目『ケニア』項目の値が JSON の形になっていません');
 
-  it('ある豆の項目の値の欄が閉じていない JSON: JSON の誤りだけが返り、itemId は入れない。段階評価の空欄は誤りにしない', () => {
+  it('シナリオ: 項目の値の欄が JSON として読めないときは公開で知らせる: ある豆の項目の値の欄が閉じていない JSON: JSON の誤りだけが返り、itemId は入れない。段階評価の空欄は誤りにしない', () => {
     const s = baseSheets();
     patch(s.products, 5, { valuesText: '{"i2r4t6y8u":4,' });
     const errors = validateMenu(s);

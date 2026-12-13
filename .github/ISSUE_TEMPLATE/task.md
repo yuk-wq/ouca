@@ -13,6 +13,7 @@ labels: タスク
 
 ```gherkin
 # language: ja
+# 印の付け方は CLAUDE.md の「点検のループ」（@実機、@文書）
 機能: （この Issue で実現すること）
 
   シナリオ: （1つの振る舞い）

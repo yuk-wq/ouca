@@ -17,19 +17,19 @@ const unavailable = (opts: GramsOption[]) =>
     .map((o) => [o.grams, o.available === false ? o.reason : ''] as const);
 
 describe('量の選択肢', () => {
-  it('何も選んでいないとき、最小から1種類の上限まで刻みで選べる', () => {
+  it('シナリオ: 何も選んでいないとき、量は最小から上限まで刻みで選べる: 何も選んでいないとき、最小から1種類の上限まで刻みで選べる', () => {
     const opts = gramsOptions(L, {}, 'a', false);
     expect(opts.map((o) => o.grams)).toEqual([100, 150, 200, 250, 300]);
     expect(availableGrams(opts)).toEqual([100, 150, 200, 250, 300]);
   });
 
-  it('1種類の上限ちょうどは選べ、超える量（350g）は選択肢にない', () => {
+  it('シナリオ: 1種類の上限ちょうどは選べ、超える量は選択肢にない: 1種類の上限ちょうどは選べ、超える量（350g）は選択肢にない', () => {
     const opts = gramsOptions(L, {}, 'a', false);
     expect(availableGrams(opts)).toContain(300);
     expect(opts.map((o) => o.grams)).not.toContain(350);
   });
 
-  it('合計の上限に収まらない量は選べず、理由は合計の上限', () => {
+  it('シナリオ: 合計の上限に収まらない量は、選べず、理由が出る: 合計の上限に収まらない量は選べず、理由は合計の上限', () => {
     const opts = gramsOptions(L, { a: 300 }, 'b', false);
     expect(availableGrams(opts)).toEqual([100, 150]);
     expect(unavailable(opts)).toEqual([
@@ -45,13 +45,13 @@ describe('量の選択肢', () => {
     expect(unavailable(opts).map(([g]) => g)).toContain(200);
   });
 
-  it('合計がちょうど上限のとき、ほかの豆はどの量も選べず、理由は合計の上限', () => {
+  it('シナリオ: 合計がちょうど上限のとき、ほかの豆の追加はできない: 合計がちょうど上限のとき、ほかの豆はどの量も選べず、理由は合計の上限', () => {
     const opts = gramsOptions(L, { a: 300, b: 150 }, 'c', false);
     expect(availableGrams(opts)).toEqual([]);
     expect(new Set(unavailable(opts).map(([, r]) => r))).toEqual(new Set(['maxTotalGrams']));
   });
 
-  it('種類数の上限に達すると、選んでいない豆はどの量も選べず、理由は種類数の上限', () => {
+  it('シナリオ: 種類数の上限に達すると、選んでいない豆は選べない: 種類数の上限に達すると、選んでいない豆はどの量も選べず、理由は種類数の上限', () => {
     const opts = gramsOptions(L, { a: 100, b: 100, c: 100 }, 'd', false);
     expect(availableGrams(opts)).toEqual([]);
     expect(new Set(unavailable(opts).map(([, r]) => r))).toEqual(new Set(['maxTypes']));
@@ -62,13 +62,13 @@ describe('量の選択肢', () => {
     expect(availableGrams(opts)).toEqual([100, 150, 200, 250]);
   });
 
-  it('種類数と合計の両方の上限に当たるときの理由は、種類数の上限', () => {
+  it('シナリオ: 種類数と合計の両方の上限に当たるときは、理由は種類数の上限である: 種類数と合計の両方の上限に当たるときの理由は、種類数の上限', () => {
     const opts = gramsOptions(L, { a: 200, b: 150, c: 100 }, 'd', false);
     expect(availableGrams(opts)).toEqual([]);
     expect(new Set(unavailable(opts).map(([, r]) => r))).toEqual(new Set(['maxTypes']));
   });
 
-  it('選んでいる豆の量は、その豆の今の量を除いて判定する（A 300g、B 100g の合計 400g）', () => {
+  it('シナリオ: 選んでいる豆の量は、その豆の今の量を除いて判定して変えられる: 選んでいる豆の量は、その豆の今の量を除いて判定する（A 300g、B 100g の合計 400g）', () => {
     const sel = { a: 300, b: 100 };
     expect(availableGrams(gramsOptions(L, sel, 'a', false))).toEqual([100, 150, 200, 250, 300]);
     expect(availableGrams(gramsOptions(L, sel, 'b', false))).toEqual([100, 150]);
@@ -79,7 +79,7 @@ describe('量の選択肢', () => {
     expect(availableGrams(opts)).toEqual([100, 150, 200, 250]);
   });
 
-  it('売り切れの豆はどの量も選べず、理由は上限より先に売り切れ', () => {
+  it('シナリオ: 売り切れの豆は選べず、理由は上限より先に売り切れになる: 売り切れの豆はどの量も選べず、理由は上限より先に売り切れ', () => {
     const opts = gramsOptions(L, { b: 100, c: 100, d: 100 }, 'a', true);
     expect(availableGrams(opts)).toEqual([]);
     expect(new Set(unavailable(opts).map(([, r]) => r))).toEqual(new Set(['soldOut']));

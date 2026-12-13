@@ -13,7 +13,6 @@ import { designImpact, DEPLOY_SCENARIOS, designVerdicts } from './design-table';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const ROOT = resolve(import.meta.dirname, '..');
-const REPO = resolve(ROOT, '../..');
 const DUMMY_URL = 'https://script.google.com/macros/s/AKfyDUMMY0123456789_-abc/exec';
 
 describe('checkApiUrl', () => {

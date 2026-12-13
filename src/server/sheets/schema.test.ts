@@ -591,7 +591,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     });
   });
 
-  describe('シナリオ: _公開データ に、メニュー、バージョン、公開日時、公開中のサーバー用の設定を置く', () => {
+  describe('シナリオ: `_公開データ` に、メニュー、バージョン、公開日時、公開中のサーバー用の設定を置く', () => {
     it('4つのセルは重ならず、あふれた分は、メニューのセルの下に続ける', () => {
       const { menu, version, publishedAt, serverSettings, menuOverflowStart } =
         PUBLISHED_DATA_CELLS;
@@ -679,7 +679,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     });
   });
 
-  describe('シナリオ: _コード、_公開の履歴、_記録 は、タブがそろっているかの判定に含めない', () => {
+  describe('シナリオ: `_コード`、`_公開の履歴`、`_記録` は、タブがそろっているかの判定に含めない', () => {
     it('3つは対象に含めず、ほかのタブは対象に含める', () => {
       const out = ['_コード', '_公開の履歴', '_記録'];
       for (const t of TABS) expect(t.inSetupCheck, t.name).toBe(!out.includes(t.name));

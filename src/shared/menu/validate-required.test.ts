@@ -20,7 +20,7 @@ import type { MenuSheets, SheetRows } from './types';
 import { validateMenu } from './validate';
 
 describe('シナリオ: 必須の欄が空のとき、場所つきの誤りが返る', () => {
-  it('豆 5行目「ケニア」の項目の値に、段階評価の項目「焙煎度」の値がない', () => {
+  it('シナリオ: 公開時の誤りが、場所つきの文言で書かれている: 豆 5行目「ケニア」の項目の値に、段階評価の項目「焙煎度」の値がない', () => {
     const s = baseSheets();
     setValues(s, 5, { [ITEM.acid]: 3 });
     expect(validateMenu(s)).toStrictEqual([
