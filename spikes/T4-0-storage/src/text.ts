@@ -129,13 +129,18 @@ export function padCodeSource(source: string, length: number, seed = 'code'): st
 
 const ALNUM = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
+/** makeAsciiText が i 字目に使う字の集まり。先頭だけ英字に絞る（数や日付に読まれない）。 */
+export function asciiPool(i: number): string {
+  return i === 0 ? ALNUM.slice(0, 52) : ALNUM;
+}
+
 /** 英数字だけの、ちょうど length 字の文字列（1c の1行目と3行目）。先頭は英字（数に読まれない）。同じ字数なら同じ。 */
 export function makeAsciiText(length: number): string {
   if (!Number.isInteger(length) || length < 0) throw new RangeError('length は0以上の整数');
   const random = makeRandom('wide-ascii');
   let out = '';
   for (let i = 0; i < length; i++) {
-    const pool = i === 0 ? ALNUM.slice(0, 52) : ALNUM;
+    const pool = asciiPool(i);
     out += pool[Math.floor(random() * pool.length)]!;
   }
   return out;

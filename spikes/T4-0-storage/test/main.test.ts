@@ -193,18 +193,49 @@ describe('3a、3b 別の実行での読み直し', () => {
 
 describe('1c 5万字のセル', () => {
   const TAB3 = '_T4-0検証3';
-  it('1行目と2行目は 50,000 字ちょうどで書けて読み直せ、3行目（50,001 字）が書けないことが記録に出る', () => {
+  it('1行目と2行目は 50,000 字ちょうどで書けて読み直せ、3行目の書く処理の例外が根拠に出る', () => {
+    env.ensureTab(TAB3).failSetValuesAt = (row) => (row === 3 ? new RangeError('x') : null);
     main.t40SaveWide();
     const tab3 = env.tab(TAB3);
     expect((tab3.peek(1, 1) as string).length).toBe(50000);
-    expect((tab3.peek(2, 1) as string).length).toBe(50000);
+    const second = tab3.peek(2, 1) as string;
+    expect(second.length).toBe(50000);
+    expect(/[぀-ヿ一-鿿]/.test(second)).toBe(true);
+    expect(/[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(second)).toBe(true);
     expect(fact(env, 'wideWriteError', 'cell1')).toBe('');
     expect(fact(env, 'wideWriteError', 'cell2')).toBe('');
     expect(fact(env, 'wideMatched', 'cell1')).toBe(true);
     expect(fact(env, 'wideMatched', 'cell2')).toBe(true);
     expect(fact(env, 'wideChars', 'cell1')).toBe(50000);
-    expect(fact(env, 'wideWriteError', 'cell3')).not.toBe('');
+    expect(fact(env, 'wideChars', 'cell2')).toBe(50000);
+    expect(fact(env, 'wideWriteError', 'cell3')).toBe('RangeError');
     expect(hasFact(env, 'operationError')).toBe(false);
+  });
+  it('書き込み後の値が元と違えば、wideMatched は false、wideChars は読んだ字数で、まとめの V1c は一致しない', () => {
+    env.ensureTab(TAB3).tamper = (r, _c, v) => (r === 1 ? (v as string).slice(0, 49990) : v);
+    main.t40SaveWide();
+    expect(fact(env, 'wideMatched', 'cell1')).toBe(false);
+    expect(fact(env, 'wideChars', 'cell1')).toBe(49990);
+    expect(fact(env, 'wideMatched', 'cell2')).toBe(true);
+    main.t40RereadExpected();
+    main.t40Summary();
+    expect(summaryVerdicts(env).V1c).toBe('mismatch');
+  });
+  it('3a が時間で止まれば、1c の読み直しをせず stoppedAt（wide）を残す', () => {
+    saveAll();
+    const tab = env.tab(TAB1);
+    const original = tab.getRange.bind(tab);
+    let advanced = false;
+    tab.getRange = (...args) => {
+      if (!advanced) {
+        advanced = true;
+        clock.advance(300_000);
+      }
+      return original(...args);
+    };
+    main.t40RereadExpected();
+    expect(fact(env, 'stoppedAt', '3a', { name: 'wide' })).toBe('time');
+    expect(hasFact(env, 'wideRereadMatched')).toBe(false);
   });
   it('書く前に列の書式を書式なしテキストにする', () => {
     main.t40SaveWide();
@@ -227,13 +258,14 @@ describe('1c 5万字のセル', () => {
     expect(summaryVerdicts(env).V1c).toBe('unsettled');
   });
   it('1行目を書く処理が例外なら、まとめの V1c は書けない', () => {
-    env.ensureTab(TAB3).failSetValues = new RangeError('x');
+    env.ensureTab(TAB3).failSetValuesAt = (row) => (row === 1 ? new RangeError('x') : null);
     main.t40SaveWide();
     main.t40RereadExpected();
     main.t40Summary();
     expect(summaryVerdicts(env).V1c).toBe('cannot-write');
   });
-  it('まとめの V1c の根拠に、3行目の例外の種類が出る', () => {
+  it('まとめの V1c の根拠に、3行目の書く処理の例外の種類が出る', () => {
+    env.ensureTab(TAB3).failSetValuesAt = (row) => (row === 3 ? new RangeError('x') : null);
     main.t40SaveWide();
     main.t40RereadExpected();
     main.t40Summary();

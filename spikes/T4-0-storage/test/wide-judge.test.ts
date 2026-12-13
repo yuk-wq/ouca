@@ -53,6 +53,16 @@ describe('V1c 書けない', () => {
   });
 });
 
+describe('V1c 書けない（順）', () => {
+  it('1行目は書けず、2行目は書けたが 3a の読み直しの事実がなければ、「未確定」でなく「書けない」', () => {
+    const f = without(
+      [...base(), ...wide({ error: { cell1: E } })],
+      (x) => x.item === 'wideRereadMatched',
+    );
+    expect(v1c(f).verdict).toBe('cannot-write');
+  });
+});
+
 describe('V1c 一致しない', () => {
   it('同じ実行での読み直しで、1行目が元と違えば「一致しない」', () => {
     expect(v1c([...base(), ...wide({ matched: { cell1: false } })]).verdict).toBe('mismatch');
@@ -97,6 +107,16 @@ describe('V1c 未確定', () => {
     const f = [
       ...without([...base(), ...wide()], (x) => x.item === 'wideMatched' && x.target === 'cell1'),
       { item: 'wideMatched', target: 'cell1', value: 1 } as Fact,
+    ];
+    expect(v1c(f).verdict).toBe('unsettled');
+  });
+  it('書く処理の例外の種類の値が文字列でない（数）なら、ないものとして「未確定」', () => {
+    const f = [
+      ...without(
+        [...base(), ...wide()],
+        (x) => x.item === 'wideWriteError' && x.target === 'cell1',
+      ),
+      { item: 'wideWriteError', target: 'cell1', value: 1 } as Fact,
     ];
     expect(v1c(f).verdict).toBe('unsettled');
   });

@@ -1,6 +1,6 @@
 // 5万字のセルの本文を作る純粋関数のテスト（DESIGN.md §4 の 1c）。
 import { describe, expect, it } from 'vitest';
-import { makeAsciiText, makeMixedText } from '../src/text';
+import { asciiPool, makeAsciiText, makeMixedText } from '../src/text';
 
 const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
@@ -18,6 +18,11 @@ describe('makeAsciiText（1c の1行目と3行目）', () => {
   });
   it('先頭が = + - などの、シートが数式や数に読む文字で始まらない', () => {
     expect(/^[A-Za-z]/.test(makeAsciiText(50000))).toBe(true);
+  });
+  it('先頭の字の集まりは英字だけで、先頭以外は数字も含む（種の乱数に頼らず確かめる）', () => {
+    expect(/^[A-Za-z]+$/.test(asciiPool(0))).toBe(true);
+    expect(/^[A-Za-z0-9]+$/.test(asciiPool(1))).toBe(true);
+    expect(/[0-9]/.test(asciiPool(1))).toBe(true);
   });
 });
 

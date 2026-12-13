@@ -2,8 +2,8 @@
 // 偽の Cache は test/fakes.ts の makeFakeCache を元にする。
 //
 // 本物と違い得る点
-// - Sheet: 新しいタブの行数は 1000 行（本物の既定）。範囲が行数を超えれば例外にする。セルの字数が 50,000 を超える書き込みは例外にする（未確認。Drive の資料は Excel から変換するときの目安だけ。テストはこの例外に頼らない）。
-//   行数の例外は本物の動作を写したもの。字数の例外は上のとおり未確認で、例外の種類と文が本物と同じかも未確認
+// - Sheet: 新しいタブの行数は 1000 行（本物の既定）。範囲が行数を超えれば例外にする。セルの字数の上限は偽物に持たせない（本物が 50,000 字を超えて例外にするかは未確認。Drive の資料は Excel から変換するときの目安だけ）。
+//   行数の例外は本物の動作を写したもの。書く処理の例外が要るテストは failSetValues か failSetValuesAt で明示的に起こす
 // - Sheet: 書式が「書式なしテキスト」でないセルに数式や数値に見える文字列を書いても、偽物は文字列のまま保存する。
 //   本物は数式や数値に変えてしまう（これが V1b の確かめたいこと）。偽物でその壊れ方を再現するときは、tamper で書き込み後の値を差し替える
 // - Sheet: getNumberFormats の既定の値は 'General' とした。本物の自動の書式がどう返るかは未確認
@@ -31,7 +31,6 @@ export function installClock(start = Date.now()): Clock {
 /** __T40_CODE_SOURCE__ の偽物。本物は dist/bundle/ouca-bundle.json の Code（末尾が return <名前>;）。 */
 export const CODE_SOURCE = 'var t40Value = 1;\nreturn t40Value;';
 const SHEET_DEFAULT_ROWS = 1000;
-const CELL_MAX_CHARS = 50_000;
 
 export type FakeTab = {
   name: string;
@@ -53,6 +52,8 @@ export type FakeTab = {
   tamper: ((row: number, column: number, value: unknown) => unknown) | null;
   /** setValues を例外にする。 */
   failSetValues: Error | null;
+  /** setValues の書き込み先（開始の行と列）ごとに、例外にするものを返す（行ごとに例外を起こす）。 */
+  failSetValuesAt: ((row: number, column: number) => Error | null) | null;
 };
 
 type FakeRange = {
@@ -80,6 +81,7 @@ function makeTab(name: string): FakeTab {
     onSetValues: null,
     tamper: null,
     failSetValues: null,
+    failSetValuesAt: null,
     getMaxRows: () => maxRows,
     getLastRow: () => {
       let last = 0;
@@ -114,11 +116,8 @@ function makeTab(name: string): FakeTab {
         },
         setValues: (values) => {
           if (tab.failSetValues) throw tab.failSetValues;
-          for (const rowValues of values)
-            for (const v of rowValues)
-              if (typeof v === 'string' && v.length > CELL_MAX_CHARS) {
-                throw new Error('Your input contains more than the maximum of 50000 characters');
-              }
+          const failure = tab.failSetValuesAt?.(row, column);
+          if (failure) throw failure;
           tab.onSetValues?.(row, column, values);
           values.forEach((rowValues, i) =>
             rowValues.forEach((v, j) => {
