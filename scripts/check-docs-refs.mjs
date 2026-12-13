@@ -654,3 +654,53 @@ export function checkTermCopies(text, glossaryText) {
   }
   return out;
 }
+
+// ---------- 表のセルの数 ----------
+
+const SEPARATOR_CELL = /^:?-+:?$/;
+
+export function checkTableCells(text) {
+  const out = [];
+  const lines = linesOutsideFences(text);
+  const isRow = (l) => l !== null && l.trim().startsWith('|');
+  let head = null; // 今の表の見出しのセルの数
+  lines.forEach((line, i) => {
+    if (!isRow(line)) {
+      head = null;
+      return;
+    }
+    const cells = splitCells(line);
+    if (head === null) {
+      const next = lines[i + 1];
+      if (isRow(next) && splitCells(next).every((c) => SEPARATOR_CELL.test(c))) head = cells.length;
+      return;
+    }
+    if (cells.every((c) => SEPARATOR_CELL.test(c))) return;
+    if (cells.length !== head) {
+      out.push({
+        line: i + 1,
+        rule: 'table-cells',
+        message: `表の行のセルが ${cells.length} 個で、見出しの ${head} 個と違う。GitHub では行が崩れる（コードの囲みの中の縦線も区切りに数える。セルの中の縦線は \\| と書く）`,
+      });
+    }
+  });
+  return out;
+}
+
+// ---------- 文書の決定の日付の印 ----------
+
+export function checkDecisionDates(text) {
+  const out = [];
+  eachLine(text, (line, no) => {
+    const plain = line.replace(/`[^`]*`/g, (s) => ' '.repeat(s.length));
+    if (/(?<![\w-])20\d\d-\d\d-\d\d(?![\d-])/.test(plain)) {
+      out.push({
+        line: no,
+        rule: 'decision-date',
+        message:
+          '文書に決定の日付を書かない。決めた経緯は Issue と git の履歴に置き、文書は今の設計と理由だけにする',
+      });
+    }
+  });
+  return out;
+}

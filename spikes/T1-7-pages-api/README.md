@@ -10,7 +10,7 @@ Issue #88。設計は `DESIGN.md`。
 - Cloudflare の準備が済んでいる（Pages のプロジェクト `ouca-coffee`、本番のブランチは `main`、リポジトリの secrets の `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`）
 1. `npm run push:spike -- T1-7-pages-api` を実行する
 2. スプレッドシートを開き直し、メニュー「T1-7 検証」の「準備」を押して承認する
-3. Apps Script の「デプロイ」から Web アプリのデプロイを作る（実行ユーザーは「自分」、アクセスできるユーザーは「全員」）。既存のデプロイがあれば、新しいバージョンにする。`/exec` で終わる URL を控える
+3. Apps Script の「デプロイ」から Web アプリのデプロイを作る（「次のユーザーとして実行」は「自分」、「アクセスできるユーザー」は「全員」）。既存のデプロイがあれば、新しいバージョンにする。`/exec` で終わる URL を控える
 4. `gh variable set T17_API_URL --repo yuk-wq/ouca` を実行し、問われたら URL を貼る。URL をチャットや Issue に貼らない
 5. メインのセッションに「済んだ」と伝える。ワークフローの実行と、PC の Chrome での確認は、メインのセッションが行う
 

@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkRetired } from './check-retired.mjs';
 import {
   SOURCES_PATH,
   SPIKES_PATH,
@@ -12,6 +13,8 @@ import {
   checkDuplicates,
   checkMissingPaths,
   checkSourceByName,
+  checkTableCells,
+  checkDecisionDates,
   checkUnsourcedLimits,
   checkLinks,
   checkSourceUrls,
@@ -130,6 +133,24 @@ function listMd(dir, recursive) {
   });
 }
 
+// 一部の規則を外す文書と、外す規則と理由（scripts/doc-exclusions.json）
+const EXCLUDED = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./doc-exclusions.json', import.meta.url)), 'utf8'),
+);
+
+// 技術検証の設計と手順（spikes の直下のフォルダの DESIGN.md と README.md）
+function spikeDocs(root) {
+  const dir = join(root, 'spikes');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .sort()
+    .flatMap((name) =>
+      statSync(join(dir, name)).isDirectory()
+        ? ['DESIGN.md', 'README.md'].map((f) => join(dir, name, f))
+        : [],
+    );
+}
+
 export function collectTargets(root) {
   const toBe = join(root, 'docs/to-be');
   const named = [
@@ -149,6 +170,7 @@ export function collectTargets(root) {
     ...listMd(join(root, '.claude/agents'), false),
     ...listMd(join(root, '.github/ISSUE_TEMPLATE'), false),
     join(root, '.github/pull_request_template.md'),
+    ...spikeDocs(root),
   ];
   return files.filter((f) => existsSync(f));
 }
@@ -218,17 +240,31 @@ function checkRefs(text, ctx, { selfRefs, urls = true }) {
 
 const rel = (root, f) => relative(root, f).split('\\').join('/');
 
-export function checkRoot(root, rules) {
+// 決定の日付の印を書かない文書（docs/to-be/ と spec の下。資料の取得日を書く sources.md は除く。
+// 検証の記録の spikes.md は、そもそも collectTargets の対象に入らない）
+const DATE_EXEMPT = ['docs/to-be/sources.md'];
+const datedDoc = (path) => path.startsWith('docs/to-be/') && !DATE_EXEMPT.includes(path);
+
+export function checkRoot(root, rules, retired = []) {
   const ctx = refContext(root);
   const byName = (file) => /^docs\/to-be\/(design\.md|spec\/)/.test(rel(root, file));
+  // 検証の文書の「§」は設計書や仕様を指すので、この文書の見出しとは照らさない
+  const inSpikes = (file) => rel(root, file).startsWith('spikes/');
   const perFile = collectTargets(root).flatMap((file) => {
     const text = readFileSync(file, 'utf8');
     const isSources = rel(root, file) === SOURCES_PATH;
+    const skipped = EXCLUDED.filter((e) => join(root, e.file) === file).flatMap((e) => e.rules);
     return [
       ...checkText(text, { kind: 'joutai', rules, ...optionsFor(file) }),
-      ...checkRefs(text, ctx, { selfRefs: true, urls: !isSources }),
+      ...checkRefs(text, ctx, { selfRefs: !inSpikes(file), urls: !isSources }),
       ...(byName(file) ? [...checkSourceByName(text), ...checkUnsourcedLimits(text)] : []),
-    ].map((v) => ({ file: rel(root, file), ...v }));
+      ...(inSpikes(file) ? checkSourceByName(text) : []),
+      ...checkTableCells(text),
+      ...(datedDoc(rel(root, file)) ? checkDecisionDates(text) : []),
+      ...checkRetired(text, retired, { file: rel(root, file) }),
+    ]
+      .filter((v) => !skipped.includes(v.rule))
+      .map((v) => ({ file: rel(root, file), ...v }));
   });
   const glossaryPath = 'docs/to-be/glossary.md';
   const glossaryText = readOrNull(join(root, glossaryPath));
@@ -264,41 +300,83 @@ export function checkRoot(root, rules) {
 }
 
 // Issue の本文など、標準入力の文章を確認する（写しと § だけの参照は調べない）
-export function checkStdin(text, root, rules, label = '(標準入力)') {
+// options.retired は使わなくなった言い回しの一覧、options.origin は { issue, comment }（Issue の本文かコメントか）
+export function checkStdin(text, root, rules, label = '(標準入力)', options = {}) {
+  const { retired = [], origin = {} } = options;
   return [
     ...checkText(text, { kind: 'joutai', rules }),
     ...checkRefs(text, refContext(root), { selfRefs: false }),
+    ...checkRetired(text, retired, origin),
   ].map((v) => ({ file: label, ...v }));
 }
 
-// 引数の Issue の番号を読む。数（1 以上の整数）でないものがあれば error に理由を入れる
-export function parseIssueNumbers(args) {
+// 引数を読む。Issue の番号（1 以上の整数）と --comments。読めないものがあれば error に理由を入れる
+export function parseIssueArgs(args) {
   const numbers = [];
+  let comments = false;
   for (const a of args) {
+    if (a === '--comments') {
+      comments = true;
+      continue;
+    }
     if (!/^[1-9]\d*$/.test(a)) {
-      return { numbers: [], error: `Issue の番号は数で書く: 「${a === '' ? '（空）' : a}」` };
+      return {
+        numbers: [],
+        comments,
+        error: `Issue の番号は数で書く: 「${a === '' ? '（空）' : a}」`,
+      };
     }
     if (!numbers.includes(+a)) numbers.push(+a);
   }
-  return { numbers, error: null };
+  return { numbers, comments, error: null };
+}
+
+// Issue の本文とコメントを同じ規則で確認する。コメントは「(Issue #N コメント M)」のラベルで分ける
+export function checkIssueTexts({ number, body, comments }, root, rules, { retired = [] } = {}) {
+  return [
+    ...checkStdin(body, root, rules, `(Issue #${number})`, {
+      retired,
+      origin: { issue: number, comment: false },
+    }),
+    ...comments.flatMap((c, i) =>
+      checkStdin(c, root, rules, `(Issue #${number} コメント ${i + 1})`, {
+        retired,
+        origin: { issue: number, comment: true },
+      }),
+    ),
+  ];
+}
+
+function gh(args) {
+  return new Promise((done, fail) => {
+    execFile('gh', args, { maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) =>
+      err ? fail(new Error((stderr || err.message).trim().split('\n')[0])) : done(stdout),
+    );
+  });
 }
 
 function fetchIssue(number) {
-  return new Promise((done, fail) => {
-    execFile(
-      'gh',
-      ['api', `repos/yuk-wq/ouca/issues/${number}`, '--jq', '"# "+.title+"\\n\\n"+.body'],
-      { maxBuffer: 16 * 1024 * 1024 },
-      (err, stdout, stderr) =>
-        err ? fail(new Error((stderr || err.message).trim().split('\n')[0])) : done(stdout),
-    );
-  });
+  return gh(['api', `repos/yuk-wq/ouca/issues/${number}`, '--jq', '"# "+.title+"\\n\\n"+.body']);
+}
+
+async function fetchComments(number) {
+  const out = await gh([
+    'api',
+    '--paginate',
+    `repos/yuk-wq/ouca/issues/${number}/comments`,
+    '--jq',
+    '.[] | .body | @json',
+  ]);
+  return out
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .map((l) => JSON.parse(l));
 }
 
 const USAGE = [
   '使い方',
   '  文書の確認: npm run check:docs（--root <フォルダ> で対象のフォルダを変える）',
-  '  Issue の本文の確認: npm run check:issue -- <番号>...（gh api で本文を取る）',
+  '  Issue の本文の確認: npm run check:issue -- <番号>... [--comments]（gh api で本文を取る。--comments でコメントも見る）',
   '  標準入力の文章の確認: <文章を出すコマンド> | npm run check:issue',
 ].join('\n');
 
@@ -312,12 +390,16 @@ async function main() {
   }
   const i = args.indexOf('--root');
   const rest = args.filter((a, k) => a !== '--stdin' && a !== '--root' && args[k - 1] !== '--root');
-  const unknown = args.includes('--stdin') ? rest.filter((a) => a.startsWith('--')) : rest;
+  const unknown = args.includes('--stdin')
+    ? rest.filter((a) => a.startsWith('--') && a !== '--comments')
+    : rest;
   if (unknown.length > 0) {
     console.error(`知らない引数: ${unknown.join(' ')}\n${USAGE}`);
     process.exit(2);
   }
-  const issues = args.includes('--stdin') ? parseIssueNumbers(rest) : { numbers: [], error: null };
+  const issues = args.includes('--stdin')
+    ? parseIssueArgs(rest)
+    : { numbers: [], comments: false, error: null };
   if (issues.error) {
     console.error(`${issues.error}\n${USAGE}`);
     process.exit(2);
@@ -328,24 +410,27 @@ async function main() {
     process.exit(2);
   }
   const rules = JSON.parse(readFileSync(join(here, 'doc-rules.json'), 'utf8'));
+  const retired = JSON.parse(readFileSync(join(here, 'retired-phrases.json'), 'utf8'));
   const root = resolve(i >= 0 ? args[i + 1] : join(here, '..'));
   let violations;
   if (issues.numbers.length > 0) {
     violations = [];
     for (const n of issues.numbers) {
       let body;
+      let comments = [];
       try {
         body = await fetchIssue(n);
+        if (issues.comments) comments = await fetchComments(n);
       } catch (e) {
         console.error(`Issue #${n} を取得できない（${e.message}）`);
         process.exit(2);
       }
-      violations.push(...checkStdin(body, root, rules, `(Issue #${n})`));
+      violations.push(...checkIssueTexts({ number: n, body, comments }, root, rules, { retired }));
     }
   } else if (args.includes('--stdin')) {
-    violations = checkStdin(readFileSync(0, 'utf8'), root, rules);
+    violations = checkStdin(readFileSync(0, 'utf8'), root, rules, undefined, { retired });
   } else {
-    violations = checkRoot(root, rules);
+    violations = checkRoot(root, rules, retired);
   }
   for (const v of violations) {
     console.log(

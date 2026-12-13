@@ -58,6 +58,7 @@ describe('用語集の「使わない語」の表と一覧', () => {
     'まとめた確認の回',
     '使用中の保存場所',
     '稼働している保存場所',
+    '版',
   ]);
   const words = new Set((rules as { word: string }[]).map((r) => r.word));
 
@@ -317,7 +318,12 @@ describe('対象の集め方', () => {
       writeFileSync(join(root, f), '');
     }
     const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
-    expect(files.sort()).toEqual(['README.md', 'docs/to-be/design.md', 'docs/to-be/spec/a.md']);
+    expect(files.sort()).toEqual([
+      'README.md',
+      'docs/to-be/design.md',
+      'docs/to-be/spec/a.md',
+      'spikes/x/README.md',
+    ]);
   });
   it('リポジトリ直下の AGENTS.md を対象に含む', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
