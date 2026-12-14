@@ -1,0 +1,37 @@
+[
+  {
+    "file": "spikes/T1-1-loader/README.md",
+    "reason": "完了した技術検証の記録。書き分けと用語の規則を決める前に書かれ、当時のコードや画面の名前を写しているので、使わない語（word）の規則だけを外す。結果は docs/to-be/spikes.md に引いてある",
+    "rules": ["word"]
+  },
+  {
+    "file": "spikes/T1-1-self-update/README.md",
+    "reason": "完了した技術検証の記録。書き分けと用語の規則を決める前に書かれ、当時のコードや画面の名前を写しているので、使わない語（word）の規則だけを外す。結果は docs/to-be/spikes.md に引いてある",
+    "rules": ["word"]
+  },
+  {
+    "file": "spikes/T1-2-template/README.md",
+    "reason": "完了した技術検証の記録。書き分けと用語の規則を決める前に書かれ、当時のコードや画面の名前を写しているので、使わない語（word）の規則だけを外す。結果は docs/to-be/spikes.md に引いてある",
+    "rules": ["word"]
+  },
+  {
+    "file": "spikes/T1-3-sheet-features/DESIGN.md",
+    "reason": "完了した技術検証の記録。書き分けと用語の規則を決める前に書かれ、当時のコードや画面の名前を写しているので、使わない語（word）の規則だけを外す。結果は docs/to-be/spikes.md に引いてある",
+    "rules": ["word"]
+  },
+  {
+    "file": "spikes/T1-3-sheet-features/README.md",
+    "reason": "完了した技術検証の記録。書き分けと用語の規則を決める前に書かれ、当時のコードや画面の名前を写しているので、使わない語（word）の規則だけを外す。結果は docs/to-be/spikes.md に引いてある",
+    "rules": ["word"]
+  },
+  {
+    "file": "spikes/T1-4-webapp/DESIGN.md",
+    "reason": "完了した技術検証の記録。書き分けと用語の規則を決める前に書かれ、当時のコードや画面の名前を写しているので、使わない語（word）の規則だけを外す。結果は docs/to-be/spikes.md に引いてある",
+    "rules": ["word"]
+  },
+  {
+    "file": "spikes/T1-4-webapp/README.md",
+    "reason": "完了した技術検証の記録。書き分けと用語の規則を決める前に書かれ、当時のコードや画面の名前を写しているので、使わない語（word）の規則だけを外す。結果は docs/to-be/spikes.md に引いてある",
+    "rules": ["word"]
+  }
+]

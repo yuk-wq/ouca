@@ -1,0 +1,68 @@
+[
+  {
+    "pattern": "前回のメニューを先に出|先に出す処理|端末に保存した前回のメニュー",
+    "issue": 128,
+    "note": "メニューは毎回新しく取得し、前回のメニューを先に出す形はやめた",
+    "allow": {
+      "files": ["spikes/"],
+      "sections": [
+        {
+          "file": "docs/to-be/design.md",
+          "heading": "4.1"
+        },
+        {
+          "file": "docs/to-be/design.md",
+          "heading": "4.2"
+        }
+      ],
+      "issues": [128, 33, 130],
+      "comments": [70, 130]
+    }
+  },
+  {
+    "pattern": "初期のコード|同梱の初期|ローダーに(?:初期の|同梱の)?(?:コード|バンドル)を(?:埋め|同梱)(?!(?:込ま|込み)?(?:ない|ず|なかった|ません))",
+    "issue": 70,
+    "note": "ローダーはバンドルを持たず、最初のバンドルは `_コード` タブに置く",
+    "allow": {
+      "files": ["spikes/"],
+      "issues": [70, 130],
+      "comments": [70, 130],
+      "sections": [
+        {
+          "file": "docs/to-be/spec/loader.md",
+          "heading": "12"
+        }
+      ]
+    }
+  },
+  {
+    "pattern": "usingInitialCode",
+    "issue": 70,
+    "note": "初期のコードをやめたので、この欄はない",
+    "allow": {
+      "files": ["spikes/"],
+      "issues": [70, 130],
+      "comments": [70, 130]
+    }
+  },
+  {
+    "pattern": "pad-index-kb",
+    "issue": 70,
+    "note": "ローダーの大きさを測る引数は `--pad-loader-kb` に変わった",
+    "allow": {
+      "files": ["spikes/"],
+      "issues": [70, 130],
+      "comments": [70, 130]
+    }
+  },
+  {
+    "pattern": "initial-code",
+    "issue": 70,
+    "note": "`check:post` の場面の名前「initial-code」は使わない",
+    "allow": {
+      "files": ["spikes/"],
+      "issues": [70, 130],
+      "comments": [70, 130]
+    }
+  }
+]
