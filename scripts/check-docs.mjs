@@ -2,7 +2,7 @@
 // checkText は純粋関数。ファイルを読んで結果を出す部分は、その下に分けてある。
 import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkRetired } from './check-retired.mjs';
 import {
@@ -185,6 +185,24 @@ function readOrNull(file) {
   return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') : null;
 }
 
+// 根からの相対パスを、大文字と小文字を区別して探す（macOS のように区別しないファイルシステムでも、
+// Linux と同じ結果にする）。名前は、フォルダの中の一覧にある名前と一致するものだけを辿る。
+// 見つかれば絶対パス、なければ null
+function findExactCase(root, relPath) {
+  let path = root;
+  for (const seg of relPath.split('/').filter((x) => x !== '' && x !== '.')) {
+    if (seg === '..' || !existsSync(path) || !statSync(path).isDirectory()) return null;
+    if (!readdirSync(path).includes(seg)) return null;
+    path = join(path, seg);
+  }
+  return existsSync(path) ? path : null;
+}
+
+function readExactCase(root, relPath) {
+  const path = findExactCase(root, relPath);
+  return path === null ? null : readOrNull(path);
+}
+
 // 根拠の一覧、spikes.md、参照先の文書を、リポジトリの根から読む
 function refContext(root) {
   const sourcesText = readOrNull(join(root, SOURCES_PATH));
@@ -195,9 +213,10 @@ function refContext(root) {
       spikes: parseSpikes(spikesText ?? ''),
       sourceIds: sourceIds(sourcesText),
     },
-    resolve: (path) => {
-      for (const base of ['', 'docs/to-be', 'docs/to-be/spec']) {
-        const text = readOrNull(join(root, base, path));
+    // fromDir は、参照元の文書があるフォルダ（根からの相対）。パスのない名前は、まずそこで探す
+    resolve: (path, fromDir = '') => {
+      for (const base of [fromDir, '', 'docs/to-be', 'docs/to-be/spec']) {
+        const text = readExactCase(root, `${base}/${path}`);
         if (text !== null) return text;
       }
       return null;
@@ -230,11 +249,11 @@ function termTargets(root) {
 
 // 根拠と参照の規則。selfRefs は、パスの付かない § を調べるか（標準入力では調べない）。
 // urls は、公式の資料の URL を直接書いていないか（sources.md では調べない）
-function checkRefs(text, ctx, { selfRefs, urls = true }) {
+function checkRefs(text, ctx, { selfRefs, urls = true, fromDir = '' }) {
   return [
     ...checkCitations(text, ctx.cite),
     ...(urls ? checkSourceUrls(text) : []),
-    ...checkLinks(text, { resolve: ctx.resolve, self: selfRefs ? text : null }),
+    ...checkLinks(text, { resolve: (p) => ctx.resolve(p, fromDir), self: selfRefs ? text : null }),
   ];
 }
 
@@ -256,7 +275,11 @@ export function checkRoot(root, rules, retired = []) {
     const skipped = EXCLUDED.filter((e) => join(root, e.file) === file).flatMap((e) => e.rules);
     return [
       ...checkText(text, { kind: 'joutai', rules, ...optionsFor(file) }),
-      ...checkRefs(text, ctx, { selfRefs: !inSpikes(file), urls: !isSources }),
+      ...checkRefs(text, ctx, {
+        selfRefs: !inSpikes(file),
+        urls: !isSources,
+        fromDir: dirname(rel(root, file)),
+      }),
       ...(byName(file) ? [...checkSourceByName(text), ...checkUnsourcedLimits(text)] : []),
       ...(inSpikes(file) ? checkSourceByName(text) : []),
       ...checkTableCells(text),
@@ -286,7 +309,7 @@ export function checkRoot(root, rules, retired = []) {
   const dups = checkDuplicates(
     harness.map((f) => ({ file: rel(root, f), text: readFileSync(f, 'utf8') })),
   );
-  const exists = (p) => existsSync(join(root, p));
+  const exists = (p) => findExactCase(root, p) !== null;
   const perHarness = harness.flatMap((file) => {
     const text = readFileSync(file, 'utf8');
     // 作業計画の §2 以降には、これから作るファイルの名前が予定として出る

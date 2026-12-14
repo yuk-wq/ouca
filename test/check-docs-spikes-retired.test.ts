@@ -462,3 +462,70 @@ describe('「ローダーにバンドルを埋める」の類の否定', () => {
     }
   });
 });
+
+describe('パスのない文書名の参照先（大文字と小文字を区別する）', () => {
+  const ref = '`DESIGN.md` §1 を見る\n';
+  it('spikes の文書の「DESIGN.md」は、同じフォルダの DESIGN.md を指す', () => {
+    expect(run({ 'spikes/x/README.md': ref, 'spikes/x/DESIGN.md': '## 1. 設計\n' })).toEqual([]);
+  });
+  it('同じフォルダの DESIGN.md に、その § の見出しがなければ違反にする', () => {
+    const v = run({
+      'spikes/x/README.md': '`DESIGN.md` §9\n',
+      'spikes/x/DESIGN.md': '## 1. a\n',
+    });
+    expect(v.map((x) => x.rule)).toEqual(['broken-ref']);
+  });
+  it('同じフォルダにないときは違反にする（別のフォルダの DESIGN.md は指さない）', () => {
+    const v = run({ 'spikes/x/README.md': ref, 'spikes/y/DESIGN.md': '## 1. 設計\n' });
+    expect(v.map((x) => [x.file, x.rule])).toEqual([['spikes/x/README.md', 'broken-ref']]);
+  });
+  it('大文字と小文字が違う docs/to-be/design.md には当たらない', () => {
+    const v = run({ 'spikes/x/README.md': ref, 'docs/to-be/design.md': '## 1. 設計\n' });
+    expect(v.map((x) => [x.file, x.rule])).toEqual([['spikes/x/README.md', 'broken-ref']]);
+  });
+  it('パスの途中にファイルがある参照は、点検を止めずに違反にする', () => {
+    const v = run({
+      'spikes/x/README.md': '`spikes/x/DESIGN.md/a.md` §1\n',
+      'spikes/x/DESIGN.md': '## 1. 設計\n',
+    });
+    expect(v.map((x) => [x.file, x.rule])).toEqual([['spikes/x/README.md', 'broken-ref']]);
+  });
+  it('パス付きの参照も、大文字と小文字が違えば見つけない', () => {
+    const v = run({
+      'spikes/x/README.md': '`docs/to-be/DESIGN.md` §1\n',
+      'docs/to-be/design.md': '## 1. 設計\n',
+    });
+    expect(v.map((x) => x.rule)).toEqual(['broken-ref']);
+  });
+  it('docs/to-be の文書の、パスのない名前（spikes.md、design.md）は今までどおり見つかる', () => {
+    const v = run({
+      'docs/to-be/spec/a.md': '`design.md` §1 と `spikes.md` §1\n',
+      'docs/to-be/design.md': '## 1. 設計\n',
+      'docs/to-be/spikes.md': '## 1. 記録\n',
+    });
+    expect(v).toEqual([]);
+  });
+});
+
+describe('作業の決まりの文書に書いたパスの存在は、大文字と小文字を区別して確認する', () => {
+  const files = {
+    'scripts/check-docs.mjs': '',
+    'docs/to-be/spec/loader.md': '',
+  };
+  const paths = (text: string) =>
+    run({ ...files, 'CLAUDE.md': `${text}\n` }).filter((v) => v.rule === 'missing-path');
+  it('正しい名前のパスは違反にしない', () => {
+    expect(paths('`scripts/check-docs.mjs` と `docs/to-be/spec/loader.md`')).toEqual([]);
+  });
+  it('ファイル名の大文字と小文字が違うパスは違反にする', () => {
+    expect(paths('`scripts/Check-Docs.mjs`')).toHaveLength(1);
+  });
+  it('フォルダ名の大文字と小文字が違うパスも違反にする', () => {
+    expect(paths('`docs/To-be/spec/loader.md`')).toHaveLength(1);
+    expect(paths('`docs/to-be/Spec/loader.md`')).toHaveLength(1);
+  });
+  it('パターンの手前のフォルダも、大文字と小文字を区別する', () => {
+    expect(paths('`docs/to-be/spec/*.md`')).toEqual([]);
+    expect(paths('`docs/to-be/Spec/*.md`')).toHaveLength(1);
+  });
+});
