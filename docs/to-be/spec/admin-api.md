@@ -227,7 +227,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `reorderRows` | 豆、カテゴリ、受け取り方法、項目、区分け、絞り込み、並べ替えの並び替え。1つのタブの全行を、1回で並び替える | `tab`、`before`（読んだときの並びの行の ID と更新番号の組すべて）、`after`（新しい並びの行の ID） | 新しい並び `order` | `CONFLICT`（今の並びか更新番号が一致しない。`currentRevisions` の鍵は行の ID）、`BUSY`、`BAD_REQUEST`（`after` が `before` の行の ID と同じ集合でない） |
+| `reorderRows` | 豆、カテゴリ、受け取り方法、注文時の選択肢、アイコン、項目、区分け、絞り込み、並べ替えの並び替え。1つのタブの全行を、1回で並び替える | `tab`、`before`（読んだときの並びの行の ID と更新番号の組すべて）、`after`（新しい並びの行の ID） | 新しい並び `order` | `CONFLICT`（今の並びか更新番号が一致しない。`currentRevisions` の鍵は行の ID）、`BUSY`、`BAD_REQUEST`（`after` が `before` の行の ID と同じ集合でない） |
 
 - 並び替えは更新番号を上げない
 - 選択肢の列の並びは項目の並び替えとは別に、`saveOptions` で候補ごと保存する
