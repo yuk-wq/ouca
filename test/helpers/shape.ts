@@ -8,6 +8,7 @@
 //   双方向で一致することを型で確認する（足りなくても、余っても、型チェックで落ちる）
 // 値の型（文字、数、真偽、範囲）は手で書いた確認で、型から自動では作らない。
 import type {
+  AddedIconRow,
   Catalog,
   FilterTarget,
   OrderStatus,
@@ -18,9 +19,11 @@ import type {
   CatalogSettings,
   CatalogSort,
   CategoryRow,
+  DeliveryRow,
   ItemRow,
   ChoiceItem,
   FlagItem,
+  OrderChoiceRow,
   ProductRow,
   PublishHistoryEntry,
   ScaleItem,
@@ -206,7 +209,21 @@ export const catalog: Check = obj<Catalog>({
       description: str,
     }),
   ),
-  deliveries: arrayOf(obj<CatalogDelivery>({ name: str, fee: int, description: str })),
+  deliveries: arrayOf(
+    obj<CatalogDelivery>({
+      name: str,
+      fee: int,
+      freeShippingFrom: nullable(int),
+      description: str,
+    }),
+  ),
+  orderChoices: arrayOf(
+    obj<Catalog['orderChoices'][number]>({
+      name: str,
+      values: arrayOf(obj<{ value: string; fee: number }>({ value: str, fee: int })),
+    }),
+  ),
+  addedIcons: recordOf(str),
   items: arrayOf(item),
   filters: arrayOf(obj<CatalogFilter>({ label: str, target: filterTarget })),
   sorts: arrayOf(
@@ -300,6 +317,58 @@ export const rowsMock: Check = (v, p) => {
   return obj<RowsMock>({
     categories: arrayOf(categoryRow),
     items: arrayOf(itemRow),
+    products: arrayOf(productRow),
+    catalog,
+  })(v, p);
+};
+
+// ---------------------------------------------------------------------------
+// 注文時の選択肢、送料無料の条件、足したアイコンのモック（T3-5。#110）
+// ---------------------------------------------------------------------------
+
+export const orderChoiceRow: Check = obj<OrderChoiceRow>({
+  id: (v, p) => (v === '' ? [] : pattern(/^o[0-9a-z]{8}$/)(v, p)),
+  name: str,
+  value: str,
+  fee: nullable(int),
+  enabled: bool,
+  ...rowCommon,
+});
+
+export const addedIconRow: Check = obj<AddedIconRow>({
+  id: (v, p) => (v === '' ? [] : pattern(/^a[0-9a-z]{8}$/)(v, p)),
+  name: str,
+  image: str,
+  ...rowCommon,
+});
+
+export const deliveryRow: Check = obj<DeliveryRow>({
+  id: (v, p) => (v === '' ? [] : pattern(ROW_ID)(v, p)),
+  name: str,
+  fee: nullable(int),
+  freeShippingFrom: nullable(int),
+  description: str,
+  enabled: bool,
+  ...rowCommon,
+});
+
+/** mock/variants/order-options.json の形。行と、そこから作った Catalog の組。 */
+export type OrderOptionsMock = {
+  orderChoiceRows: OrderChoiceRow[];
+  addedIconRows: AddedIconRow[];
+  deliveryRows: DeliveryRow[];
+  categories: CategoryRow[];
+  products: ProductRow[];
+  catalog: Catalog;
+};
+
+export const orderOptionsMock: Check = (v, p) => {
+  if (!isObj(v)) return [`${p}: オブジェクトでない`];
+  return obj<OrderOptionsMock>({
+    orderChoiceRows: arrayOf(orderChoiceRow),
+    addedIconRows: arrayOf(addedIconRow),
+    deliveryRows: arrayOf(deliveryRow),
+    categories: arrayOf(categoryRow),
     products: arrayOf(productRow),
     catalog,
   })(v, p);

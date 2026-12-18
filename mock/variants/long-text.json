@@ -51,11 +51,13 @@
     {
       "name": "手渡し",
       "fee": 0,
+      "freeShippingFrom": null,
       "description": ""
     },
     {
       "name": "郵送",
       "fee": 300,
+      "freeShippingFrom": null,
       "description": "住所はLINEで伺います。住所はLINEで伺います。住所はLINEで伺います。住所はLINEで伺います。住所はLINEで伺います。住所はLINEで伺います。住所"
     }
   ],
@@ -365,5 +367,7 @@
         "味わい": ["チョコ・ナッツの風味とても長い候補の名前"]
       }
     }
-  ]
+  ],
+  "orderChoices": [],
+  "addedIcons": {}
 }

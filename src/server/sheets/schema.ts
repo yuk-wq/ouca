@@ -22,6 +22,8 @@ export type TabName =
   | '設定'
   | 'カテゴリ'
   | '受け取り方法'
+  | '注文時の選択肢'
+  | 'アイコン'
   | '項目'
   | '選択肢'
   | '区分け'
@@ -46,6 +48,8 @@ export const MENU_TABS = {
   settings: '設定',
   categories: 'カテゴリ',
   deliveries: '受け取り方法',
+  orderChoices: '注文時の選択肢',
+  addedIcons: 'アイコン',
   items: '項目',
   options: '選択肢',
   bands: '区分け',
@@ -63,6 +67,8 @@ export const VALIDATED_TABS = [
   MENU_TABS.settings,
   MENU_TABS.categories,
   MENU_TABS.deliveries,
+  MENU_TABS.orderChoices,
+  MENU_TABS.addedIcons,
   MENU_TABS.items,
   MENU_TABS.options,
   MENU_TABS.bands,
@@ -154,13 +160,23 @@ export const CONDITIONAL_FORMAT_COLORS: {
 // ---------------------------------------------------------------------------
 
 export type IdTab =
-  '豆' | 'カテゴリ' | '受け取り方法' | '項目' | '区分け' | '絞り込み' | '並べ替え';
+  | '豆'
+  | 'カテゴリ'
+  | '受け取り方法'
+  | '注文時の選択肢'
+  | 'アイコン'
+  | '項目'
+  | '区分け'
+  | '絞り込み'
+  | '並べ替え';
 
 /** ID の先頭の英字（1文字）。 */
 export const ID_PREFIXES: Record<IdTab, string> = {
   豆: 'b',
   カテゴリ: 'c',
   受け取り方法: 'd',
+  注文時の選択肢: 'o',
+  アイコン: 'a',
   項目: 'i',
   区分け: 'r',
   絞り込み: 'f',
@@ -220,7 +236,8 @@ export const LISTS: ListDef[] = [
     builtins: [],
     sources: [{ tab: 'カテゴリ', header: '名前', where: { header: '取扱終了', equals: false } }],
   },
-  { name: 'icons', column: 'B', builtins: [], sources: [] },
+  /** アイコンセットの名前は公開のときに書く（T7-3）。足したアイコンの名前は、アイコンタブの名前の列から集める。 */
+  { name: 'icons', column: 'B', builtins: [], sources: [{ tab: 'アイコン', header: '名前' }] },
   /** 項目タブのうち、種類が段階評価の項目名。区分けの項目と、並べ替えの対象に使う。 */
   { name: 'scaleItems', column: 'C', builtins: [], sources: [SCALE_ITEM_SOURCE] },
   /** 組み込みの候補（カテゴリ、デカフェ、お気に入り）に、すべての項目名と、段階評価の項目のグループの名前を足したもの。 */
@@ -433,8 +450,14 @@ export const INITIAL_ROWS: InitialRows = {
     },
   ],
   deliveries: [
-    { name: '手渡し', fee: 0, description: '', enabled: true },
-    { name: '郵送', fee: 300, description: '住所はLINEで伺います', enabled: true },
+    { name: '手渡し', fee: 0, freeShippingFrom: null, description: '', enabled: true },
+    {
+      name: '郵送',
+      fee: 300,
+      freeShippingFrom: null,
+      description: '住所はLINEで伺います',
+      enabled: true,
+    },
   ],
   items: [
     scaleSeed('焙煎度', 7, '浅', '深', 'ドット', '', true),
@@ -783,8 +806,29 @@ export const TABS: TabDef[] = [
       idCol(),
       col('名前', 'name', 'text', { required: true }),
       col('料金', 'fee', 'integer', { required: true }),
+      // 空は条件なし、0 は常に送料無料。0以上の整数でない値は、公開時の検証が知らせる
+      col('送料無料になる豆代', 'freeShippingFrom', 'integer'),
       col('説明', 'description'),
       check('有効', 'enabled', { defaultValue: true }),
+      revCol(),
+    ],
+  }),
+  tab('注文時の選択肢', 'ownerInput', {
+    columns: [
+      idCol(),
+      col('選択肢の名前', 'name', 'text', { required: true }),
+      col('候補', 'value', 'text', { required: true }),
+      // 空は無料。0以上の整数でない値は、公開時の検証が知らせる
+      col('料金', 'fee', 'integer'),
+      check('有効', 'enabled', { defaultValue: true }),
+      revCol(),
+    ],
+  }),
+  tab('アイコン', 'ownerInput', {
+    columns: [
+      idCol(),
+      col('名前', 'name', 'text', { required: true }),
+      col('画像', 'image', 'text', { required: true }),
       revCol(),
     ],
   }),
@@ -880,10 +924,14 @@ export const TABS: TabDef[] = [
       col('名前', 'name'),
       col('豆ID', 'productId'),
       col('豆名', 'productName'),
+      col('カテゴリ', 'category'),
       col('量g', 'grams', 'integer'),
       col('100g価格', 'price100g', 'integer'),
+      col('選択肢の料金', 'choicesFee', 'integer'),
       col('小計', 'lineTotal', 'integer'),
       col('項目の値', 'values', 'json', { hidden: true }),
+      // 選択肢の名前から候補への JSON（お客さんが初期値から変えた候補だけ。項目の値と同じ書き方）
+      col('選択肢', 'choices', 'json', { hidden: true }),
     ],
   }),
   tab('_公開データ', 'scriptWritten', { table: false, protection: 'sheet' }),

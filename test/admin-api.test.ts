@@ -14,12 +14,14 @@ import {
   REJECTION_CODES,
   UPLOAD_FIELDS,
   UPLOAD_OPS,
+  type AdminOrder,
   type AdminRejection,
   type LoaderOpMap,
   type LoaderRejection,
   type LoaderRequest,
   type ModuleOpMap,
   type ModuleRequest,
+  type PriceChange,
   type RejectionCode,
   type UploadOp,
 } from '../src/shared/admin-api';
@@ -336,5 +338,121 @@ describe('D23 拒否する理由に NOT_SET_UP を足した', () => {
 
   it('D23 NOT_SET_UP の拒否の例がある', () => {
     expect(rejections.NOT_SET_UP.length).toBeGreaterThan(0);
+  });
+});
+
+// T3-5（#110）注文時の選択肢、送料無料になる豆代。変更点の計算（T4-8）と一覧への書き出し（T4-8）、画面（T5-4）はここでは確かめない。
+// 型と、モックの例と、仕様の文書が食い違わないことだけを確かめる。
+/** モックの中の、priceChanges の配列を、すべて集める。 */
+const collectPriceChanges = (v: unknown): PriceChange[] => {
+  if (!v || typeof v !== 'object') return [];
+  const own =
+    'priceChanges' in v && Array.isArray(v.priceChanges) ? (v.priceChanges as PriceChange[]) : [];
+  return [...own, ...Object.values(v).flatMap(collectPriceChanges)];
+};
+/** モックの中の、注文の明細（AdminOrder の lines の要素）を、すべて集める。 */
+const collectOrderLines = (v: unknown): AdminOrder['lines'] =>
+  !v || typeof v !== 'object'
+    ? []
+    : [
+        ...('orders' in v && Array.isArray(v.orders)
+          ? (v.orders as AdminOrder[]).flatMap((o) => o.lines)
+          : []),
+        ...Object.values(v).flatMap(collectOrderLines),
+      ];
+
+describe('シナリオ: 公開の前の変更点に、候補の料金と送料無料になる豆代の変更が出る', () => {
+  it('価格の変更の種類に、注文時の選択肢の候補の料金（orderChoiceFee）と、送料無料になる豆代（freeShippingFrom）がある', () => {
+    expectTypeOf<PriceChange['kind']>().toEqualTypeOf<
+      'product' | 'category' | 'delivery' | 'orderChoiceFee' | 'freeShippingFrom'
+    >();
+    expect(true).toBe(true);
+  });
+
+  it('候補の料金の変更は、選択肢の名前 name と候補 value を持ち、前と後は円の数', () => {
+    type Fee = Extract<PriceChange, { kind: 'orderChoiceFee' }>;
+    expectTypeOf<Fee>().toEqualTypeOf<{
+      kind: 'orderChoiceFee';
+      name: string;
+      value: string;
+      before: number;
+      after: number;
+    }>();
+    expect(true).toBe(true);
+  });
+
+  it('送料無料になる豆代の変更は、受け取り方法の名前 name を持ち、前と後は円の数か null（条件なし）', () => {
+    type Free = Extract<PriceChange, { kind: 'freeShippingFrom' }>;
+    expectTypeOf<Free>().toEqualTypeOf<{
+      kind: 'freeShippingFrom';
+      name: string;
+      before: number | null;
+      after: number | null;
+    }>();
+    expect(true).toBe(true);
+  });
+
+  it('今までの3つの種類（product、category、delivery）は、数の before と after のまま', () => {
+    type Old = Extract<PriceChange, { kind: 'product' | 'category' | 'delivery' }>;
+    expectTypeOf<Old['before']>().toEqualTypeOf<number>();
+    expectTypeOf<Old['after']>().toEqualTypeOf<number>();
+    expect(true).toBe(true);
+  });
+
+  it('モックに、候補の料金の変更（50円から80円）と、送料無料になる豆代の変更（3000円から4000円）の例がある', () => {
+    const changes = collectPriceChanges({ moduleData, boundaries });
+    expect(changes).toContainEqual({
+      kind: 'orderChoiceFee',
+      name: '挽き方',
+      value: '中挽き',
+      before: 50,
+      after: 80,
+    });
+    expect(changes).toContainEqual({
+      kind: 'freeShippingFrom',
+      name: '郵送',
+      before: 3000,
+      after: 4000,
+    });
+  });
+
+  it('モックに、送料無料になる豆代が 条件なし（null）と 0 を行き来する例がある（0 と null は別）', () => {
+    const free = collectPriceChanges({ moduleData, boundaries }).filter(
+      (c) => c.kind === 'freeShippingFrom',
+    );
+    expect(free.some((c) => c.before === null)).toBe(true);
+    expect(free.some((c) => c.after === null)).toBe(true);
+    expect(free.some((c) => c.after === 0)).toBe(true);
+  });
+});
+
+describe('シナリオ: 通知メールの明細と管理画面の注文の一覧の明細に、選んだ候補と料金が出る', () => {
+  it('注文の一覧の明細は、豆の名前、量、100g価格、小計に加えて、choices と choicesFee を持つ', () => {
+    type Line = AdminOrder['lines'][number];
+    expectTypeOf<Line['choices']>().toEqualTypeOf<Record<string, string>>();
+    expectTypeOf<Line['choicesFee']>().toEqualTypeOf<number>();
+    expectTypeOf<Line>().toHaveProperty('productName');
+    expectTypeOf<Line>().toHaveProperty('lineTotal');
+    expect(true).toBe(true);
+  });
+
+  it('モックの注文の一覧に、選んだ候補（中挽き）と選択肢の料金（50円）がある明細がある', () => {
+    const lines = collectOrderLines({ moduleData, boundaries });
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.some((l) => l.choices['挽き方'] === '中挽き' && l.choicesFee === 50)).toBe(true);
+  });
+
+  it('モックの明細は、すべて choices と choicesFee を持ち、選んだ候補がない明細は、空の対応と、料金 0 以上', () => {
+    for (const l of collectOrderLines({ moduleData, boundaries })) {
+      expect(typeof l.choices).toBe('object');
+      expect(Number.isInteger(l.choicesFee) && l.choicesFee >= 0).toBe(true);
+    }
+  });
+
+  it('小計は、選択肢の料金を含む（豆の代金に、料金を足した額）', () => {
+    const l = collectOrderLines({ moduleData, boundaries }).find((x) => x.choicesFee > 0);
+    expect(l).toBeDefined();
+    if (!l) return;
+    expect(l.lineTotal).toBe(Math.round((l.price100g * l.grams) / 100) + l.choicesFee);
   });
 });

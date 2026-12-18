@@ -203,6 +203,8 @@ const setting = (name: string, value: string): unknown[] =>
 export function currentMenuRaw(): RawMenuSheets {
   return {
     products: [headerRowOf('products'), ...beans.map(bean)],
+    orderChoices: [headerRowOf('orderChoices')],
+    addedIcons: [headerRowOf('addedIcons')],
     settings: [
       headerRowOf('settings'),
       setting('受付中', 'TRUE'),

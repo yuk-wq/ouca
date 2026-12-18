@@ -116,6 +116,8 @@ describe('シナリオ: 型が設計書の API と一致する', () => {
       | 'filters'
       | 'sorts'
       | 'products'
+      | 'orderChoices'
+      | 'addedIcons'
     >();
     expectTypeOf<Catalog['schemaVersion']>().toEqualTypeOf<number>();
     expectTypeOf<Catalog['settings']['accepting']>().toEqualTypeOf<boolean>();
@@ -312,7 +314,7 @@ describe('シナリオアウトライン: 変化をつけたモックが型に�
       .filter((f) => f.endsWith('.json'))
       .map((f) => f.replace(/\.json$/, ''))
       .sort();
-    expect(files).toEqual([...CATALOG_VARIANTS, ...ROWS_VARIANTS].sort());
+    expect(files).toEqual([...CATALOG_VARIANTS, ...ROWS_VARIANTS, 'order-options'].sort());
   });
 
   it.each(CATALOG_VARIANTS)('%s は型に合っている', (name) => {

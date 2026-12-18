@@ -250,17 +250,22 @@ export type ProductFields = RowFields<ProductRow>;
 export type SettingsFields = Omit<SettingsRow, 'revisions'>;
 export type SettingName = keyof SettingsFields;
 
-/** 並び替えの対象のタブ。行の ID を持つ7つのタブ（schema.ts の IdTab と同じ）。 */
+/** 並び替えの対象のタブ。行の ID を持つ9つのタブ（schema.ts の IdTab と同じ）。 */
 export type ReorderableTab = IdTab;
 
 export type ProductRef = { id: string; name: string };
 
-export type PriceChange = {
-  kind: 'product' | 'category' | 'delivery';
-  name: string;
-  before: number;
-  after: number;
-};
+export type PriceChange =
+  | {
+      kind: 'product' | 'category' | 'delivery';
+      name: string;
+      before: number;
+      after: number;
+    }
+  /** 注文時の選択肢の候補の料金。name は選択肢の名前、value は候補。シートの空は 0。 */
+  | { kind: 'orderChoiceFee'; name: string; value: string; before: number; after: number }
+  /** 送料無料になる豆代。name は受け取り方法の名前。null は条件なし（0 は常に送料無料で、null とは別）。 */
+  | { kind: 'freeShippingFrom'; name: string; before: number | null; after: number | null };
 
 /** 前回の公開からの変更点。初めての公開（公開中のメニューがない）では、before を持つ欄は空になる。 */
 export type PublishChanges = {
@@ -307,7 +312,10 @@ export type HomeData = {
 
 /** 注文の一覧の1件。端末ID、requestId、お気に入りの豆の ID は画面に渡さない。 */
 export type AdminOrder = Omit<OrderRow, 'requestId' | 'deviceId' | 'favoriteIds'> & {
-  lines: Pick<OrderLineRow, 'productName' | 'grams' | 'price100g' | 'lineTotal'>[];
+  lines: Pick<
+    OrderLineRow,
+    'productName' | 'grams' | 'price100g' | 'lineTotal' | 'choices' | 'choicesFee'
+  >[];
 };
 
 export type DashboardData = {

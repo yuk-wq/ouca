@@ -30,7 +30,7 @@
 | 呼び出しの JSON（`adminCall` に渡す JSON の文字列の中身。`ModuleRequest`、`LoaderRequest`）と返り値（`ModuleResponse`、`LoaderResponse`） | 同上 |
 | 操作ごとの引数 `args` と成功の `data` | 同上の `ModuleOpMap`、`LoaderOpMap`（操作の名前から引ける対応表） |
 | 拒否する理由 | 同上の `AdminRejection`、`LoaderRejection`、`REJECTION_CODES` |
-| 入力の誤り（`ValidationError`、`ValidatedTab`、`ErrorPlace`） | `src/shared/types.ts`（`docs/to-be/spec/validation.md` §1.1 の形。`validateMenu` が返し、`INVALID` が持つ。`ValidatedTab` は `schema.ts` の `VALIDATED_TABS`（11のタブ）の要素の型） |
+| 入力の誤り（`ValidationError`、`ValidatedTab`、`ErrorPlace`） | `src/shared/types.ts`（`docs/to-be/spec/validation.md` §1.1 の形。`validateMenu` が返し、`INVALID` が持つ。`ValidatedTab` は `schema.ts` の `VALIDATED_TABS`（13のタブ）の要素の型） |
 | doGet の引数、バンドルの管理画面の HTML の名前、`adminUpload` の入力欄の名前 | `DO_GET_PAGE`、`BUNDLE_ADMIN_HTML`、`UPLOAD_FIELDS`（同上） |
 | 手元の確認用のモック | `mock/admin/examples.ts`。操作ごとの呼び出しの JSON と成功の例、拒否の例、境界の例。`satisfies` で型に合わせ、`npm run typecheck` で確認する |
 | 確認のテスト | `test/admin-api.test.ts`。型、モック、この文書が食い違わないことだけを確認する。実装のテストは T4-0（ローダーとモジュールの骨組み、入口の一覧）、T4-8（管理画面の API）、T4-9（復旧用のページと、管理画面から呼ぶローダーの処理） |
@@ -52,7 +52,9 @@
 | 下書きを表す値は、ハッシュ `draftHash` にする。入力は今の下書きから作る公開する内容（Catalog から、公開ごとに変わる `version` と `publishedAt` を除いたものと、`PublishedServerSettings`）を JSON にした文字列。SHA-256（GAS の `Utilities.computeDigest`）の結果を、小文字の16進の64字にする。キーの並びの固定などの細部は T4-8（管理画面の API）に渡す | 更新番号の組にしない理由は2つある。並び替えは更新番号を上げない（設計書 §2.0）。シートを直接直したときも更新番号は変わらない（設計書 §2.0、`admin-requirements.md` §6）。更新番号の組では、確認の後の並び替えとシートの直接の編集を見逃し、確認していない内容を公開し得る。公開する内容そのもののハッシュなら、結果が変わる変更をすべて見つける |
 | 公開は変更点の確認 `previewPublish` と公開 `publish` の2つにする。確認はほかの読む操作と同じく、空の ID を短いロックで振ってから読む（ロックが取れなければ `BUSY`）。検証の誤りがあれば `INVALID` で返し、なければ変更点と `draftHash` を返す。公開は `draftHash` を受け取り、読む、検証（ロックの外。誤りがあれば `INVALID`）、Catalog を作る、ハッシュを照合（今の下書きと違えば `DRAFT_CHANGED`）、ロックを取る、照合に使った Catalog をそのまま書く、の順にする。ロックの中では、設計書 §2.14 のとおり空の ID を振るが、Catalog は作り直さない。公開のときに Catalog に入る豆（`products`）の ID が空なら、確認のときの内容と違うので、照合で `DRAFT_CHANGED` になり、確認からやり直す。非表示の豆とカテゴリなど、Catalog に入らない行の空の ID はハッシュを変えずに、ロックの中で振る | 設計書 §2.14 の2回の呼び出し。公開の直前に、確認の後に変わった下書きを見つける。検証を照合より先にするのは、誤りのある下書きから Catalog を作れるとは限らないため。照合に使った Catalog をそのまま書くので、照合の後に下書きが変わっても、確認していない内容を公開しない |
 | 下書きのメニューを返す `getDraftCatalog` は、変更点の確認 `previewPublish` と分ける。`Catalog` の `version` は固定の文字列 `'draft'`、`publishedAt` は作った日時にする。`PublishedServerSettings`（通知先メール）は返さない | プレビューは公開するつもりがなくても編集の途中で開き、返す内容も違う（`Catalog` の全体と、変更点と `draftHash`）。`version` を公開の値と区別でき、通知先メールを画面に渡さない |
-| 変更点は表示になる豆、表示でなくなる豆（取扱終了を含む）、売り切れになる豆、売り切れが外れる豆、価格の変更（豆、カテゴリ、送料）、受付中の変更を持つ。それらに当たらない変更の有無は `otherChanged` | `admin-requirements.md` R-5 の例を、画面が出せる形にする。文言や説明だけの変更でも、確認の画面が「変更なし」と出さないように `otherChanged` を持つ |
+| 変更点は表示になる豆、表示でなくなる豆（取扱終了を含む）、売り切れになる豆、売り切れが外れる豆、価格の変更（豆、カテゴリ、送料、注文時の選択肢の候補の料金、送料無料になる豆代）、受付中の変更を持つ。それらに当たらない変更の有無は `otherChanged` | `admin-requirements.md` R-5 の例を、画面が出せる形にする。文言や説明だけの変更でも、確認の画面が「変更なし」と出さないように `otherChanged` を持つ |
+| 価格の変更 `PriceChange` は、3つの形を持つ。(1) `kind` が `product`、`category`、`delivery`（今までの形。`name` と、数の `before`、`after`）。(2) `kind` が `orderChoiceFee`（注文時の選択肢の候補の料金の変更。`name` は選択肢の名前、`value` は候補、`before`、`after` は円の数で、シートの空は 0）。(3) `kind` が `freeShippingFrom`（送料無料になる豆代の変更。`name` は受け取り方法の名前、`before`、`after` は円の数か null。null は条件なし。0 は常に送料無料で、null とは別）。新しい2つの形は、公開中のメニューと下書きの両方にある候補と受け取り方法だけで、値が違うときに出す。候補と受け取り方法を足すか外すかの変更は `otherChanged` に入る。並びは、既存の3つの後に、`freeShippingFrom`、`orderChoiceFee`（どちらも行の順）。計算は T4-8（#60）で作る | 設計書 §2.14。注文時の選択肢の料金と送料無料の条件も、お客さんが払う額に関わるので、公開の前の確認に出す。条件なしを 0 と同じにすると、「常に無料」と見分けられなくなる |
+| 注文の一覧の明細 `AdminOrder.lines` は、豆の名前、量、100g価格、小計に加えて、`choices`（お客さんが初期値から変えた候補だけの、選択肢の名前から候補への対応。初期値のままは `{}`）と、`choicesFee`（初期値の候補を含む、選択肢の料金の和）を持つ。小計は選択肢の料金を含む。画面は、`choices` の候補を、豆の名前と量の後ろの括弧に「・」で区切って出し（`data-model.md` §2）、`choicesFee` が 0 より大きいときだけ料金を出す。書き出しは T4-8（#60）、画面は T5-4（#62） | 設計書 §2.16。オーナーが LINE で返事をするとき、お客さんが変えた中身と料金を、通知メールと同じ形で見られる |
 | 保存は操作ごと（豆1つ、設定の1画面、カテゴリ1行、受け取り方法1行、項目1行、区分け1行、絞り込み1行、並べ替え1行、選択肢の1列、文言1行）にする。読む操作は画面ごとに必要な行をまとめて1回で返す | `admin-requirements.md` §9。保存の途中で閉じても、ほかのデータは壊れない。1回の通信に0.6〜0.9秒かかるので、読むときは通信を減らす |
 | 設定の保存 `saveSettings` は変えた設定だけを、読んだときの更新番号つきで送る。`CONFLICT` の `currentRevisions` の鍵は欄名（`SettingName`。例 `accepting`）にする | 設定は行ごとに更新番号を持つ（設計書 §2.0）。画面が変えていない設定の更新番号で、ほかの画面の保存を止めない |
 | 並び替えの保存 `reorderRows` は読んだときの並びの行の ID と更新番号の組をすべて（`before`）と、新しい並びの行の ID（`after`）を送る。今の並びと更新番号がすべて一致するときだけ並び替え、更新番号は上げない | 設計書 §2.0、`validation.md` §5。取扱終了の豆も含める |
@@ -194,7 +196,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `listOrders` | 注文の一覧 | `from`、`to`（日付 YYYY-MM-DD。その日を含む。両方 null なら直近8週間。`from` だけが null なら `to` までの全期間、`to` だけが null なら `from` から今まで）、`status`（null なら全部） | 新しい順に最大100件の `orders`（受付番号、名前、受け取り方法、明細、合計、備考、お気に入り）と、100件を超えて切ったかの `truncated`。端末ID、requestId、お気に入りの豆の ID（`favoriteIds`）は返さない | |
+| `listOrders` | 注文の一覧 | `from`、`to`（日付 YYYY-MM-DD。その日を含む。両方 null なら直近8週間。`from` だけが null なら `to` までの全期間、`to` だけが null なら `from` から今まで）、`status`（null なら全部） | 新しい順に最大100件の `orders`（受付番号、名前、受け取り方法、明細（選んだ候補 `choices` と選択肢の料金 `choicesFee` を含む）、合計、備考、お気に入り）と、100件を超えて切ったかの `truncated`。端末ID、requestId、お気に入りの豆の ID（`favoriteIds`）は返さない | |
 | `setOrderStatus` | 注文の状態の変更。受付番号で探し、更新番号を持たない | `orderNo`、`status` | 変えた後の `orderNo`、`status` | `BUSY`、`BAD_REQUEST`（受付番号が見つからない） |
 
 ### 5.7 ダッシュボードと名寄せ（`admin-requirements.md` §5.7）
@@ -225,7 +227,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `reorderRows` | 豆、カテゴリ、受け取り方法、項目、区分け、絞り込み、並べ替えの並び替え。1つのタブの全行を、1回で並び替える | `tab`、`before`（読んだときの並びの行の ID と更新番号の組すべて）、`after`（新しい並びの行の ID） | 新しい並び `order` | `CONFLICT`（今の並びか更新番号が一致しない。`currentRevisions` の鍵は行の ID）、`BUSY`、`BAD_REQUEST`（`after` が `before` の行の ID と同じ集合でない） |
+| `reorderRows` | 豆、カテゴリ、受け取り方法、注文時の選択肢、アイコン、項目、区分け、絞り込み、並べ替えの並び替え。1つのタブの全行を、1回で並び替える | `tab`、`before`（読んだときの並びの行の ID と更新番号の組すべて）、`after`（新しい並びの行の ID） | 新しい並び `order` | `CONFLICT`（今の並びか更新番号が一致しない。`currentRevisions` の鍵は行の ID）、`BUSY`、`BAD_REQUEST`（`after` が `before` の行の ID と同じ集合でない） |
 
 - 並び替えは更新番号を上げない
 - 選択肢の列の並びは項目の並び替えとは別に、`saveOptions` で候補ごと保存する
@@ -291,6 +293,12 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | 入力 | 期待する結果 |
 |---|---|
 | `previewPublish`。豆 `b7k2m9q4x` が非表示から表示になる。カテゴリ STANDARD の100g価格が 500 から 550 | `draftHash`（64字の16進）、`changes.nowVisible` に `b7k2m9q4x`、`changes.priceChanges` に `{ kind: 'category', name: 'STANDARD', before: 500, after: 550 }` |
+| `previewPublish`。候補 中挽き の料金が 50 から 80 に、郵送の送料無料になる豆代が 3000 から 4000 に変わった | `changes.priceChanges` に `{ kind: 'orderChoiceFee', name: '挽き方', value: '中挽き', before: 50, after: 80 }` と `{ kind: 'freeShippingFrom', name: '郵送', before: 3000, after: 4000 }`（この順） |
+| `previewPublish`。郵送の送料無料になる豆代が、空から 3000 に変わった | `{ kind: 'freeShippingFrom', name: '郵送', before: null, after: 3000 }` |
+| `previewPublish`。郵送の送料無料になる豆代が、3000 から空に変わった | `{ kind: 'freeShippingFrom', name: '郵送', before: 3000, after: null }` |
+| `previewPublish`。郵送の送料無料になる豆代が、空から 0 に変わった | `{ kind: 'freeShippingFrom', name: '郵送', before: null, after: 0 }`（0 と空は別） |
+| `previewPublish`。候補の料金が、空から 0 に変わった | `priceChanges` に出さない（空は 0 として比べる） |
+| `previewPublish`。候補 細挽き を有効にして、新しく足した | `priceChanges` に出さない。`otherChanged` が true |
 | `previewPublish`。公開中のメニューがない（初めての公開） | `changes.firstPublish` が true。`accepting` は `{ before: null, after: true }`。`nowVisible` に表示の豆すべて |
 | `previewPublish`。前回から何も変えていない | 変更点がすべて空で `accepting` が null、`otherChanged` が false。`draftHash` は返す |
 | `previewPublish`。表示中の豆が0件 | `INVALID`、`errors` に「表示中の豆が0件です」（`places` が空） |
@@ -311,6 +319,9 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `listOrders`。注文が0件 | `orders` が空、`truncated` が false |
 | `listOrders`。直近8週間に150件 | 新しい順の100件、`truncated` が true |
 | `listOrders`。返り値の1件 | 端末ID、requestId、`favoriteIds` を含まない |
+| `listOrders`。注文の明細が、ケニア 100g で挽き方 中挽き（料金 50）、袋は初期値の袋なし | `lines` の1件が `{ productName: 'ケニア', grams: 100, price100g: 650, lineTotal: 700, choices: { 挽き方: '中挽き' }, choicesFee: 50 }` |
+| `listOrders`。選択肢を何も変えなかった明細 | `choices` は `{}`、`choicesFee` は初期値の候補の料金の和（料金がなければ 0） |
+| `listOrders`。選択肢の列を足す前の過去の注文の明細 | `choices` は `{}`、`choicesFee` は 0 |
 | `getHome`。今週に、キャンセルの注文が1件（1,000円）とそれ以外が2件（合計 3,000円） | `weekOrderCount` は 2、`weekTotal` は 3,000（キャンセルの注文を含まない） |
 | `setOrderStatus`。`261205-01` を「確認済み」に | 変えて返す。更新番号は要らない |
 | `setOrderStatus`。存在しない受付番号 | `BAD_REQUEST` |
@@ -363,7 +374,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 内容 | 決めるところ |
 |---|---|
-| モジュールの操作の実装（保存の手順、更新番号の確認、ロック、検証の呼び出し、`rewrittenTabs`）。`draftHash` の計算（キーの並びの固定、日時の扱い）と下書きと公開中のメニューの比較 | T4-8（管理画面の API。#60）。`getDraftCatalog` の実装を含む |
+| モジュールの操作の実装（保存の手順、更新番号の確認、ロック、検証の呼び出し、`rewrittenTabs`）。`draftHash` の計算（キーの並びの固定、日時の扱い）と下書きと公開中のメニューの比較。注文時の選択肢、送料無料になる豆代、足したアイコンの読み書き、`PriceChange` の新しい2つの種類の計算、`AdminOrder.lines` の `choices` と `choicesFee` | T4-8（管理画面の API。#60）。`getDraftCatalog` の実装を含む |
 | ローダーの処理の返り値の細部（名前、止まった場所の形）。復旧用のページの実装と、3つの案内の文言の実装 | T4-7（システムを更新、前のバージョンに戻す。#32）、T4-9（復旧用のページと、管理画面から呼ぶローダーの処理。#61） |
 | 管理画面の呼び出しの層（呼び出しの JSON を作る、返り値を読む、拒否の code から文言を選ぶ） | T5-4（管理画面の土台と毎週の操作）、T5-5（管理画面の編集の画面）、T5-6（管理画面のダッシュボード、名寄せ、システムの更新の画面）、T5-7（公開前のプレビュー。#107。`getDraftCatalog` を呼ぶ画面） |
 | 初期設定の2回目の仕様（オーナーが貼った /exec の URL の形の確認と、貼る入力の作り、形が違うときの案内の文言、管理画面と復旧用のページの2つの URL の作り方。`getUrl()` から作らない。T1-6） | T4-1（シートの読み書きと初期設定。#26） |

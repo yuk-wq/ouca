@@ -3,13 +3,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   BEAN,
+  ICON,
   ITEM,
+  ORDER_CHOICE,
+  PNG,
   addRow,
+  addedIconRow,
   baseSheets,
+  orderChoiceRow,
   patch,
+  pngOf,
   rowOf,
   setSetting,
   setValues,
+  withAddedIcons,
+  withGrind,
   withValues,
 } from '../../../test/helpers/menu-fixtures';
 import { catalog as checkCatalog } from '../../../test/helpers/shape';
@@ -75,9 +83,11 @@ describe('シナリオ: 誤りがなければ、公開用のメニューがで�
         { name: 'SPECIAL', price100g: 600, decaf: false, icon: null, description: '' },
       ],
       deliveries: [
-        { name: '手渡し', fee: 0, description: '' },
-        { name: '郵送', fee: 300, description: '' },
+        { name: '手渡し', fee: 0, freeShippingFrom: null, description: '' },
+        { name: '郵送', fee: 300, freeShippingFrom: null, description: '' },
       ],
+      orderChoices: [],
+      addedIcons: {},
       items: [
         {
           name: '焙煎度',
@@ -638,5 +648,233 @@ describe('項目の ID が空の項目', () => {
     const s = baseSheets();
     patch(s.items, 3, { id: '' });
     expect(() => build(s)).toThrow(/酸味が空です/);
+  });
+});
+
+// 注文時の選択肢、送料無料になる豆代、足したアイコン（T3-5、#110。data-model.md §4.2 の例）。
+const GRIND = [
+  { value: '豆のまま', fee: 0 },
+  { value: '中挽き', fee: 50 },
+];
+
+describe('シナリオ: 公開するメニューに、有効な候補だけが選択肢の名前ごとにまとまって入る', () => {
+  it('挽き方は 豆のまま、中挽き の順で入り、細挽き は入らない。初期値は先頭の 豆のまま', () => {
+    const s = withGrind(baseSheets());
+    expect(validateMenu(s)).toStrictEqual([]);
+    const { orderChoices } = build(s).catalog;
+    expect(orderChoices).toStrictEqual([{ name: '挽き方', values: GRIND }]);
+    expect(orderChoices[0]?.values[0]?.value).toBe('豆のまま');
+  });
+
+  it('候補の行の id、有効、更新番号は、メニューに入らない', () => {
+    const s = withGrind(baseSheets());
+    const json = JSON.stringify(build(s).catalog.orderChoices);
+    for (const k of ['id', 'enabled', 'revision']) expect(json).not.toContain(`"${k}"`);
+  });
+
+  it('同じ名前でも、先頭の候補を有効でなくすると、有効な先頭が初期値になる', () => {
+    const s = withGrind(baseSheets());
+    patch(s.orderChoices, 2, { enabled: false });
+    expect(build(s).catalog.orderChoices[0]?.values.map((v) => v.value)).toStrictEqual(['中挽き']);
+  });
+});
+
+describe('シナリオ: 料金が空の候補は無料になる', () => {
+  it('料金が空（null）の候補は fee 0、料金があればその数', () => {
+    const { orderChoices } = build(withGrind(baseSheets())).catalog;
+    expect(orderChoices[0]?.values.map((v) => v.fee)).toStrictEqual([0, 50]);
+  });
+
+  it('料金が 0 と書かれた候補も fee 0', () => {
+    const s = withGrind(baseSheets());
+    patch(s.orderChoices, 3, { fee: 0 });
+    expect(build(s).catalog.orderChoices[0]?.values[1]?.fee).toBe(0);
+  });
+});
+
+describe('シナリオ: 選択肢の名前の並びは、タブで最初に出てくる行の順になる', () => {
+  const rows = (): ReturnType<typeof baseSheets> => {
+    const s = baseSheets();
+    s.orderChoices = {
+      rows: [
+        orderChoiceRow('o1a2b3c4d', '袋', '袋なし', null),
+        orderChoiceRow('o2a2b3c4d', '挽き方', '豆のまま', null),
+        orderChoiceRow('o3a2b3c4d', '挽き方', '中挽き', 50),
+        orderChoiceRow('o4a2b3c4d', '袋', '袋あり', 30),
+      ],
+      rowNumbers: [2, 3, 4, 5],
+    };
+    return s;
+  };
+
+  it('袋が1行目、挽き方が2行目と3行目、袋がもう1行4行目のとき、名前は 袋、挽き方 の順で、袋の候補は1行目、4行目の順', () => {
+    const s = rows();
+    expect(validateMenu(s)).toStrictEqual([]);
+    expect(build(s).catalog.orderChoices).toStrictEqual([
+      {
+        name: '袋',
+        values: [
+          { value: '袋なし', fee: 0 },
+          { value: '袋あり', fee: 30 },
+        ],
+      },
+      { name: '挽き方', values: GRIND },
+    ]);
+  });
+
+  it('最初に出てくる行が有効でなくても、その行で順を数える（袋が1行目で無効、挽き方、袋が3行目で有効）', () => {
+    const s = baseSheets();
+    s.orderChoices = {
+      rows: [
+        orderChoiceRow('o1a2b3c4d', '袋', '袋なし', null, false),
+        orderChoiceRow('o2a2b3c4d', '挽き方', '豆のまま', null),
+        orderChoiceRow('o3a2b3c4d', '袋', '袋あり', 30),
+      ],
+      rowNumbers: [2, 3, 4],
+    };
+    expect(build(s).catalog.orderChoices).toStrictEqual([
+      { name: '袋', values: [{ value: '袋あり', fee: 30 }] },
+      { name: '挽き方', values: [{ value: '豆のまま', fee: 0 }] },
+    ]);
+  });
+});
+
+describe('シナリオ: 有効な候補がない選択肢はメニューに入らない', () => {
+  it('袋の行が1行あり、有効がオフなら、袋はメニューに入らず、挽き方だけが入る', () => {
+    const s = withGrind(baseSheets());
+    addRow(s.orderChoices, 5, orderChoiceRow('o6a2b3c4d', '袋', '袋なし', null, false));
+    expect(validateMenu(s)).toStrictEqual([]);
+    expect(build(s).catalog.orderChoices.map((o) => o.name)).toStrictEqual(['挽き方']);
+  });
+
+  it('すべての行が有効でないとき、orderChoices は空の配列', () => {
+    const s = withGrind(baseSheets());
+    for (const r of s.orderChoices.rows) r.enabled = false;
+    expect(build(s).catalog.orderChoices).toStrictEqual([]);
+  });
+
+  it('注文時の選択肢タブが見出しの行だけ（初期の状態）でも、公開は止まらず orderChoices は空', () => {
+    const s = baseSheets();
+    expect(validateMenu(s)).toStrictEqual([]);
+    expect(build(s).catalog.orderChoices).toStrictEqual([]);
+  });
+});
+
+describe('シナリオ: 送料無料になる豆代は、受け取り方法に入る', () => {
+  it('空は null、3000 は 3000、0 は 0（常に送料無料）のまま入る', () => {
+    const s = baseSheets();
+    patch(s.deliveries, 3, { freeShippingFrom: 3000 });
+    expect(build(s).catalog.deliveries.map((d) => d.freeShippingFrom)).toStrictEqual([null, 3000]);
+    patch(s.deliveries, 3, { freeShippingFrom: 0 });
+    expect(build(s).catalog.deliveries.map((d) => d.freeShippingFrom)).toStrictEqual([null, 0]);
+  });
+});
+
+describe('シナリオ: 公開するメニューには、使われている足したアイコンだけが入る', () => {
+  /** 豆 A（エチオピア、2行目）が 追加_ゲイシャ を使う。追加_季節 はどの豆もカテゴリも使わない。 */
+  const gesha = () => {
+    const s = withAddedIcons(baseSheets());
+    patch(s.products, 2, { icon: '追加_ゲイシャ' });
+    return s;
+  };
+
+  it('足したアイコン「ゲイシャ」と「季節」があり、豆が「ゲイシャ」だけを使うと、addedIcons は 追加_ゲイシャ だけ', () => {
+    const s = gesha();
+    expect(validateMenu(s)).toStrictEqual([]);
+    expect(build(s).catalog.addedIcons).toStrictEqual({ 追加_ゲイシャ: PNG });
+  });
+
+  it('デザイナーのアイコンセットのアイコンは、addedIcons に入らない（豆が 果物_みかん を使う）', () => {
+    const s = gesha();
+    s.iconCandidates = ['果物_みかん'];
+    patch(s.products, 5, { icon: '果物_みかん' });
+    const { catalog } = build(s);
+    expect(Object.keys(catalog.addedIcons)).toStrictEqual(['追加_ゲイシャ']);
+    expect(catalog.products.find((p) => p.id === BEAN.kenya)?.icon).toBe('果物_みかん');
+  });
+
+  it('カテゴリが使う足したアイコンも入る', () => {
+    const s = withAddedIcons(baseSheets());
+    patch(s.categories, 2, { icon: '追加_季節' });
+    expect(Object.keys(build(s).catalog.addedIcons)).toStrictEqual(['追加_季節']);
+  });
+
+  it('豆 A と豆 B が同じアイコンを使っても、1つだけ入る', () => {
+    const s = gesha();
+    patch(s.products, 5, { icon: '追加_ゲイシャ' });
+    expect(Object.keys(build(s).catalog.addedIcons)).toStrictEqual(['追加_ゲイシャ']);
+  });
+
+  it('使うのが非表示の豆だけのときは入らない', () => {
+    const s = withAddedIcons(baseSheets());
+    patch(s.products, 5, { icon: '追加_季節', visible: false });
+    expect(build(s).catalog.addedIcons).toStrictEqual({});
+  });
+
+  it('使うのが取扱終了のカテゴリと取扱終了の豆だけのときは入らない', () => {
+    const s = withAddedIcons(baseSheets());
+    patch(s.categories, 4, { icon: '追加_季節' });
+    addRow(s.products, 6, {
+      ...rowOf(s.products, 2),
+      id: 'b0000dis1',
+      name: '終売の豆',
+      category: 'LIMITED',
+      icon: '追加_季節',
+      visible: false,
+      discontinued: true,
+    });
+    expect(validateMenu(s)).toStrictEqual([]);
+    expect(build(s).catalog.addedIcons).toStrictEqual({});
+  });
+
+  it('アイコンタブが見出しの行だけ（初期の状態）なら、addedIcons は空のオブジェクト', () => {
+    expect(build(baseSheets()).catalog.addedIcons).toStrictEqual({});
+  });
+
+  it('入る順は、アイコンタブの行の順（使う順ではない）', () => {
+    const s = withAddedIcons(baseSheets());
+    patch(s.products, 2, { icon: '追加_季節' });
+    patch(s.products, 5, { icon: '追加_ゲイシャ' });
+    expect(Object.keys(build(s).catalog.addedIcons)).toStrictEqual(['追加_ゲイシャ', '追加_季節']);
+  });
+
+  it('画像の id と更新番号は入らず、画像（data URL）だけが入る', () => {
+    const s = gesha();
+    patch(s.addedIcons, 2, { image: pngOf(100) });
+    expect(build(s).catalog.addedIcons).toStrictEqual({ 追加_ゲイシャ: pngOf(100) });
+  });
+});
+
+describe('注文時の選択肢とアイコンの誤りがある入力は、メニューを作らない', () => {
+  it('同じ選択肢の名前に同じ候補の行が2つあると、検証の誤りの例外になる', () => {
+    const s = withGrind(baseSheets());
+    addRow(s.orderChoices, 5, orderChoiceRow('o7a2b3c4d', '挽き方', '中挽き', 60));
+    const errors = validateMenu(s);
+    expect(errors).toHaveLength(1);
+    expect(() => build(s)).toThrow(errors[0]!.message);
+  });
+
+  it('足したアイコンの画像の形が正しくないと、検証の誤りの例外になる', () => {
+    const s = withAddedIcons(baseSheets());
+    patch(s.addedIcons, 2, { image: 'data:image/gif;base64,AAAA' });
+    expect(() => build(s)).toThrow(/画像の形が正しくありません/);
+  });
+});
+
+describe('注文時の選択肢と足したアイコンの行は、使わない欄を持たずにメニューへ写る', () => {
+  it('addedIconRow を使った行から作ったメニューにも、行の id と revision が入らない', () => {
+    const s = baseSheets();
+    s.addedIcons = {
+      rows: [addedIconRow(ICON.gesha, '追加_ゲイシャ')],
+      rowNumbers: [2],
+    };
+    s.orderChoices = {
+      rows: [orderChoiceRow(ORDER_CHOICE.plain, '挽き方', '豆のまま', null)],
+      rowNumbers: [2],
+    };
+    patch(s.products, 2, { icon: '追加_ゲイシャ' });
+    const json = JSON.stringify(build(s).catalog);
+    expect(json).not.toContain(ICON.gesha);
+    expect(json).not.toContain(ORDER_CHOICE.plain);
   });
 });

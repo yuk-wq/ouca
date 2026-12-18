@@ -4,11 +4,13 @@
 // - オーナーが入力する数の欄は number | string | null（string は数として読めなかった文字）
 // - 豆の項目の値は、パースせずにセルの文字 valuesText で持つ（parseItemValues が1か所でパースする）
 import type {
+  AddedIconRow,
   BandRow,
   CategoryRow,
   DeliveryRow,
   FilterRow,
   ItemRow,
+  OrderChoiceRow,
   ProductRow,
   SortRow,
   TextRow,
@@ -27,7 +29,12 @@ export type ProductSheetRow = Omit<ProductRow, 'price100g' | 'values'> & {
   valuesText: string;
 };
 export type CategorySheetRow = Omit<CategoryRow, 'price100g'> & { price100g: NumberCell };
-export type DeliverySheetRow = Omit<DeliveryRow, 'fee'> & { fee: NumberCell };
+export type DeliverySheetRow = Omit<DeliveryRow, 'fee' | 'freeShippingFrom'> & {
+  fee: NumberCell;
+  freeShippingFrom: NumberCell;
+};
+export type OrderChoiceSheetRow = Omit<OrderChoiceRow, 'fee'> & { fee: NumberCell };
+export type AddedIconSheetRow = AddedIconRow;
 export type ItemSheetRow = Omit<ItemRow, 'kind' | 'display' | 'levels'> & {
   kind: string;
   display: string;
@@ -65,6 +72,8 @@ export type MenuSheets = {
   settings: SheetRows<SettingSheetRow>;
   categories: SheetRows<CategorySheetRow>;
   deliveries: SheetRows<DeliverySheetRow>;
+  orderChoices: SheetRows<OrderChoiceSheetRow>;
+  addedIcons: SheetRows<AddedIconSheetRow>;
   items: SheetRows<ItemSheetRow>;
   options: OptionSheetColumn[];
   bands: SheetRows<BandSheetRow>;

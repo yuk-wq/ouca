@@ -168,6 +168,8 @@ export function readMenuSheets(raw: RawMenuSheets): MenuSheets {
     settings: readSettings(tab('settings')),
     categories: readTable('categories', tab('categories')),
     deliveries: readTable('deliveries', tab('deliveries')),
+    orderChoices: readTable('orderChoices', tab('orderChoices')),
+    addedIcons: readTable('addedIcons', tab('addedIcons')),
     items: readTable('items', tab('items')),
     options: readOptions(tab('options')),
     bands: readTable('bands', tab('bands')),

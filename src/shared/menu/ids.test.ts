@@ -2,12 +2,21 @@
 // ID の先頭の英字と形は、schema.ts の定義（ID_PREFIXES、ID_FORMAT）を読んで確かめる。値は写さない。
 import { describe, expect, it } from 'vitest';
 import { ID_FORMAT, ID_PREFIXES, MENU_TABS, type IdTab } from '../../server/sheets/schema';
-import { baseSheets } from '../../../test/helpers/menu-fixtures';
+import { baseSheets, withAddedIcons, withGrind } from '../../../test/helpers/menu-fixtures';
 import { applyIds, assignMissingIds, type AssignedId } from './ids';
 import type { MenuSheets, SheetRows } from './types';
 import { validateMenu } from './validate';
 
-type IdKey = 'products' | 'categories' | 'deliveries' | 'items' | 'bands' | 'filters' | 'sorts';
+type IdKey =
+  | 'products'
+  | 'categories'
+  | 'deliveries'
+  | 'orderChoices'
+  | 'addedIcons'
+  | 'items'
+  | 'bands'
+  | 'filters'
+  | 'sorts';
 const ID_KEYS = (Object.keys(MENU_TABS) as (keyof typeof MENU_TABS)[]).filter(
   (k): k is IdKey => MENU_TABS[k] in ID_PREFIXES,
 );
@@ -56,7 +65,8 @@ const idForZero = (): string => assignMissingIds(oneEmptyProduct(), () => 0)[0]!
 
 /** すべての ID のあるタブの、先頭の行の ID を空にした入力と、空にした行。 */
 function emptiedFirstRows(): { sheets: MenuSheets; emptied: { tab: IdTab; row: number }[] } {
-  const sheets = baseSheets();
+  // 注文時の選択肢とアイコンのタブも、ID のあるタブ（T3-5、#110）。基準の入力は見出しの行だけなので、行を足す
+  const sheets = withAddedIcons(withGrind(baseSheets()));
   const emptied: { tab: IdTab; row: number }[] = [];
   for (const k of ID_KEYS) {
     const sheet = rowsOf(sheets, k);

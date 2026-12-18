@@ -7,6 +7,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type {
+  AddedIconRow,
   BandRow,
   CategoryRow,
   CustomerRow,
@@ -15,6 +16,7 @@ import type {
   FilterRow,
   ItemKindLabel,
   ItemRow,
+  OrderChoiceRow,
   OrderLineRow,
   OrderRow,
   OrderStatus,
@@ -156,6 +158,8 @@ const TABLE_TABS = [
   '設定',
   'カテゴリ',
   '受け取り方法',
+  '注文時の選択肢',
+  'アイコン',
   '豆',
   '項目',
   '選択肢',
@@ -181,6 +185,8 @@ describe('T2-2 スプレッドシート構成の定義', () => {
           '設定',
           'カテゴリ',
           '受け取り方法',
+          '注文時の選択肢',
+          'アイコン',
           '項目',
           '選択肢',
           '区分け',
@@ -213,7 +219,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
   });
 
   describe('シナリオ: 行を表として持つタブの見出しは1行目にあり、表でないタブは見出しの行を持たない', () => {
-    it('見出しが1行目にあるのは表の15タブで、ほかは見出しの行も列も持たない', () => {
+    it('見出しが1行目にあるのは表の17タブで、ほかは見出しの行も列も持たない', () => {
       expect(sorted(TABS.filter((t) => t.headerRow === 1).map((t) => t.name))).toEqual(
         sorted(TABLE_TABS),
       );
@@ -261,7 +267,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         expect([first.header, first.field, first.managed], t.name).toEqual(['ID', 'id', true]);
       }
     });
-    it('ID の先頭の英字は、豆が b で、ほかの6つは1文字の英小文字で、すべて違う', () => {
+    it('ID の先頭の英字は、豆が b で、ほかは1文字の英小文字で、すべて違う', () => {
       expect(ID_PREFIXES['豆']).toBe('b');
       const all = Object.values(ID_PREFIXES);
       for (const p of all) expect(p).toMatch(/^[a-z]$/);
@@ -277,7 +283,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
   });
 
   describe('シナリオ: 豆タブの ID は先頭の列で、更新番号は最後の列にある', () => {
-    it('更新番号の列があるのは9タブで、すべて保護する。位置は、すべて最後', () => {
+    it('更新番号の列があるのは11タブで、すべて保護する。位置は、すべて最後', () => {
       const withRevision = TABS.filter((t) => t.columns.some((c) => c.field === 'revision'));
       expect(sorted(withRevision.map((t) => t.name))).toEqual(
         sorted([
@@ -285,6 +291,8 @@ describe('T2-2 スプレッドシート構成の定義', () => {
           '設定',
           'カテゴリ',
           '受け取り方法',
+          '注文時の選択肢',
+          'アイコン',
           '項目',
           '区分け',
           '絞り込み',
@@ -651,12 +659,14 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         expect(t.hidden, t.name).toBe(t.kind !== 'visible');
       }
     });
-    it('オーナーが入力する隠すタブは10で、注文明細と _ で始まるタブは、スクリプトが書く', () => {
+    it('オーナーが入力する隠すタブは12で、注文明細と _ で始まるタブは、スクリプトが書く', () => {
       expect(sorted(TABS.filter((t) => t.kind === 'ownerInput').map((t) => t.name))).toEqual(
         sorted([
           '設定',
           'カテゴリ',
           '受け取り方法',
+          '注文時の選択肢',
+          'アイコン',
           '項目',
           '選択肢',
           '区分け',
@@ -813,9 +823,10 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         else if (col.valueType === 'text') expect(col.defaultValue, at).toBe('');
       }
     });
-    it('チェックボックスの既定値は、オンにする5列のほかは、すべてオフ', () => {
+    it('チェックボックスの既定値は、オンにする6列のほかは、すべてオフ', () => {
       const on = new Set([
         '受け取り方法/有効',
+        '注文時の選択肢/有効',
         '絞り込み/使う',
         '並べ替え/使う',
         '項目/カードに出す',
@@ -853,6 +864,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
           id: true,
           name: true,
           fee: true,
+          freeShippingFrom: true,
           description: true,
           enabled: true,
           revision: true,
@@ -952,7 +964,25 @@ describe('T2-2 スプレッドシート構成の定義', () => {
           price100g: true,
           lineTotal: true,
           values: true,
+          category: true,
+          choices: true,
+          choicesFee: true,
         }),
+      );
+      expectFieldsMatch(
+        '注文時の選択肢',
+        allKeys<OrderChoiceRow>({
+          id: true,
+          name: true,
+          value: true,
+          fee: true,
+          enabled: true,
+          revision: true,
+        }),
+      );
+      expectFieldsMatch(
+        'アイコン',
+        allKeys<AddedIconRow>({ id: true, name: true, image: true, revision: true }),
       );
       expectFieldsMatch(
         'お客さん',
@@ -1002,7 +1032,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       );
       expectValueTypes(
         '受け取り方法',
-        exactKeys<Ints<DeliveryRow>>()({ fee: true, revision: true }),
+        exactKeys<Ints<DeliveryRow>>()({ fee: true, freeShippingFrom: true, revision: true }),
         exactKeys<Bools<DeliveryRow>>()({ enabled: true }),
       );
       expectValueTypes(
@@ -1047,12 +1077,23 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       );
       expectValueTypes(
         '注文明細',
-        exactKeys<Ints<Omit<OrderLineRow, 'values'>>>()({
+        exactKeys<Ints<Omit<OrderLineRow, 'values' | 'choices'>>>()({
           grams: true,
           price100g: true,
           lineTotal: true,
+          choicesFee: true,
         }),
-        exactKeys<Bools<Omit<OrderLineRow, 'values'>>>()({}),
+        exactKeys<Bools<Omit<OrderLineRow, 'values' | 'choices'>>>()({}),
+      );
+      expectValueTypes(
+        '注文時の選択肢',
+        exactKeys<Ints<OrderChoiceRow>>()({ fee: true, revision: true }),
+        exactKeys<Bools<OrderChoiceRow>>()({ enabled: true }),
+      );
+      expectValueTypes(
+        'アイコン',
+        exactKeys<Ints<AddedIconRow>>()({ revision: true }),
+        exactKeys<Bools<AddedIconRow>>()({}),
       );
       expectValueTypes(
         '_公開の履歴',
@@ -1349,6 +1390,225 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     it('ValidatedTab は VALIDATED_TABS の要素の型で、TabName に含まれる（型チェックで確認する）', () => {
       expectTypeOf<ValidatedTab>().toEqualTypeOf<(typeof schema.VALIDATED_TABS)[number]>();
       expectTypeOf<ValidatedTab>().toExtend<schema.TabName>();
+    });
+  });
+});
+
+describe('T3-5（#110）注文時の選択肢、アイコン、送料無料になる豆代の定義', () => {
+  const TAB_ORDER = TABS.map((t) => t.name as string);
+
+  describe('シナリオ: 注文時の選択肢タブの初期の行は空である', () => {
+    it('注文時の選択肢タブとアイコンタブは見出しの行だけを持ち、初期の行（INITIAL_ROWS）は持たない', () => {
+      for (const name of ['注文時の選択肢', 'アイコン']) {
+        const t = getTab(name);
+        expect(t.headerRow, name).toBe(1);
+        expect(t.columns.length, name).toBeGreaterThan(0);
+      }
+      const keys = Object.keys(INITIAL_ROWS);
+      expect(keys).not.toContain('orderChoices');
+      expect(keys).not.toContain('addedIcons');
+    });
+  });
+
+  describe('タブの置き場と名前', () => {
+    it('受け取り方法タブの次に、注文時の選択肢、アイコンの順に置く', () => {
+      const i = TAB_ORDER.indexOf('受け取り方法');
+      expect(TAB_ORDER.slice(i, i + 3)).toEqual(['受け取り方法', '注文時の選択肢', 'アイコン']);
+    });
+
+    it('コードがタブを指すキーは orderChoices、addedIcons で、OPTIONS_TAB（選択肢タブ）と Catalog の options と重ならない', () => {
+      expect(schema.MENU_TABS.orderChoices).toBe('注文時の選択肢');
+      expect(schema.MENU_TABS.addedIcons).toBe('アイコン');
+      expect(schema.MENU_TABS.options).toBe('選択肢');
+    });
+
+    it('2つのタブは、オーナーが入力する隠すタブで、灰色。見出しの行とスクリプトが管理する列だけを保護する', () => {
+      for (const name of ['注文時の選択肢', 'アイコン']) {
+        const t = getTab(name);
+        expect([t.kind, t.hidden, t.color, t.protection], name).toEqual([
+          'ownerInput',
+          true,
+          'gray',
+          'headerAndManagedColumns',
+        ]);
+      }
+    });
+  });
+
+  describe('2つの新しいタブは、初期設定の「タブがそろっている」判定に含まれる', () => {
+    it('2つのタブは、判定の対象（テンプレートを作った時点にあるタブ）', () => {
+      expect(getTab('注文時の選択肢').inSetupCheck).toBe(true);
+      expect(getTab('アイコン').inSetupCheck).toBe(true);
+    });
+  });
+
+  describe('行の ID の先頭の英字', () => {
+    it('注文時の選択肢は o、アイコンは a（項目が使う i と重ならない）', () => {
+      expect(ID_PREFIXES['注文時の選択肢']).toBe('o');
+      expect(ID_PREFIXES['アイコン']).toBe('a');
+    });
+
+    it('2つのタブも、ID の列が先頭の保護する列で、更新番号が最後の列にある', () => {
+      for (const name of ['注文時の選択肢', 'アイコン']) {
+        const cols = getTab(name).columns;
+        expect([cols[0]?.header, cols[0]?.field, cols[0]?.managed], name).toEqual([
+          'ID',
+          'id',
+          true,
+        ]);
+        expect(cols[cols.length - 1]?.header, name).toBe('更新番号');
+      }
+    });
+  });
+
+  describe('列の並びと必須', () => {
+    it('注文時の選択肢の列は、ID、選択肢の名前、候補、料金、有効、更新番号の順', () => {
+      expect(headersOf('注文時の選択肢')).toEqual([
+        'ID',
+        '選択肢の名前',
+        '候補',
+        '料金',
+        '有効',
+        '更新番号',
+      ]);
+    });
+
+    it('アイコンの列は、ID、名前、画像、更新番号の順', () => {
+      expect(headersOf('アイコン')).toEqual(['ID', '名前', '画像', '更新番号']);
+    });
+
+    it('必須は、注文時の選択肢の選択肢の名前と候補、アイコンの名前と画像。料金は必須にしない（空は無料）', () => {
+      for (const [tab, h] of [
+        ['注文時の選択肢', '選択肢の名前'],
+        ['注文時の選択肢', '候補'],
+        ['アイコン', '名前'],
+        ['アイコン', '画像'],
+      ] as const)
+        expect(getCol(tab, h).required, `${tab}の${h}`).toBe(true);
+      expect(getCol('注文時の選択肢', '料金').required).toBe(false);
+    });
+
+    it('有効の既定値はオン（行を足すのは使うため）', () => {
+      expect(getCol('注文時の選択肢', '有効').defaultValue).toBe(true);
+    });
+
+    it('選択肢の名前、候補、名前、画像は、オーナーが直す列で、管理する列にしない', () => {
+      for (const [tab, h] of [
+        ['注文時の選択肢', '選択肢の名前'],
+        ['注文時の選択肢', '候補'],
+        ['注文時の選択肢', '料金'],
+        ['アイコン', '名前'],
+        ['アイコン', '画像'],
+      ] as const)
+        expect(getCol(tab, h).managed, `${tab}の${h}`).toBe(false);
+    });
+  });
+
+  describe('受け取り方法の送料無料になる豆代', () => {
+    it('料金の次の列にあり、整数の列で、必須にしない（空は条件なし）', () => {
+      const headers = headersOf('受け取り方法');
+      expect(headers.indexOf('送料無料になる豆代')).toBe(headers.indexOf('料金') + 1);
+      const c = getCol('受け取り方法', '送料無料になる豆代');
+      expect([c.field, c.valueType, c.required, c.managed]).toEqual([
+        'freeShippingFrom',
+        'integer',
+        false,
+        false,
+      ]);
+    });
+
+    it('「列と行の追加」が足すときの既定値は空', () => {
+      expect(getCol('受け取り方法', '送料無料になる豆代').defaultValue).toBe('');
+    });
+
+    it('初期の受け取り方法の2行（手渡し、郵送）は、送料無料になる豆代が空（null）', () => {
+      expect(INITIAL_ROWS.deliveries).toHaveLength(2);
+      for (const d of INITIAL_ROWS.deliveries) expect(d.freeShippingFrom, d.name).toBeNull();
+    });
+  });
+
+  describe('シナリオ: 注文明細の行は、注文時点のカテゴリと選択肢と料金を持つ', () => {
+    it('列は、豆名の次にカテゴリ、100g価格の次に選択肢の料金、項目の値の次に選択肢（非表示）', () => {
+      const headers = headersOf('注文明細');
+      expect(headers.indexOf('カテゴリ')).toBe(headers.indexOf('豆名') + 1);
+      expect(headers.indexOf('選択肢の料金')).toBe(headers.indexOf('100g価格') + 1);
+      expect(headers.indexOf('選択肢')).toBe(headers.indexOf('項目の値') + 1);
+    });
+
+    it('欄は category、choicesFee、choices に対応し、選択肢は JSON の列で非表示、選択肢の料金は整数の列', () => {
+      expect(getCol('注文明細', 'カテゴリ').field).toBe('category');
+      const fee = getCol('注文明細', '選択肢の料金');
+      expect([fee.field, fee.valueType]).toEqual(['choicesFee', 'integer']);
+      const choices = getCol('注文明細', '選択肢');
+      expect([choices.field, choices.valueType, choices.hidden]).toEqual(['choices', 'json', true]);
+      expect(choices.validation).toEqual({ type: 'none' });
+    });
+
+    it('足すときの既定値は、3つとも空', () => {
+      for (const h of ['カテゴリ', '選択肢の料金', '選択肢'])
+        expect(getCol('注文明細', h).defaultValue, h).toBe('');
+    });
+
+    it('OrderLineRow に category、choices、choicesFee がある（型チェックで確認する）', () => {
+      expectTypeOf<OrderLineRow['category']>().toEqualTypeOf<string>();
+      expectTypeOf<OrderLineRow['choices']>().toEqualTypeOf<Record<string, string>>();
+      expectTypeOf<OrderLineRow['choicesFee']>().toEqualTypeOf<number>();
+    });
+  });
+
+  describe('シナリオ: 豆とカテゴリのアイコンの候補に、足したアイコンが入る', () => {
+    it('_リスト のアイコンの候補の元に、アイコンタブの名前の列がある', () => {
+      expect(getList('icons').sources).toContainEqual(
+        expect.objectContaining({ tab: 'アイコン', header: '名前' }),
+      );
+    });
+
+    it('アイコンタブに 追加_ゲイシャ があるとき、候補に 追加_ゲイシャ が入る（アイコンセットの名前は、組み込みの候補の側にある）', () => {
+      const rows: HeaderRows = {
+        アイコン: byHeader('アイコン', [{ name: '追加_ゲイシャ' }]),
+      };
+      const list = getList('icons');
+      expect(candidates(list, rows)).toEqual([...list.builtins, '追加_ゲイシャ']);
+    });
+
+    it('候補は、アイコンタブの行の順で、同じ名前は1つ、空欄は除く', () => {
+      const rows: HeaderRows = {
+        アイコン: byHeader('アイコン', [
+          { name: '追加_季節' },
+          { name: '追加_ゲイシャ' },
+          { name: '追加_季節' },
+          { name: '' },
+        ]),
+      };
+      expect(candidates(getList('icons'), rows)).toEqual(['追加_季節', '追加_ゲイシャ']);
+    });
+
+    it('豆とカテゴリのアイコンの列は、この候補のプルダウン', () => {
+      for (const tab of ['豆', 'カテゴリ'])
+        expect(getCol(tab, 'アイコン').validation).toEqual({
+          type: 'dropdown',
+          source: { kind: 'list', list: 'icons' },
+        });
+    });
+  });
+
+  describe('types.ts の変更（型チェックで確認する）', () => {
+    it('2つのタブの行の型に id と revision がある', () => {
+      expectTypeOf<OrderChoiceRow>().toHaveProperty('id');
+      expectTypeOf<OrderChoiceRow>().toHaveProperty('revision');
+      expectTypeOf<AddedIconRow>().toHaveProperty('id');
+      expectTypeOf<AddedIconRow>().toHaveProperty('revision');
+    });
+
+    it('候補の料金は空を表せる（number | null）。有効は真偽', () => {
+      expectTypeOf<OrderChoiceRow['fee']>().toEqualTypeOf<number | null>();
+      expectTypeOf<OrderChoiceRow['enabled']>().toEqualTypeOf<boolean>();
+      expectTypeOf<DeliveryRow['freeShippingFrom']>().toEqualTypeOf<number | null>();
+    });
+
+    it('ValidatedTab に、注文時の選択肢とアイコンが入る', () => {
+      expectTypeOf<'注文時の選択肢'>().toExtend<ValidatedTab>();
+      expectTypeOf<'アイコン'>().toExtend<ValidatedTab>();
     });
   });
 });

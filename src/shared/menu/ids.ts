@@ -16,6 +16,8 @@ const ID_KEYS = [
   'products',
   'categories',
   'deliveries',
+  'orderChoices',
+  'addedIcons',
   'items',
   'bands',
   'filters',

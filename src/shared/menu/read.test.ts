@@ -245,6 +245,7 @@ describe('シナリオ: セルの表示の文字が、行の型に直る', () =>
         id: 'd2y3s4o5u',
         name: '郵送',
         fee: 300,
+        freeShippingFrom: null,
         description: '住所は LINE',
         enabled: true,
         revision: 0,
