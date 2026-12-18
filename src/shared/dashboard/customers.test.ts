@@ -112,6 +112,19 @@ describe('名寄せの行（候補と理由）', () => {
     expect(r.reason).toBe('書き方をそろえると「佐藤」と同じ、「佐藤花子」と名前の始まりが同じ');
   });
 
+  it('候補がすべて確認済みでも、行き着く名前が2種類以上なら、集計に使う名前を変えず、理由に候補をすべて書く', () => {
+    const rows = buildCustomerRows(
+      [
+        customer('佐藤花子', { confirmed: true, mergedName: '佐藤花子' }),
+        customer('佐藤太郎', { confirmed: true, mergedName: '佐藤太郎' }),
+      ],
+      orders(['佐藤花子', '2026-11-01'], ['佐藤太郎', '2026-11-02'], ['佐藤', '2026-11-03']),
+    );
+    const r = rowOf(rows, '佐藤');
+    expect(r.mergedName).toBe('佐藤');
+    expect(r.reason).toBe('「佐藤花子」と名前の始まりが同じ、「佐藤太郎」と名前の始まりが同じ');
+  });
+
   it('候補がすべて確認済みで、行き着く名前が自分の注文の名前だけなら、理由は空で確認待ちに数えない', () => {
     const rows = buildCustomerRows(
       [customer('岡本太郎', { confirmed: true, mergedName: '岡本' }), customer('岡本')],
