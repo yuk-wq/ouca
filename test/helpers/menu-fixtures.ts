@@ -27,6 +27,18 @@ export const DELIVERY = { hand: 'd1h2n3d4r', post: 'd2y3s4o5u' } as const;
 export const BAND = { light: 'r1a2s3a4m', dark: 'r2f5k6a7m' } as const;
 export const FILTER = { taste: 'f1a2j3w4i', roast: 'f2r3s4t5k' } as const;
 export const SORT = { recommended: 's1o2s3u4m', light: 's2a3s4a5k', cheap: 's3p4r5c6e' } as const;
+/** 注文時の選択肢の行の ID（validation.md §2.1。挽き方の豆のまま、中挽き、細挽き）。 */
+export const ORDER_CHOICE = { plain: 'o3k5m7n9p', medium: 'o4l6n8q1r', fine: 'o5m7p9s2t' } as const;
+/** 足したアイコンの行の ID（validation.md §2.1。追加_ゲイシャ、追加_季節）。 */
+export const ICON = { gesha: 'a3k5m7n9p', season: 'a4l6n8q1r' } as const;
+/** 形に合う短い画像（data URL。validation.md §2.12 の例）。 */
+export const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+/** 頭を含めて length 字の、形に合う画像。 */
+export const pngOf = (length: number): string => {
+  const head = 'data:image/png;base64,';
+  if (length < head.length + 1) throw new Error('画像の字数が短すぎる');
+  return head + 'A'.repeat(length - head.length);
+};
 
 const emptyBean = {
   visible: true,
@@ -149,11 +161,30 @@ export function baseSheets(): MenuSheets {
     },
     deliveries: {
       rows: [
-        { id: DELIVERY.hand, name: '手渡し', fee: 0, description: '', enabled: true, revision: 0 },
-        { id: DELIVERY.post, name: '郵送', fee: 300, description: '', enabled: true, revision: 0 },
+        {
+          id: DELIVERY.hand,
+          name: '手渡し',
+          fee: 0,
+          freeShippingFrom: null,
+          description: '',
+          enabled: true,
+          revision: 0,
+        },
+        {
+          id: DELIVERY.post,
+          name: '郵送',
+          fee: 300,
+          freeShippingFrom: null,
+          description: '',
+          enabled: true,
+          revision: 0,
+        },
       ],
       rowNumbers: [2, 3],
     },
+    // 注文時の選択肢とアイコンの2つのタブは、基準では見出しの行だけ（初期の状態）。行は withGrind、withAddedIcons で足す
+    orderChoices: { rows: [], rowNumbers: [] },
+    addedIcons: { rows: [], rowNumbers: [] },
     items: {
       rows: [
         scale(ITEM.roast, '焙煎度', 7, 'ドット', ''),
@@ -236,6 +267,52 @@ export function baseSheets(): MenuSheets {
     },
     iconCandidates: [],
   };
+}
+
+// ---------------------------------------------------------------------------
+// 注文時の選択肢とアイコンの行（validation.md §2.1 の表）
+// ---------------------------------------------------------------------------
+
+type OrderChoiceSheetRow = MenuSheets['orderChoices']['rows'][number];
+type AddedIconSheetRow = MenuSheets['addedIcons']['rows'][number];
+
+/** 注文時の選択肢の行。有効の既定はオン、更新番号は 0。 */
+export const orderChoiceRow = (
+  id: string,
+  name: string,
+  value: string,
+  fee: OrderChoiceSheetRow['fee'],
+  enabled = true,
+): OrderChoiceSheetRow => ({ id, name, value, fee, enabled, revision: 0 });
+
+/** 足したアイコンの行。画像の既定は形に合う短い値。 */
+export const addedIconRow = (id: string, name: string, image = PNG): AddedIconSheetRow => ({
+  id,
+  name,
+  image,
+  revision: 0,
+});
+
+/** 注文時の選択肢タブに、挽き方の3行（2〜4行目）を入れる。豆のまま（料金は空）、中挽き（50）、細挽き（50、有効がオフ）。 */
+export function withGrind(sheets: MenuSheets): MenuSheets {
+  sheets.orderChoices = {
+    rows: [
+      orderChoiceRow(ORDER_CHOICE.plain, '挽き方', '豆のまま', null),
+      orderChoiceRow(ORDER_CHOICE.medium, '挽き方', '中挽き', 50),
+      orderChoiceRow(ORDER_CHOICE.fine, '挽き方', '細挽き', 50, false),
+    ],
+    rowNumbers: [2, 3, 4],
+  };
+  return sheets;
+}
+
+/** アイコンタブに、足したアイコン 追加_ゲイシャ（2行目）と 追加_季節（3行目）を入れる。 */
+export function withAddedIcons(sheets: MenuSheets): MenuSheets {
+  sheets.addedIcons = {
+    rows: [addedIconRow(ICON.gesha, '追加_ゲイシャ'), addedIconRow(ICON.season, '追加_季節')],
+    rowNumbers: [2, 3],
+  };
+  return sheets;
 }
 
 // ---------------------------------------------------------------------------
@@ -356,6 +433,20 @@ export function placeRows(header: string[], rows: string[][], rowNumbers: number
   return out;
 }
 
+/**
+ * T3-5（#110）で足す2つのタブの、セルの表示の文字の配列。タブが schema.ts の MENU_TABS にあるときだけ作る。
+ * 実装の前（schema.ts にタブがない間）に、このタブと関係のない既存のテストが、フィクスチャのために落ちないようにする。
+ * 実装を依頼する2回目で、この条件を外し、2つのタブを直接書く。
+ */
+function newTabs(
+  make: (key: 'orderChoices' | 'addedIcons') => unknown[][],
+): Partial<Pick<RawMenuSheets, 'orderChoices' | 'addedIcons'>> {
+  const out: Record<string, unknown[][]> = {};
+  for (const key of ['orderChoices', 'addedIcons'] as const)
+    if (key in MENU_TABS) out[key] = make(key);
+  return out;
+}
+
 /** 検証の入力から、セルの表示の文字の配列に戻す。readMenuSheets の逆。 */
 export function toRaw(sheets: MenuSheets): RawMenuSheets {
   const table = (key: Exclude<MenuTabKey, 'customers' | 'settings' | 'options'>): string[][] => {
@@ -395,6 +486,7 @@ export function toRaw(sheets: MenuSheets): RawMenuSheets {
     settings: placeRows(settingsHeader, settingCells, sheets.settings.rowNumbers),
     categories: table('categories'),
     deliveries: table('deliveries'),
+    ...newTabs((k) => table(k)),
     items: table('items'),
     options: optionRows,
     bands: table('bands'),
@@ -418,6 +510,7 @@ export function emptyRaw(): RawMenuSheets {
     settings: header('settings'),
     categories: header('categories'),
     deliveries: header('deliveries'),
+    ...newTabs((k) => header(k)),
     items: header('items'),
     options: [],
     bands: header('bands'),

@@ -9,6 +9,7 @@ import {
   UUID,
   lines,
   makeCatalog,
+  makeChoicesCatalog,
   makeOrder,
 } from '../../test/helpers/order-fixtures';
 import { parseOrder, validateOrder } from './order-validation';
@@ -31,6 +32,7 @@ const MSG = {
   perItem: '1種類の量は300gまでです。量を減らして、もう一度注文してください。',
   total: '合計は450gまでです。量を減らして、もう一度注文してください。',
   read: '注文の内容を読み取れませんでした。ページを開き直して、もう一度注文してください。',
+  choice: '選んだ選択肢の一部が、今は選べません。ページを開き直して、選択肢を選び直してください。',
 };
 
 const catalog = makeCatalog();
@@ -532,5 +534,254 @@ describe('シナリオ: 名前と備考の長さの境界', () => {
     ['備考が500字', makeOrder({ note: 'あ'.repeat(500) })],
   ])('%s は誤りにならない', (_name, order) => {
     expect(validateOrder(order, catalog).ok).toBe(true);
+  });
+});
+
+// 注文時の選択肢と送料無料になる豆代（T3-5、#110。validation.md §4.3 の行9、§4.4 の注文時の選択肢の例、§4.6）。
+// メニューは、挽き方（豆のまま 0、中挽き 50）と、袋（袋なし 0、袋あり 30）。細挽きは有効がオフなので、メニューにない。
+type Choices = Record<string, string>;
+const choicesCatalog = makeChoicesCatalog();
+const orderWith = (choices: unknown, over: Partial<OrderRequest> = {}): OrderRequest =>
+  makeOrder({
+    lines: [{ productId: A, grams: 100, choices: choices as Choices }],
+    ...over,
+  });
+const lineOf = (r: ReturnType<typeof validateOrder>) => {
+  if (!r.ok) throw new Error(`通るはずが ${r.code}`);
+  return r.order.lines[0];
+};
+
+describe('シナリオ: 選択肢を送らなかった明細は初期値で受け付ける', () => {
+  it('挽き方を含まない明細（choices を省略）は誤りにならず、整えた choices は空（初期値の豆のまま）', () => {
+    const r = validateOrder(makeOrder(), choicesCatalog);
+    expect(r.ok).toBe(true);
+    expect(lineOf(r)?.choices).toEqual({});
+  });
+
+  it('choices が {} のときも同じ。選択肢の料金は 0 で、豆代は豆の代金だけ', () => {
+    const r = validateOrder(orderWith({}), choicesCatalog);
+    expect(r).toMatchObject({ ok: true, subtotal: 500 });
+    expect(lineOf(r)?.choices).toEqual({});
+  });
+
+  it('初期値と同じ候補を送っても通り、整えた choices には入れない（挽き方 豆のまま）', () => {
+    const r = validateOrder(orderWith({ 挽き方: '豆のまま' }), choicesCatalog);
+    expect(r.ok).toBe(true);
+    expect(lineOf(r)?.choices).toEqual({});
+  });
+
+  it('メニューに注文時の選択肢がないとき、choices を省略した注文は通り、整えた choices は空', () => {
+    const r = validateOrder(makeOrder(), makeCatalog());
+    expect(r.ok).toBe(true);
+    expect(lineOf(r)?.choices).toEqual({});
+  });
+});
+
+describe('注文時の選択肢が通ったときの、整えた choices と豆代（validation.md §4.4 の例）', () => {
+  it.each([
+    ['挽き方 中挽き', { 挽き方: '中挽き' }, { 挽き方: '中挽き' }, 550],
+    [
+      '挽き方 中挽き と 袋 袋あり',
+      { 挽き方: '中挽き', 袋: '袋あり' },
+      { 挽き方: '中挽き', 袋: '袋あり' },
+      580,
+    ],
+    [
+      '挽き方 中挽き と 袋 袋なし（初期値）',
+      { 挽き方: '中挽き', 袋: '袋なし' },
+      { 挽き方: '中挽き' },
+      550,
+    ],
+  ])(
+    '%s: 整えた choices は初期値から変えた候補だけ、豆代は選択肢の料金を含む',
+    (_n, sent, kept, subtotal) => {
+      const r = validateOrder(orderWith(sent), choicesCatalog);
+      expect(r).toMatchObject({ ok: true, subtotal, total: subtotal });
+      expect(lineOf(r)?.choices).toEqual(kept);
+    },
+  );
+
+  it('選択肢は、種類数と量の上限に関係しない（A、B、C 各 100g にそれぞれ 中挽き で通り、豆代は各 50円を含む）', () => {
+    const r = validateOrder(
+      makeOrder({
+        lines: [A, B, C].map((id) => ({
+          productId: id,
+          grams: 100,
+          choices: { 挽き方: '中挽き' },
+        })),
+      }),
+      choicesCatalog,
+    );
+    expect(r).toMatchObject({ ok: true, subtotal: 500 + 600 + 650 + 150, grams: 300 });
+  });
+
+  it('送料は、選択肢の料金を含む豆代で決まる（郵送、送料無料になる豆代 3000円）', () => {
+    const post = (choices: Choices) =>
+      validateOrder(
+        orderWith(choices, { delivery: '郵送' }),
+        withProductPrice(makeChoicesCatalog(3000), A, 2950),
+      );
+    // 豆の代金 2950円 + 中挽き 50円 = 3000円で、送料無料
+    expect(post({ 挽き方: '中挽き' })).toMatchObject({
+      ok: true,
+      subtotal: 3000,
+      shipping: 0,
+      total: 3000,
+    });
+    // 初期値のまま（料金 0円）なら 2950円で、送料 300円
+    expect(post({})).toMatchObject({ ok: true, subtotal: 2950, shipping: 300, total: 3250 });
+  });
+});
+
+/** 豆の100g価格を変えた Catalog。 */
+function withProductPrice(c: Catalog, id: string, price100g: number): Catalog {
+  return { ...c, products: c.products.map((p) => (p.id === id ? { ...p, price100g } : p)) };
+}
+
+describe('シナリオ: 送料無料になる豆代が 0 なら、常に送料は 0 になる: validateOrder の送料', () => {
+  it('郵送の送料無料になる豆代が 0 なら、豆代が 500円でも送料は 0円', () => {
+    const r = validateOrder(makeOrder({ delivery: '郵送' }), makeChoicesCatalog(0));
+    expect(r).toMatchObject({ ok: true, subtotal: 500, shipping: 0, total: 500 });
+  });
+});
+
+describe('シナリオ: 送料無料になる豆代が空なら、豆代によらず送料がかかる: validateOrder の送料', () => {
+  it('郵送の送料無料になる豆代が空なら、豆代が 60000円（豆 A の 20000円を 300g）でも送料は 300円', () => {
+    const r = validateOrder(
+      makeOrder({ delivery: '郵送', lines: lines([A, 300]) }),
+      withProductPrice(makeChoicesCatalog(null), A, 20000),
+    );
+    expect(r).toMatchObject({ ok: true, subtotal: 60000, shipping: 300 });
+  });
+});
+
+describe('シナリオアウトライン: 候補にない値と有効でない候補は注文時の検証で拒否する', () => {
+  it.each([
+    ['細挽き（シートで有効がオフ）', { 挽き方: '細挽き' }],
+    ['粗挽き（存在しない候補）', { 挽き方: '粗挽き' }],
+  ])('挽き方 %s の明細は、INVALID で選択肢の文言を返す', (_n, choices) => {
+    expect(validateOrder(orderWith(choices), choicesCatalog)).toEqual(fail('INVALID', MSG.choice));
+  });
+});
+
+describe('注文時の選択肢の誤り（validation.md §4.3 の行9。そのほかの例と境界）', () => {
+  it.each([
+    ['空の候補', { 挽き方: '' }],
+    ['後ろに空白のある候補（そのまま比べる）', { 挽き方: '中挽き ' }],
+    ['値が数', { 挽き方: 1 }],
+    ['値が配列', { 挽き方: ['中挽き'] }],
+    ['値が null', { 挽き方: null }],
+    ['値が真偽', { 挽き方: true }],
+    ['値が文字のオブジェクト', { 挽き方: { value: '中挽き' } }],
+    ['メニューにない選択肢の名前と有効な候補', { 挽き方: '中挽き', 缶: '大' }],
+    ['choices が null', null],
+    ['choices が配列', []],
+    ['choices が文字', '中挽き'],
+    ['choices が数', 5],
+    ['choices が真偽', true],
+  ])('%s は INVALID（選択肢の文言）', (_n, choices) => {
+    expect(validateOrder(orderWith(choices), choicesCatalog)).toEqual(fail('INVALID', MSG.choice));
+  });
+
+  it('文言に、お客さんが送った選択肢の名前と値を入れない', () => {
+    const r = validateOrder(orderWith({ 缶: '<b>大</b>' }), choicesCatalog);
+    expect(r).toMatchObject({ ok: false });
+    if (!r.ok) {
+      expect(r.message).not.toContain('缶');
+      expect(r.message).not.toContain('大');
+    }
+  });
+
+  it('constructor や __proto__ などの名前は、メニューにある名前として扱わない', () => {
+    expect(validateOrder(orderWith({ constructor: '豆のまま' }), choicesCatalog)).toEqual(
+      fail('INVALID', MSG.choice),
+    );
+    const parsed = parseOrder(
+      JSON.stringify({
+        ...makeOrder(),
+        lines: [{ productId: A, grams: 100, choices: '__PROTO__' }],
+      }).replace('"__PROTO__"', '{"__proto__":"豆のまま"}'),
+    );
+    if (!parsed.ok) throw new Error('読めるはず');
+    expect(validateOrder(parsed.order, choicesCatalog)).toEqual(fail('INVALID', MSG.choice));
+  });
+
+  it('メニューが注文時の選択肢を持たないとき、choices に名前が1つでもあれば INVALID', () => {
+    expect(validateOrder(orderWith({ 挽き方: '中挽き' }), makeCatalog())).toEqual(
+      fail('INVALID', MSG.choice),
+    );
+  });
+
+  it('量の誤り（行8）が先: 量が 50g で、choices が 粗挽き のとき、量の文言', () => {
+    const o = makeOrder({
+      lines: [{ productId: A, grams: 50, choices: { 挽き方: '粗挽き' } }],
+    });
+    expect(validateOrder(o, choicesCatalog)).toEqual(fail('INVALID', MSG.grams));
+  });
+
+  it('選択肢の誤り（行9）が受け取り方法の誤り（行10）より先', () => {
+    expect(
+      validateOrder(orderWith({ 挽き方: '粗挽き' }, { delivery: 'お届け' }), choicesCatalog),
+    ).toEqual(fail('INVALID', MSG.choice));
+  });
+
+  it('選択肢の誤り（INVALID）が、売り切れ（SOLD_OUT）より先', () => {
+    const o = makeOrder({
+      lines: [{ productId: S, grams: 100, choices: { 挽き方: '粗挽き' } }],
+    });
+    expect(validateOrder(o, choicesCatalog)).toEqual(fail('INVALID', MSG.choice));
+  });
+
+  it('受付中がオフなら、選択肢の誤りより CLOSED が先', () => {
+    const c = { ...choicesCatalog, settings: { ...choicesCatalog.settings, accepting: false } };
+    expect(validateOrder(orderWith({ 挽き方: '粗挽き' }), c)).toEqual(fail('CLOSED', MSG.closed));
+  });
+
+  it('複数の明細は、明細の順に判定し、1つでも誤りなら拒否する', () => {
+    const o = makeOrder({
+      lines: [
+        { productId: A, grams: 100, choices: { 挽き方: '中挽き' } },
+        { productId: B, grams: 100, choices: { 挽き方: '粗挽き' } },
+      ],
+    });
+    expect(validateOrder(o, choicesCatalog)).toEqual(fail('INVALID', MSG.choice));
+  });
+});
+
+describe('シナリオ: 公開中のメニューにない選択肢の名前を送った注文は拒否する', () => {
+  it('公開中のメニューにない選択肢の名前「缶」の明細は、INVALID で選択肢の文言を返す', () => {
+    expect(validateOrder(orderWith({ 缶: '大' }), choicesCatalog)).toEqual(
+      fail('INVALID', MSG.choice),
+    );
+  });
+});
+
+describe('シナリオ: 同じ豆を選択肢違いで2行にした注文は拒否する', () => {
+  it('豆 A を 豆のまま 100g と 中挽き 100g の2行にすると、同じ豆が重なった文言（T3-1 のまま）', () => {
+    const o = makeOrder({
+      lines: [
+        { productId: A, grams: 100, choices: { 挽き方: '豆のまま' } },
+        { productId: A, grams: 100, choices: { 挽き方: '中挽き' } },
+      ],
+    });
+    expect(validateOrder(o, choicesCatalog)).toEqual(fail('INVALID', MSG.dup));
+  });
+});
+
+describe('parseOrder: 明細の choices', () => {
+  it('明細の choices を、型の確認をせずにそのまま渡す（確認は明細の検証が行う）', () => {
+    const body = {
+      ...makeOrder(),
+      lines: [
+        { productId: A, grams: 100, choices: { 挽き方: '中挽き' } },
+        { productId: B, grams: 100, choices: 'x' },
+        { productId: C, grams: 100 },
+      ],
+    };
+    const r = parseOrder(body);
+    if (!r.ok) throw new Error('読めるはず');
+    expect(r.order.lines[0]).toMatchObject({ choices: { 挽き方: '中挽き' } });
+    expect(r.order.lines[1]).toMatchObject({ choices: 'x' });
+    expect(r.order.lines[2]?.choices).toBeUndefined();
   });
 });

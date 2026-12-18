@@ -50,9 +50,11 @@ export function makeCatalog(overrides: Partial<Catalog['settings']> = {}): Catal
     texts: {},
     categories: [],
     deliveries: [
-      { name: '手渡し', fee: 0, description: '' },
-      { name: '郵送', fee: 300, description: '' },
+      { name: '手渡し', fee: 0, freeShippingFrom: null, description: '' },
+      { name: '郵送', fee: 300, freeShippingFrom: null, description: '' },
     ],
+    orderChoices: [],
+    addedIcons: {},
     items: [],
     filters: [],
     sorts: [],
@@ -64,6 +66,34 @@ export function makeCatalog(overrides: Partial<Catalog['settings']> = {}): Catal
       product(S, true),
       product(T, true),
     ],
+  };
+}
+
+/** 注文時の選択肢（validation.md §4.4）。挽き方（豆のまま 0、中挽き 50）、袋（袋なし 0、袋あり 30）。先頭が初期値。 */
+export const ORDER_CHOICES: Catalog['orderChoices'] = [
+  {
+    name: '挽き方',
+    values: [
+      { value: '豆のまま', fee: 0 },
+      { value: '中挽き', fee: 50 },
+    ],
+  },
+  {
+    name: '袋',
+    values: [
+      { value: '袋なし', fee: 0 },
+      { value: '袋あり', fee: 30 },
+    ],
+  },
+];
+
+/** 注文時の選択肢を持つメニュー。郵送の送料無料になる豆代は freeShippingFrom で指定する（既定は条件なし）。 */
+export function makeChoicesCatalog(freeShippingFrom: number | null = null): Catalog {
+  const c = makeCatalog();
+  return {
+    ...c,
+    orderChoices: ORDER_CHOICES.map((o) => ({ ...o, values: o.values.map((v) => ({ ...v })) })),
+    deliveries: c.deliveries.map((d) => (d.name === '郵送' ? { ...d, freeShippingFrom } : d)),
   };
 }
 
