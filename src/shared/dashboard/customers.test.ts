@@ -80,6 +80,60 @@ describe('名寄せの行（候補と理由）', () => {
     expect(r.reason).toBe('「岡本太郎」と名前の始まりが同じ、「岡本花子」と名前の始まりが同じ');
   });
 
+  it('シナリオ: 候補が2つ以上あるときは、集計に使う名前を変えずに、理由に候補をすべて書く（未確認の候補があれば確認済みの候補があっても変えない）', () => {
+    const rows = buildCustomerRows(
+      [customer('岡本', { confirmed: true })],
+      orders(['岡本', '2026-11-01'], ['岡本 さん', '2026-11-02'], ['岡本太郎', '2026-11-03']),
+    );
+    const r = rowOf(rows, '岡本 さん');
+    expect(r.mergedName).toBe('岡本 さん');
+    expect(r.reason).toBe('書き方をそろえると「岡本」と同じ、「岡本太郎」と名前の始まりが同じ');
+  });
+
+  it('未確認の候補が混じるときは、行き着く名前が同じでも、集計に使う名前を変えない（連鎖を作らない）', () => {
+    // 「岡本花子」（☑、岡本太郎）と「岡本太郎」（☐）はどちらも、行き着く名前が「岡本太郎」
+    const rows = buildCustomerRows(
+      [customer('岡本花子', { confirmed: true, mergedName: '岡本太郎' })],
+      orders(['岡本', '2026-11-01'], ['岡本太郎', '2026-11-02'], ['岡本花子', '2026-11-03']),
+    );
+    expect(rowOf(rows, '岡本').mergedName).toBe('岡本');
+  });
+
+  it('候補がすべて確認済みで、行き着く名前が1種類なら、集計に使う名前をその名前にし、理由に候補をすべて書く', () => {
+    const rows = buildCustomerRows(
+      [
+        customer('佐藤', { confirmed: true }),
+        customer('佐藤花子', { confirmed: true, mergedName: '佐藤' }),
+      ],
+      orders(['佐藤', '2026-11-01'], ['佐藤花子', '2026-11-02'], ['佐藤 さん', '2026-11-03']),
+    );
+    const r = rowOf(rows, '佐藤 さん');
+    expect(r.mergedName).toBe('佐藤');
+    expect(r.reason).toBe('書き方をそろえると「佐藤」と同じ、「佐藤花子」と名前の始まりが同じ');
+  });
+
+  it('候補がすべて確認済みで、行き着く名前が自分の注文の名前だけなら、理由は空で確認待ちに数えない', () => {
+    const rows = buildCustomerRows(
+      [customer('岡本太郎', { confirmed: true, mergedName: '岡本' }), customer('岡本')],
+      orders(['岡本', '2026-11-01'], ['岡本太郎', '2026-11-02']),
+    );
+    const r = rowOf(rows, '岡本');
+    expect(r.mergedName).toBe('岡本');
+    expect(r.reason).toBe('');
+    expect(countPendingMerges(rows)).toBe(0);
+  });
+
+  it.each(['', '　', ' '])(
+    '確認済みの行の集計に使う名前が空欄（%j）でも、別の行の集計に使う名前は空にならない',
+    (blank) => {
+      const rows = buildCustomerRows(
+        [customer('岡本', { confirmed: true, mergedName: blank })],
+        orders(['岡本', '2026-11-01'], ['岡本太郎', '2026-11-02']),
+      );
+      expect(rowOf(rows, '岡本太郎').mergedName).toBe('岡本');
+    },
+  );
+
   it('シナリオ: 集計に使う名前の候補が、別の候補を指す連鎖にならない', () => {
     // 岡本太郎の候補は岡本（未確認）。岡本には岡本花子という別の候補がある。
     const rows = buildCustomerRows(

@@ -12,15 +12,30 @@ const REASONS = [
 /** 名前の始まりが同じで候補にするとき、短い方に要る文字数。 */
 const MIN_PREFIX_LENGTH = 2;
 
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 type Stat = { count: number; first: string; devices: Set<string> };
 
+/** 集計に使う名前。前後の空白（全角を含む）を除き、空なら注文の名前。 */
+export function resolvedMergedName(row: CustomerRow): string {
+  return row.mergedName.trim() || row.orderName;
+}
+
+/** 候補が行き着く名前。確認済みの行は集計に使う名前、未確認の行は注文の名前。 */
+const destination = (row: CustomerRow): string =>
+  row.confirmed ? resolvedMergedName(row) : row.orderName;
+
 /** 手がかりの強さ（0 が一番強い）。候補でなければ null。 */
-function strength(a: CustomerRow, b: CustomerRow, stats: Map<string, Stat>): number | null {
-  const da = stats.get(a.orderName)?.devices;
-  const db = stats.get(b.orderName)?.devices;
+function strength(
+  a: { row: CustomerRow; norm: string },
+  b: { row: CustomerRow; norm: string },
+  stats: Map<string, Stat>,
+): number | null {
+  const da = stats.get(a.row.orderName)?.devices;
+  const db = stats.get(b.row.orderName)?.devices;
   if (da && db && [...da].some((d) => db.has(d))) return 0;
-  const na = normalizeName(a.orderName);
-  const nb = normalizeName(b.orderName);
+  const na = a.norm;
+  const nb = b.norm;
   if (na !== '' && na === nb) return 1;
   const [short, long] = na.length <= nb.length ? [na, nb] : [nb, na];
   if (short.length >= MIN_PREFIX_LENGTH && short !== long && long.startsWith(short)) return 2;
@@ -41,7 +56,7 @@ export function buildCustomerRows(customers: CustomerRow[], orders: OrderRow[]):
   const known = new Set(customers.map((c) => c.orderName));
   const added: CustomerRow[] = [...stats.entries()]
     .filter(([name]) => !known.has(name))
-    .sort(([, a], [, b]) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0))
+    .sort(([, a], [, b]) => cmp(a.first, b.first))
     .map(([name, s]) => ({
       orderName: name,
       mergedName: name,
@@ -55,31 +70,35 @@ export function buildCustomerRows(customers: CustomerRow[], orders: OrderRow[]):
     const s = stats.get(c.orderName);
     return { ...c, orderCount: s?.count ?? 0, firstOrderedAt: s?.first ?? c.firstOrderedAt };
   });
-  const rows = [...counted, ...added];
+  const rows = [...counted, ...added].map((row) => ({ row, norm: normalizeName(row.orderName) }));
 
-  return rows.map((row) => {
+  return rows.map((self) => {
+    const { row } = self;
     if (row.confirmed) return row;
     const candidates = rows
       .flatMap((other, index) => {
-        if (other.orderName === row.orderName) return [];
-        const rank = strength(row, other, stats);
-        return rank === null ? [] : [{ other, rank, index }];
+        if (other.row.orderName === row.orderName) return [];
+        const rank = strength(self, other, stats);
+        return rank === null ? [] : [{ other: other.row, rank, index }];
       })
       .sort(
         (a, b) =>
           a.rank - b.rank ||
-          (a.other.firstOrderedAt < b.other.firstOrderedAt
-            ? -1
-            : a.other.firstOrderedAt > b.other.firstOrderedAt
-              ? 1
-              : 0) ||
+          cmp(a.other.firstOrderedAt, b.other.firstOrderedAt) ||
           a.index - b.index,
       );
-    const only = candidates.length === 1 ? candidates[0]?.other : undefined;
+    // 候補がすべて確認済みなら、行き着く名前が1種類のときだけ、集計に使う名前をその名前にする。
+    const allConfirmed = candidates.length > 0 && candidates.every((c) => c.other.confirmed);
+    const destinations = new Set(candidates.map((c) => destination(c.other)));
+    const [only] = destinations;
+    const settled = allConfirmed && destinations.size === 1 && only !== undefined;
     return {
       ...row,
-      mergedName: only?.confirmed ? only.mergedName : row.orderName,
-      reason: candidates.map((c) => REASONS[c.rank]?.(c.other.orderName)).join('、'),
+      mergedName: settled ? only : row.orderName,
+      reason:
+        settled && only === row.orderName
+          ? ''
+          : candidates.map((c) => REASONS[c.rank]?.(c.other.orderName)).join('、'),
     };
   });
 }

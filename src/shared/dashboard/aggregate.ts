@@ -1,6 +1,7 @@
 // ダッシュボードの集計（設計書 §5.2）。
 import type { DashboardData } from '../admin-api';
 import { TABS } from '../../server/sheets/schema';
+import { resolvedMergedName } from './customers';
 import type { AggregationPeriod, CustomerRow, OrderLineRow, OrderRow, ProductRow } from '../types';
 
 export type DashboardInput = {
@@ -65,7 +66,7 @@ export function aggregateDashboard(input: DashboardInput): DashboardTables {
     if (!customerByName.has(c.orderName)) customerByName.set(c.orderName, c);
   const personOf = (o: OrderRow): string => {
     const c = customerByName.get(o.name);
-    return c?.confirmed ? c.mergedName : o.name;
+    return c?.confirmed ? resolvedMergedName(c) : o.name;
   };
 
   // 豆名: 豆タブの今の名前、なければ一番新しい明細の豆名、なければ ID。
@@ -138,8 +139,10 @@ export function aggregateDashboard(input: DashboardInput): DashboardTables {
   }
   const byWeek: DashboardTables['byWeek'] = [];
   if (weeks.size > 0) {
-    const mondays = [...weeks.keys()];
-    for (let m = Math.min(...mondays); m <= Math.max(...mondays); m += 7) {
+    // 直近N週は期間の始まりの週から、それ以外は最初の注文の週から、今日を含む週まで。
+    const first = start === null ? Math.min(...weeks.keys()) : mondayOf(dayNumber(start));
+    const last = Math.max(mondayOf(dayNumber(input.today)), ...weeks.keys());
+    for (let m = first; m <= last; m += 7) {
       byWeek.push({
         weekStartedOn: dayText(m),
         ...(weeks.get(m) ?? { orderCount: 0, total: 0, grams: 0 }),

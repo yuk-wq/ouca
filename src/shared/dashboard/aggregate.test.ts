@@ -203,6 +203,25 @@ describe('名寄せと人の束ね', () => {
     ]);
   });
 
+  it.each(['', '　', ' '])(
+    '確認済みの行の集計に使う名前が空欄（%j）なら、注文の名前の人として集計する',
+    (blank) => {
+      const r = run({
+        orders: [order('261201-01', '岡本太郎', { grams: 100 })],
+        customers: [customer('岡本太郎', { mergedName: blank, confirmed: true })],
+      });
+      expect(r.byPerson.map((p) => p.name)).toEqual(['岡本太郎']);
+    },
+  );
+
+  it('集計に使う名前の前後の空白は除いて束ねる', () => {
+    const r = run({
+      orders: [order('261201-01', '岡本'), order('261202-01', '岡本太郎')],
+      customers: [customer('岡本太郎', { mergedName: '　岡本 ', confirmed: true })],
+    });
+    expect(r.byPerson.map((p) => [p.name, p.orderCount])).toEqual([['岡本', 2]]);
+  });
+
   it('確認に ☑ がない行は、集計に使う名前が別でも、注文の名前のまま1人として扱う', () => {
     const r = run({
       orders: [order('261201-01', '岡本太郎')],
@@ -297,9 +316,14 @@ describe('豆ごと', () => {
     const when = at('2026-12-10');
     const p1 = order('261210-01', 'P', { receivedAt: when, favoriteIds: ['bA'] });
     const p2 = order('261210-02', 'P', { receivedAt: when, favoriteIds: ['bB'] });
-    const r = run({ orders: [p2, p1], products: BEANS });
-    expect(personOf(r, 'P').favorites).toEqual(['B豆']);
-    expect(beanOf(r, 'B豆').hearts).toBe(1);
+    for (const input of [
+      [p1, p2],
+      [p2, p1],
+    ]) {
+      const r = run({ orders: input, products: BEANS });
+      expect(personOf(r, 'P').favorites).toEqual(['B豆']);
+      expect(beanOf(r, 'B豆').hearts).toBe(1);
+    }
   });
 
   it('期間の外の注文のハートは数えない', () => {
@@ -335,7 +359,7 @@ describe('週ごと', () => {
       order('261122-01', 'P', { receivedAt: at('2026-11-22', '23:59:59') }),
       order('261123-01', 'P', { receivedAt: at('2026-11-23', '00:00:00') }),
     ];
-    expect(run({ orders }).byWeek.map((w) => w.weekStartedOn)).toEqual([
+    expect(run({ orders, today: '2026-11-23' }).byWeek.map((w) => w.weekStartedOn)).toEqual([
       '2026-11-16',
       '2026-11-23',
     ]);
@@ -346,11 +370,49 @@ describe('週ごと', () => {
       order('261207-01', 'P', { receivedAt: at('2026-12-08'), total: 100, grams: 10 }),
       order('261123-01', 'P', { receivedAt: at('2026-11-24'), total: 200, grams: 20 }),
     ];
-    expect(run({ orders }).byWeek).toEqual([
+    expect(run({ orders, today: '2026-12-08' }).byWeek).toEqual([
       { weekStartedOn: '2026-11-23', orderCount: 1, total: 200, grams: 20 },
       { weekStartedOn: '2026-11-30', orderCount: 0, total: 0, grams: 0 },
       { weekStartedOn: '2026-12-07', orderCount: 1, total: 100, grams: 10 },
     ]);
+  });
+
+  const weeksOf = (r: ReturnType<typeof run>) => r.byWeek.map((w) => w.weekStartedOn);
+
+  it('直近N週は、期間の始まりの週から今日を含む週まで、注文のない週も 0 件で出し、行の数はちょうど N になる', () => {
+    const o = order('261201-01', 'P', { receivedAt: at('2026-12-01'), total: 100, grams: 10 });
+    const r = run({ orders: [o], period: '直近4週' });
+    expect(weeksOf(r)).toEqual(['2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14']);
+    expect(r.byWeek[3]).toEqual({ weekStartedOn: '2026-12-14', orderCount: 0, total: 0, grams: 0 });
+  });
+
+  it('今日が月曜で今週にまだ注文がなくても、直近4週は4行で最後は今週の 0 件', () => {
+    const o = order('261201-01', 'P', { receivedAt: at('2026-12-01') });
+    const r = run({ orders: [o], period: '直近4週', today: '2026-12-14' });
+    expect(weeksOf(r)).toEqual(['2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14']);
+    expect(r.byWeek[3]?.orderCount).toBe(0);
+  });
+
+  it('期間の初めの週に注文がなくても、直近4週は4行', () => {
+    const o = order('261215-01', 'P', { receivedAt: at('2026-12-15') });
+    expect(run({ orders: [o], period: '直近4週' }).byWeek).toHaveLength(4);
+  });
+
+  it('期間が空と全期間のときは、最初の注文の週から今日を含む週まで出す', () => {
+    const o = order('261124-01', 'P', { receivedAt: at('2026-11-24') });
+    for (const period of ['', '全期間'] as const) {
+      expect(weeksOf(run({ orders: [o], period }))).toEqual([
+        '2026-11-23',
+        '2026-11-30',
+        '2026-12-07',
+        '2026-12-14',
+      ]);
+    }
+  });
+
+  it('期間の中に注文が0件なら、週ごとは空の配列のまま', () => {
+    const old = order('261001-01', 'P', { receivedAt: at('2026-10-01') });
+    expect(run({ orders: [old], period: '直近4週' }).byWeek).toEqual([]);
   });
 });
 
@@ -365,7 +427,7 @@ describe('期間とキャンセル', () => {
       favoriteIds: ['bB'],
     });
     const lines = [line(ok, 'bA', 100), line(ng, 'bB', 900)];
-    const r = run({ orders: [ok, ng], lines, products: BEANS });
+    const r = run({ orders: [ok, ng], lines, products: BEANS, today: '2026-12-01' });
     expect(personOf(r, 'P')).toMatchObject({
       orderCount: 1,
       grams: 100,
@@ -396,7 +458,7 @@ describe('期間とキャンセル', () => {
     const outside = order('261001-01', 'Q', { receivedAt: at('2026-10-01'), grams: 900 });
     const r = run({ orders: [inside, outside], period: '直近4週' });
     expect(r.byPerson.map((p) => p.name)).toEqual(['P']);
-    expect(r.byWeek.map((w) => w.grams)).toEqual([100]);
+    expect(r.byWeek.map((w) => w.grams)).toEqual([0, 100, 0, 0]);
   });
 
   it('期間の端は、始まりの月曜 0 時ちょうどを含み、その前の日曜は含まない', () => {
