@@ -22,7 +22,7 @@ function readChoices(v: unknown): Record<string, string> {
 
 function readFee(v: unknown): number {
   const n = typeof v === 'number' ? v : Number(text(v));
-  return text(v) === '' && typeof v !== 'number' ? 0 : Number.isFinite(n) ? n : 0;
+  return Number.isFinite(n) ? n : 0;
 }
 
 export function readOrderLineChoices(cells: OrderLineChoiceCells): {

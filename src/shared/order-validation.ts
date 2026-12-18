@@ -95,13 +95,20 @@ function keptChoices(
 ): Record<string, string> | null {
   if (choices === undefined) return {};
   if (!isPlainObject(choices)) return null;
-  const kept: Record<string, string> = {};
+  // 送られたキーをすべて調べる（メニューにない名前、文字でない値、候補にない値は誤り）
   for (const name of Object.keys(choices)) {
     const option = orderChoices.find((o) => o.name === name);
     const value = choices[name];
     if (!option || typeof value !== 'string') return null;
     if (!option.values.some((v) => v.value === value)) return null;
-    if (value !== option.values[0]?.value) kept[name] = value;
+  }
+  // 整えた choices は、お客さんが送った順ではなく、メニューの名前の並びで持つ
+  const kept: Record<string, string> = {};
+  for (const option of orderChoices) {
+    const value = Object.prototype.hasOwnProperty.call(choices, option.name)
+      ? choices[option.name]
+      : undefined;
+    if (typeof value === 'string' && value !== option.values[0]?.value) kept[option.name] = value;
   }
   return kept;
 }

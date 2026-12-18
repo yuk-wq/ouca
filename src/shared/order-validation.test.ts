@@ -573,6 +573,12 @@ describe('シナリオ: 選択肢を送らなかった明細は初期値で受�
     expect(lineOf(r)?.choices).toEqual({});
   });
 
+  it('整えた choices のキーは、お客さんが送った順ではなく、メニューの名前の並び（挽き方、袋）', () => {
+    const r = validateOrder(orderWith({ 袋: '袋あり', 挽き方: '中挽き' }), choicesCatalog);
+    expect(r.ok).toBe(true);
+    expect(Object.keys(lineOf(r)?.choices ?? {})).toEqual(['挽き方', '袋']);
+  });
+
   it('メニューに注文時の選択肢がないとき、choices を省略した注文は通り、整えた choices は空', () => {
     const r = validateOrder(makeOrder(), makeCatalog());
     expect(r.ok).toBe(true);

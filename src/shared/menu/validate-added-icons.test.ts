@@ -23,8 +23,8 @@ const icons = () => withAddedIcons(baseSheets());
 
 const OVER_COUNT_SUFFIX =
   '足したアイコンの上限（30個）を超えています。使っていないアイコンを消してください';
-const TOTAL_MESSAGE =
-  '使っている足したアイコンの画像の合計が大きすぎます。豆とカテゴリで使うアイコンを減らすか、画像を小さいものに差し替えてください';
+const totalMessage = (names: string[]) =>
+  `使っている足したアイコンの画像の合計が大きすぎます（大きい順に${names.map((n) => `『${n}』`).join('')}）。豆とカテゴリで使うアイコンを減らすか、画像を小さいものに差し替えてください`;
 
 /** アイコンタブに、使っていない足したアイコンを n 行（2行目から）持たせる。 */
 function manyIcons(n: number): MenuSheets {
@@ -101,7 +101,9 @@ describe('シナリオアウトライン: 足したアイコンの誤りを検�
 
   it('状態: Catalog に入る足したアイコンの字数の合計が上限を超える → タブ全体の誤りが出る', () => {
     const s = usedIcons([20000, 20000, 20000, 20000, 20000, 100]);
-    expect(validateMenu(s)).toStrictEqual([err(TAB, [], null, TOTAL_MESSAGE)]);
+    expect(validateMenu(s)).toStrictEqual([
+      err(TAB, [], null, totalMessage(['追加_大0', '追加_大1', '追加_大2'])),
+    ]);
   });
 
   it('状態: 名前が、グループ「追加」を頭に付けた形でない → アイコンタブの該当の行に誤りが出る', () => {
@@ -284,6 +286,30 @@ describe('合計の字数（validation.md §2.12）', () => {
     ] as const)
       addRow(s.products, row, { ...rowOf(s.products, 2), id, name: `豆${id}`, icon: '追加_大0' });
     expect(validateMenu(s)).toStrictEqual([]);
+  });
+
+  it('名前が重なる2行（どちらも 20,000 字）を豆が使っても、合計に数えない。名前の重なりの誤りだけ', () => {
+    const s = usedIcons([20000, 20000, 20000, 20000, 20000]);
+    addRow(s.addedIcons, 7, addedIconRow('a0000000y', '追加_重複', pngOf(20000)));
+    addRow(s.addedIcons, 8, addedIconRow('a0000000z', '追加_重複', pngOf(20000)));
+    patch(s.products, 5, { icon: '追加_重複' });
+    expect(validateMenu(s).map((e) => e.message)).toStrictEqual([
+      'アイコン 7行目と8行目の名前『追加_重複』が重なっています',
+    ]);
+  });
+
+  it('合計を超える原因のアイコンを、取扱終了のカテゴリだけが使っているときは誤りなし（Catalog に入らない）', () => {
+    const s = usedIcons([20000, 20000, 20000, 20000, 20000]);
+    addRow(s.addedIcons, 7, addedIconRow('a0000000x', '追加_終了', pngOf(100)));
+    patch(s.categories, 4, { icon: '追加_終了' });
+    expect(validateMenu(s)).toStrictEqual([]);
+  });
+
+  it('合計の誤りの文言は、合計に数えたアイコンの名前を、字数の大きい順（同じ字数は行の順）に3つまで入れる', () => {
+    const s = usedIcons([100, 300, 20000, 20000, 20000, 20000, 20000]);
+    expect(validateMenu(s).map((e) => e.message)).toStrictEqual([
+      totalMessage(['追加_大2', '追加_大3', '追加_大4']),
+    ]);
   });
 
   it('形の誤りがある画像は、合計に数えない（その誤りだけを知らせる）', () => {

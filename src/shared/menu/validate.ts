@@ -236,7 +236,7 @@ export function validateMenu(sheets: MenuSheets): ValidationError[] {
 
   const iconCandidates = [
     ...(sheets.iconCandidates ?? []),
-    ...(sheets.addedIcons?.rows ?? []).map((r) => str(r.name)).filter((n) => n !== ''),
+    ...sheets.addedIcons.rows.map((r) => str(r.name)).filter((n) => n !== ''),
   ];
   checkCategoriesAndDeliveries(out, sheets, iconCandidates);
   checkOrderChoices(out, sheets);
@@ -395,18 +395,24 @@ function checkAddedIcons(out: Collector, sheets: MenuSheets): void {
     if (!c.discontinued) used.add(str(c.icon));
   });
   const count = (n: string) => rows.filter((r) => r.name === n).length;
-  let total = 0;
-  for (const r of rows) {
-    if (!used.has(r.name) || count(r.name) > 1 || checkIconImage(r.image) !== 'ok') continue;
-    total += r.image.length;
-  }
-  if (total > ADDED_ICON_LIMITS.totalChars)
+  const counted = rows.filter(
+    (r) => used.has(r.name) && count(r.name) === 1 && checkIconImage(r.image) === 'ok',
+  );
+  const total = counted.reduce((sum, r) => sum + r.image.length, 0);
+  if (total > ADDED_ICON_LIMITS.totalChars) {
+    // 大きい順（同じ字数は行の順）に3つまで、オーナーが減らすアイコンを選べるよう名前を示す
+    const biggest = [...counted]
+      .sort((a, b) => b.image.length - a.image.length || a.row - b.row)
+      .slice(0, 3)
+      .map((r) => `『${r.name}』`)
+      .join('');
     out.add(
       key,
       [],
       null,
-      '使っている足したアイコンの画像の合計が大きすぎます。豆とカテゴリで使うアイコンを減らすか、画像を小さいものに差し替えてください',
+      `使っている足したアイコンの画像の合計が大きすぎます（大きい順に${biggest}）。豆とカテゴリで使うアイコンを減らすか、画像を小さいものに差し替えてください`,
     );
+  }
 }
 
 function checkIcon(

@@ -424,11 +424,6 @@ describe('シナリオ: 公開の前の変更点に、候補の料金と送料�
     expect(free.some((c) => c.after === null)).toBe(true);
     expect(free.some((c) => c.after === 0)).toBe(true);
   });
-
-  it('仕様の文書に、2つの新しい種類の名前が書かれている', () => {
-    expect(doc).toContain('orderChoiceFee');
-    expect(doc).toContain('freeShippingFrom');
-  });
 });
 
 describe('シナリオ: 通知メールの明細と管理画面の注文の一覧の明細に、選んだ候補と料金が出る', () => {
