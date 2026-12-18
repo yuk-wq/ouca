@@ -695,7 +695,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
       expect(DASHBOARD.tables.map((t) => t.key)).toEqual(['beans', 'weeks', 'people']);
       expect(DASHBOARD.tables.filter((t) => t.perItem).map((t) => t.key)).toEqual(['people']);
     });
-    it('項目ごとの列の見出しは、項目名から作る（段階評価は「の平均」、選択式は「の上位」、有無は列なし）', () => {
+    it('項目ごとの列の見出しは、項目名から作る（段階評価だけが「の平均」の列を持ち、選択式と有無は列なし）', () => {
       const fixed = people()?.headers.length ?? 0;
       const tables = dashboardTables([
         mkItem({ name: '焙煎度' }),
@@ -704,7 +704,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         mkItem({ name: 'デカフェ風', kind: '有無', levels: null }),
       ]);
       const p = tables.find((t) => t.key === 'people');
-      expect(p?.headers.slice(fixed)).toEqual(['焙煎度の平均', '味わいの上位', '産地の上位']);
+      expect(p?.headers.slice(fixed)).toEqual(['焙煎度の平均']);
     });
     it('項目が0件なら、人ごとの表は固定の列だけ', () => {
       expect(peopleOf([])?.headers).toEqual(people()?.headers);

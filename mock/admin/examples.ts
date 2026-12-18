@@ -175,7 +175,6 @@ const dashboard = {
       topProducts: ['ケニア'],
       favorites: ['ケニア'],
       scaleAverages: { 焙煎度: 4.2 },
-      choiceTops: { 味わい: [{ option: '柑橘', percent: 60 }] },
     },
   ],
   pendingMergeCount: 1,
