@@ -16,6 +16,7 @@ import type {
 } from '../../src/shared/admin-api';
 import type {
   BandRow,
+  Catalog,
   CategoryRow,
   CustomerRow,
   DeliveryRow,
@@ -27,6 +28,7 @@ import type {
   SortRow,
   TextRow,
 } from '../../src/shared/types';
+import catalogJson from '../catalog.json';
 
 const V = '1.3.0';
 
@@ -286,6 +288,7 @@ export const moduleRequests = {
     },
   },
   previewPublish: { op: 'previewPublish', systemVersion: V, args: none },
+  getDraftCatalog: { op: 'getDraftCatalog', systemVersion: V, args: none },
   publish: { op: 'publish', systemVersion: V, args: { draftHash: HASH } },
   listOrders: {
     op: 'listOrders',
@@ -389,6 +392,13 @@ export const moduleData = {
   saveDelivery: { id: 'd5k8p2s7t', revision: 1, rewrittenTabs: [] },
   reorderRows: { order: ['b3n8x1c5d', 'b7k2m9q4x'] },
   previewPublish: { draftHash: HASH, changes },
+  getDraftCatalog: {
+    catalog: {
+      ...(catalogJson as Catalog),
+      version: 'draft',
+      publishedAt: '2026-12-06T09:30:00+09:00',
+    },
+  },
   publish: {
     publishedAt: '2026-12-06T10:00:00+09:00',
     catalogVersion: '20261206-1000',
