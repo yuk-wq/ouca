@@ -48,6 +48,9 @@ export function line(
     price100g: 500,
     lineTotal: (500 * grams) / 100,
     values: {},
+    category: '',
+    choices: {},
+    choicesFee: 0,
     ...over,
   };
 }

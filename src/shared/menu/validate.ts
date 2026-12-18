@@ -13,6 +13,7 @@ import {
   type IdTab,
   type MenuTabKey,
 } from '../../server/sheets/schema';
+import { ADDED_ICON_LIMITS, ADDED_ICON_PREFIX, checkIconImage } from '../added-icons';
 import type { DisplayLabel, ItemKindLabel, ValidationError } from '../types';
 import { parseItemValues } from './item-values';
 import { settingRowsByName } from './settings';
@@ -57,7 +58,17 @@ const SORT_DIRECTIONS = dropdownValues('sorts', 'direction');
 /** 並べ替えの組み込みの対象の先頭（おすすめ順。向きを判定しない）。 */
 const RECOMMENDED = SORT_BUILTIN_TARGETS[0];
 const ID_TABS: readonly (readonly [Key, IdTab])[] = (
-  ['products', 'categories', 'deliveries', 'items', 'bands', 'filters', 'sorts'] as const
+  [
+    'products',
+    'categories',
+    'deliveries',
+    'orderChoices',
+    'addedIcons',
+    'items',
+    'bands',
+    'filters',
+    'sorts',
+  ] as const
 ).map((k) => [k, MENU_TABS[k] as IdTab] as const);
 
 // ---------------------------------------------------------------------------
@@ -223,8 +234,22 @@ export function validateMenu(sheets: MenuSheets): ValidationError[] {
     (c.discontinued ? discontinuedCategories : liveCategories).add(n);
   });
 
-  checkCategoriesAndDeliveries(out, sheets);
-  checkProducts(out, sheets, items, categoryNames, discontinuedCategories, liveCategories);
+  const iconCandidates = [
+    ...(sheets.iconCandidates ?? []),
+    ...(sheets.addedIcons?.rows ?? []).map((r) => str(r.name)).filter((n) => n !== ''),
+  ];
+  checkCategoriesAndDeliveries(out, sheets, iconCandidates);
+  checkOrderChoices(out, sheets);
+  checkAddedIcons(out, sheets);
+  checkProducts(
+    out,
+    sheets,
+    items,
+    categoryNames,
+    discontinuedCategories,
+    liveCategories,
+    iconCandidates,
+  );
   checkItems(out, items);
   checkBands(out, sheets, resolve);
   checkFiltersAndSorts(out, sheets, items, resolve);
@@ -238,7 +263,11 @@ export function validateMenu(sheets: MenuSheets): ValidationError[] {
 
 // --- カテゴリと受け取り方法 ---
 
-function checkCategoriesAndDeliveries(out: Collector, sheets: MenuSheets): void {
+function checkCategoriesAndDeliveries(
+  out: Collector,
+  sheets: MenuSheets,
+  iconCandidates: readonly string[],
+): void {
   each(sheets.categories, (c, row) => {
     const place = [[row, idOf(c.id)]] as const;
     const pre = at('categories', row, c.name);
@@ -253,7 +282,7 @@ function checkCategoriesAndDeliveries(out: Collector, sheets: MenuSheets): void 
     if (isBlank(c.price100g)) out.add('categories', place, price, `${pre}${price}が空です`);
     else if (!isInt(c.price100g, 0))
       out.add('categories', place, price, `${pre}${price}が0以上の整数ではありません`);
-    checkIcon(out, sheets.iconCandidates ?? [], 'categories', place, pre, c.icon);
+    checkIcon(out, iconCandidates, 'categories', place, pre, c.icon);
   });
   each(sheets.deliveries, (d, row) => {
     const place = [[row, idOf(d.id)]] as const;
@@ -264,7 +293,120 @@ function checkCategoriesAndDeliveries(out: Collector, sheets: MenuSheets): void 
     if (isBlank(d.fee)) out.add('deliveries', place, fee, `${pre}${fee}が空です`);
     else if (!isInt(d.fee, 0))
       out.add('deliveries', place, fee, `${pre}${fee}が0以上の整数ではありません`);
+    // 空は条件なし、0 は常に送料無料
+    const free = head('deliveries', 'freeShippingFrom');
+    if (!isBlank(d.freeShippingFrom) && !isInt(d.freeShippingFrom, 0))
+      out.add('deliveries', place, free, `${pre}${free}が0以上の整数ではありません`);
   });
+}
+
+// --- 注文時の選択肢 ---
+
+function checkOrderChoices(out: Collector, sheets: MenuSheets): void {
+  const key: Key = 'orderChoices';
+  const nameH = head(key, 'name');
+  const valueH = head(key, 'value');
+  const feeH = head(key, 'fee');
+  const byCandidate = new Map<string, { row: number; id: string | null }[]>();
+  each(sheets.orderChoices, (c, row) => {
+    const place = [[row, idOf(c.id)]] as const;
+    const pre = at(key, row, c.name);
+    if (isBlank(c.name)) out.add(key, place, nameH, `${pre}${nameH}が空です`);
+    if (isBlank(c.value)) out.add(key, place, valueH, `${pre}${valueH}が空です`);
+    if (!isBlank(c.fee) && !isInt(c.fee, 0))
+      out.add(key, place, feeH, `${pre}${feeH}が0以上の整数ではありません`);
+    if (!isBlank(c.name) && !isBlank(c.value)) {
+      const k = `${str(c.name)}\u0000${str(c.value)}`;
+      byCandidate.set(k, [...(byCandidate.get(k) ?? []), { row, id: idOf(c.id) }]);
+    }
+  });
+  const nameOf = new Map<number, string>();
+  each(sheets.orderChoices, (c, row) => nameOf.set(row, str(c.name)));
+  const valueOf = new Map<number, string>();
+  each(sheets.orderChoices, (c, row) => valueOf.set(row, str(c.value)));
+  for (const group of byCandidate.values()) {
+    if (group.length < 2) continue;
+    const first = group[0]?.row ?? 0;
+    out.add(
+      key,
+      group.map((g): [number, string | null] => [g.row, g.id]),
+      valueH,
+      `${MENU_TABS[key]} ${joinRows(group.map((g) => g.row))}の『${nameOf.get(first)}』の${valueH}『${valueOf.get(first)}』が重なっています`,
+    );
+  }
+}
+
+// --- 足したアイコン ---
+
+function checkAddedIcons(out: Collector, sheets: MenuSheets): void {
+  const key: Key = 'addedIcons';
+  const nameH = head(key, 'name');
+  const imageH = head(key, 'image');
+  const rows: { row: number; id: string | null; name: string; image: string }[] = [];
+  each(sheets.addedIcons, (r, row) => {
+    const name = str(r.name);
+    const image = str(r.image);
+    rows.push({ row, id: idOf(r.id), name, image });
+    const place = [[row, idOf(r.id)]] as const;
+    const pre = at(key, row, r.name);
+    if (name === '' || name === ADDED_ICON_PREFIX)
+      out.add(key, place, nameH, `${pre}${nameH}が空です`);
+    else if (!name.startsWith(ADDED_ICON_PREFIX))
+      out.add(
+        key,
+        place,
+        nameH,
+        `${pre}${nameH}の頭が『${ADDED_ICON_PREFIX}』ではありません。${nameH}を『${ADDED_ICON_PREFIX}』から始めてください`,
+      );
+    if (image === '') out.add(key, place, imageH, `${pre}${imageH}が空です`);
+    else {
+      const check = checkIconImage(image);
+      if (check === 'badFormat')
+        out.add(
+          key,
+          place,
+          imageH,
+          `${pre}${imageH}の形が正しくありません。管理画面でアイコンを追加し直してください`,
+        );
+      else if (check === 'tooLong')
+        out.add(
+          key,
+          place,
+          imageH,
+          `${pre}${imageH}のデータが大きすぎます。もっと小さい画像で、追加し直してください`,
+        );
+    }
+  });
+  // 数の上限。上限を超えた行を1行ずつ知らせる
+  rows.slice(ADDED_ICON_LIMITS.count).forEach((r) => {
+    out.add(
+      key,
+      [[r.row, r.id]],
+      nameH,
+      `${at(key, r.row, r.name)}足したアイコンの上限（${ADDED_ICON_LIMITS.count}個）を超えています。使っていないアイコンを消してください`,
+    );
+  });
+  // Catalog に入る足したアイコンの字数の合計。形か字数の誤りがある画像と、名前が重なる画像は数えない
+  const used = new Set<string>();
+  each(sheets.products, (p) => {
+    if (p.visible && !p.discontinued) used.add(str(p.icon));
+  });
+  each(sheets.categories, (c) => {
+    if (!c.discontinued) used.add(str(c.icon));
+  });
+  const count = (n: string) => rows.filter((r) => r.name === n).length;
+  let total = 0;
+  for (const r of rows) {
+    if (!used.has(r.name) || count(r.name) > 1 || checkIconImage(r.image) !== 'ok') continue;
+    total += r.image.length;
+  }
+  if (total > ADDED_ICON_LIMITS.totalChars)
+    out.add(
+      key,
+      [],
+      null,
+      '使っている足したアイコンの画像の合計が大きすぎます。豆とカテゴリで使うアイコンを減らすか、画像を小さいものに差し替えてください',
+    );
 }
 
 function checkIcon(
@@ -289,6 +431,7 @@ function checkProducts(
   categoryNames: Set<string>,
   discontinuedCategories: Set<string>,
   liveCategories: Set<string>,
+  iconCandidates: readonly string[],
 ): void {
   const key: Key = 'products';
   const valuesColumn = head(key, 'values');
@@ -317,7 +460,7 @@ function checkProducts(
     } else if (discontinuedCategories.has(category) && !liveCategories.has(category)) {
       out.add(key, place, catH, `${pre}${catH}『${category}』は取扱終了です`);
     }
-    checkIcon(out, sheets.iconCandidates ?? [], key, place, pre, p.icon);
+    checkIcon(out, iconCandidates, key, place, pre, p.icon);
     const priceH = head(key, 'price100g');
     if (!isBlank(p.price100g) && !isInt(p.price100g, 0)) {
       out.add(key, place, priceH, `${pre}${priceH}が0以上の整数ではありません`);
@@ -746,6 +889,7 @@ function checkIdsAndNames(out: Collector, sheets: MenuSheets): void {
         `${MENU_TABS[key]} ${joinRows(group.map((r) => r.row))}の ${idH} が重なっています`,
       );
     }
+    if (key === 'orderChoices') continue; // 同じ選択肢の名前の行は、候補を並べるために重ねて書く
     // 名前の重複。区分けは同じ項目の中で、ほかは同じタブの中で比べる
     const nameField = key === 'filters' || key === 'sorts' ? 'label' : 'name';
     const nameH = head(key, nameField);

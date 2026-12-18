@@ -8,6 +8,8 @@ import {
   ITEM,
   SORT,
   baseSheets,
+  withAddedIcons,
+  withGrind,
   err,
   patch,
   rowFieldOf,
@@ -250,7 +252,8 @@ describe('シナリオ: スプレッドシートの構成の定義で必須の�
   it.each(required.map((r) => [r.tab, r.column.header, r] as const))(
     '%s タブの「%s」が空なら、その列の見出しを column に持つ「空です」の誤りが返る',
     (_tab, header, { tab, column }) => {
-      const s = baseSheets();
+      // 注文時の選択肢とアイコンのタブは、基準では見出しの行だけなので、行を足す
+      const s = withAddedIcons(withGrind(baseSheets()));
       const sheet = s[keyOf(tab) as keyof MenuSheets] as unknown as SheetRows<
         Record<string, unknown>
       >;

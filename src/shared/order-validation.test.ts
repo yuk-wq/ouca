@@ -136,7 +136,10 @@ describe('シナリオ: 注文時の検証は、検証規則の仕様の例と�
     [
       '受け取り方法が、無効にした「郵送」（公開中のメニューにない）',
       makeOrder({ delivery: '郵送' }),
-      { ...makeCatalog(), deliveries: [{ name: '手渡し', fee: 0, description: '' }] },
+      {
+        ...makeCatalog(),
+        deliveries: [{ name: '手渡し', fee: 0, freeShippingFrom: null, description: '' }],
+      },
       fail('INVALID', MSG.delivery),
     ],
     ['豆 S 100g', makeOrder({ lines: lines([S, 100]) }), cat, fail('SOLD_OUT', MSG.soldOut, [S])],

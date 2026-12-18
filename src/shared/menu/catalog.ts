@@ -11,6 +11,7 @@ import {
   type Catalog,
   type CatalogCategory,
   type CatalogDelivery,
+  type CatalogOrderChoice,
   type CatalogFilter,
   type CatalogProduct,
   type CatalogSettings,
@@ -173,6 +174,10 @@ export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): BuiltC
     .map((d) => ({
       name: d.name,
       fee: num(d.fee, `受け取り方法『${d.name}』の料金`),
+      freeShippingFrom:
+        d.freeShippingFrom === null
+          ? null
+          : num(d.freeShippingFrom, `受け取り方法『${d.name}』の送料無料になる豆代`),
       description: d.description,
     }));
 
@@ -228,6 +233,28 @@ export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): BuiltC
     values: buildValues(p.valuesText, sheets.items.rows, items),
   }));
 
+  // 注文時の選択肢。名前の並びは最初に出てくる行の順（有効でない行も数える）。有効な候補がない名前は入れない
+  const choiceGroups = new Map<string, CatalogOrderChoice>();
+  for (const c of sheets.orderChoices.rows) {
+    const group = choiceGroups.get(c.name) ?? { name: c.name, values: [] };
+    choiceGroups.set(c.name, group);
+    if (c.enabled)
+      group.values.push({
+        value: c.value,
+        fee: c.fee === null ? 0 : num(c.fee, `注文時の選択肢『${c.name}』の料金`),
+      });
+  }
+  const orderChoices = [...choiceGroups.values()].filter((g) => g.values.length > 0);
+
+  // 足したアイコン。Catalog に入る豆とカテゴリが使うものだけを、アイコンタブの行の順に入れる
+  const usedIcons = new Set(
+    [...products.map((p) => p.icon), ...categories.map((c) => c.icon)].filter(
+      (i): i is string => i !== null,
+    ),
+  );
+  const addedIcons: Record<string, string> = {};
+  for (const r of sheets.addedIcons.rows) if (usedIcons.has(r.name)) addedIcons[r.name] = r.image;
+
   const texts: Record<string, string> = {};
   for (const t of sheets.texts.rows) if (t.text !== '') texts[t.place] = t.text;
 
@@ -244,6 +271,8 @@ export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): BuiltC
       filters,
       sorts,
       products,
+      orderChoices,
+      addedIcons,
     },
     serverSettings: {
       notifyEmail: string(settingValue(sheets.settings, 'notifyEmail'), '通知先メール'),

@@ -433,20 +433,6 @@ export function placeRows(header: string[], rows: string[][], rowNumbers: number
   return out;
 }
 
-/**
- * T3-5（#110）で足す2つのタブの、セルの表示の文字の配列。タブが schema.ts の MENU_TABS にあるときだけ作る。
- * 実装の前（schema.ts にタブがない間）に、このタブと関係のない既存のテストが、フィクスチャのために落ちないようにする。
- * 実装を依頼する2回目で、この条件を外し、2つのタブを直接書く。
- */
-function newTabs(
-  make: (key: 'orderChoices' | 'addedIcons') => unknown[][],
-): Partial<Pick<RawMenuSheets, 'orderChoices' | 'addedIcons'>> {
-  const out: Record<string, unknown[][]> = {};
-  for (const key of ['orderChoices', 'addedIcons'] as const)
-    if (key in MENU_TABS) out[key] = make(key);
-  return out;
-}
-
 /** 検証の入力から、セルの表示の文字の配列に戻す。readMenuSheets の逆。 */
 export function toRaw(sheets: MenuSheets): RawMenuSheets {
   const table = (key: Exclude<MenuTabKey, 'customers' | 'settings' | 'options'>): string[][] => {
@@ -486,7 +472,8 @@ export function toRaw(sheets: MenuSheets): RawMenuSheets {
     settings: placeRows(settingsHeader, settingCells, sheets.settings.rowNumbers),
     categories: table('categories'),
     deliveries: table('deliveries'),
-    ...newTabs((k) => table(k)),
+    orderChoices: table('orderChoices'),
+    addedIcons: table('addedIcons'),
     items: table('items'),
     options: optionRows,
     bands: table('bands'),
@@ -510,7 +497,8 @@ export function emptyRaw(): RawMenuSheets {
     settings: header('settings'),
     categories: header('categories'),
     deliveries: header('deliveries'),
-    ...newTabs((k) => header(k)),
+    orderChoices: header('orderChoices'),
+    addedIcons: header('addedIcons'),
     items: header('items'),
     options: [],
     bands: header('bands'),

@@ -242,11 +242,13 @@
       {
         "name": "手渡し",
         "fee": 0,
+        "freeShippingFrom": null,
         "description": ""
       },
       {
         "name": "郵送",
         "fee": 300,
+        "freeShippingFrom": null,
         "description": "住所はLINEで伺います"
       }
     ],
@@ -423,6 +425,8 @@
           "味わい": []
         }
       }
-    ]
+    ],
+    "orderChoices": [],
+    "addedIcons": {}
   }
 }

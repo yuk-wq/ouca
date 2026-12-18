@@ -64,7 +64,15 @@ const categories: CategoryRow[] = [
   },
 ];
 const deliveries: DeliveryRow[] = [
-  { id: 'd4j7n1q6r', name: '手渡し', fee: 0, description: '', enabled: true, revision: 1 },
+  {
+    id: 'd4j7n1q6r',
+    name: '手渡し',
+    fee: 0,
+    freeShippingFrom: null,
+    description: '',
+    enabled: true,
+    revision: 1,
+  },
 ];
 const items: ItemRow[] = [
   {
@@ -194,7 +202,36 @@ const order = {
   summary: 'ケニア 300g',
   favoriteNames: ['ケニア'],
   note: '',
-  lines: [{ productName: 'ケニア', grams: 300, price100g: 500, lineTotal: 1500 }],
+  lines: [
+    {
+      productName: 'ケニア',
+      grams: 300,
+      price100g: 500,
+      lineTotal: 1500,
+      choices: {},
+      choicesFee: 0,
+    },
+  ],
+};
+/** 注文時の選択肢（挽き方 中挽き、料金 50円）を選んだ明細がある注文。小計は豆の代金 650円 + 50円。 */
+const orderWithChoices = {
+  ...order,
+  orderNo: '261205-02',
+  subtotal: 700,
+  total: 700,
+  grams: 100,
+  summary: 'エチオピア 100g（中挽き）',
+  favoriteNames: [],
+  lines: [
+    {
+      productName: 'エチオピア',
+      grams: 100,
+      price100g: 650,
+      lineTotal: 700,
+      choices: { 挽き方: '中挽き' },
+      choicesFee: 50,
+    },
+  ],
 };
 const none = {} as Record<string, never>;
 
@@ -271,7 +308,7 @@ export const moduleRequests = {
     args: {
       id: null,
       revision: null,
-      fields: { name: '郵送', fee: 300, description: '', enabled: true },
+      fields: { name: '郵送', fee: 300, freeShippingFrom: null, description: '', enabled: true },
     },
   },
   reorderRows: {
@@ -403,7 +440,7 @@ export const moduleData = {
     catalogVersion: '20261206-1000',
     productCount: 8,
   },
-  listOrders: { orders: [order], truncated: false },
+  listOrders: { orders: [order, orderWithChoices], truncated: false },
   setOrderStatus: { orderNo: '261205-01', status: '確認済み' },
   getDashboard: dashboard,
   refreshDashboard: dashboard,
@@ -545,6 +582,29 @@ export const boundaries = {
         nowSoldOut: [],
         noLongerSoldOut: [],
         priceChanges: [],
+        accepting: null,
+        otherChanged: false,
+      },
+    },
+  } satisfies { ok: true; data: ModuleOpMap['previewPublish']['data'] },
+  /** 注文時の選択肢の候補の料金と、送料無料になる豆代の変更。送料無料になる豆代の「空（条件なし）」と 0 は別。 */
+  optionPriceChanges: {
+    ok: true,
+    data: {
+      draftHash: HASH,
+      changes: {
+        firstPublish: false,
+        nowVisible: [],
+        nowHidden: [],
+        nowSoldOut: [],
+        noLongerSoldOut: [],
+        priceChanges: [
+          { kind: 'freeShippingFrom', name: '郵送', before: 3000, after: 4000 },
+          { kind: 'orderChoiceFee', name: '挽き方', value: '中挽き', before: 50, after: 80 },
+          { kind: 'freeShippingFrom', name: '手渡し', before: null, after: 3000 },
+          { kind: 'freeShippingFrom', name: '宅配', before: 3000, after: null },
+          { kind: 'freeShippingFrom', name: '店頭', before: null, after: 0 },
+        ],
         accepting: null,
         otherChanged: false,
       },

@@ -99,7 +99,19 @@ export type CatalogCategory = {
   description: string;
 };
 
-export type CatalogDelivery = { name: string; fee: number; description: string };
+export type CatalogDelivery = {
+  name: string;
+  fee: number;
+  /** 送料無料になる豆代。豆代がこの値以上なら送料は 0。0 は常に送料 0。null は条件なし。 */
+  freeShippingFrom: number | null;
+  description: string;
+};
+
+/** 注文時の選択肢の1つの名前（挽き方など）と、その有効な候補。先頭の候補が初期値。 */
+export type CatalogOrderChoice = {
+  name: string;
+  values: { value: string; fee: number }[];
+};
 
 export type CatalogFilter = { label: string; target: FilterTarget };
 
@@ -145,6 +157,10 @@ export type Catalog = {
   sorts: CatalogSort[];
   /** おすすめ順（豆の表の行の順）。非表示の豆と取扱終了の豆を含まない。受付停止中も含む。 */
   products: CatalogProduct[];
+  /** 注文時の選択肢。名前の並びは、タブで最初に出てくる行の順。有効な候補がない名前は含めない。なければ []。 */
+  orderChoices: CatalogOrderChoice[];
+  /** 足したアイコン。名前（頭に「追加_」）から画像（data URL）。使われているものだけ。なければ {}。 */
+  addedIcons: Record<string, string>;
 };
 
 // ---------------------------------------------------------------------------
@@ -162,7 +178,12 @@ export type OrderRequest = {
   /** 受け取り方法の名前。 */
   delivery: string;
   note: string;
-  lines: { productId: string; grams: number }[];
+  lines: {
+    productId: string;
+    grams: number;
+    /** 選択肢の名前から候補。省略できる（送られなかった名前は初期値）。 */
+    choices?: Record<string, string>;
+  }[];
   /** ハートを付けた豆の ID。 */
   favorites: string[];
   /** 端末ごとの匿名の ID。 */
@@ -329,8 +350,34 @@ export type DeliveryRow = {
   id: string;
   name: string;
   fee: number | null;
+  /** 送料無料になる豆代。空は条件なし（null）。 */
+  freeShippingFrom: number | null;
   description: string;
   enabled: boolean;
+  revision: number;
+};
+
+/** 注文時の選択肢タブの1行（1つの候補）。 */
+export type OrderChoiceRow = {
+  /** 行の ID。スクリプトが振る。まだ振っていない行は ''。 */
+  id: string;
+  /** 選択肢の名前（挽き方など）。 */
+  name: string;
+  /** 候補。 */
+  value: string;
+  /** 料金。空は null（無料）。 */
+  fee: number | null;
+  enabled: boolean;
+  revision: number;
+};
+
+/** アイコンタブの1行（オーナーが足したアイコン）。名前は頭に「追加_」を付けた形。 */
+export type AddedIconRow = {
+  /** 行の ID。スクリプトが振る。まだ振っていない行は ''。 */
+  id: string;
+  name: string;
+  /** data URL（svg+xml か png の base64）。 */
+  image: string;
   revision: number;
 };
 
@@ -374,6 +421,12 @@ export type OrderLineRow = {
   /** 小計。 */
   lineTotal: number;
   values: Record<string, ItemValue>;
+  /** 注文時点のカテゴリの名前。 */
+  category: string;
+  /** お客さんが初期値から変えた候補だけの、選択肢の名前から候補への対応。 */
+  choices: Record<string, string>;
+  /** 使った候補（初期値を含む）の料金の和。小計に含まれる。 */
+  choicesFee: number;
 };
 
 /** お客さんタブ（名寄せ）の1行。更新番号の対象にしない（後から書いた方を残す）。 */
@@ -422,7 +475,7 @@ export type PublishHistoryEntry = {
 // ---------------------------------------------------------------------------
 
 /**
- * 検証するタブ（schema.ts の VALIDATED_TABS。豆、設定、カテゴリ、受け取り方法、項目、選択肢、区分け、絞り込み、並べ替え、文言、お客さん）。
+ * 検証するタブ（schema.ts の VALIDATED_TABS。豆、設定、カテゴリ、受け取り方法、注文時の選択肢、アイコン、項目、選択肢、区分け、絞り込み、並べ替え、文言、お客さん）。
  * お客さんは管理画面の名寄せの確定（名前で探す保存の誤り）だけが使い、validateMenu は返さない。
  */
 export type ValidatedTab = (typeof VALIDATED_TABS)[number];

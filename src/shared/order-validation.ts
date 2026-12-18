@@ -1,7 +1,7 @@
 // 注文時の検証（validation.md §4。T3-1、#16）。純粋関数。
 
 import { checkOrderLimits, isValidGramsStep } from './limits';
-import { calcTotals } from './pricing';
+import { calcTotals, choicesFeeOf, shippingFor } from './pricing';
 import type { Catalog, OrderRequest } from './types';
 
 export type OrderFailure = {
@@ -69,6 +69,8 @@ export function parseOrder(input: unknown): ParseResult {
     lines: raw.lines.map((l) => ({
       productId: l.productId as string,
       grams: l.grams as number,
+      // 型の確認は明細の検証が行う（validation.md §4.2）
+      choices: l.choices as Record<string, string> | undefined,
     })),
     favorites: Array.isArray(raw.favorites) ? (raw.favorites as string[]) : [],
     deviceId: typeof raw.deviceId === 'string' ? raw.deviceId : '',
@@ -79,6 +81,30 @@ export function parseOrder(input: unknown): ParseResult {
 // 制御文字: U+0000〜U+001F、U+007F〜U+009F
 const CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;
 const CONTROL_KEEP_LF = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g;
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * 明細の choices を検証する（validation.md §4.3 の行9）。省略はよい。メニューにない選択肢の名前、文字でない値、
+ * その名前の候補にない値は誤り。通ったら、初期値から変えた候補だけを返す。
+ */
+function keptChoices(
+  choices: unknown,
+  orderChoices: Catalog['orderChoices'],
+): Record<string, string> | null {
+  if (choices === undefined) return {};
+  if (!isPlainObject(choices)) return null;
+  const kept: Record<string, string> = {};
+  for (const name of Object.keys(choices)) {
+    const option = orderChoices.find((o) => o.name === name);
+    const value = choices[name];
+    if (!option || typeof value !== 'string') return null;
+    if (!option.values.some((v) => v.value === value)) return null;
+    if (value !== option.values[0]?.value) kept[name] = value;
+  }
+  return kept;
+}
 
 const countChars = (s: string) => Array.from(s).length;
 
@@ -128,6 +154,17 @@ export function validateOrder(order: OrderRequest, catalog: Catalog): ValidateRe
       `豆の量は${limits.minGrams}g以上、${limits.stepGrams}g刻みで選べます。量を選び直して、もう一度注文してください。`,
     );
   }
+  const keptByLine: Record<string, string>[] = [];
+  for (const l of order.lines) {
+    const kept = keptChoices(l.choices, catalog.orderChoices);
+    if (kept === null) {
+      return fail(
+        'INVALID',
+        '選んだ選択肢の一部が、今は選べません。ページを開き直して、選択肢を選び直してください。',
+      );
+    }
+    keptByLine.push(kept);
+  }
   const delivery = catalog.deliveries.find((d) => d.name === order.delivery);
   if (!delivery) {
     return fail(
@@ -167,10 +204,13 @@ export function validateOrder(order: OrderRequest, catalog: Catalog): ValidateRe
     );
   }
 
-  const totals = calcTotals(
-    order.lines.map((l) => ({ price100g: byId.get(l.productId)!.price100g, grams: l.grams })),
-    delivery.fee,
-  );
+  const priced = order.lines.map((l, i) => ({
+    price100g: byId.get(l.productId)!.price100g,
+    grams: l.grams,
+    choicesFee: choicesFeeOf(catalog.orderChoices, keptByLine[i]),
+  }));
+  // 送料無料の判定には、選択肢の料金を含めた豆代を使う
+  const totals = calcTotals(priced, shippingFor(delivery, calcTotals(priced, 0).subtotal));
   const favorites = [...new Set(order.favorites)]
     .filter((id) => typeof id === 'string' && byId.has(id))
     .slice(0, FAVORITES_MAX);
@@ -178,6 +218,7 @@ export function validateOrder(order: OrderRequest, catalog: Catalog): ValidateRe
     ok: true,
     order: {
       ...order,
+      lines: order.lines.map((l, i) => ({ ...l, choices: keptByLine[i] ?? {} })),
       name,
       note,
       favorites,
