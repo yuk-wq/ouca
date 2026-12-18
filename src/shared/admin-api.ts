@@ -4,6 +4,7 @@
 import type { IdTab } from '../server/sheets/schema';
 import type {
   BandRow,
+  Catalog,
   CategoryRow,
   CustomerRow,
   DeliveryRow,
@@ -51,6 +52,7 @@ export const MODULE_OPS = [
   'reorderRows',
   // 公開
   'previewPublish',
+  'getDraftCatalog',
   'publish',
   // 注文
   'listOrders',
@@ -328,8 +330,6 @@ export type DashboardData = {
     favorites: string[];
     /** 段階評価の項目名から、量で重み付けした平均。 */
     scaleAverages: Record<string, number>;
-    /** 選択式の項目名から、上位の候補と割合（0〜100）。 */
-    choiceTops: Record<string, { option: string; percent: number }[]>;
   }[];
   pendingMergeCount: number;
 };
@@ -390,6 +390,11 @@ export type ModuleOpMap = {
   previewPublish: {
     args: Record<string, never>;
     data: { draftHash: string; changes: PublishChanges };
+  };
+  /** 公開前のプレビュー用に、下書きから作ったメニューを返す。空の ID を振るほかは何も書かない。version は 'draft'、publishedAt は作った日時。検証の誤りがあれば INVALID で返す。 */
+  getDraftCatalog: {
+    args: Record<string, never>;
+    data: { catalog: Catalog };
   };
   /** 公開。previewPublish が返した draftHash を送る。今の下書きと違えば DRAFT_CHANGED。公開でも検証をやり直す。 */
   publish: {

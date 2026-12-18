@@ -580,8 +580,8 @@ export const DASHBOARD: {
   pendingCount: { label: string; labelCell: string; valueCell: string };
   /** 最後に更新した日時。A列の、名寄せの確認待ちの件数の下。 */
   updatedAt: { label: string; labelCell: string; valueCell: string };
-  /** 項目名に付けて、人ごとの表の増える列の見出しにする語。有無の項目は列を持たない。 */
-  itemHeaderSuffix: { scale: string; choice: string };
+  /** 項目名に付けて、人ごとの表の増える列の見出しにする語。段階評価の項目だけが列を持つ。 */
+  itemHeaderSuffix: { scale: string };
 } = {
   pendingCountColumn: 'A',
   firstTableColumn: 3,
@@ -603,7 +603,7 @@ export const DASHBOARD: {
   gapColumns: 1,
   pendingCount: { label: '名寄せの確認待ち', labelCell: 'A1', valueCell: 'A2' },
   updatedAt: { label: '最後に更新した日時', labelCell: 'A4', valueCell: 'A5' },
-  itemHeaderSuffix: { scale: 'の平均', choice: 'の上位' },
+  itemHeaderSuffix: { scale: 'の平均' },
 };
 
 /** 項目の行から、3つの表の見出しと最初の列（1始まり）を作る。項目の数で右端の人ごとの表だけが広がる。 */
@@ -612,10 +612,7 @@ export function dashboardTables(
 ): { key: DashboardTable['key']; firstColumn: number; headers: string[] }[] {
   const itemHeaders = items.flatMap((item): string[] => {
     if (item.kind === '段階評価') return [`${item.name}${DASHBOARD.itemHeaderSuffix.scale}`];
-    if (item.kind === '選択式（単一選択）' || item.kind === '選択式（複数選択）') {
-      return [`${item.name}${DASHBOARD.itemHeaderSuffix.choice}`];
-    }
-    // 有無と、種類が空欄の項目（公開時の検証 T3-3 が知らせる）は列を持たない。
+    // 選択式と有無と、種類が空欄の項目（公開時の検証 T3-3 が知らせる）は列を持たない。
     return [];
   });
   let next = DASHBOARD.firstTableColumn;
