@@ -328,8 +328,6 @@ export type DashboardData = {
     favorites: string[];
     /** 段階評価の項目名から、量で重み付けした平均。 */
     scaleAverages: Record<string, number>;
-    /** 選択式の項目名から、上位の候補と割合（0〜100）。 */
-    choiceTops: Record<string, { option: string; percent: number }[]>;
   }[];
   pendingMergeCount: number;
 };
