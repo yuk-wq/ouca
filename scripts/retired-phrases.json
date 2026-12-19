@@ -82,5 +82,14 @@
       "issues": [110],
       "comments": [110]
     }
+  },
+  {
+    "pattern": "^- 読むもの:",
+    "issue": 143,
+    "note": "Issue の本文の補足の「読むもの」は、節「参照範囲」に替えた",
+    "allow": {
+      "issues": [143],
+      "comments": [143]
+    }
   }
 ]
