@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkIssueTexts,
   checkTaskSections,
-  visibleCommentBodies,
+  visibleComments,
   // @ts-expect-error .mjs には型がない
 } from '../scripts/check-docs.mjs';
 import rules from '../scripts/doc-rules.json';
@@ -20,18 +20,27 @@ describe('シナリオ: 非表示のコメントを点検しない', () => {
     { isMinimized: true, body: 'Oka が使う（非表示）\n' },
     { isMinimized: false, body: '利用者が使う（表示）\n' },
   ];
-  it('非表示でないコメントの本文だけを、順を保って返す', () => {
-    expect(visibleCommentBodies(nodes)).toEqual(['利用者が使う（表示）\n']);
-    expect(visibleCommentBodies([])).toEqual([]);
+  it('非表示でないコメントの本文だけを、Issue の上での位置（1 から）とともに返す', () => {
+    expect(visibleComments(nodes)).toEqual([{ position: 2, body: '利用者が使う（表示）\n' }]);
+    expect(visibleComments([])).toEqual([]);
   });
   it('非表示のコメントの違反は出ず、表示のコメントは今までどおり違反になる', () => {
     const v = checkIssueTexts(
-      { number: 151, body: '', comments: visibleCommentBodies(nodes) },
+      { number: 151, body: '', comments: visibleComments(nodes) },
       REAL_ROOT,
       rules,
       { retired: [] },
     ) as V[];
     expect(v.map((x) => x.message.match(/Oka|利用者/)?.[0])).toEqual(['利用者']);
+  });
+  it('違反のコメントの番号は、非表示のコメントも数えた Issue の上での位置にする', () => {
+    const v = checkIssueTexts(
+      { number: 151, body: '', comments: visibleComments(nodes) },
+      REAL_ROOT,
+      rules,
+      { retired: [] },
+    ) as V[];
+    expect(v.map((x) => x.file)).toEqual(['(Issue #151 コメント 2)']);
   });
 });
 
@@ -59,6 +68,14 @@ describe('シナリオ: タスクの Issue の節の欠けを見つける', () =
   });
   it('コードブロックの中の見出しは数えない', () => {
     const body = `${BEFORE_AFTER}\`\`\`md\n## 前提条件一覧\n## 参照範囲\n\`\`\`\n`;
+    expect(check(body, ['タスク'])).toHaveLength(2);
+  });
+  it('チルダのフェンスの中の見出しも数えず、中のバッククォートの行では閉じない', () => {
+    const body = `${BEFORE_AFTER}~~~\n\`\`\`\n## 前提条件一覧\n## 参照範囲\n~~~\n`;
+    expect(check(body, ['タスク'])).toHaveLength(2);
+  });
+  it('字下げした（行頭から3文字まで）フェンスの中の見出しも数えない', () => {
+    const body = `${BEFORE_AFTER}   \`\`\`\n## 前提条件一覧\n## 参照範囲\n   \`\`\`\n`;
     expect(check(body, ['タスク'])).toHaveLength(2);
   });
   it('行頭でない「## 参照範囲」や別の見出しの名前は数えない', () => {

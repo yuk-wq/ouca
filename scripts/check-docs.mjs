@@ -354,9 +354,10 @@ export function parseIssueArgs(args) {
   return { numbers, comments, error: null };
 }
 
-// 取得したコメント（{ isMinimized, body }）のうち、Outdated で非表示にしていないものの本文を順に返す
-export function visibleCommentBodies(nodes) {
-  return nodes.filter((n) => !n.isMinimized).map((n) => n.body);
+// 取得したコメント（{ isMinimized, body }）のうち、Outdated で非表示にしていないものを順に返す
+// position は非表示のものも数えた Issue の上での位置（1 から）。違反の「コメント M」に使う
+export function visibleComments(nodes) {
+  return nodes.flatMap((n, i) => (n.isMinimized ? [] : [{ position: i + 1, body: n.body }]));
 }
 
 // ラベル「タスク」の Issue の本文に、必須の節（行頭の「## 名前」）が欠けていれば違反にする。コードブロックの中は数えない
@@ -385,6 +386,7 @@ export function checkTaskSections(body, labels) {
 }
 
 // Issue の本文とコメントを同じ規則で確認する。コメントは「(Issue #N コメント M)」のラベルで分ける
+// コメントは文字列か { position, body }。M は position があればそれ、なければ並びの位置
 // labels（ラベル名の並び）があれば、本文の節の欠けも確認する
 export function checkIssueTexts(
   { number, body, comments, labels = [] },
@@ -399,10 +401,16 @@ export function checkIssueTexts(
     }),
     ...checkTaskSections(body, labels).map((v) => ({ file: `(Issue #${number})`, ...v })),
     ...comments.flatMap((c, i) =>
-      checkStdin(c, root, rules, `(Issue #${number} コメント ${i + 1})`, {
-        retired,
-        origin: { issue: number, comment: true },
-      }),
+      checkStdin(
+        typeof c === 'string' ? c : c.body,
+        root,
+        rules,
+        `(Issue #${number} コメント ${typeof c === 'string' ? i + 1 : c.position})`,
+        {
+          retired,
+          origin: { issue: number, comment: true },
+        },
+      ),
     ),
   ];
 }
@@ -429,7 +437,7 @@ async function fetchIssue(number) {
 const COMMENTS_QUERY =
   'query($n:Int!,$after:String){repository(owner:"yuk-wq",name:"ouca"){issue(number:$n){comments(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{isMinimized body}}}}}';
 
-// コメントを新しいものを含めてすべて取り、非表示（Outdated）のものを除いた本文を返す
+// コメントをすべて取り、非表示（Outdated）のものを除いて返す
 async function fetchComments(number) {
   const nodes = [];
   let after = null;
@@ -441,13 +449,13 @@ async function fetchComments(number) {
     if (!comments.pageInfo.hasNextPage) break;
     after = comments.pageInfo.endCursor;
   }
-  return visibleCommentBodies(nodes);
+  return visibleComments(nodes);
 }
 
 const USAGE = [
   '使い方',
   '  文書の確認: npm run check:docs（--root <フォルダ> で対象のフォルダを変える）',
-  '  Issue の本文の確認: npm run check:issue -- <番号>... [--comments]（gh api で本文を取る。--comments でコメントも見る。非表示（Outdated）のコメントは除く）',
+  '  Issue の本文の確認: npm run check:issue -- <番号>... [--comments]（gh api で本文を取る。--comments でコメントも見る。非表示（Outdated）のコメントは除き、コメントの番号は非表示のものも数える）',
   '  標準入力の文章の確認: <文章を出すコマンド> | npm run check:issue',
 ].join('\n');
 
