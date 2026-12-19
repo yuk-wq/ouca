@@ -198,10 +198,19 @@ describe('F13 URL の引数の名前', () => {
 });
 
 describe('F13 モジュールの欄', () => {
-  // 変更（T4-8）: adminOps に、豆の操作が入った
-  it('F13 adminOps は T4-8 の4つの操作、uploadOps は空の配列', () => {
+  // 変更（T4-8、T4-10）: adminOps に、豆の操作と、設定、カテゴリ、受け取り方法の操作が入った
+  it('F13 adminOps は T4-8 の4つの操作と T4-10 の4つの操作（reorderRows は共通）、uploadOps は空の配列', () => {
     expect([...mod.adminOps].sort()).toEqual(
-      ['listProducts', 'reorderRows', 'saveProduct', 'setProductFlags'].sort(),
+      [
+        'listProducts',
+        'reorderRows',
+        'saveProduct',
+        'setProductFlags',
+        'getSettings',
+        'saveSettings',
+        'saveCategory',
+        'saveDelivery',
+      ].sort(),
     );
     expect(mod.uploadOps).toEqual([]);
   });

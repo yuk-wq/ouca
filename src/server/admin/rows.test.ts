@@ -1,6 +1,6 @@
 // 管理画面の保存の土台の純粋関数（T4-8。#60）。行の配列だけを渡す。ダミーデータだけを使う。
 import { describe, expect, it } from 'vitest';
-import { checkReorder, locateRow, mergeItemValues } from './rows';
+import { checkReorder, locateRow, locateRowByName, mergeItemValues } from './rows';
 
 const rev = (id: string, revision = 0) => ({ id, revision });
 
@@ -154,6 +154,57 @@ describe('mergeItemValues: 項目の値の合成', () => {
       i1: 3,
       i2: ['ナッツ', 'ベリー'],
       i3: true,
+    });
+  });
+});
+
+describe('locateRowByName: 保存先の行を名前で探す（設定は設定名。validation.md §3）', () => {
+  const names = ['受付中', '案内文', 'お知らせ'];
+  const rows = [2, 5, 7];
+
+  it('1行だけあれば、その行の位置とシートの行の番号を返す', () => {
+    expect(locateRowByName('設定', '設定名', names, rows, '案内文')).toEqual({
+      type: 'found',
+      index: 1,
+      row: 5,
+    });
+  });
+
+  it('0行なら、ID で探す保存と同じ文言で、places が空で column が null の誤りを1件返す', () => {
+    expect(locateRowByName('設定', '設定名', names, rows, '刻みg')).toEqual(
+      locateRow('設定', ['x'], [2], 'y'),
+    );
+  });
+
+  it('2行以上なら、重なる行すべてを places に入れ、column は列の見出し、文言は名前で探す保存の形', () => {
+    expect(
+      locateRowByName('設定', '設定名', ['案内文', '受付中', '案内文'], [3, 4, 5], '案内文'),
+    ).toEqual({
+      type: 'invalid',
+      errors: [
+        {
+          tab: '設定',
+          places: [
+            { row: 3, rowId: null },
+            { row: 5, rowId: null },
+          ],
+          column: '設定名',
+          message:
+            '保存できませんでした。設定 3行目と5行目の設定名『案内文』が重なっています。複写して増えた方の行を消してから、もう一度操作してください。',
+        },
+      ],
+    });
+  });
+
+  it('3行重なれば「、」でつなぎ、空の名前は探さない（0行）', () => {
+    const three = locateRowByName('設定', '設定名', ['a', 'a', 'a'], [2, 3, 6], 'a');
+    expect(three).toMatchObject({
+      type: 'invalid',
+      errors: [{ message: expect.stringContaining('設定 2行目、3行目と6行目の設定名『a』') }],
+    });
+    expect(locateRowByName('設定', '設定名', ['', 'x'], [2, 3], '')).toMatchObject({
+      type: 'invalid',
+      errors: [{ places: [], column: null }],
     });
   });
 });
