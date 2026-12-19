@@ -29,8 +29,8 @@
 //   gas.config.*                     呼ぶたびに読む設定（active、effective、所有アカウント、getActive、openById（openable: true は開ける、false は例外、'null' は null を返す）、例外にする呼び出し、ロック、トリガーの ID）
 //     新しい設定: throwOnTab（そのタブの getRange、deleteRows、insertRowsAfter が例外）、codeWriteMangles（_コード への書き込みが欠けて残る）、fetchResponse（UrlFetchApp.fetch の結果。'throw' は例外）、promptResult（ui.prompt の結果）
 //     MailApp: mailThrows（文字なら、その文を例外の文にして sendEmail が例外になる。null は送れる）
-//       本物と同じにした点: sendEmail(to, subject, body) の3つの文字を受け取り、送った内容を記録する。送信の失敗は例外（資料 quotas-email-recipients は1日の上限の数だけで、例外の文は資料にない。実機確認 U-2 で確認する。validation.md §6.2）
-//       違い得る点（偽物にはない）: 宛先と本文の検査（形式の誤りを例外にしない。例外にするかは設定 mailThrows で決める）、1日の上限の数え方（数えない）、オブジェクト形式の引数とオプション（options は記録するだけ）、送信者と送信までの時間
+//       資料で裏付けられる点: 1日にメールを送る相手の数は個人のアカウントで100まで（資料 quotas-email-recipients。偽物は数えない）
+//       違い得る点（偽物にはない。いずれも未確認。U-2（#71）で確認）: sendEmail(宛先、件名、本文) の引数の形、送信の失敗が例外になること、例外の文（偽物は mailThrows の文）、宛先と本文の検査（形式の誤りを例外にしない）、オブジェクト形式の引数とオプション（options は記録するだけ）、送信者と送信までの時間
 //     例外にする呼び出し: activeUserThrows、effectiveUserThrows（Session の getEmail）、getOwnerThrows、getActiveThrows、getProjectTriggersThrows、getProperties、getSheetByName、範囲の特定の列（rangeThrowsColumn）、CacheService.getScriptCache、cache の get、getAll、put、putAll
 //
 // 記録（gas.resetRecords() で空にする）

@@ -17,8 +17,8 @@
 //   - getNotes は範囲と同じ大きさの2次元配列を返す（資料 range-getnotes）。setNotes は範囲と同じ大きさの2次元配列を受け取る（資料 range-setnotes）
 //   - setNotes の null の値はメモを消す（資料 range-setnotes-null）
 //   - deleteRows(行, 数) は、その行から数だけの行を消す（資料 sheet-deleterows）。insertRowsAfter(行, 数) は、その行の後ろに数だけの行を足す（資料 sheet-insertrowsafter）。getMaxRows は行数を返す（資料 sheet-getmaxrows）。タブごとに行数を持ち、範囲が行数を超えると例外
-//   - createTextFinder(text)（範囲とタブのどちらにもある）は、範囲の中のセルの表示の文字から探す。既定は、大文字小文字を区別せず、一部が合えば合う。matchEntireCell(true)、matchCase(true)、findNext()、findAll() を持つ。見つからなければ findNext() は null。探した呼び出しは events に textfinder:<タブ>:<範囲> で残る
 // 違い得る点（偽物にはない）
+//   - createTextFinder(text)（範囲とタブのどちらにもある）の全体。資料の一覧にないので、同じに振る舞うと言える点はない。偽物は、範囲の中のセルの表示の文字から探し、matchEntireCell(true)、matchCase(true)、findNext()、findAll() を持つ。見つからなければ findNext() は null、探した呼び出しは events に textfinder:<タブ>:<範囲> で残る（matchEntireCell と findNext が null を返すことも未確認）
 //   - TextFinder の、既定の大文字小文字の扱い、複数が合ったときの findNext() の順（偽物は上から下、左から右）、非表示の列を探せるか（偽物は探せる）、数式のセルを探すか（偽物は探さない）、書式で表示が変わるセルの表示の文字（偽物は書いた値の文字）。どれも未確認（資料の一覧にない）。実機確認 U-2 で確認する
 //   - メモのないセルの getNotes が空の文字であること、setNotes に空の文字を渡したときの動き（どちらも未確認。偽物は空の文字を返し、空の文字は null と同じにメモを消す）
 //   - deleteRows で下の行が詰まること、行数が減ること、メモが一緒に動くこと（どれも未確認。偽物は詰め、減らし、動かす。行数が減らなくても足りる作りかを確かめるため）、メモの文字数の上限、setNotes の大きさの不一致の例外の文（偽物は setValues と同じ文）

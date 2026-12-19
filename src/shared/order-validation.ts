@@ -60,7 +60,7 @@ export function parseOrder(input: unknown): ParseResult {
   if (!isObject(raw)) return READ_ERROR;
   const strings = ['requestId', 'systemVersion', 'catalogVersion', 'name', 'delivery', 'note'];
   for (const k of strings) if (typeof raw[k] !== 'string') return READ_ERROR;
-  if (raw.requestId === '') return READ_ERROR;
+  if (!UUID_RE.test(raw.requestId as string)) return READ_ERROR;
   if (!Array.isArray(raw.lines) || !raw.lines.every(isObject)) return READ_ERROR;
   const order: OrderRequest = {
     requestId: raw.requestId as string,

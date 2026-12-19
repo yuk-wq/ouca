@@ -163,7 +163,6 @@ export const uuidOf = (n: number): string =>
 /** 端末ID（UUID の形） */
 export const DEVICE_ID = UUID;
 
-/** 書き込まれた行を、見出しをキーにした表示の文字で読む */
 /** ロックを取ってから外すまでの入れ子の深さの最大（1なら、入れ子にしていない） */
 export function maxLockDepth(gas: Gas): number {
   let depth = 0;
@@ -175,6 +174,7 @@ export function maxLockDepth(gas: Gas): number {
   return max;
 }
 
+/** 書き込まれた行を、見出しをキーにした表示の文字で読む */
 export const dbRows = (gas: Gas) => rowsOf(gas, 'DB');
 export const lineRows = (gas: Gas) => rowsOf(gas, '注文明細');
 export const errorRows = (gas: Gas) => rowsOf(gas, '_記録');

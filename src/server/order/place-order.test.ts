@@ -1029,6 +1029,56 @@ describe('シナリオ: 有効でない候補を選んだ注文は記録しな�
   });
 });
 
+describe('requestId の書き方と探し方', () => {
+  it("DB タブには、requestId を先頭の ' なしで書く（UUID は数式にならない）", () => {
+    const gas = orderBook();
+    run(orderOf());
+    const written = gas.writtenValues.filter((w) => w.tab === 'DB').flatMap((w) => w.values.flat());
+    expect(written).toContain(uuidOf(1));
+    expect(written).not.toContain(`'${uuidOf(1)}`);
+  });
+
+  it('リクエストID の列は、見出しの行を除いて、2行目から探す', () => {
+    const gas = orderBook({
+      dbRows: [dbRowOf({ 受付番号: '261121-01', リクエストID: uuidOf(90) })],
+    });
+    run(orderOf({ requestId: uuidOf(2) }));
+    const finder = gas.events.find((e) => e.startsWith('textfinder:DB:'))!;
+    expect(finder).toMatch(/^textfinder:DB:[A-Z]+2(:|$)/);
+  });
+
+  it('大文字と小文字だけが違う requestId は、別の注文として記録する（キャッシュが消えていても）', () => {
+    const gas = orderBook();
+    run(orderOf());
+    for (const key of gas.cacheKeys()) gas.cacheRemove(key);
+    const upper = succeeded(run(orderOf({ requestId: uuidOf(1).toUpperCase() })));
+    expect(upper.orderNo).toBe('261121-02');
+    expect(dbRows(gas)).toHaveLength(2);
+  });
+
+  it('失敗の結果はキャッシュに置かない。直した注文を同じ requestId で送ると記録される', () => {
+    const gas = orderBook();
+    expect(run(orderOf({ name: '' })).ok).toBe(false);
+    expect(gas.cachePuts.filter((p) => !p.key.startsWith('OUCA_M_CATALOG'))).toEqual([]);
+    expect(run(orderOf()).ok).toBe(true);
+    expect(dbRows(gas)).toHaveLength(1);
+  });
+});
+
+describe('書き込みの途中で止まった注文の再送', () => {
+  it('注文明細の書き込みで例外になった後、同じ requestId で送ると、DB タブの行のまま前回の受付番号が返り、次の別の注文は連番が進む', () => {
+    const gas = orderBook();
+    gas.config.throwOnTab = '注文明細';
+    expect(() => run(orderOf())).toThrow();
+    gas.config.throwOnTab = null;
+    const again = succeeded(run(orderOf()));
+    expect(again.orderNo).toBe('261121-01');
+    expect(dbRows(gas)).toHaveLength(1);
+    expect(gas.mails).toEqual([]);
+    expect(succeeded(run(orderOf({ requestId: uuidOf(2) }))).orderNo).toBe('261121-02');
+  });
+});
+
 describe('注文の読み取り', () => {
   it('JSON の文字列でも、オブジェクトと同じ注文として受け取る', () => {
     const gas = orderBook();

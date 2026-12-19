@@ -40,8 +40,16 @@ const LOG_LOCK_WAIT_MS = 3000;
 const RESULT_CACHE_SECONDS = 21600;
 const RESULT_CACHE_PREFIX = 'OUCA_M_ORDER_';
 const TEXT_FORMAT = '@';
-/** 先頭に ' を付けず、そのまま書く欄（プログラムが作る値） */
-const PLAIN_FIELDS = new Set(['status', 'orderNo', 'receivedAt', 'at', 'kind', 'content']);
+/** 先頭に ' を付けず、そのまま書く欄（プログラムが作る値と、UUID の形に限った requestId） */
+const PLAIN_FIELDS = new Set([
+  'status',
+  'orderNo',
+  'requestId',
+  'receivedAt',
+  'at',
+  'kind',
+  'content',
+]);
 /** 書式を文字にして書く欄（日付や数に自動で変えられないように） */
 const TEXT_FORMAT_FIELDS = ['orderNo'];
 
@@ -119,7 +127,7 @@ function findPrevious(sheet: Sheet, requestId: string): OrderResult | null {
   const columns = columnsOf(sheet, ORDERS_TAB);
   const col = columns.find((c) => c.field === 'requestId')!.index + 1;
   const hit = sheet
-    .getRange(1, col, last, 1)
+    .getRange(2, col, last - 1, 1)
     .createTextFinder(requestId)
     .matchEntireCell(true)
     .matchCase(true)
