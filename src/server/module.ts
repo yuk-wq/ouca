@@ -1,9 +1,10 @@
 // モジュール（バンドルの Code）の入口。ローダーが `new Function` で評価して呼ぶ（docs/to-be/spec/loader.md §6.2）。
 // export したものが、モジュールの欄になる。
-import type { ModuleContext } from '../loader/contract';
+import type { ModuleAdminResponse, ModuleContext } from '../loader/contract';
 import { BUNDLE_ADMIN_HTML, DO_GET_PAGE } from '../shared/admin-api';
 import { APP_ENTRY_URL } from '../shared/app-api';
 import { formatVersionLabel } from '../shared/version';
+import { listProducts, reorderRows, saveProduct, setProductFlags } from './admin/products';
 import { getCatalog } from './catalog/get-catalog';
 import { placeOrder } from './order/place-order';
 import { publishMenu } from './publish/publish';
@@ -37,7 +38,28 @@ export function api(ctx: ModuleContext, body: Record<string, unknown>): unknown 
   throw new Error(`unsupported op: ${String(body.op)}`);
 }
 
-export const adminOps: readonly string[] = [];
+export const adminOps: readonly string[] = [
+  'listProducts',
+  'saveProduct',
+  'setProductFlags',
+  'reorderRows',
+];
+
+/** 管理画面の操作（docs/to-be/spec/loader.md §6.2）。認証、引数の検証、画面のバージョンの確認、操作の名前の照合はローダーが行う */
+export function admin(ctx: ModuleContext, request: Record<string, unknown>): ModuleAdminResponse {
+  switch (request.op) {
+    case 'listProducts':
+      return listProducts(ctx);
+    case 'saveProduct':
+      return saveProduct(ctx, request.args);
+    case 'setProductFlags':
+      return setProductFlags(ctx, request.args);
+    case 'reorderRows':
+      return reorderRows(ctx, request.args);
+    default:
+      throw new Error(`unsupported admin op: ${String(request.op)}`);
+  }
+}
 export const uploadOps: readonly string[] = [];
 
 /** 初期設定のモジュールの部分（docs/to-be/spec/loader.md §14.6）。定義に合わせる。判定に含むタブが欠けているときは、何も変えずに例外にする */

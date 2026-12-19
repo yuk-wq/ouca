@@ -1,0 +1,159 @@
+// 管理画面の保存の土台の純粋関数（T4-8。#60）。行の配列だけを渡す。ダミーデータだけを使う。
+import { describe, expect, it } from 'vitest';
+import { checkReorder, locateRow, mergeItemValues } from './rows';
+
+const rev = (id: string, revision = 0) => ({ id, revision });
+
+describe('locateRow: 保存先の行を ID で探す', () => {
+  const ids = ['b00000001', 'b00000002', 'b00000003'];
+  const rows = [2, 3, 4];
+
+  it('1行だけあれば、その行の位置とシートの行の番号を返す', () => {
+    expect(locateRow('豆', ids, rows, 'b00000002')).toEqual({ type: 'found', index: 1, row: 3 });
+  });
+
+  it('0行なら、places が空で column が null の誤りを1件返す（validation.md §3）', () => {
+    expect(locateRow('豆', ids, rows, 'b99999999')).toEqual({
+      type: 'invalid',
+      errors: [
+        {
+          tab: '豆',
+          places: [],
+          column: null,
+          message:
+            '保存できませんでした。保存先の行が豆タブに見つかりません。画面を再読み込みして、もう一度操作してください。',
+        },
+      ],
+    });
+  });
+
+  it('2行以上なら、重なる行すべてを places に入れ、column は ID にする。3行重なれば「、」でつなぐ', () => {
+    const result = locateRow('豆', ['b1', 'b2', 'b1', 'b1'], [2, 3, 4, 7], 'b1');
+    expect(result).toEqual({
+      type: 'invalid',
+      errors: [
+        {
+          tab: '豆',
+          places: [
+            { row: 2, rowId: 'b1' },
+            { row: 4, rowId: 'b1' },
+            { row: 7, rowId: 'b1' },
+          ],
+          column: 'ID',
+          message:
+            '保存できませんでした。豆 2行目、4行目と7行目の ID が重なっています。複写して増えた方の行の ID を消してから、もう一度操作してください。',
+        },
+      ],
+    });
+  });
+
+  it('空の ID は探さない（空の ID の行を保存先にしない）', () => {
+    expect(locateRow('豆', ['', 'b1'], [2, 3], '').type).toBe('invalid');
+  });
+});
+
+describe('checkReorder: 並び替えの照合', () => {
+  const current = [rev('a', 1), rev('b', 0), rev('c', 4)];
+
+  it('今の並びと更新番号が before と同じで、after が同じ ID の並べ替えなら ok', () => {
+    expect(checkReorder(current, current, ['c', 'a', 'b'])).toEqual({
+      type: 'ok',
+      order: ['c', 'a', 'b'],
+    });
+  });
+
+  it('更新番号が1つ違えば conflict。今の更新番号を行の ID ごとに返す', () => {
+    const before = [rev('a', 1), rev('b', 0), rev('c', 3)];
+    expect(checkReorder(current, before, ['a', 'b', 'c'])).toEqual({
+      type: 'conflict',
+      currentRevisions: { a: 1, b: 0, c: 4 },
+    });
+  });
+
+  it('今の並びの順が before と違えば conflict', () => {
+    const before = [rev('c', 4), rev('b', 0), rev('a', 1)];
+    expect(checkReorder(current, before, ['a', 'b', 'c']).type).toBe('conflict');
+  });
+
+  it('別の画面が行を足していて、今の行が before より多ければ conflict', () => {
+    const now = [...current, rev('d')];
+    expect(checkReorder(now, current, ['a', 'b', 'c']).type).toBe('conflict');
+  });
+
+  it('別の画面が行を減らしていて、今の行が before より少なければ conflict', () => {
+    expect(checkReorder(current.slice(0, 2), current, ['a', 'b', 'c']).type).toBe('conflict');
+  });
+
+  it.each([
+    ['after が1つ足りない', ['a', 'b']],
+    ['after に before にない ID がある', ['a', 'b', 'x']],
+    ['after に同じ ID が2つある', ['a', 'a', 'b']],
+    ['after が空', []],
+  ])('%s: bad（今と違っていても、after の誤りが先）', (_name, after) => {
+    expect(checkReorder(current, current, after).type).toBe('bad');
+    expect(checkReorder([rev('z')], current, after).type).toBe('bad');
+  });
+
+  it('0行どうしの並び替えは ok', () => {
+    expect(checkReorder([], [], [])).toEqual({ type: 'ok', order: [] });
+  });
+});
+
+describe('mergeItemValues: 項目の値の合成', () => {
+  const IDS = ['i1', 'i2', 'i3'];
+
+  it('送ったキーだけを書き換え、送らなかったキーは残す', () => {
+    expect(mergeItemValues({ i1: 3, i2: ['ナッツ'] }, { i1: 5 }, IDS)).toEqual({
+      i1: 5,
+      i2: ['ナッツ'],
+    });
+  });
+
+  it('null を送ったキーは消す', () => {
+    const merged = mergeItemValues({ i1: 3, i2: ['ナッツ'] }, { i2: null }, IDS);
+    expect(merged).toEqual({ i1: 3 });
+    expect('i2' in merged).toBe(false);
+  });
+
+  it('項目タブにない ID のキーは書かない。ほかのキーは書く', () => {
+    expect(mergeItemValues({ i1: 3 }, { i9: 7, i1: 4 }, IDS)).toEqual({ i1: 4 });
+  });
+
+  it('現在の値にある、項目タブにない ID のキーは残す', () => {
+    expect(mergeItemValues({ i9: 1, i1: 3 }, { i1: 4 }, IDS)).toEqual({ i9: 1, i1: 4 });
+  });
+
+  it('__proto__、constructor、toString のキーは、項目タブになければ書かず、プロトタイプも変えない', () => {
+    const sent = JSON.parse(
+      '{"__proto__":{"polluted":true},"constructor":1,"toString":2,"i1":4}',
+    ) as Record<string, never>;
+    const merged = mergeItemValues({}, sent, IDS);
+    expect(Object.keys(merged)).toEqual(['i1']);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Object.getPrototypeOf(merged)).not.toHaveProperty('polluted');
+  });
+
+  it('現在の値に __proto__ のキーがあっても、結果のプロトタイプは変わらず、キーも増えない', () => {
+    const current = JSON.parse('{"__proto__":{"polluted":true},"i1":1}') as Record<string, unknown>;
+    const merged = mergeItemValues(current, { i1: 2 }, IDS);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(merged.polluted).toBeUndefined();
+    expect(merged.i1).toBe(2);
+  });
+
+  it('入力のオブジェクトを書き換えない', () => {
+    const current = Object.freeze({ i1: 3 });
+    const sent = Object.freeze({ i1: 4 });
+    expect(() => mergeItemValues(current, sent, IDS)).not.toThrow();
+    expect(current).toEqual({ i1: 3 });
+  });
+
+  it('JSON にして読み直せる（項目の値のセルに書く文字になる）', () => {
+    const merged = mergeItemValues({ i1: 3 }, { i2: ['ナッツ', 'ベリー'], i3: true }, IDS);
+    expect(JSON.parse(JSON.stringify(merged))).toEqual({
+      i1: 3,
+      i2: ['ナッツ', 'ベリー'],
+      i3: true,
+    });
+  });
+});
