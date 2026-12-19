@@ -8,6 +8,7 @@ import {
   gasWithPublished,
   sampleCatalogJson,
 } from '../../test/helpers/catalog-book';
+import { SERVER_VERSION, dbRows, orderBook, orderOf } from '../../test/helpers/order-book';
 import { bookWith, eightBeans } from '../../test/helpers/publish-book';
 import { ctxOf, seedRandom } from '../../test/helpers/sheet-book';
 import type { ModuleContext } from '../loader/contract';
@@ -239,5 +240,63 @@ describe('T4-2 モジュールの menu', () => {
     installGas();
     expect(() => mod.menu(ctxWith({}), 'export')).toThrow();
     expect(() => mod.menu(ctxWith({}), 'unknown' as 'publish')).toThrow();
+  });
+});
+
+describe('T4-4 モジュールの api の placeOrder', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const body = (order: unknown = orderOf()) => ({ op: 'placeOrder', order });
+
+  it('api(ctx, { op: "placeOrder", order }) は注文を受けて OrderResult を返す。今の時刻（日本時間）で受付番号を作る', () => {
+    const gas = orderBook();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-20T15:30:00Z'));
+    expect(mod.api(ctxOf(SERVER_VERSION), body())).toEqual({
+      ok: true,
+      orderNo: '261121-01',
+      subtotal: 500,
+      shipping: 0,
+      total: 500,
+      grams: 100,
+    });
+    expect(dbRows(gas)).toHaveLength(1);
+  });
+
+  it('スプレッドシートは ctx.spreadsheet を使い、自分で開かない（openById も getActive も呼ばない）', () => {
+    const gas = orderBook();
+    const ctx = ctxOf(SERVER_VERSION);
+    gas.resetRecords();
+    mod.api(ctx, body());
+    expect(gas.openedIds).toEqual([]);
+    expect(gas.getActiveCalls).toBe(0);
+  });
+
+  it('order は JSON の文字列でも、オブジェクトと同じ注文として読む', () => {
+    const gas = orderBook();
+    expect(mod.api(ctxOf(SERVER_VERSION), body(JSON.stringify(orderOf())))).toMatchObject({
+      ok: true,
+    });
+    expect(dbRows(gas)).toHaveLength(1);
+  });
+
+  it('システムのバージョンは ctx.systemVersion と比べる（違えば OUTDATED を返し、記録しない）', () => {
+    const gas = orderBook();
+    expect(mod.api(ctxOf('1.4.0'), body())).toMatchObject({ ok: false, code: 'OUTDATED' });
+    expect(dbRows(gas)).toHaveLength(0);
+  });
+
+  it('order がない本文（order の欄がない、null、オブジェクトでない）は、例外にせず、INVALID の結果を返す', () => {
+    orderBook();
+    for (const bad of [{ op: 'placeOrder' }, body(null), body(5)]) {
+      expect(mod.api(ctxOf(SERVER_VERSION), bad)).toMatchObject({ ok: false, code: 'INVALID' });
+    }
+  });
+
+  it('知らない op は、これまでどおり例外にする', () => {
+    orderBook();
+    expect(() => mod.api(ctxOf(SERVER_VERSION), { op: 'unknown' })).toThrow();
   });
 });

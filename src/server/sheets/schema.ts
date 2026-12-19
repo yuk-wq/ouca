@@ -559,6 +559,8 @@ export function splitIntoCells(text: string): string[] {
 export const PUBLISHED_DATA_TAB: TabName = '_公開データ';
 export const PUBLISH_HISTORY_TAB: TabName = '_公開の履歴';
 export const ERROR_LOG_TAB: TabName = '_記録';
+export const ORDERS_TAB: TabName = 'DB';
+export const ORDER_LINES_TAB: TabName = '注文明細';
 
 export const PUBLISH_HISTORY: { keep: number } = { keep: 50 };
 

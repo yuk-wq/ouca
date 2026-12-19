@@ -111,7 +111,7 @@ function getSheet(spreadsheet: Spreadsheet, name: string): GoogleAppsScript.Spre
 }
 
 /** 行数が足りないときは、行を足す（行数が減らなくても、減っても、書ける）。 */
-function ensureRows(sheet: GoogleAppsScript.Spreadsheet.Sheet, needed: number): void {
+export function ensureRows(sheet: GoogleAppsScript.Spreadsheet.Sheet, needed: number): void {
   const max = sheet.getMaxRows();
   if (needed > max) sheet.insertRowsAfter(max, needed - max);
 }

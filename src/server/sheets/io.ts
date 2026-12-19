@@ -28,6 +28,9 @@ export function readTable(sheet: Sheet): {
   return { headers, rows, rowNumbers };
 }
 
+/** 入力した文字を、数式にならないように、先頭に ' を付ける。空の文字は空のまま */
+export const inputText = (t: string): string => (t === '' ? '' : `'${t}`);
+
 /** お客さんとオーナーが入力した文字を、数式にならないように、先頭に ' を付けて書く。空の文字は空のまま */
 export function writeInputTexts(
   sheet: Sheet,
@@ -35,7 +38,5 @@ export function writeInputTexts(
   col: number,
   texts: readonly string[],
 ): void {
-  sheet
-    .getRange(row, col, 1, texts.length)
-    .setValues([texts.map((t) => (t === '' ? '' : `'${t}`))]);
+  sheet.getRange(row, col, 1, texts.length).setValues([texts.map(inputText)]);
 }

@@ -17,7 +17,9 @@
 //   - getNotes は範囲と同じ大きさの2次元配列を返す（資料 range-getnotes）。setNotes は範囲と同じ大きさの2次元配列を受け取る（資料 range-setnotes）
 //   - setNotes の null の値はメモを消す（資料 range-setnotes-null）
 //   - deleteRows(行, 数) は、その行から数だけの行を消す（資料 sheet-deleterows）。insertRowsAfter(行, 数) は、その行の後ろに数だけの行を足す（資料 sheet-insertrowsafter）。getMaxRows は行数を返す（資料 sheet-getmaxrows）。タブごとに行数を持ち、範囲が行数を超えると例外
+//   - createTextFinder(text)（範囲とタブのどちらにもある）は、範囲の中のセルの表示の文字から探す。既定は、大文字小文字を区別せず、一部が合えば合う。matchEntireCell(true)、matchCase(true)、findNext()、findAll() を持つ。見つからなければ findNext() は null。探した呼び出しは events に textfinder:<タブ>:<範囲> で残る
 // 違い得る点（偽物にはない）
+//   - TextFinder の、既定の大文字小文字の扱い、複数が合ったときの findNext() の順（偽物は上から下、左から右）、非表示の列を探せるか（偽物は探せる）、数式のセルを探すか（偽物は探さない）、書式で表示が変わるセルの表示の文字（偽物は書いた値の文字）。どれも未確認（資料の一覧にない）。実機確認 U-2 で確認する
 //   - メモのないセルの getNotes が空の文字であること、setNotes に空の文字を渡したときの動き（どちらも未確認。偽物は空の文字を返し、空の文字は null と同じにメモを消す）
 //   - deleteRows で下の行が詰まること、行数が減ること、メモが一緒に動くこと（どれも未確認。偽物は詰め、減らし、動かす。行数が減らなくても足りる作りかを確かめるため）、メモの文字数の上限、setNotes の大きさの不一致の例外の文（偽物は setValues と同じ文）
 //   - 先頭が ' の文字を ' を除いた文字として残す動き、先頭が + の文字を数式にする動き（どちらも未確認。T4-1 の U-2 で確かめる）
@@ -242,6 +244,47 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
 
   const data = (name: string) => sheets.find((s) => s.name === name) ?? null;
 
+  /** 範囲の中のセルを、表示の文字で探す（偽物だけの素朴な作り。違い得る点は先頭の注釈） */
+  const textFinderOf = (sd: SheetData, area: Area, text: string): any => {
+    let entire = false;
+    let caseSensitive = false;
+    const hits = (): { r: number; c: number }[] => {
+      const found: { r: number; c: number }[] = [];
+      hooks.touch('textFinder.find');
+      hooks.event(`textfinder:${sd.name}:${a1Of(area)}`);
+      for (let r = area.row; r < area.row + area.numRows; r++) {
+        for (let c = area.col; c < area.col + area.numCols; c++) {
+          const v = sd.values.get(r, c);
+          if (v === undefined || sd.formulas.get(r, c) !== undefined) continue;
+          const cell = caseSensitive ? displayOf(v) : displayOf(v).toLowerCase();
+          const want = caseSensitive ? text : text.toLowerCase();
+          if (entire ? cell === want : cell.includes(want)) found.push({ r, c });
+        }
+      }
+      return found;
+    };
+    const finder: any = {
+      matchEntireCell(b: boolean) {
+        entire = b;
+        return finder;
+      },
+      matchCase(b: boolean) {
+        caseSensitive = b;
+        return finder;
+      },
+      findNext() {
+        const first = hits()[0];
+        return first
+          ? rangeObject(sd, { row: first.r, col: first.c, numRows: 1, numCols: 1 })
+          : null;
+      },
+      findAll() {
+        return hits().map((h) => rangeObject(sd, { row: h.r, col: h.c, numRows: 1, numCols: 1 }));
+      },
+    };
+    return finder;
+  };
+
   const rangeObject = (sd: SheetData, area: Area): any => {
     const { row, col, numRows: nr, numCols: nc } = area;
     const each = (fn: (r: number, c: number) => void) => {
@@ -313,6 +356,9 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
         hooks.touch('range.getDisplayValue');
         hooks.event(`read:${sd.name}`);
         return displayOf(valueAt(row, col));
+      },
+      createTextFinder(text: string) {
+        return textFinderOf(sd, area, text);
       },
       getNotes(): string[][] {
         hooks.touch('range.getNotes');
@@ -554,6 +600,9 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       getLastColumn() {
         hooks.touch('sheet.getLastColumn');
         return sd.lastColumn();
+      },
+      createTextFinder(text: string) {
+        return textFinderOf(sd, { row: 1, col: 1, numRows: sd.maxRows, numCols: MAX_COLS }, text);
       },
       getRange(a: number | string, b?: number, numRows = 1, numCols = 1) {
         hooks.touch('sheet.getRange');

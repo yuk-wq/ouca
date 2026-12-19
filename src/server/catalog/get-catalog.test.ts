@@ -179,8 +179,8 @@ describe('getCatalog の振る舞い', () => {
     expect(() => getCatalog()).toThrow();
   });
 
-  it('placeOrder は、T4-4 が作るまで例外にする（ローダーが FAILED にする）', () => {
+  it('placeOrder は T4-4 が作った。order のない本文は、例外にせず INVALID の結果を返す', () => {
     gasWithPublished();
-    expect(() => mod.api(ctxOf(), { op: 'placeOrder' })).toThrow();
+    expect(mod.api(ctxOf(), { op: 'placeOrder' })).toMatchObject({ ok: false, code: 'INVALID' });
   });
 });

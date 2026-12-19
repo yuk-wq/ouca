@@ -27,6 +27,18 @@ function readCache(): string | null {
   }
 }
 
+/** シートの JSON を Catalog にする。空は null（公開前） */
+function parseCatalog(json: string): Catalog | null {
+  return json === '' ? null : (JSON.parse(json) as Catalog);
+}
+
+/** ロックを取らずに読む（キャッシュ、なければシート。キャッシュには置かない）。呼ぶ側がロックを持っていても入れ子にならない。公開前は null。 */
+export function readCatalogWithoutLock(spreadsheet: Spreadsheet): Catalog | null {
+  const cached = readCache();
+  if (cached !== null) return JSON.parse(cached) as Catalog;
+  return parseCatalog(readPublishedJson(spreadsheet));
+}
+
 /** 公開前（メニューのセルが空）は null。 */
 export function getCatalog(spreadsheet: Spreadsheet): Catalog | null {
   const cached = readCache();
@@ -45,6 +57,5 @@ export function getCatalog(spreadsheet: Spreadsheet): Catalog | null {
     return catalog;
   });
   if (locked.ok) return locked.value;
-  const json = readPublishedJson(spreadsheet);
-  return json === '' ? null : (JSON.parse(json) as Catalog);
+  return parseCatalog(readPublishedJson(spreadsheet));
 }

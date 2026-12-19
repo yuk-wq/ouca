@@ -12,7 +12,7 @@
 //   });
 //
 // 置くもの: Session、SpreadsheetApp、PropertiesService、CacheService、ScriptApp、HtmlService、
-//   ContentService、LockService、UrlFetchApp、Utilities、Charts。
+//   ContentService、LockService、UrlFetchApp、Utilities、Charts、MailApp。
 //   タブ、範囲、入力規則、保護、条件付き書式、グラフの偽物は test/fakes/book.ts（本物と同じにした点と違い得る点は、その先頭）。vm の中で動かすときは gas.globals を vm.createContext に渡す
 //   （dist/gas/Code.js のテスト）。
 //
@@ -28,6 +28,9 @@
 //   gas.setProperty(key, value) / gas.deleteProperty(key)
 //   gas.config.*                     呼ぶたびに読む設定（active、effective、所有アカウント、getActive、openById（openable: true は開ける、false は例外、'null' は null を返す）、例外にする呼び出し、ロック、トリガーの ID）
 //     新しい設定: throwOnTab（そのタブの getRange、deleteRows、insertRowsAfter が例外）、codeWriteMangles（_コード への書き込みが欠けて残る）、fetchResponse（UrlFetchApp.fetch の結果。'throw' は例外）、promptResult（ui.prompt の結果）
+//     MailApp: mailThrows（文字なら、その文を例外の文にして sendEmail が例外になる。null は送れる）
+//       本物と同じにした点: sendEmail(to, subject, body) の3つの文字を受け取り、送った内容を記録する。送信の失敗は例外（資料 quotas-email-recipients は1日の上限の数だけで、例外の文は資料にない。実機確認 U-2 で確認する。validation.md §6.2）
+//       違い得る点（偽物にはない）: 宛先と本文の検査（形式の誤りを例外にしない。例外にするかは設定 mailThrows で決める）、1日の上限の数え方（数えない）、オブジェクト形式の引数とオプション（options は記録するだけ）、送信者と送信までの時間
 //     例外にする呼び出し: activeUserThrows、effectiveUserThrows（Session の getEmail）、getOwnerThrows、getActiveThrows、getProjectTriggersThrows、getProperties、getSheetByName、範囲の特定の列（rangeThrowsColumn）、CacheService.getScriptCache、cache の get、getAll、put、putAll
 //
 // 記録（gas.resetRecords() で空にする）
@@ -42,8 +45,9 @@
 //   alerts              ui.alert の文
 //   toasts              spreadsheet.toast の文
 //   lockCalls           tryLock(ms)、releaseLock
+//   mails               MailApp.sendEmail で送れた { to, subject, body, options }（例外になった呼び出しは入らない。events に mail:send が残る）
 //   sheetWrites         シートへの書き込みの呼び出し（読みは含まない）
-//   events              時系列の記録（fetch、prop:set:<鍵>、sheet:<タブ>:<呼び出し>:<範囲>、sheet:<タブ>:deleteRows:<行>:<数>、read:<タブ>（値かメモを読んだ呼び出し）、insertSheet:<タブ>、deleteSheet:<タブ>、lock:tryLock、lock:releaseLock、flush、cache:put:<鍵>、cache:remove:<鍵>、toast、alert、module:<関数>）
+//   events              時系列の記録（fetch、prop:set:<鍵>、sheet:<タブ>:<呼び出し>:<範囲>、sheet:<タブ>:deleteRows:<行>:<数>、read:<タブ>（値かメモを読んだ呼び出し）、insertSheet:<タブ>、deleteSheet:<タブ>、lock:tryLock、lock:releaseLock、flush、cache:put:<鍵>、cache:remove:<鍵>、textfinder:<タブ>:<範囲>、mail:send、toast、alert、module:<関数>）
 //   writtenValues       setValue、setValues に渡した値
 //   fetchCalls、prompts、dialogs、newTriggerCalls、uuids、getUrlCalls
 //   tab(name)、tabNames()、snapshot(exclude)  タブの中身を読む偽物だけの取り出し口（記録に残らない）
@@ -104,6 +108,8 @@ type Config = {
   rangeThrowsColumn: number | null;
   /** tryLock の結果 */
   lockAcquired: boolean;
+  /** tryLock の結果を、呼ぶ順に先頭から使う（1回ごとに切り替える）。空になったら lockAcquired を使う */
+  lockQueue: boolean[];
   triggerIds: string[];
   /** この名前のタブの getRange が例外になるか（null は例外にしない。タブを作る途中の失敗を再現する） */
   throwOnTab: string | null;
@@ -113,6 +119,8 @@ type Config = {
   fetchResponse: { code: number; body: string } | 'throw';
   /** ui.prompt の結果。button は OK、CANCEL、CLOSE */
   promptResult: { button: 'OK' | 'CANCEL' | 'CLOSE'; text: string };
+  /** MailApp.sendEmail が例外になるときの、例外の文。null は送れる */
+  mailThrows: string | null;
 };
 
 export type GasOptions = Partial<Config> & {
@@ -157,11 +165,13 @@ export function installGas(options: GasOptions = {}) {
     cacheGetAllThrows: false,
     rangeThrowsColumn: null,
     lockAcquired: true,
+    lockQueue: [],
     triggerIds: [],
     throwOnTab: null,
     codeWriteMangles: false,
     fetchResponse: { code: 200, body: '' },
     promptResult: { button: 'CANCEL', text: '' },
+    mailThrows: null,
     ...pickConfig(options),
   };
 
@@ -176,6 +186,7 @@ export function installGas(options: GasOptions = {}) {
   const alerts: string[] = [];
   const toasts: string[] = [];
   const lockCalls: string[] = [];
+  const mails: { to: string; subject: string; body: string; options: unknown }[] = [];
   const sheetWrites: string[] = [];
   const events: string[] = [];
   const writtenValues: { tab: string; row: number; col: number; values: unknown[][] }[] = [];
@@ -426,13 +437,21 @@ export function installGas(options: GasOptions = {}) {
       return out;
     },
   };
+  const MailApp = {
+    sendEmail(to: string, subject: string, body: string, options?: unknown) {
+      events.push('mail:send');
+      if (config.mailThrows !== null) throw gasException(config.mailThrows);
+      mails.push({ to, subject, body, options });
+    },
+  };
   let held = false;
   const lock = {
     tryLock(ms: number) {
       lockCalls.push(`tryLock:${ms}`);
       events.push('lock:tryLock');
-      held = config.lockAcquired;
-      return config.lockAcquired;
+      const got = config.lockQueue.length > 0 ? config.lockQueue.shift()! : config.lockAcquired;
+      held = got;
+      return got;
     },
     releaseLock() {
       lockCalls.push('releaseLock');
@@ -504,6 +523,7 @@ export function installGas(options: GasOptions = {}) {
     HtmlService,
     ContentService,
     LockService: { getScriptLock: () => lock },
+    MailApp,
     __OUCA_HOOK__: hook,
   };
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
@@ -527,6 +547,8 @@ export function installGas(options: GasOptions = {}) {
     /** ownerのシートに出たトースト（spreadsheet.toast の文） */
     toasts,
     lockCalls,
+    /** MailApp.sendEmail で送れたメール */
+    mails,
     hook,
     /** シートへの書き込みの呼び出し（読みは sheetTouches だけに残る） */
     sheetWrites,
@@ -577,6 +599,7 @@ export function installGas(options: GasOptions = {}) {
       alerts.length = 0;
       toasts.length = 0;
       lockCalls.length = 0;
+      mails.length = 0;
       sheetWrites.length = 0;
       events.length = 0;
       writtenValues.length = 0;

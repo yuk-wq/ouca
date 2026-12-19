@@ -30,6 +30,9 @@ const NOTE_MAX = 500;
 const FAVORITES_MAX = 50;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export const CLOSED_MESSAGE =
+  '現在、ご注文の受付を停止しています。再開まで、しばらくお待ちください。';
+
 const fail = (
   code: OrderFailure['code'],
   message: string,
@@ -121,7 +124,7 @@ export function validateOrder(order: OrderRequest, catalog: Catalog): ValidateRe
   const limits = settings.limits;
 
   if (!settings.accepting) {
-    return fail('CLOSED', '現在、ご注文の受付を停止しています。再開まで、しばらくお待ちください。');
+    return fail('CLOSED', CLOSED_MESSAGE);
   }
 
   const name = order.name.replace(CONTROL_ALL, '').trim();
