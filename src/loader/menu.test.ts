@@ -227,7 +227,7 @@ describe('D17 メニュー OUCA の操作', () => {
     }
   });
 
-  it('D17 menuUpdate_、menuRollback_、menuSetup_ は T4-1、T4-7 の前なので「操作を完了できなかった」（例外を投げない）', () => {
+  it('D17 menuUpdate_、menuRollback_ は T4-7 の前なので、menuSetup_ は setup 欄がないモジュールなので、「操作を完了できなかった」（例外を投げない）', () => {
     for (const fn of ['menuUpdate_', 'menuRollback_', 'menuSetup_'] as const) {
       vi.unstubAllGlobals();
       const gas = installGas();
@@ -237,13 +237,13 @@ describe('D17 メニュー OUCA の操作', () => {
     }
   });
 
-  it('F9 menuSetup_ は、T4-1 の前は、稼働バンドルの指定がなくても「操作を完了できなかった」だけを出す', () => {
+  it('F9 menuSetup_ は、稼働バンドルの指定がなく、最新のリリースを取得できないとき、「操作を完了できなかった」だけを出す', () => {
     const gas = installGas();
     expect(() => run('menuSetup_')).not.toThrow();
     expect(gas.alerts).toEqual([LOADER_TEXTS.menuFailed]);
   });
 
-  it('F9 menuSetup_ は、稼働バンドルの指定があっても「操作を完了できなかった」だけを出す', () => {
+  it('F9 menuSetup_ は、稼働バンドルの指定があっても、モジュールに setup 欄がなければ「操作を完了できなかった」だけを出す', () => {
     const gas = installGas();
     setUpWith(gas);
     expect(() => run('menuSetup_')).not.toThrow();

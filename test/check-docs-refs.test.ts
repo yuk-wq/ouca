@@ -170,6 +170,14 @@ describe('シナリオ: 資料の根拠を、リポジトリの中の原文で�
     r[4] = '1234567890';
     expect(rules([r])).toEqual([]);
   });
+  it('原文に逆引用符（`）があれば違反になる。主張の列には書ける', () => {
+    const r = [...goodRow];
+    r[4] = 'It is `setValue` that sets a value.';
+    expect(rules([r])).toEqual(['source-format']);
+    const claim = [...goodRow];
+    claim[5] = '`setValue` は値を書く';
+    expect(rules([claim])).toEqual([]);
+  });
   it('ID は形が合い、重ならない', () => {
     for (const id of ['Cache', '1abc', 'a_b', 'a--b', 'a-', 'cache', 'form']) {
       const r = [...goodRow];

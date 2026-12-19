@@ -1,8 +1,31 @@
 // onOpen とメニュー OUCA の操作（docs/to-be/spec/loader.md §7.6、§7.7）。getUi を呼ぶのはここだけ。
 import { isOwnerAccount } from './auth';
+import {
+  fetchLatestBundle,
+  inspectSlot,
+  readCellPointer,
+  writeActivePointer,
+  writeSlot,
+} from './bundle-store';
+import { parsePointer, type ActivePointer } from './codec';
+import {
+  buildLinksHtml,
+  classifySpreadsheet,
+  decideActivePointer,
+  parseExecUrl,
+  setupPartialText,
+} from './setup';
 import { LOADER_TEXTS } from './texts';
 import { isCodeUnreadable, recordFailure, stage } from './failure';
-import { createRun, readPointer, readProps, type Run } from './runtime';
+import {
+  ACTIVE_BUNDLE_PROPERTY,
+  SPREADSHEET_ID_PROPERTY,
+  createRun,
+  readPointer,
+  readProps,
+  type Props,
+  type Run,
+} from './runtime';
 
 function showAlert(text: string): void {
   try {
@@ -74,7 +97,7 @@ function callMenu(action: 'publish' | 'export'): (run: Run) => void {
   };
 }
 
-/** 更新、戻し、初期設定の中身は T4-1（#26）と T4-7（#32）が作る。それまでは例外として扱い、「操作を完了できなかった」になる。 */
+/** 更新と戻しの中身は T4-7（#32）が作る。それまでは例外として扱い、「操作を完了できなかった」になる。 */
 const notAvailableYet = (name: string) => (): void =>
   stage(`loader.${name}`, () => {
     throw new Error(`${name} is not available yet`);
@@ -96,6 +119,61 @@ export function menuExport_(): void {
   menuAction('menuExport_', whenSetUp(callMenu('export')));
 }
 
+/** 稼働バンドルの指定を決めて書き、スプレッドシートの ID を保存する（docs/to-be/spec/loader.md §14.4）。 */
+function decideAndWritePointer(spreadsheet: Spreadsheet, props: Props): ActivePointer {
+  const decision = decideActivePointer({
+    property: parsePointer(props[ACTIVE_BUNDLE_PROPERTY]),
+    cell: readCellPointer(spreadsheet),
+    slots: { A: inspectSlot(spreadsheet, 'A'), B: inspectSlot(spreadsheet, 'B') },
+  });
+  let pointer = decision.pointer;
+  if (pointer === null) {
+    const id = writeSlot(spreadsheet, 'A', fetchLatestBundle());
+    pointer = { slot: 'A', id, prev: null };
+  }
+  writeActivePointer(spreadsheet, props, pointer);
+  const spreadsheetId = spreadsheet.getId();
+  if (props[SPREADSHEET_ID_PROPERTY] !== spreadsheetId) {
+    PropertiesService.getScriptProperties().setProperty(SPREADSHEET_ID_PROPERTY, spreadsheetId);
+  }
+  return pointer;
+}
+
+/** /exec の URL を貼る欄を出し、2つの URL を出す（§14.7）。 */
+function askExecUrl(): void {
+  const ui = SpreadsheetApp.getUi();
+  const answer = ui.prompt(
+    LOADER_TEXTS.setupPromptTitle,
+    LOADER_TEXTS.setupPromptText,
+    ui.ButtonSet.OK_CANCEL,
+  );
+  if (answer.getSelectedButton() !== ui.Button.OK) return;
+  const url = parseExecUrl(answer.getResponseText());
+  if (url.kind === 'empty') ui.alert(LOADER_TEXTS.setupNoDeploy);
+  else if (url.kind === 'invalid') ui.alert(LOADER_TEXTS.setupBadUrl);
+  else {
+    ui.showModalDialog(
+      HtmlService.createHtmlOutput(buildLinksHtml(url.url)),
+      LOADER_TEXTS.setupLinksTitle,
+    );
+  }
+}
+
 export function menuSetup_(): void {
-  menuAction('menuSetup_', notAvailableYet('setup'));
+  menuAction('menuSetup_', (spreadsheet) => {
+    const props = readProps();
+    const shape = stage('loader.setup', () =>
+      classifySpreadsheet(spreadsheet.getSheets().map((sheet) => sheet.getName())),
+    );
+    if (shape.shape === 'partial') {
+      showAlert(setupPartialText(shape.missing));
+      return;
+    }
+    const pointer = stage('loader.setup', () => decideAndWritePointer(spreadsheet, props));
+    const run = createRun(props, spreadsheet, pointer);
+    const setup = run.method('setup');
+    const ctx = run.ctx();
+    stage('module.setup', () => setup(ctx));
+    stage('loader.setup', askExecUrl);
+  });
 }

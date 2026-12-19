@@ -44,8 +44,8 @@ describe('F13 モジュールの欄', () => {
     expect(mod.uploadOps).toEqual([]);
   });
 
-  it('F13 api、admin、upload、menu、timer の欄を持たない（doGet、adminOps、uploadOps だけ）', () => {
-    expect(Object.keys(mod).sort()).toEqual(['adminOps', 'doGet', 'uploadOps']);
+  it('F13 api、admin、upload、menu、timer の欄を持たない（doGet、adminOps、uploadOps と、T4-1 の setup だけ）', () => {
+    expect(Object.keys(mod).sort()).toEqual(['adminOps', 'doGet', 'setup', 'uploadOps']);
     for (const name of ['api', 'admin', 'upload', 'menu', 'timer']) {
       expect(name in mod, name).toBe(false);
     }

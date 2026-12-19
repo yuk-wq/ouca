@@ -489,7 +489,7 @@ describe('F19 止まった所の表（§8.1）', () => {
   const only = (fields: Record<string, string>) => moduleSource(fields);
   const API_BODY = { op: 'getCatalog' };
 
-  it('F19 メニューの「システムを更新」「前のバージョンに戻す」「初期設定」は loader.update、loader.rollback、loader.setup', () => {
+  it('F19 メニューの「システムを更新」「前のバージョンに戻す」は loader.update、loader.rollback。「初期設定」は、setup 欄がないモジュールなので module.eval', () => {
     const spy = errorSpy();
     const gas = gasWith(FULL_MODULE);
     loader.menuUpdate_();
@@ -503,7 +503,7 @@ describe('F19 止まった所の表（§8.1）', () => {
     expect(logged(spy)).toEqual([
       'menuUpdate_: failed: loader.update Error',
       'menuRollback_: failed: loader.rollback Error',
-      'menuSetup_: failed: loader.setup Error',
+      'menuSetup_: failed: module.eval Error',
     ]);
   });
 

@@ -1,0 +1,205 @@
+// スプレッドシートの偽物（test/fakes/book.ts、gas.ts）の自己点検。偽物が、決めた本物の振る舞いのとおりに動くことだけを確かめる。
+// 本物との違いは book.ts の先頭に書いた。ここは、偽物の誤りでほかのテストが通ったり落ちたりしないための確認。
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installGas } from './gas';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const setup = () => {
+  const gas = installGas();
+  gas.addTab('シート1');
+  const ss = SpreadsheetApp.getActive()!;
+  return { gas, ss };
+};
+
+describe('偽物 タブ', () => {
+  it('insertSheet は一番後ろに足し、同じ名前は例外、deleteSheet は最後の1枚だと例外', () => {
+    const { gas, ss } = setup();
+    ss.insertSheet('豆', ss.getSheets().length);
+    expect(gas.tabNames()).toEqual(['シート1', '豆']);
+    expect(() => ss.insertSheet('豆', 0)).toThrow();
+    expect(() => ss.insertSheet('位置なし')).toThrow();
+    ss.insertSheet('先頭', 0);
+    expect(gas.tabNames()[0]).toBe('先頭');
+    ss.deleteSheet(ss.getSheetByName('先頭')!);
+    ss.deleteSheet(ss.getSheetByName('シート1')!);
+    expect(() => ss.deleteSheet(ss.getSheetByName('豆')!)).toThrow();
+    // 例外になった呼び出しも、呼んだ記録として残る
+    expect(gas.sheetWrites.filter((w) => w.startsWith('deleteSheet'))).toEqual([
+      'deleteSheet:先頭',
+      'deleteSheet:シート1',
+      'deleteSheet:豆',
+    ]);
+  });
+
+  it('新しいタブは 1000 行 26 列で、範囲がそれを超えると例外', () => {
+    const { ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    expect(sheet.getMaxRows()).toBe(1000);
+    expect(() => sheet.getRange(1, 27)).toThrow();
+    expect(() => sheet.getRange(1001, 1)).toThrow();
+    expect(sheet.getRange('C:C').getNumRows()).toBe(1000);
+  });
+});
+
+describe('偽物 値', () => {
+  it("先頭が = か + の文字は数式になり、先頭の ' の文字は ' を除いた文字として残る", () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    sheet.getRange(1, 1, 3, 1).setValues([['=1+1'], ["'=1+1"], ['+SUM(1)']]);
+    expect(gas.tab('シート1')!.formula(1, 1)).toBe('=1+1');
+    expect(gas.tab('シート1')!.formula(2, 1)).toBe('');
+    expect(gas.tab('シート1')!.display(2, 1)).toBe('=1+1');
+    expect(gas.tab('シート1')!.formula(3, 1)).toBe('+SUM(1)');
+    expect(gas.writtenValues[0]!.values).toEqual([['=1+1'], ["'=1+1"], ['+SUM(1)']]);
+  });
+
+  it('getDisplayValues は真偽を TRUE、FALSE の文字にし、getValues は値のまま返す', () => {
+    const { ss } = setup();
+    const range = ss.getSheets()[0]!.getRange(1, 1, 1, 3);
+    range.setValues([[true, 5, '']]);
+    expect(range.getValues()).toEqual([[true, 5, '']]);
+    expect(range.getDisplayValues()).toEqual([['TRUE', '5', '']]);
+  });
+
+  it('チェックボックスの入力規則があって値のないセルは false（表示は FALSE）', () => {
+    const { ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    const rule = SpreadsheetApp.newDataValidation()
+      .requireCheckbox()
+      .setAllowInvalid(false)
+      .build();
+    sheet.getRange(2, 1).setDataValidation(rule);
+    expect(sheet.getRange(2, 1).getValue()).toBe(false);
+    expect(sheet.getRange(2, 1).getDisplayValue()).toBe('FALSE');
+  });
+
+  it('入力規則の許可しない入力の既定は true で、setAllowInvalid(false) で拒否になる', () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    sheet
+      .getRange(1, 1)
+      .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['a']).build());
+    sheet
+      .getRange(1, 2)
+      .setDataValidation(
+        SpreadsheetApp.newDataValidation().requireValueInList(['a']).setAllowInvalid(false).build(),
+      );
+    expect(gas.tab('シート1')!.validation(1, 1)!.allowInvalid).toBe(true);
+    expect(gas.tab('シート1')!.validation(1, 2)!.allowInvalid).toBe(false);
+  });
+
+  it('deleteRow と deleteColumn は、後ろを詰める', () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    sheet.getRange(1, 1, 3, 2).setValues([
+      ['a', 'x'],
+      ['b', 'y'],
+      ['c', 'z'],
+    ]);
+    sheet.deleteRow(2);
+    sheet.deleteColumn(1);
+    expect(gas.tab('シート1')!.displayColumn(1, 3)).toEqual(['x', 'z', '']);
+  });
+});
+
+describe('偽物 保護、条件付き書式、グラフ', () => {
+  it('保護は警告つきでない状態で作られ、setWarningOnly(true) で警告つきになる。範囲の保護は範囲の中だけを覆う', () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    sheet.getRange(1, 1, 1, 3).protect();
+    expect(gas.tab('シート1')!.isProtected(1, 1)).toBe(false);
+    sheet.getProtections(SpreadsheetApp.ProtectionType.RANGE)[0]!.setWarningOnly(true);
+    expect(gas.tab('シート1')!.isProtected(1, 3)).toBe(true);
+    expect(gas.tab('シート1')!.isProtected(2, 1)).toBe(false);
+  });
+
+  it('条件付き書式は、setConditionalFormatRules でタブの規則を丸ごと置き換える', () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    const make = (color: string) =>
+      SpreadsheetApp.newConditionalFormatRule()
+        .whenCellEmpty()
+        .setBackground(color)
+        .setRanges([sheet.getRange('A2:A1000')])
+        .build();
+    sheet.setConditionalFormatRules([make('#111111'), make('#222222')]);
+    sheet.setConditionalFormatRules([make('#333333')]);
+    expect(gas.tab('シート1')!.rules.map((r) => r.background)).toEqual(['#333333']);
+  });
+
+  it('グラフは題名を getOptions().get("title") で読め、removeChart で消える。ID は挿入のたびに増える', () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    for (const title of ['a', 'b']) {
+      sheet.insertChart(
+        sheet
+          .newChart()
+          .setChartType(Charts.ChartType.BAR)
+          .addRange(sheet.getRange('A:A'))
+          .setPosition(1, 5, 0, 0)
+          .setOption('title', title)
+          .build(),
+      );
+    }
+    const charts = sheet.getCharts();
+    expect(charts.map((c) => c.getOptions().get('title'))).toEqual(['a', 'b']);
+    sheet.removeChart(charts[0]!);
+    expect(gas.tab('シート1')!.charts.map((c) => [c.id, c.title, c.type])).toEqual([
+      [2, 'b', 'BAR'],
+    ]);
+    expect(gas.tab('シート1')!.charts[0]!.areas[0]).toMatchObject({ row: 1, numRows: 1000 });
+  });
+});
+
+describe('偽物 snapshot', () => {
+  it('同じ操作を2回しても、値が同じなら snapshot は同じ。書く順にも左右されない', () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    sheet.getRange(1, 1).setValue('a');
+    sheet.getRange(2, 1).setValue('b');
+    const first = gas.snapshot();
+    sheet.getRange(2, 1).setValue('b');
+    sheet.getRange(1, 1).setValue('a');
+    expect(gas.snapshot()).toEqual(first);
+    sheet.getRange(1, 1).setValue('c');
+    expect(gas.snapshot()).not.toEqual(first);
+  });
+});
+
+describe('偽物 UrlFetchApp、ui、Utilities、ScriptApp', () => {
+  it('fetch は設定した応答を返して呼び出しを残し、throw の設定は例外', () => {
+    const gas = installGas();
+    gas.config.fetchResponse = { code: 404, body: 'x' };
+    const res = UrlFetchApp.fetch('https://example.com/a', { muteHttpExceptions: true });
+    expect([res.getResponseCode(), res.getContentText()]).toEqual([404, 'x']);
+    expect(gas.fetchCalls).toEqual([
+      { url: 'https://example.com/a', params: { muteHttpExceptions: true } },
+    ]);
+    gas.config.fetchResponse = 'throw';
+    expect(() => UrlFetchApp.fetch('https://example.com/a')).toThrow();
+  });
+
+  it('prompt は設定の応答を返し、showModalDialog は出力の中身を残す', () => {
+    const gas = installGas();
+    gas.config.promptResult = { button: 'OK', text: ' t ' };
+    const ui = SpreadsheetApp.getUi();
+    const r = ui.prompt('題', '文', ui.ButtonSet.OK_CANCEL);
+    expect([r.getSelectedButton(), r.getResponseText()]).toEqual([ui.Button.OK, ' t ']);
+    ui.showModalDialog(HtmlService.createHtmlOutput('<p>x</p>'), '題2');
+    expect(gas.dialogs).toEqual([{ title: '題2', html: '<p>x</p>' }]);
+    expect(gas.prompts).toEqual([{ title: '題', text: '文', buttons: 'OK_CANCEL' }]);
+  });
+
+  it('getUuid は呼ぶたびに違う値を返し、newTrigger と getUrl の呼び出しを数える', () => {
+    const gas = installGas();
+    expect(Utilities.getUuid()).not.toBe(Utilities.getUuid());
+    expect(gas.uuids).toHaveLength(2);
+    ScriptApp.newTrigger('f');
+    ScriptApp.getService().getUrl();
+    expect(gas.newTriggerCalls).toEqual(['f']);
+    expect(gas.getUrlCalls).toBe(1);
+  });
+});

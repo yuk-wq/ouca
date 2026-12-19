@@ -11,11 +11,11 @@ describe('D19 固定の文', () => {
   // 表の行の、最後の列にある `...` の文を、表の順に読む
   const documented = [...section.matchAll(/^\|[^|]+\| `([^`]+)` \|$/gm)].map((m) => m[1]);
 
-  it('D19 文書の表に7つの文がある', () => {
-    expect(documented).toHaveLength(7);
+  it('D19 文書の表に文がある', () => {
+    expect(documented.length).toBeGreaterThan(0);
   });
 
-  it('D19 LOADER_TEXTS の7つの文が、文書の表の文と同じ（表の順）', () => {
+  it('D19 LOADER_TEXTS の文が、文書の表の文と同じ（表の順）', () => {
     expect(Object.values(LOADER_TEXTS)).toEqual(documented);
   });
 

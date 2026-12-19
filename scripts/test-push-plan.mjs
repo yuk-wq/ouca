@@ -34,3 +34,17 @@ export function formatLoaderKbLine(bytes) {
 export function makeTestClaspConfig(scriptId, rootDir = 'dist/gas') {
   return { scriptId, rootDir };
 }
+
+/** --with-bundle があれば true */
+export function parseWithBundle(argv) {
+  return argv.includes('--with-bundle');
+}
+
+/** --with-bundle と --pad-loader-kb は同時に使えない */
+export function checkPushTestOptions({ padKb, withBundle }) {
+  if (withBundle && padKb !== null) {
+    throw new Error(
+      '--with-bundle と --pad-loader-kb は同時に使えません。どちらか一方にしてください',
+    );
+  }
+}

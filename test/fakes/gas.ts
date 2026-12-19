@@ -12,7 +12,8 @@
 //   });
 //
 // 置くもの: Session、SpreadsheetApp、PropertiesService、CacheService、ScriptApp、HtmlService、
-//   ContentService、LockService。vm の中で動かすときは gas.globals を vm.createContext に渡す
+//   ContentService、LockService、UrlFetchApp、Utilities、Charts。
+//   タブ、範囲、入力規則、保護、条件付き書式、グラフの偽物は test/fakes/book.ts（本物と同じにした点と違い得る点は、その先頭）。vm の中で動かすときは gas.globals を vm.createContext に渡す
 //   （dist/gas/Code.js のテスト）。
 //
 // 準備の補助（記録に残らない。テストの前提を置くだけ）
@@ -22,8 +23,11 @@
 //   gas.setColumn('A', cells)        _コード の列のセルを直接置く（壊れた保存場所を作る）
 //   gas.removeCodeTab()              _コード タブを消す
 //   gas.cacheRemove(key)             キャッシュの項目を消す（期限より先に消える本物を再現）
+//   gas.addTab(name, rows) / gas.removeTab(name)  タブを足す、消す（rows は1行目から。値はそのまま置く）
+//   gas.setPointerCell(text)         _コード の C1 に直接置く（readPointerCell で読む）
 //   gas.setProperty(key, value) / gas.deleteProperty(key)
 //   gas.config.*                     呼ぶたびに読む設定（active、effective、所有アカウント、getActive、openById（openable: true は開ける、false は例外、'null' は null を返す）、例外にする呼び出し、ロック、トリガーの ID）
+//     新しい設定: throwOnTab（そのタブの getRange が例外）、codeWriteMangles（_コード への書き込みが欠けて残る）、fetchResponse（UrlFetchApp.fetch の結果。'throw' は例外）、promptResult（ui.prompt の結果）
 //     例外にする呼び出し: activeUserThrows、effectiveUserThrows（Session の getEmail）、getOwnerThrows、getActiveThrows、getProjectTriggersThrows、getProperties、getSheetByName、範囲の特定の列（rangeThrowsColumn）、CacheService.getScriptCache、cache の get、getAll、put、putAll
 //
 // 記録（gas.resetRecords() で空にする）
@@ -37,6 +41,11 @@
 //   menus               createMenu で作ったメニュー { caption, items, added }
 //   alerts              ui.alert の文
 //   lockCalls           tryLock(ms)、releaseLock
+//   sheetWrites         シートへの書き込みの呼び出し（読みは含まない）
+//   events              時系列の記録（fetch、prop:set:<鍵>、sheet:<タブ>:<呼び出し>:<範囲>、insertSheet:<タブ>、deleteSheet:<タブ>、module:<関数>）
+//   writtenValues       setValue、setValues に渡した値
+//   fetchCalls、prompts、dialogs、newTriggerCalls、uuids、getUrlCalls
+//   tab(name)、tabNames()、snapshot(exclude)  タブの中身を読む偽物だけの取り出し口（記録に残らない）
 //   hook                モジュールのコードが書く記録（evals: 評価の回数、calls: モジュールの関数の呼び出し）
 //
 // モジュールのコードの作り方
@@ -45,6 +54,7 @@
 //   rawModuleSource('1')            評価が返す値を式で直接決める（オブジェクトでない値、関数でない欄）
 //   THROWING_CODE                   評価すると例外になる（hook.evals は増える）
 import { vi } from 'vitest';
+import { createBook, gasException } from './book';
 import {
   encodePointer,
   encodeSlot,
@@ -94,6 +104,14 @@ type Config = {
   /** tryLock の結果 */
   lockAcquired: boolean;
   triggerIds: string[];
+  /** この名前のタブの getRange が例外になるか（null は例外にしない。タブを作る途中の失敗を再現する） */
+  throwOnTab: string | null;
+  /** _コード への書き込みが、最後の1字が欠けた値で残るか（書いて読み直すと合わない状態を再現する） */
+  codeWriteMangles: boolean;
+  /** UrlFetchApp.fetch の結果。'throw' は例外（通信の失敗）。code と body の既定は 200 と空 */
+  fetchResponse: { code: number; body: string } | 'throw';
+  /** ui.prompt の結果。button は OK、CANCEL、CLOSE */
+  promptResult: { button: 'OK' | 'CANCEL' | 'CLOSE'; text: string };
 };
 
 export type GasOptions = Partial<Config> & {
@@ -112,12 +130,7 @@ export type FakeMenu = {
 
 export type HookCall = { name: string; args: unknown[] };
 
-/** GAS の例外の形（name が Exception の Error）。 */
-export function gasException(message: string): Error {
-  const e = new Error(message);
-  e.name = 'Exception';
-  return e;
-}
+export { gasException };
 
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
 
@@ -144,6 +157,10 @@ export function installGas(options: GasOptions = {}) {
     rangeThrowsColumn: null,
     lockAcquired: true,
     triggerIds: [],
+    throwOnTab: null,
+    codeWriteMangles: false,
+    fetchResponse: { code: 200, body: '' },
+    promptResult: { button: 'CANCEL', text: '' },
     ...pickConfig(options),
   };
 
@@ -157,131 +174,62 @@ export function installGas(options: GasOptions = {}) {
   const menus: FakeMenu[] = [];
   const alerts: string[] = [];
   const lockCalls: string[] = [];
-  const hook: { evals: number; calls: HookCall[] } = { evals: 0, calls: [] };
+  const sheetWrites: string[] = [];
+  const events: string[] = [];
+  const writtenValues: { tab: string; row: number; col: number; values: unknown[][] }[] = [];
+  const fetchCalls: { url: string; params: unknown }[] = [];
+  const prompts: { title: string; text: string; buttons: unknown }[] = [];
+  const dialogs: { title: string; html: string }[] = [];
+  const newTriggerCalls: string[] = [];
+  const uuids: string[] = [];
+  const hook: { evals: number; calls: HookCall[]; events: string[] } = {
+    evals: 0,
+    calls: [],
+    events,
+  };
   const counters = {
     getPropertiesCalls: 0,
     getPropertyCalls: 0,
     getUiCalls: 0,
     sessionCalls: 0,
     getActiveCalls: 0,
+    getUrlCalls: 0,
   };
 
   // ---- 状態 ----
   const props = new Map<string, string>(Object.entries(options.properties ?? {}));
   if (options.savedId !== false) props.set(SPREADSHEET_ID_PROPERTY, spreadsheetId);
   const cache = new Map<string, string>();
-  const MAX_ROWS = 1000;
-  const MAX_COLS = 26;
-  const tabs = new Map<string, unknown[][]>(); // タブ名 → 行の配列（0 始まり）
-  const cellOf = (grid: unknown[][], row: number, col: number): unknown =>
-    grid[row - 1]?.[col - 1] ?? '';
-  const writeCell = (grid: unknown[][], row: number, col: number, value: unknown) => {
-    while (grid.length < row) grid.push([]);
-    const r = grid[row - 1]!;
-    while (r.length < col) r.push('');
-    r[col - 1] = value;
-  };
   const touch = (what: string) => sheetTouches.push(what);
+  const book = createBook(
+    {
+      touch,
+      write(what) {
+        touch(what);
+        sheetWrites.push(what);
+      },
+      event: (what) => events.push(what),
+      failures: {
+        rangeThrowsColumn: () => config.rangeThrowsColumn,
+        getSheetByNameThrows: () => config.getSheetByNameThrows,
+        throwOnTab: () => config.throwOnTab,
+        manglesCodeWrites: () => config.codeWriteMangles,
+      },
+      written: (entry) => writtenValues.push(entry),
+      read: (entry) => rangeReads.push(entry),
+    },
+    spreadsheetId,
+  );
 
-  const makeRange = (grid: unknown[][], row: number, col: number, nr: number, nc: number) => {
-    const checked = (what: string) => {
-      touch(what);
-    };
-    return {
-      getValues(): unknown[][] {
-        checked('range.getValues');
-        rangeReads.push({ row, col, numRows: nr, numCols: nc });
-        return Array.from({ length: nr }, (_, i) =>
-          Array.from({ length: nc }, (_, j) => cellOf(grid, row + i, col + j)),
-        );
+  const makeSpreadsheet = (via: 'openById' | 'getActive') =>
+    book.spreadsheetApi({
+      /** どの呼び出しで得たか（ctx.spreadsheet の出どころをテストが見分けるための印。本物にはない） */
+      via,
+      getOwner() {
+        if (config.getOwnerThrows) throw gasException('Service error: Spreadsheets');
+        return config.owner === null ? null : { getEmail: () => config.owner as string };
       },
-      getValue(): unknown {
-        checked('range.getValue');
-        rangeReads.push({ row, col, numRows: nr, numCols: nc });
-        return cellOf(grid, row, col);
-      },
-      setValues(values: unknown[][]) {
-        checked('range.setValues');
-        if (
-          !Array.isArray(values) ||
-          values.length !== nr ||
-          values.some((r) => !Array.isArray(r) || r.length !== nc)
-        ) {
-          throw gasException(
-            'The number of rows in the data does not match the number in the range.',
-          );
-        }
-        values.forEach((r, i) => r.forEach((v, j) => writeCell(grid, row + i, col + j, v)));
-        return this;
-      },
-      setValue(value: unknown) {
-        checked('range.setValue');
-        writeCell(grid, row, col, value);
-        return this;
-      },
-      setNumberFormat(format: string) {
-        checked('range.setNumberFormat');
-        void format;
-        return this;
-      },
-    };
-  };
-  const makeSheet = (name: string, grid: unknown[][]) => ({
-    getName: () => name,
-    getRange(row: number, col: number, numRows = 1, numCols = 1) {
-      touch('sheet.getRange');
-      if (
-        !Number.isInteger(row) ||
-        !Number.isInteger(col) ||
-        row < 1 ||
-        col < 1 ||
-        numRows < 1 ||
-        numCols < 1 ||
-        row + numRows - 1 > MAX_ROWS ||
-        col + numCols - 1 > MAX_COLS
-      ) {
-        throw gasException('The coordinates or dimensions of the range are invalid.');
-      }
-      if (config.rangeThrowsColumn === col) throw gasException('Service error: Spreadsheets');
-      return makeRange(grid, row, col, numRows, numCols);
-    },
-  });
-  const sheetObjects = new Map<string, ReturnType<typeof makeSheet>>();
-  const sheetOf = (name: string) => {
-    const grid = tabs.get(name);
-    if (!grid) return null;
-    let s = sheetObjects.get(name);
-    if (!s) {
-      s = makeSheet(name, grid);
-      sheetObjects.set(name, s);
-    }
-    return s;
-  };
-
-  const makeSpreadsheet = (via: 'openById' | 'getActive') => ({
-    /** どの呼び出しで得たか（ctx.spreadsheet の出どころをテストが見分けるための印。本物にはない） */
-    via,
-    getId: () => spreadsheetId,
-    getOwner() {
-      if (config.getOwnerThrows) throw gasException('Service error: Spreadsheets');
-      return config.owner === null ? null : { getEmail: () => config.owner as string };
-    },
-    getSheetByName(name: string) {
-      touch(`getSheetByName:${name}`);
-      if (config.getSheetByNameThrows) throw gasException('Service error: Spreadsheets');
-      return sheetOf(name);
-    },
-    getSheets() {
-      touch('getSheets');
-      return [...tabs.keys()].map((n) => sheetOf(n));
-    },
-    insertSheet(name: string) {
-      touch(`insertSheet:${name}`);
-      if (tabs.has(name)) throw gasException(`A sheet with the name "${name}" already exists.`);
-      tabs.set(name, []);
-      return sheetOf(name);
-    },
-  });
+    });
 
   // ---- GAS のグローバル ----
   const Session = {
@@ -316,9 +264,22 @@ export function installGas(options: GasOptions = {}) {
       if (config.getActiveThrows) throw gasException('Service error: Spreadsheets');
       return config.hasActive ? makeSpreadsheet('getActive') : null;
     },
+    ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' },
+    newDataValidation: () => book.newValidationRule(),
+    newConditionalFormatRule: () => book.newConditionalFormatRule(),
     getUi: () => {
       counters.getUiCalls++;
       return {
+        ButtonSet: { OK: 'OK', OK_CANCEL: 'OK_CANCEL', YES_NO: 'YES_NO' },
+        Button: { OK: 'OK', CANCEL: 'CANCEL', CLOSE: 'CLOSE', YES: 'YES', NO: 'NO' },
+        prompt(title: string, text: string, buttons?: unknown) {
+          prompts.push({ title, text, buttons });
+          const { button, text: answer } = config.promptResult;
+          return { getSelectedButton: () => button, getResponseText: () => answer };
+        },
+        showModalDialog(output: { getContent(): string }, title: string) {
+          dialogs.push({ title, html: output.getContent() });
+        },
         createMenu(caption: string) {
           const menu: FakeMenu & Record<string, unknown> = { caption, items: [], added: false };
           menus.push(menu);
@@ -356,11 +317,13 @@ export function installGas(options: GasOptions = {}) {
     },
     setProperty(key: string, value: string) {
       propertyWrites.push({ op: 'set', key, value });
+      events.push(`prop:set:${key}`);
       props.set(key, value);
       return scriptProperties;
     },
     deleteProperty(key: string) {
       propertyWrites.push({ op: 'delete', key });
+      events.push(`prop:delete:${key}`);
       props.delete(key);
       return scriptProperties;
     },
@@ -470,7 +433,51 @@ export function installGas(options: GasOptions = {}) {
         if (config.getProjectTriggersThrows) throw gasException('Service error: Script');
         return config.triggerIds.map((id) => ({ getUniqueId: () => id }));
       },
+      /** 作る呼び出しの記録だけ。トリガーは作らない（初期設定がトリガーを作らないことのテスト用） */
+      newTrigger(fn: string) {
+        newTriggerCalls.push(fn);
+        const b: Record<string, unknown> = {};
+        for (const name of [
+          'timeBased',
+          'everyHours',
+          'everyDays',
+          'forSpreadsheet',
+          'onOpen',
+          'onEdit',
+          'onChange',
+        ]) {
+          b[name] = () => b;
+        }
+        b.create = () => {
+          newTriggerCalls.push('create');
+          return { getUniqueId: () => 'new-trigger' };
+        };
+        return b;
+      },
+      getService: () => ({
+        getUrl() {
+          counters.getUrlCalls++;
+          return 'https://script.google.com/macros/s/OLD_ARCHIVED/dev';
+        },
+      }),
     },
+    UrlFetchApp: {
+      fetch(url: string, params?: unknown) {
+        fetchCalls.push({ url, params });
+        events.push('fetch');
+        const r = config.fetchResponse;
+        if (r === 'throw') throw gasException('DNS error: ' + url);
+        return { getResponseCode: () => r.code, getContentText: () => r.body };
+      },
+    },
+    Utilities: {
+      getUuid() {
+        const id = `uuid-${uuids.length + 1}`;
+        uuids.push(id);
+        return id;
+      },
+    },
+    Charts: { ChartType: { BAR: 'BAR', COLUMN: 'COLUMN', LINE: 'LINE' } },
     HtmlService,
     ContentService,
     LockService: { getScriptLock: () => lock },
@@ -481,8 +488,7 @@ export function installGas(options: GasOptions = {}) {
   // ---- 準備の補助 ----
   const columnIndex = { A: 1, B: 2, C: 3 } as const;
   const ensureCodeTab = () => {
-    if (!tabs.has(CODE_TAB)) tabs.set(CODE_TAB, []);
-    return tabs.get(CODE_TAB)!;
+    if (!book.has(CODE_TAB)) book.addTab(CODE_TAB);
   };
   const gas = {
     config,
@@ -497,6 +503,24 @@ export function installGas(options: GasOptions = {}) {
     alerts,
     lockCalls,
     hook,
+    /** シートへの書き込みの呼び出し（読みは sheetTouches だけに残る） */
+    sheetWrites,
+    /** 時系列の記録。fetch、prop:set:<鍵>、sheet:<タブ>:<呼び出し>:<範囲>、insertSheet:<タブ>、deleteSheet:<タブ>、module:<関数> */
+    events,
+    /** setValue、setValues に渡した値の記録 */
+    writtenValues,
+    fetchCalls,
+    /** ui.prompt の呼び出し */
+    prompts,
+    /** ui.showModalDialog の呼び出し（html は出力の中身） */
+    dialogs,
+    /** ScriptApp.newTrigger の呼び出しと、create の呼び出し */
+    newTriggerCalls,
+    /** Utilities.getUuid が返した値 */
+    uuids,
+    get getUrlCalls() {
+      return counters.getUrlCalls;
+    },
     get getPropertiesCalls() {
       return counters.getPropertiesCalls;
     },
@@ -527,6 +551,13 @@ export function installGas(options: GasOptions = {}) {
       menus.length = 0;
       alerts.length = 0;
       lockCalls.length = 0;
+      sheetWrites.length = 0;
+      events.length = 0;
+      writtenValues.length = 0;
+      fetchCalls.length = 0;
+      prompts.length = 0;
+      dialogs.length = 0;
+      newTriggerCalls.length = 0;
       hook.evals = 0;
       hook.calls.length = 0;
       counters.getPropertiesCalls = 0;
@@ -534,19 +565,41 @@ export function installGas(options: GasOptions = {}) {
       counters.getUiCalls = 0;
       counters.sessionCalls = 0;
       counters.getActiveCalls = 0;
+      counters.getUrlCalls = 0;
     },
     setColumn(col: 'A' | 'B' | 'C', cells: unknown[]) {
-      const grid = ensureCodeTab();
+      ensureCodeTab();
       const c = columnIndex[col];
-      for (let r = 1; r <= Math.max(grid.length, cells.length); r++) {
-        writeCell(grid, r, c, r <= cells.length ? cells[r - 1] : '');
+      for (let r = 1; r <= Math.max(book.rowCount(CODE_TAB), cells.length); r++) {
+        book.putCell(CODE_TAB, r, c, r <= cells.length ? cells[r - 1] : '');
       }
     },
     /** _コード の列のセルを上から読む（記録に残らない） */
     readColumn(col: 'A' | 'B' | 'C'): unknown[] {
-      const grid = tabs.get(CODE_TAB) ?? [];
-      return grid.map((_, i) => cellOf(grid, i + 1, columnIndex[col]));
+      return Array.from({ length: book.rowCount(CODE_TAB) }, (_, i) =>
+        book.cellOf(CODE_TAB, i + 1, columnIndex[col]),
+      );
     },
+    /** _コード の C1（稼働バンドルの指定の写し）を読む（記録に残らない） */
+    readPointerCell: () => book.cellOf(CODE_TAB, 1, columnIndex.C),
+    /** C1 に直接置く（準備の補助） */
+    setPointerCell: (value: string) => {
+      ensureCodeTab();
+      book.putCell(CODE_TAB, 1, columnIndex.C, value);
+    },
+    /** タブを足す（準備の補助。記録に残らない）。rows は 1行目から。値はそのまま置き、数式にも ' にも解釈しない */
+    addTab: (name: string, rows: unknown[][] = []) => book.addTab(name, rows),
+    removeTab: (name: string) => book.removeTab(name),
+    tabNames: () => book.sheetNames(),
+    /** タブの中身を読む偽物だけの取り出し口（記録に残らない）。ないときは null */
+    tab: (name: string) => book.view(name),
+    /** タブごとの状態を、決まった形にしたもの（2回目で何も変わらないことの確認用。exclude のタブは除く） */
+    snapshot: (exclude: readonly string[] = []) => ({
+      tabs: book.snapshot(exclude),
+      properties: Object.fromEntries([...props].sort(([a], [b]) => (a < b ? -1 : 1))),
+    }),
+    /** スクリプトのプロパティの全部（記録に残らない） */
+    properties: () => Object.fromEntries(props),
     putSlot(slot: Slot, bundle: Bundle, id: string) {
       gas.setColumn(slot, encodeSlot(bundle, id));
     },
@@ -564,8 +617,7 @@ export function installGas(options: GasOptions = {}) {
       return { id, slot };
     },
     removeCodeTab() {
-      tabs.delete(CODE_TAB);
-      sheetObjects.delete(CODE_TAB);
+      book.removeTab(CODE_TAB);
     },
     setProperty: (key: string, value: string) => void props.set(key, value),
     deleteProperty: (key: string) => void props.delete(key),
@@ -591,14 +643,14 @@ function pickConfig(o: GasOptions): Partial<Config> {
 // モジュールのコードとバンドルの作り方
 // ---------------------------------------------------------------------------
 
-const FUNCTION_FIELDS = ['doGet', 'api', 'admin', 'upload', 'menu', 'timer'];
+const FUNCTION_FIELDS = ['doGet', 'api', 'admin', 'upload', 'menu', 'timer', 'setup'];
 const PRELUDE = `'use strict';\nconst hook = globalThis.__OUCA_HOOK__;\nhook.evals++;\n`;
 
 /** 評価すると、評価の回数を数えて、指定した欄を持つオブジェクトを返すコード。値は式の文字列。 */
 export function moduleSource(fields: Record<string, string> = {}): string {
   const parts = Object.entries(fields).map(([key, expr]) =>
     FUNCTION_FIELDS.includes(key)
-      ? `${key}: function (...args) { hook.calls.push({ name: ${JSON.stringify(key)}, args }); return (${expr}).apply(this, args); }`
+      ? `${key}: function (...args) { hook.calls.push({ name: ${JSON.stringify(key)}, args }); hook.events.push('module:' + ${JSON.stringify(key)}); return (${expr}).apply(this, args); }`
       : `${key}: ${expr}`,
   );
   return `${PRELUDE}return {\n${parts.join(',\n')}\n};\n`;
