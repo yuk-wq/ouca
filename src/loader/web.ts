@@ -1,12 +1,17 @@
 // Web アプリの経路の入口: doGet、doPost、予備の経路 getCatalog と placeOrder（docs/to-be/spec/loader.md §7.1〜§7.3）。
+import { DO_GET_PAGE } from '../shared/admin-api';
 import { APP_API_OPS } from '../shared/app-api';
 import type { AppApiRejectionCode } from '../shared/app-api';
 import { isCodeUnreadable, recordFailure, stage } from './failure';
+import { recoveryPage } from './recovery';
 import { LOADER_TEXTS } from './texts';
 import { createRun, openSavedSpreadsheet, readPointer, readProps } from './runtime';
 import { fixedPage, isRecord } from './responses';
 
 export function doGet(e?: unknown): unknown {
+  // 復旧用のページは、スプレッドシートもモジュールも開く前に返す（docs/to-be/spec/loader.md §7.1）
+  const parameter = isRecord(e) && isRecord(e.parameter) ? e.parameter : undefined;
+  if (parameter?.[DO_GET_PAGE.param] === DO_GET_PAGE.recovery) return recoveryPage();
   try {
     const props = readProps();
     const spreadsheet = openSavedSpreadsheet(props);

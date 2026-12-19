@@ -1,3 +1,4 @@
+import { APP_ENTRY_URL } from '../src/shared/app-api';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
@@ -157,7 +158,8 @@ describe('S3 シナリオ: モジュールを評価しても一番外側の名�
     vm.runInContext(loaderCode(), context, { filename: 'Code.js' });
     const before = Object.getOwnPropertyNames(context).sort();
     const page = vm.runInContext('doGet({})', context) as { getContent(): string };
-    expect(page.getContent()).toBe(builtBundle().files.find((f) => f.name === 'index')!.source);
+    // 変更（T4-3）: 引数なしの doGet はアプリの経路のページを返す
+    expect(page.getContent()).toContain(APP_ENTRY_URL);
     vm.runInContext(
       'doPost({ postData: { contents: JSON.stringify({ op: "getCatalog" }) } })',
       context,
