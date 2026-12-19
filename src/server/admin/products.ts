@@ -1,11 +1,11 @@
-// 豆の操作と、保存の土台（T4-8。#60。docs/to-be/spec/admin-api.md §2、§5.3、§5.9、validation.md §3）。
+// 豆の操作（T4-8。#60。docs/to-be/spec/admin-api.md §5.3、§5.9、validation.md §3）。保存の土台は base.ts に置く。
 // 判断と変換は純粋関数に分け、GAS の API を呼ぶ部分は薄くする。検証はロックの外、ロックを持つのは書き込みの間だけ。
 import type { ModuleContext } from '../../loader/contract';
-import type { AdminRejection, ModuleOpMap, ProductFields, RowTarget } from '../../shared/admin-api';
-import { applyIds, assignMissingIds, draw } from '../../shared/menu/ids';
+import type { ModuleOpMap, ProductFields, RowTarget } from '../../shared/admin-api';
+import { assignMissingIds } from '../../shared/menu/ids';
 import { parseItemValues } from '../../shared/menu/item-values';
 import { readMenuSheets } from '../../shared/menu/read';
-import type { MenuSheets, ProductSheetRow, RawMenuSheets } from '../../shared/menu/types';
+import type { MenuSheets, ProductSheetRow } from '../../shared/menu/types';
 import { validateMenu } from '../../shared/menu/validate';
 import type {
   CategoryRow,
@@ -17,41 +17,31 @@ import type {
   ValidationError,
 } from '../../shared/types';
 import { collectRawMenuSheets } from '../publish/collect';
-import { ensureRows } from '../publish/publish';
-import { ID_PREFIXES, MENU_TABS, TABS, findHeaderIndex, normalizeHeader } from '../sheets/schema';
-import { findColumn, inputText, readTable } from '../sheets/io';
+import { inputText } from '../sheets/io';
+import { MENU_TABS, TABS } from '../sheets/schema';
+import {
+  LOCK_WAIT_MS,
+  appendRowLocked,
+  badRequest,
+  busy,
+  columnOf,
+  fillEmptyIdsLocked,
+  invalid,
+  newId,
+  reorderLocked,
+  tabSpec,
+  updateRowLocked,
+  writeCells,
+  type OpResult,
+} from './base';
 import { writeLocked } from './locked-write';
 import { checkReorder, locateRow, mergeItemValues } from './rows';
 
-type Sheet = GoogleAppsScript.Spreadsheet.Sheet;
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
 type Data<Op extends keyof ModuleOpMap> = ModuleOpMap[Op]['data'];
-export type OpResult<T> = { ok: true; data: T } | AdminRejection;
 
 const TAB = MENU_TABS.products;
-/** ロックを待つ時間。取れなければ BUSY（docs/to-be/spec/loader.md §9） */
-const LOCK_WAIT_MS = 10000;
-const MAX_REDRAWS = 100;
-
-const reject = (code: 'BUSY' | 'BAD_REQUEST', detail: string): AdminRejection => ({
-  ok: false,
-  code,
-  detail,
-});
-const invalid = (errors: ValidationError[]): AdminRejection => ({
-  ok: false,
-  code: 'INVALID',
-  detail: 'validation failed',
-  errors,
-});
-const conflict = (currentRevisions: Record<string, number>): AdminRejection => ({
-  ok: false,
-  code: 'CONFLICT',
-  detail: 'revision changed',
-  currentRevisions,
-});
-const busy = (): AdminRejection => reject('BUSY', 'lock not acquired');
-const badRequest = (what: string): AdminRejection => reject('BAD_REQUEST', `bad args: ${what}`);
+const SPEC = tabSpec(TAB);
 
 // ---------------------------------------------------------------------------
 // 引数の形（外から届く値。型の確認は信用しない）
@@ -115,48 +105,10 @@ const ALL_FIELDS = Object.keys(HEADER_OF) as Field[];
 
 /** 豆の行を書くセルの組（列の番号は1始まり）。列が見つからない欄があれば例外 */
 function cellsOf(headers: readonly string[], row: ProductSheetRow, fields: readonly Field[]) {
-  return fields.map((f) => {
-    const col = findColumn(headers, HEADER_OF[f]);
-    if (col === null) throw new Error(`${TAB}タブに ${HEADER_OF[f]} の列がありません`);
-    return { col: col + 1, value: cellOf(row, f) };
-  });
-}
-
-/** 隣り合う列を1回の setValues にまとめて書く */
-function writeCells(sheet: Sheet, row: number, cells: { col: number; value: unknown }[]): void {
-  const sorted = [...cells].sort((a, b) => a.col - b.col);
-  let i = 0;
-  while (i < sorted.length) {
-    let j = i;
-    while (j + 1 < sorted.length && sorted[j + 1]!.col === sorted[j]!.col + 1) j++;
-    const run = sorted.slice(i, j + 1);
-    sheet.getRange(row, run[0]!.col, 1, run.length).setValues([run.map((c) => c.value)]);
-    i = j + 1;
-  }
-}
-
-const parseRevision = (text: string | undefined): number => {
-  const s = normalizeHeader(text ?? '');
-  const n = /^\d+$/.test(s) ? Number(s) : 0;
-  return Number.isSafeInteger(n) ? n : 0;
-};
-
-function getSheet(spreadsheet: Spreadsheet, name: string): Sheet {
-  const sheet = spreadsheet.getSheetByName(name);
-  if (!sheet) throw new Error(`${name}タブがありません`);
-  return sheet;
-}
-
-/** ロックの中で読み直す、豆タブの ID と更新番号 */
-function readIds(sheet: Sheet) {
-  const table = readTable(sheet);
-  const idKey = normalizeHeader(HEADER_OF.id);
-  const revKey = normalizeHeader(HEADER_OF.revision);
-  return {
-    table,
-    ids: table.rows.map((r) => r[idKey] ?? ''),
-    revisions: table.rows.map((r) => parseRevision(r[revKey])),
-  };
+  return fields.map((f) => ({
+    col: columnOf(headers, HEADER_OF[f], TAB),
+    value: cellOf(row, f),
+  }));
 }
 
 const lockOf = (): GoogleAppsScript.Lock.Lock => LockService.getScriptLock();
@@ -182,23 +134,6 @@ const read = (spreadsheet: Spreadsheet) => {
 // ---------------------------------------------------------------------------
 // listProducts
 // ---------------------------------------------------------------------------
-
-const idHeader = (tab: string): string =>
-  TABS.find((t) => t.name === tab)?.columns.find((c) => c.field === 'id')?.header ?? 'ID';
-
-/** 空の ID に振った ID を書く。呼び出し元がロックを持っている */
-function writeAssigned(
-  spreadsheet: Spreadsheet,
-  assigned: ReturnType<typeof assignMissingIds>,
-): void {
-  for (const a of assigned) {
-    const sheet = getSheet(spreadsheet, a.tab);
-    const headers = sheet.getRange(1, 1, 1, sheet.getMaxColumns()).getDisplayValues()[0] ?? [];
-    const col = findHeaderIndex(headers, idHeader(a.tab));
-    if (col < 0) throw new Error(`${a.tab}タブに ID の列がありません`);
-    sheet.getRange(a.row, col + 1).setValue(a.id);
-  }
-}
 
 function toProductRow(r: ProductSheetRow): ProductRow {
   const parsed = parseItemValues(r.valuesText);
@@ -238,12 +173,7 @@ export function listProducts(ctx: ModuleContext): OpResult<Data<'listProducts'>>
   const spreadsheet = ctx.spreadsheet;
   let { sheets } = read(spreadsheet);
   if (assignMissingIds(sheets, Math.random).length > 0) {
-    const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () => {
-      const fresh = read(spreadsheet).sheets;
-      const assigned = assignMissingIds(fresh, Math.random);
-      writeAssigned(spreadsheet, assigned);
-      return applyIds(fresh, assigned);
-    });
+    const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () => fillEmptyIdsLocked(spreadsheet));
     if (!locked.ok) return busy();
     sheets = locked.value;
   }
@@ -254,7 +184,7 @@ export function listProducts(ctx: ModuleContext): OpResult<Data<'listProducts'>>
 // saveProduct、setProductFlags
 // ---------------------------------------------------------------------------
 
-/** 保存する豆の行を作る（existing が null なら新しい行）。書くのは項目の値だけ、送られたキーを合わせる */
+/** 保存する豆の行を作る（existing が null なら新しい行）。項目の値は、送られたキーだけを合わせる */
 function nextRow(
   existing: ProductSheetRow | null,
   id: string,
@@ -283,34 +213,14 @@ function nextRow(
   };
 }
 
-/** 保存先の豆を探し、更新番号を比べ、cells を書く。ロックの中で呼ぶ */
-function updateRowLocked(
-  spreadsheet: Spreadsheet,
-  id: string,
-  revision: number,
-  row: ProductSheetRow,
-  fields: readonly Field[],
-): OpResult<{ id: string; revision: number; rewrittenTabs: [] }> {
-  const sheet = getSheet(spreadsheet, TAB);
-  const { table, ids, revisions } = readIds(sheet);
-  const found = locateRow(TAB, ids, table.rowNumbers, id);
-  if (found.type === 'invalid') return invalid(found.errors);
-  const now = revisions[found.index] as number;
-  if (now !== revision) return conflict({ [id]: now });
-  const next = now + 1;
-  writeCells(sheet, found.row, cellsOf(table.headers, { ...row, revision: next }, fields));
-  return { ok: true, data: { id, revision: next, rewrittenTabs: [] } };
-}
-
-/** 保存先の行を探す（ロックの外）。見つからないか2行以上なら INVALID */
+/** 保存先の行を探す（ロックの外）。見つからないか2行以上なら invalid */
 function findTarget(sheets: MenuSheets, id: string) {
-  const found = locateRow(
+  return locateRow(
     TAB,
     sheets.products.rows.map((r) => r.id),
     sheets.products.rowNumbers,
     id,
   );
-  return found;
 }
 
 const UPDATE_FIELDS: Field[] = ALL_FIELDS.filter((f) => f !== 'id');
@@ -326,12 +236,11 @@ export function saveProduct(ctx: ModuleContext, args: unknown): OpResult<Data<'s
   const spreadsheet = ctx.spreadsheet;
   const { raw, sheets } = read(spreadsheet);
   const itemIds = sheets.items.rows.map((r) => r.id).filter((v) => v !== '');
-  const taken = new Set(sheets.products.rows.map((r) => r.id));
   let id = args.id as string | null;
   let existing: ProductSheetRow | null = null;
   let index = -1;
   if (id === null) {
-    id = newId(taken);
+    id = newId(TAB, new Set(sheets.products.rows.map((r) => r.id)));
   } else {
     const found = findTarget(sheets, id);
     if (found.type === 'invalid') return invalid(found.errors);
@@ -348,32 +257,25 @@ export function saveProduct(ctx: ModuleContext, args: unknown): OpResult<Data<'s
   const errors = errorsForRow(withProducts(sheets, rows, rowNumbers), id);
   if (errors.length > 0) return invalid(errors);
 
-  const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () => {
-    if (existing !== null) {
-      return updateRowLocked(spreadsheet, id, args.revision as number, row, UPDATE_FIELDS);
-    }
-    const sheet = getSheet(spreadsheet, TAB);
-    const { table, ids } = readIds(sheet);
-    const now = new Set(ids);
-    let own = id;
-    for (let i = 0; now.has(own); i++) {
-      if (i >= MAX_REDRAWS) throw new Error('豆の ID を作り直しても重なった');
-      own = newId(now);
-    }
-    const target = Math.max(sheet.getLastRow(), 1) + 1;
-    ensureRows(sheet, target);
-    writeCells(sheet, target, cellsOf(table.headers, { ...row, id: own, revision: 1 }, ALL_FIELDS));
-    return { ok: true as const, data: { id: own, revision: 1, rewrittenTabs: [] as [] } };
-  });
+  const targetId = id;
+  const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () =>
+    existing !== null
+      ? updateRowLocked(
+          spreadsheet,
+          SPEC,
+          targetId,
+          args.revision as number,
+          (sheet, at, headers, revision) =>
+            writeCells(sheet, at, cellsOf(headers, { ...row, revision }, UPDATE_FIELDS)),
+        )
+      : ({
+          ok: true,
+          data: appendRowLocked(spreadsheet, SPEC, targetId, (sheet, at, headers, own) =>
+            writeCells(sheet, at, cellsOf(headers, { ...row, id: own, revision: 1 }, ALL_FIELDS)),
+          ),
+        } as const),
+  );
   return locked.ok ? locked.value : busy();
-}
-
-function newId(taken: ReadonlySet<string>): string {
-  for (let i = 0; i < MAX_REDRAWS; i++) {
-    const id = draw(Math.random, ID_PREFIXES[TAB]);
-    if (!taken.has(id)) return id;
-  }
-  throw new Error('豆の ID を作り直しても重なった');
 }
 
 export function setProductFlags(
@@ -390,13 +292,13 @@ export function setProductFlags(
   ) {
     return badRequest('flags');
   }
+  const changed = FLAG_KEYS.filter((k) => typeof flags[k] === 'boolean');
+  if (changed.length === 0) return badRequest('flags is empty');
   const spreadsheet = ctx.spreadsheet;
   const { sheets } = read(spreadsheet);
   const found = findTarget(sheets, args.id);
   if (found.type === 'invalid') return invalid(found.errors);
-  const existing = sheets.products.rows[found.index] as ProductSheetRow;
-  const changed = FLAG_KEYS.filter((k) => typeof flags[k] === 'boolean');
-  const row: ProductSheetRow = { ...existing };
+  const row: ProductSheetRow = { ...(sheets.products.rows[found.index] as ProductSheetRow) };
   for (const k of changed) row[k] = flags[k] as boolean;
   const rows = [...sheets.products.rows];
   rows[found.index] = row;
@@ -405,7 +307,9 @@ export function setProductFlags(
   const id = args.id;
   const revision = args.revision;
   const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () =>
-    updateRowLocked(spreadsheet, id, revision, row, [...changed, 'revision']),
+    updateRowLocked(spreadsheet, SPEC, id, revision, (sheet, at, headers, next) =>
+      writeCells(sheet, at, cellsOf(headers, { ...row, revision: next }, [...changed, 'revision'])),
+    ),
   );
   return locked.ok ? locked.value : busy();
 }
@@ -432,48 +336,13 @@ export function reorderRows(ctx: ModuleContext, args: unknown): OpResult<Data<'r
       ? (args.after as string[])
       : null;
   if (before === null || after === null) return badRequest('before and after');
-  if (checkReorder(before, before, after).type === 'bad') return badRequest('after');
-  const spreadsheet = ctx.spreadsheet;
-  const locked = writeLocked(lockOf(), LOCK_WAIT_MS, (): OpResult<Data<'reorderRows'>> => {
-    const sheet = getSheet(spreadsheet, TAB);
-    const last = sheet.getLastRow();
-    const display =
-      last < 1 ? [] : sheet.getRange(1, 1, last, sheet.getMaxColumns()).getDisplayValues();
-    const products = readMenuSheets({ products: display } as unknown as RawMenuSheets).products;
-    const current = products.rows.map((r) => ({ id: r.id, revision: r.revision }));
-    const result = checkReorder(current, before, after);
-    if (result.type === 'bad') return badRequest('after');
-    if (result.type === 'conflict') return conflict(result.currentRevisions);
-    const byId = new Map(
-      products.rows.map((r, i) => [r.id, { row: r, at: products.rowNumbers[i] as number }]),
-    );
-    const headers = (display[0] ?? []).map((h) => String(h));
-    // 管理する列のほかに、オーナーが足した列（メモなど）も、豆の行と一緒に動かす
-    const managed = new Set(
-      cellsOf(headers, products.rows[0] ?? ({} as ProductSheetRow), ALL_FIELDS).map((c) => c.col),
-    );
-    const width = sheet.getLastColumn();
-    const area = sheet.getRange(1, 1, last, width);
-    const values = area.getValues();
-    const formulas = area.getFormulas();
-    const extrasOf = (at: number) =>
-      Array.from({ length: width }, (_, c) => c + 1)
-        .filter((col) => !managed.has(col))
-        .map((col) => {
-          const formula = formulas[at - 1]?.[col - 1] ?? '';
-          const value = values[at - 1]?.[col - 1] ?? '';
-          return {
-            col,
-            value: formula !== '' ? formula : typeof value === 'string' ? inputText(value) : value,
-          };
-        });
-    // 書き直す前に、動かす行の中身をすべて読んでおく
-    const moves = result.order.map((id) => {
-      const from = byId.get(id)!;
-      return [...cellsOf(headers, from.row, ALL_FIELDS), ...extrasOf(from.at)];
-    });
-    moves.forEach((cells, i) => writeCells(sheet, products.rowNumbers[i] as number, cells));
-    return { ok: true, data: { order: result.order } };
-  });
+  // before に同じ ID が2つあるときは、シートの ID の重なりかもしれないので、ロックの中で判断する
+  const duplicated = new Set(before.map((t) => t.id)).size !== before.length;
+  if (!duplicated && checkReorder(before, before, after).type === 'bad') {
+    return badRequest('after');
+  }
+  const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () =>
+    reorderLocked(ctx.spreadsheet, SPEC, before, after),
+  );
   return locked.ok ? locked.value : busy();
 }

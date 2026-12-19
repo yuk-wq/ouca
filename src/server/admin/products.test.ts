@@ -1,6 +1,6 @@
 // T4-8（#60）。管理画面の保存の土台と、豆の操作（listProducts、saveProduct、setProductFlags、reorderRows）。
 // モジュールの admin(ctx, request) を、偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
-// 偽物の違い得る点: 先頭が ' の文字を ' なしで残すかは未確認（偽物は ' ごと残す）。本物の確認は U-4（#73）。
+// 偽物の違い得る点: 先頭が ' の文字を、偽物は ' を除いて残す（本物は未確認）。本物の確認は U-4（#73）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from '../../../test/fakes/loader-helpers';
 import type { Gas } from '../../../test/fakes/gas';
@@ -406,20 +406,59 @@ describe('シナリオ: 並び替えは、全行の ID の並びと各行の更�
     expect(shown(gas, 1, '取扱終了')).toBe('TRUE');
   });
 
-  it('オーナーが豆タブに足した列（メモ）の値も、豆と一緒に動く', () => {
+  it('オーナーが豆タブに足した列の、数式（相対参照）、数、真偽、= で始まる文字、背景色、ノートも、豆と一緒に動く', () => {
     const gas = setup();
     const sheet = SpreadsheetApp.getActive()!.getSheetByName(PRODUCT_TAB)!;
-    const memoCol = sheet.getLastColumn() + 1;
-    sheet.getRange(1, memoCol).setValue('メモ');
-    NAMES.forEach((name, i) => sheet.getRange(i + 2, memoCol).setValue(`メモ:${name}`));
+    const first = sheet.getLastColumn() + 1;
+    ['式', '数', '真偽', '文字', '色'].forEach((h, i) => sheet.getRange(1, first + i).setValue(h));
+    NAMES.forEach((name, i) => {
+      const r = i + 2;
+      sheet.getRange(r, first).setFormula(`=C${r}`);
+      sheet.getRange(r, first + 1).setValue((i + 1) * 10);
+      sheet.getRange(r, first + 2).setValue(i % 2 === 0);
+      sheet.getRange(r, first + 3).setValue(`'=文字${name}`);
+      sheet
+        .getRange(r, first + 4)
+        .setBackground(`#0${i + 1}0000`)
+        .setNotes([[`ノート${name}`]]);
+    });
+    const before = targetsOf();
+    const after = before.map((t) => t.id).reverse();
+    gas.resetRecords();
+    expect(call('reorderRows', { tab: '豆', before, after }).ok).toBe(true);
+    const tab = gas.tab(PRODUCT_TAB)!;
+    for (const [i, id] of after.entries()) {
+      const n = Number(id.slice(1));
+      const r = i + 2;
+      expect(text(gas, i + 1, '名前')).toBe(NAMES[n - 1]);
+      expect(tab.formula(r, first), id).toBe(`=C${r}`);
+      expect(tab.value(r, first + 1)).toBe(n * 10);
+      expect(tab.value(r, first + 2)).toBe((n - 1) % 2 === 0);
+      expect(tab.value(r, first + 3)).toBe(`=文字${NAMES[n - 1]}`);
+      expect(tab.formula(r, first + 3)).toBe('');
+      expect(tab.background(r, first + 4)).toBe(`#0${n}0000`);
+      expect(tab.note(r, first + 4)).toBe(`ノート${NAMES[n - 1]}`);
+    }
+  });
+
+  it('並び替えの呼び出しの数は、豆の数によらず少ない（ロックを長く持たない）', () => {
+    const gas = setup();
+    const before = targetsOf();
+    gas.resetRecords();
+    call('reorderRows', { tab: '豆', before, after: before.map((t) => t.id).reverse() });
+    expect(gas.sheetWrites.length).toBeLessThanOrEqual(5);
+  });
+
+  it('100g価格のセルの表示が「1,200」でも、並び替えの後も数のままで、表示も変わらない', () => {
+    const gas = setup();
+    const priceCol = col(gas, '100g価格');
+    const sheet = SpreadsheetApp.getActive()!.getSheetByName(PRODUCT_TAB)!;
+    sheet.getRange(2, priceCol).setValue(1200).setNumberFormat('#,##0');
+    expect(sheet.getRange(2, priceCol).getDisplayValues()[0]![0]).toBe('1,200');
     const before = targetsOf();
     const after = before.map((t) => t.id).reverse();
     expect(call('reorderRows', { tab: '豆', before, after }).ok).toBe(true);
-    for (const [i, id] of after.entries()) {
-      const name = NAMES[Number(id.slice(1)) - 1];
-      expect(text(gas, i + 1, '名前')).toBe(name);
-      expect(gas.tab(PRODUCT_TAB)!.display(i + 2, memoCol)).toBe(`メモ:${name}`);
-    }
+    expect(gas.tab(PRODUCT_TAB)!.value(9, priceCol)).toBe(1200);
   });
 
   it('並び替えの後に別の画面が読むと、新しい並びで読める', () => {
@@ -911,5 +950,100 @@ describe('保存前の検証は、保存する行に関わる誤りだけで止�
     );
     expect(writes(gas)).toEqual([]);
     expect(save(1, { values: { [ITEM.roast]: 7 } })).toMatchObject({ ok: true });
+  });
+});
+
+describe('並び替えで、今の豆タブに ID の重なった行があるとき', () => {
+  it('INVALID で、重なった行の番号を知らせ、並び替えない（保存先の行が2行以上のときと同じ文言）', () => {
+    const gas = setup((s) => patch(s.products, 6, { id: beanId(1) }));
+    const before = targetsOf();
+    const res = call('reorderRows', {
+      tab: '豆',
+      before,
+      after: before.map((t) => t.id).reverse(),
+    });
+    expect(res).toMatchObject({
+      ok: false,
+      code: 'INVALID',
+      errors: [
+        {
+          tab: '豆',
+          places: [
+            { row: 2, rowId: beanId(1) },
+            { row: 6, rowId: beanId(1) },
+          ],
+          column: 'ID',
+          message:
+            '保存できませんでした。豆 2行目と6行目の ID が重なっています。複写して増えた方の行の ID を消してから、もう一度操作してください。',
+        },
+      ],
+    });
+    expect(writes(gas)).toEqual([]);
+  });
+});
+
+describe('setProductFlags で変える欄が1つもないとき', () => {
+  it.each([{}, { unknown: true }])('flags が %o なら BAD_REQUEST で、書かない', (flagsArg) => {
+    const gas = setup();
+    expect(call('setProductFlags', { id: beanId(1), revision: 0, flags: flagsArg })).toMatchObject({
+      ok: false,
+      code: 'BAD_REQUEST',
+    });
+    expect(writes(gas)).toEqual([]);
+    expect(gas.lockCalls).toEqual([]);
+  });
+});
+
+describe('ロックを取る直前に、別の処理がシートを書き換えた場合', () => {
+  /** tryLock の直前に before を動かす（偽物は同時実行を再現しないので、ロックを取る呼び出しに割り込ませる） */
+  const interruptLock = (before: () => void) => {
+    const lock = LockService.getScriptLock();
+    const real = lock.tryLock.bind(lock);
+    vi.spyOn(lock, 'tryLock').mockImplementation((ms: number) => {
+      before();
+      return real(ms);
+    });
+    vi.spyOn(LockService, 'getScriptLock').mockReturnValue(lock);
+  };
+
+  it('作られる新しい豆の ID の行を別の処理が足していたら、重ならない ID で書き、足された行は変えない', () => {
+    const gas = setup();
+    const fields = fieldsOf(beanId(1), { name: '新しい豆' });
+    const taken = 'b0000000z';
+    // 最初の ID は b0000000z、その後は別の ID になる乱数
+    const first = [0, 0, 0, 0, 0, 0, 0, 35.5 / 36];
+    let calls = 0;
+    vi.spyOn(Math, 'random').mockImplementation(() => first[calls++] ?? 0.5);
+    interruptLock(() => {
+      const sheet = SpreadsheetApp.getActive()!.getSheetByName(PRODUCT_TAB)!;
+      sheet.getRange(10, col(gas, 'ID')).setValue(taken);
+      sheet.getRange(10, col(gas, '名前')).setValue('別の処理の豆');
+    });
+    const res = call('saveProduct', { id: null, revision: null, fields });
+    expect(res.ok).toBe(true);
+    const id = (res as { data: SaveRowData }).data.id;
+    expect(id).not.toBe(taken);
+    expect(id).toMatch(ID_PATTERN('b'));
+    expect(cellOf(gas, PRODUCT_TAB, 10, col(gas, 'ID'))).toBe(taken);
+    expect(cellOf(gas, PRODUCT_TAB, 10, col(gas, '名前'))).toBe('別の処理の豆');
+    expect(cellOf(gas, PRODUCT_TAB, 11, col(gas, 'ID'))).toBe(id);
+    expect(text(gas, 10, '名前')).toBe('新しい豆');
+  });
+
+  it('空の ID を別の処理が振っていたら、ロックの中で読み直して、その ID を変えない', () => {
+    const gas = setup((s) => patch(s.products, 4, { id: '' }));
+    const given = 'b0000zzzz';
+    interruptLock(() => {
+      SpreadsheetApp.getActive()!
+        .getSheetByName(PRODUCT_TAB)!
+        .getRange(4, col(gas, 'ID'))
+        .setValue(given);
+    });
+    gas.resetRecords();
+    const res = call('listProducts', {});
+    expect((res as { data: { products: ProductRow[] } }).data.products[2]!.id).toBe(given);
+    expect(cellOf(gas, PRODUCT_TAB, 4, col(gas, 'ID'))).toBe(given);
+    // 書き込みの記録に残るのは、割り込んだ処理の書き込み1回だけ
+    expect(gas.writtenValues.filter((w) => w.tab === PRODUCT_TAB && w.row === 4)).toHaveLength(1);
   });
 });

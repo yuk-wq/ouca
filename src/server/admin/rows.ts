@@ -51,6 +51,23 @@ export function locateRow(
   };
 }
 
+/** 同じ ID の行が2行以上あるときの誤り（locateRow と同じ文言）。重なった ID ごとに1件 */
+export function duplicateIdErrors(
+  tab: ValidatedTab,
+  ids: readonly string[],
+  rowNumbers: readonly number[],
+): ValidationError[] {
+  const seen = new Set<string>();
+  const errors: ValidationError[] = [];
+  for (const id of ids) {
+    if (id === '' || seen.has(id)) continue;
+    seen.add(id);
+    const found = locateRow(tab, ids, rowNumbers, id);
+    if (found.type === 'invalid') errors.push(...found.errors);
+  }
+  return errors;
+}
+
 export type ReorderCheck =
   | { type: 'ok'; order: string[] }
   | { type: 'conflict'; currentRevisions: Record<string, number> }
