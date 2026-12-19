@@ -556,6 +556,10 @@ export function splitIntoCells(text: string): string[] {
   return parts;
 }
 
+export const PUBLISHED_DATA_TAB: TabName = '_公開データ';
+export const PUBLISH_HISTORY_TAB: TabName = '_公開の履歴';
+export const ERROR_LOG_TAB: TabName = '_記録';
+
 export const PUBLISH_HISTORY: { keep: number } = { keep: 50 };
 
 /** 公開の履歴の見出しの行。内容の列の数だけ「内容1」「内容2」…を右に足す。 */

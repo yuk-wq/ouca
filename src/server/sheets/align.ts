@@ -28,6 +28,7 @@ import {
   type IdTab,
   type ListDef,
   type TabDef,
+  type TabName,
 } from './schema';
 
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
@@ -197,6 +198,30 @@ export function alignSheets(
     throw error;
   }
   return { type: 'done' };
+}
+
+/** 指定したタブのうち、ないものだけを作る（見出し、保護、色、隠す設定。定義に合わせる処理のほかは何も変えない）。途中で失敗したら、この実行で作ったタブを消して例外を投げ直す */
+export function createMissingTabs(
+  spreadsheet: Spreadsheet,
+  names: readonly TabName[],
+  options: { random?: RandomFn } = {},
+): void {
+  const missing = TABS.filter((d) => names.includes(d.name) && !spreadsheet.getSheetByName(d.name));
+  const created: string[] = [];
+  try {
+    for (const d of missing) {
+      spreadsheet.insertSheet(d.name, spreadsheet.getSheets().length);
+      created.push(d.name);
+    }
+    const seeds = new Seeder(options.random ?? Math.random);
+    for (const d of missing) buildTab(spreadsheet, d, seeds);
+  } catch (error) {
+    for (const name of created) {
+      const sheet = spreadsheet.getSheetByName(name);
+      if (sheet) spreadsheet.deleteSheet(sheet);
+    }
+    throw error;
+  }
 }
 
 /** 行の ID を振る。同じタブの中で重ならない */

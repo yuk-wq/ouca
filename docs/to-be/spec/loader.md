@@ -156,6 +156,7 @@
 - 期限は 21,600 秒（資料 cache-expiration-max の最大）。期限は目安で、先に消えることがある（資料 cache-expiration-hint）。1つでも欠けているか、つないだ字数が見出しの `length` と違えば、シートから読み、置き直す
 - 置くのに失敗しても（例外）、読んだ内容で処理を続ける
 - 1回の実行の中では、読んだ見出しと本文を覚えておき、読み直さない
+- 公開した `Catalog` のキャッシュも同じ作りにする（モジュールが「メニューを公開」で置く。T4-2。読む側は T4-3）。鍵は `OUCA_M_CATALOG_HEAD`（見出しの JSON。つないだ字数 `length`、断片の数 `count`、メニューのバージョン `catalogVersion`）と `OUCA_M_CATALOG_<メニューのバージョン>_<番号>`（30,000 字ずつ。0 から数える）。読む側は、見出しの `catalogVersion` から断片の鍵を作り、つないだ字数、JSON として読めること、中の `version` が見出しの `catalogVersion` と同じことを確認して、合わなければシートから読む。置く前に古い見出しの鍵を消し、断片を置いてから、最後に見出しを置く。シートへの書き込みの途中で失敗したときも、見出しを消す。期限は 21,600 秒。置くのに失敗しても公開は成功として扱う
 
 ## 4. スクリプトのプロパティ
 
@@ -508,6 +509,8 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いた偽物でテストす�
 | シートの作成と削除（`insertSheet`、`getSheetByName`、`deleteSheet`） | 名前でタブを探せる。`insertSheet(name, index)` は、指定した位置（0 から数える）にタブを足す（資料 spreadsheet-insertsheet-index。作る処理は、位置に `getSheets().length` を渡して一番後ろに足す。位置を渡さないときの足す場所は未確認なので頼らない）。消したタブは探せない（資料 spreadsheet-deletesheet は「消す」とだけ書く。ほかは未確認） | 最後の1つのタブを消したときの動き（本物の動きは未確認。偽物は例外にする。初期設定は、ほかのタブを作った後にだけ消すので頼らない）。名前の重複の動き。タブを作ったときの既定の行と列の数 |
 | 保護、入力規則、条件付き書式、タブの色と隠す設定 | 設定した内容を、偽物が記録して読み返せる。保護は警告つきにできる（資料 protection-warning-only） | 見た目と効き方（警告が出る、色が付く、入力できない）は、GAS の上でしか確認できない（U-2。`docs/to-be/spec/sheets.md` §3 の末尾）。条件付き書式の規則を、タブの全体で置き換える動き（未確認。偽物は置き換える） |
 | グラフ（`newChart`、`insertChart`、`getCharts`） | `getCharts()` は、そのタブのグラフの配列を返す（資料 sheet-getcharts）。`getOptions()` は設定を返す（資料 embeddedchart-options） | `getOptions().get('title')` で題名を読めること（未確認。偽物は設定した題名を返すが、本物で読めなければ重複する。§14.6）。種類（横棒、縦棒）の対応の名前 |
+| シートのメモ（`getNotes`、`setNotes`） | `getNotes` は範囲と同じ大きさの2次元配列を返す（資料 range-getnotes）。`setNotes` は範囲と同じ大きさの2次元配列を受け取り、null の値はそのセルのメモを消す（資料 range-setnotes、資料 range-setnotes-null）。公開は、消すメモを null で渡す | メモのないセルの `getNotes` が空の文字であること（未確認。偽物は空の文字を返す。公開は空の文字と null のどちらもメモなしとして扱う）。`setNotes` に空の文字を渡したときの動き（未確認。公開は渡さない。偽物は null と同じに消す）。メモの文字数の上限 |
+| `deleteRows`、`insertRowsAfter`、`getMaxRows`、`flush`、`toast` | `deleteRows(行, 数)` は、その行から数だけの行を消す（資料 sheet-deleterows）。`insertRowsAfter(行, 数)` は、その行の後ろに数だけの行を足す（資料 sheet-insertrowsafter）。`getMaxRows()` は、タブの今の行数を返す（資料 sheet-getmaxrows）。`SpreadsheetApp.flush()` は保留中の変更を反映する（資料 spreadsheetapp-flush）。`spreadsheet.toast(文)` は画面の右下に文を出す（資料 spreadsheet-toast） | `deleteRows` で下の行が詰まること、行数が減ること、消した行のメモが一緒に動くこと（どれも未確認。偽物は、詰め、減らし、動かす。公開は、行数が減ってもその分を足して書き、減らなくても書けるので、頼らない）。`flush` は呼び出しの記録だけで、変更をまとめて持たない。`toast` は文の記録だけ |
 | シートの範囲（`getDisplayValues`） | 表示されている文字列の2次元の配列を返す | チェックボックスのオンが `TRUE` になること、先頭の `'` の扱い（どちらも未確認。§14.10）。偽物は、チェックボックスのオンを `TRUE`、`'` で始まる値を `'` を除いた文字で返す |
 
 ## 12. 決めたこと
