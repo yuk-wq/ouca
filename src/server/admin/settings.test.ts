@@ -27,7 +27,7 @@ describe('mergeSettings: 今の設定に送った変更を重ねる', () => {
 describe('settingErrorsToStop: 保存を止める誤りだけに絞る（validation.md §3）', () => {
   const sheets = () => baseSheets();
 
-  it('保存する設定名に当たる誤り（column が設定名）を残し、ほかの設定の誤りは外す', () => {
+  it('保存する設定名に当たる誤りを残し、ほかの設定の誤りは外す', () => {
     const s = sheets();
     s.settings.rows.find((r) => r.name === '刻みg')!.value = null;
     s.settings.rows.find((r) => r.name === '種類数の上限')!.value = 0;

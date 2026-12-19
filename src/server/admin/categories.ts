@@ -72,22 +72,52 @@ function renamedProducts(
   };
 }
 
+const productHeader = (field: string): string =>
+  TABS.find((t) => t.name === MENU_TABS.products)!.columns.find((c) => c.field === field)!.header;
+const categoryNameHeader = (): string =>
+  TABS.find((t) => t.name === MENU_TABS.categories)!.columns.find((c) => c.field === 'name')!
+    .header;
+
 /**
  * 保存を止める誤りに絞る（validation.md §3）。保存する行の ID が places にある誤りと、
- * カテゴリを保存するときは、豆タブの「取扱終了にしていない豆が使っているカテゴリが取扱終了」の誤りで、そのカテゴリの名前を指すもの。
+ * カテゴリを保存するときは、取扱終了にしていない豆が使っているカテゴリが取扱終了の誤り（豆タブのカテゴリの列の誤りで、
+ * その豆のカテゴリが保存するカテゴリの新しい名前で、そのカテゴリが取扱終了）。
  */
 function errorsToStop(
   errors: readonly ValidationError[],
   tab: string,
   id: string,
-  categoryName: string | null,
+  category: { after: MenuSheets; name: string } | null,
 ): ValidationError[] {
+  const discontinued =
+    category !== null &&
+    category.after.categories.rows.some(
+      (c) => normalizeHeader(c.name) === category.name && c.discontinued,
+    );
+  const beanUses = (row: number): boolean => {
+    const products = category!.after.products;
+    const i = products.rowNumbers.indexOf(row);
+    return i >= 0 && normalizeHeader(products.rows[i]!.category) === category!.name;
+  };
   return errors.filter(
     (e) =>
       (e.tab === tab && e.places.some((p) => p.rowId === id)) ||
-      (categoryName !== null &&
+      (category !== null &&
+        discontinued &&
         e.tab === MENU_TABS.products &&
-        e.message.endsWith(`カテゴリ『${categoryName}』は取扱終了です`)),
+        e.column === productHeader('category') &&
+        e.places.some((p) => beanUses(p.row))),
+  );
+}
+
+/** 名前を変える保存で、元の名前がほかのカテゴリにもあるときの誤り（名前の重複。validateMenu の誤りから取る） */
+function oldNameDuplicates(before: readonly ValidationError[], id: string): ValidationError[] {
+  return before.filter(
+    (e) =>
+      e.tab === MENU_TABS.categories &&
+      e.column === categoryNameHeader() &&
+      e.places.length > 1 &&
+      e.places.some((p) => p.rowId === id),
   );
 }
 
@@ -159,7 +189,6 @@ const DELIVERY_KIND: Kind = {
     const ok =
       ['name', 'description'].every((k) => typeof v[k] === 'string') &&
       isNumberOrNull(v.fee) &&
-      v.freeShippingFrom !== undefined &&
       isNumberOrNull(v.freeShippingFrom) &&
       typeof v.enabled === 'boolean';
     return ok ? v : null;
@@ -170,27 +199,34 @@ const DELIVERY_KIND: Kind = {
 // 豆の行の書き換え（名前の変更。ロックの中で呼ぶ）
 // ---------------------------------------------------------------------------
 
-/** 豆タブをロックの中で読み直し、旧い名前のカテゴリを使う行を新しい名前にして、更新番号を1上げる。書き換えた行の数を返す */
-function renameInProductsLocked(spreadsheet: Spreadsheet, from: string, to: string): number {
+/**
+ * 豆タブをロックの中で読み直し、旧い名前のカテゴリを使う行の書き換えを用意する（列がなければ、何も書く前に例外）。
+ * apply で、その行を新しい名前にして、更新番号を1上げる。count は書き換える行の数
+ */
+function planRenameInProductsLocked(spreadsheet: Spreadsheet, from: string, to: string) {
   const tab = MENU_TABS.products;
-  const columns = TABS.find((t) => t.name === tab)?.columns ?? [];
-  const header = (field: string) => columns.find((c) => c.field === field)!.header;
   const sheet = getSheet(spreadsheet, tab);
   const table = readTable(sheet);
-  const catKey = normalizeHeader(header('category'));
-  const revKey = normalizeHeader(header('revision'));
-  const catCol = columnOf(table.headers, header('category'), tab);
-  const revCol = columnOf(table.headers, header('revision'), tab);
-  let count = 0;
-  table.rows.forEach((r, i) => {
-    if (normalizeHeader(r[catKey] ?? '') !== from) return;
-    writeCells(sheet, table.rowNumbers[i]!, [
-      { col: catCol, value: inputText(to) },
-      { col: revCol, value: parseRevision(r[revKey]) + 1 },
-    ]);
-    count++;
-  });
-  return count;
+  const catKey = normalizeHeader(productHeader('category'));
+  const revKey = normalizeHeader(productHeader('revision'));
+  const catCol = columnOf(table.headers, productHeader('category'), tab);
+  const revCol = columnOf(table.headers, productHeader('revision'), tab);
+  const hits = table.rows.flatMap((r, i) =>
+    normalizeHeader(r[catKey] ?? '') === from
+      ? [{ row: table.rowNumbers[i]!, revision: parseRevision(r[revKey]) }]
+      : [],
+  );
+  return {
+    count: hits.length,
+    apply: () => {
+      for (const h of hits) {
+        writeCells(sheet, h.row, [
+          { col: catCol, value: inputText(to) },
+          { col: revCol, value: h.revision + 1 },
+        ]);
+      }
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -237,13 +273,21 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Data<'
   const isCategory = kind.key === 'categories';
   const oldName = existing === null ? '' : normalizeHeader(existing.name);
   const newName = normalizeHeader(String(fields.name));
-  const renamed = isCategory && existing !== null && oldName !== newName;
+  const renamed = isCategory && existing !== null && oldName !== '' && oldName !== newName;
   const after: MenuSheets = {
     ...sheets,
     [kind.key]: { rows, rowNumbers },
     products: renamed ? renamedProducts(sheets.products, oldName, newName) : sheets.products,
   };
-  const errors = errorsToStop(validateMenu(after), kind.tab, id, isCategory ? newName : null);
+  const errors = [
+    ...(renamed ? oldNameDuplicates(validateMenu(sheets), id) : []),
+    ...errorsToStop(
+      validateMenu(after),
+      kind.tab,
+      id,
+      isCategory ? { after, name: newName } : null,
+    ),
+  ];
   if (errors.length > 0) return invalid(errors);
 
   const targetId = id;
@@ -263,8 +307,10 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Data<'
       targetId,
       args.revision as number,
       (sheet, at, headers, revision) => {
+        const plan = renamed ? planRenameInProductsLocked(spreadsheet, oldName, newName) : null;
         writeFields(kind.tab, sheet, at, headers, { ...row, revision }, true);
-        if (renamed) rewritten = renameInProductsLocked(spreadsheet, oldName, newName);
+        plan?.apply();
+        rewritten = plan?.count ?? 0;
       },
     );
     if (!res.ok) return res;

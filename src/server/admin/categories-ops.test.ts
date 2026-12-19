@@ -624,6 +624,57 @@ describe('シナリオ: カテゴリの名前を変えると、そのカテゴ�
   });
 });
 
+describe('カテゴリの名前の変更の例外（レビューの指摘）', () => {
+  it('元の名前が空のカテゴリに名前を付ける保存は、名前の変更として扱わず、カテゴリが空の豆を書き換えない', () => {
+    const gas = setup((s) => {
+      patch(s.categories, 4, { name: '' });
+      patch(s.products, 3, { category: '' });
+    });
+    const res = saveCategory(CATEGORY.limited, { name: '新カテゴリ' });
+    expect(res).toMatchObject({ ok: true, data: { revision: 1, rewrittenTabs: [] } });
+    expect(shown(gas, CATEGORY_TAB, 4, '名前')).toBe('新カテゴリ');
+    expect(writtenTabs(gas)).toEqual([CATEGORY_TAB]);
+    expect(shown(gas, BEAN_TAB, 3, 'カテゴリ')).toBe('');
+    expect(shown(gas, BEAN_TAB, 3, '更新番号')).toBe('0');
+  });
+
+  it('元の名前と同じ名前のカテゴリがほかにもあるとき、名前を変える保存は、カテゴリにも豆にも書かず、名前の重複の誤りで拒否する', () => {
+    const gas = setup((s) => {
+      usesStandard([2, 4])(s);
+      patch(s.categories, 3, { name: 'STANDARD' });
+    });
+    const res = saveCategory(CATEGORY.standard, { name: '定番' });
+    expect(res).toMatchObject({
+      ok: false,
+      code: 'INVALID',
+      errors: [
+        {
+          tab: 'カテゴリ',
+          places: [
+            { row: 2, rowId: CATEGORY.standard },
+            { row: 3, rowId: CATEGORY.special },
+          ],
+          message: 'カテゴリ 2行目と3行目の名前『STANDARD』が重なっています',
+        },
+      ],
+    });
+    expect(gas.sheetWrites).toEqual([]);
+    expect(gas.lockCalls).toEqual([]);
+  });
+
+  it('豆タブに更新番号の列がないとき、名前の変更は、カテゴリの行も書かずに例外にする', () => {
+    const gas = setup(usesStandard([2]));
+    SpreadsheetApp.getActive()!
+      .getSheetByName(BEAN_TAB)!
+      .getRange(1, col(gas, BEAN_TAB, '更新番号'))
+      .setValue('メモ');
+    gas.resetRecords();
+    expect(() => saveCategory(CATEGORY.standard, { name: '定番' })).toThrow();
+    expect(gas.writtenValues.filter((w) => w.tab === CATEGORY_TAB)).toEqual([]);
+    expect(shown(gas, CATEGORY_TAB, 2, '名前')).toBe('STANDARD');
+  });
+});
+
 describe('シナリオ: 取扱終了にしていない豆が使っているカテゴリは、取扱終了にできない', () => {
   it('そのカテゴリを取扱終了にして保存すると、使っている豆ごとの入力の誤りとして拒否し、書かず、ロックも取らない', () => {
     const gas = setup(usesStandard([5, 7]));

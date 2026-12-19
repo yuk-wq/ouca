@@ -88,7 +88,7 @@ export function settingErrorsToStop(
     (e) =>
       e.tab === TAB &&
       e.places.length > 0 &&
-      (names.includes(e.column ?? '') || e.places.some((p) => names.includes(nameAt(p.row) ?? ''))),
+      e.places.some((p) => names.includes(nameAt(p.row) ?? '')),
   );
 }
 
