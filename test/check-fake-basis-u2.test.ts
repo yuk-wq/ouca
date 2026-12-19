@@ -135,6 +135,8 @@ describe('U-2 へ送った確認の書き漏れ（checkU2Handoff）', () => {
       expect(v).toHaveLength(1);
       expect(v[0]?.message).toContain('#71');
       expect(v[0]?.message).toContain('#29');
+      // 報告の位置は、PR の本文の「確認していないこと」の項目の行
+      expect(v[0]?.line).toBe(U2_PR.split('\n').indexOf('- 確認していないことと、その理由') + 1);
     });
 
     it('「## 受け入れ基準」の外（「## 補足」など）にだけ項目があるときは知らせる', async () => {
