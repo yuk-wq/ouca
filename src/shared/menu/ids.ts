@@ -47,7 +47,8 @@ function expandChars(spec: string): string[] {
 
 const ALPHABET = expandChars(ID_FORMAT.bodyChars);
 
-function draw(random: RandomFn, prefix: string): string {
+/** 先頭の英字 prefix の後ろに、形式どおりの文字を並べた ID の候補を作る。重なりの確認は呼ぶ側 */
+export function draw(random: RandomFn, prefix: string): string {
   let id = prefix;
   for (let i = 0; i < ID_FORMAT.bodyLength; i++) {
     const r = random();

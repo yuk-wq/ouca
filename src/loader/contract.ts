@@ -24,4 +24,6 @@ export type OucaModule = {
   upload?: (ctx: ModuleContext, op: string, form: unknown) => ModuleAdminResponse;
   menu?: (ctx: ModuleContext, action: 'publish' | 'export') => void;
   timer?: (ctx: ModuleContext, e: unknown) => void;
+  /** 初期設定の、定義に合わせる処理（docs/to-be/spec/loader.md §14.6）。 */
+  setup?: (ctx: ModuleContext) => void;
 };

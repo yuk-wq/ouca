@@ -588,6 +588,17 @@ export type DashboardTable = {
   perItem: boolean;
 };
 
+/** ダッシュボードのグラフ。範囲は、表の見出しの列の列全体（DASHBOARD.chartRange）。シートにあるかは題名で見分ける。 */
+export type DashboardChart = {
+  title: string;
+  table: DashboardTable['key'];
+  /** bar は横棒、column は縦棒 */
+  type: 'bar' | 'column';
+  /** 横軸の見出しと、縦軸の見出し（表の見出し） */
+  xHeader: string;
+  yHeader: string;
+};
+
 export const DASHBOARD: {
   /** 名寄せの確認待ちの件数を置く列。B列は空け、表は firstTableColumn から並べる。 */
   pendingCountColumn: string;
@@ -605,6 +616,7 @@ export const DASHBOARD: {
   updatedAt: { label: string; labelCell: string; valueCell: string };
   /** 項目名に付けて、人ごとの表の増える列の見出しにする語。段階評価の項目だけが列を持つ。 */
   itemHeaderSuffix: { scale: string };
+  charts: DashboardChart[];
 } = {
   pendingCountColumn: 'A',
   firstTableColumn: 3,
@@ -627,7 +639,23 @@ export const DASHBOARD: {
   pendingCount: { label: '名寄せの確認待ち', labelCell: 'A1', valueCell: 'A2' },
   updatedAt: { label: '最後に更新した日時', labelCell: 'A4', valueCell: 'A5' },
   itemHeaderSuffix: { scale: 'の平均' },
+  charts: [
+    { title: '豆ごとの注文g', table: 'beans', type: 'bar', xHeader: '豆名', yHeader: '注文g' },
+    {
+      title: '週ごとの合計金額',
+      table: 'weeks',
+      type: 'column',
+      xHeader: '週の初日',
+      yHeader: '合計金額',
+    },
+    { title: '人ごとの合計g', table: 'people', type: 'bar', xHeader: '名前', yHeader: '合計g' },
+  ],
 };
+
+/** コードが指すための、表でないタブの名前（タブの名前の文字列を、schema.ts のほかに持たないため）。 */
+export const DASHBOARD_TAB: TabName = 'ダッシュボード';
+export const LIST_TAB: TabName = '_リスト';
+export const CODE_TAB: TabName = '_コード';
 
 /** 項目の行から、3つの表の見出しと最初の列（1始まり）を作る。項目の数で右端の人ごとの表だけが広がる。 */
 export function dashboardTables(
