@@ -48,6 +48,14 @@ describe('偽物の表の根拠の列の「未確認」（checkFakeBasis）', ()
   });
 
   describe('対象の表の決め方', () => {
+    it('区切りの記述（| --- |）のない表は、偽物の表として扱わない', () => {
+      const text = [
+        '| 偽物 | 本物と同じにする点（根拠） | 違い得る点 |',
+        '| `A` | 未確認 | 差 |',
+      ].join('\n');
+      expect(checkFakeBasis(text)).toEqual([]);
+    });
+
     it('コードブロックの中の表は見ない', () => {
       const text = ['```', table('| `A` | 未確認 | 差 |'), '```'].join('\n');
       expect(checkFakeBasis(text)).toEqual([]);
@@ -147,9 +155,17 @@ describe('U-2 へ送った確認の書き漏れ（checkU2Handoff）', () => {
       expect(v).toHaveLength(1);
     });
 
-    it('「から送られた確認」のない項目（#29 を書いただけ）は数えない', async () => {
+    it('「から送られた確認」のない項目でも、#29 があれば書かれているとみなして知らせない', async () => {
       const { v } = await run(U2_PR, { 71: issue71('- [ ] #29 の確認') });
-      expect(v).toHaveLength(1);
+      expect(v).toEqual([]);
+    });
+
+    it('違反の文は、#71 の受け入れ基準に項目を足して CI をやり直すよう促す', async () => {
+      const { v } = await run(U2_PR, { 71: issue71('- [ ] 別の項目') });
+      expect(v[0]?.rule).toBe('u2-handoff-missing');
+      expect(v[0]?.message).toContain('#71 の受け入れ基準');
+      expect(v[0]?.message).toContain('#29');
+      expect(v[0]?.message).toContain('CI');
     });
 
     it('Closes が複数のとき、閉じる Issue ごとに調べ、ない Issue だけを知らせる', async () => {
@@ -202,8 +218,7 @@ describe('U-2 へ送った確認の書き漏れ（checkU2Handoff）', () => {
     it('U-2 に Issue の番号が付いていなければ、番号を書くよう促し、取得しない', async () => {
       const { v, fetchBody } = await run(prBody('- U-2 で確認する'), {});
       expect(v).toHaveLength(1);
-      expect(v[0]?.message).toContain('U-2');
-      expect(v[0]?.message).toContain('番号');
+      expect(v[0]?.message).toContain('U-2 の Issue の番号を、U-2（#番号）の形で書く');
       expect(fetchBody).not.toHaveBeenCalled();
     });
 
@@ -267,6 +282,92 @@ describe('U-2 へ送った確認の書き漏れ（checkU2Handoff）', () => {
         71: issue71('- [ ] T4-4（#29）から送られた確認を行っている'),
       });
       expect(v).toEqual([]);
+    });
+  });
+
+  describe('閉じる Issue の読み取り（check:trace と同じ）', () => {
+    const body71 = { 71: issue71('- [ ] T4-4（#29）から送られた確認を行っている') };
+    it('PR テンプレートの注釈の中の Closes #3、#4 は閉じる Issue にしない', async () => {
+      const pr = [
+        'Closes #29',
+        '<!-- 複数の Issue を閉じるときは「Closes #3, closes #4」のように1つずつ書く -->',
+        '',
+        prBody('- U-2（#71）で確認する').split('\n').slice(2).join('\n'),
+      ].join('\n');
+      const { v } = await run(pr, body71);
+      expect(v).toEqual([]);
+    });
+
+    it('Fixes #29 を閉じる Issue として扱う', async () => {
+      const { v } = await run(prBody('- U-2（#71）で確認する', 'Fixes #30'), body71);
+      expect(v.map((x) => x.message).join()).toContain('#30');
+    });
+  });
+
+  describe('範囲の始まりの書き方', () => {
+    const base = (start: string) =>
+      [
+        'Closes #29',
+        '',
+        '## テストは十分か',
+        '',
+        start,
+        '  - U-2 で確認する',
+        '',
+        '## レビュー',
+      ].join('\n');
+    for (const [name, start] of [
+      ['見出し', '### 確認していないこと'],
+      ['太字', '**確認していないこと**'],
+      ['番号付きの箇条書き', '1. 確認していないこと'],
+      ['チェックボックス', '- [ ] 確認していないこと'],
+    ] as const) {
+      it(`${name}で始まる範囲の書き漏れを知らせる`, async () => {
+        const { v } = await run(base(start), {});
+        expect(v.map((x) => x.rule)).toEqual(['u2-issue-number']);
+      });
+    }
+
+    it('見出しで始まる範囲は、同じ階層の見出しで終わる', async () => {
+      const pr = [
+        'Closes #29',
+        '',
+        '### 確認していないこと',
+        '- なし',
+        '### 別の節',
+        '- U-2 の話',
+      ].join('\n');
+      const { v } = await run(pr, {});
+      expect(v).toEqual([]);
+    });
+  });
+
+  describe('U の番号と Issue の番号の書き方', () => {
+    for (const written of [
+      'U-2（#71）',
+      'U-2 (#71)',
+      'U-2(#71)',
+      'U-2、#71',
+      'U‐2（#71）',
+      'U−2（#71）',
+      'U－2（#71）',
+    ]) {
+      it(`「${written}」を番号付きとして扱い、#71 を調べる`, async () => {
+        const { v, fetchBody } = await run(prBody(`- ${written}で確認する`), {
+          71: issue71('- [ ] T4-4（#29）から送られた確認を行っている'),
+        });
+        expect(v).toEqual([]);
+        expect(fetchBody).toHaveBeenCalledWith(71);
+      });
+    }
+  });
+
+  describe('違反の行番号', () => {
+    it('番号の書き漏れは、U-2 がある PR の本文の中の行番号を返す', async () => {
+      const pr = prBody('- 先の項目\n- U-2 で確認する');
+      const lineNo = pr.split('\n').findIndex((l) => l.includes('U-2 で確認')) + 1;
+      const { v } = await run(pr, {});
+      expect(v[0]?.line).toBe(lineNo);
     });
   });
 

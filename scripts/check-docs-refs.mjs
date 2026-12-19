@@ -1,5 +1,7 @@
 // 文書が引く根拠と参照が実在するかを確認する（npm run check:docs の一部）。
 // ここの関数は純粋関数。ファイルを読む部分は check-docs.mjs にある。
+import { parseClosedIssues } from './check-trace.mjs';
+
 const FENCE = /^\s*(```|~~~)/;
 
 // コードブロックの中の行を null にした行の配列を返す（インラインのコードは残す）
@@ -759,19 +761,31 @@ function sectionLines(text, name) {
   return out;
 }
 
-// PR の本文の「確認していないこと」から次の「## 」の見出しまでの文
+// PR の本文の「確認していないこと」の範囲。始まりは、箇条書き（番号付きとチェックボックスを含む）、
+// 見出し、太字のどれか。終わりは、始まりより上位か同じ階層の見出し、または「## 」の見出し。
 function unconfirmedRange(prBody) {
   const lines = linesOutsideFences(prBody).map((l) => l ?? '');
-  const start = lines.findIndex((l) => /^\s*[-*]\s*確認していないこと/.test(l));
-  if (start < 0) return '';
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^## /.test(lines[i])) {
-      end = i;
-      break;
+  const KEY = '確認していないこと';
+  const startRe = new RegExp(
+    `^(?:\\s*(?:[-*]|\\d+\\.)\\s+(?:\\[[ xX]\\]\\s*)?|\\s*\\*\\*|(#{1,6})\\s+)${KEY}`,
+  );
+  let start = -1;
+  let level = 2;
+  for (let i = 0; i < lines.length && start < 0; i++) {
+    const m = startRe.exec(lines[i]);
+    if (m) {
+      start = i;
+      if (m[1]) level = Math.max(m[1].length, 2);
     }
   }
-  return lines.slice(start, end).join('\n');
+  if (start < 0) return [];
+  const out = [{ no: start + 1, text: lines[start] }];
+  for (let i = start + 1; i < lines.length; i++) {
+    const h = /^(#{1,6})\s/.exec(lines[i]);
+    if (h && h[1].length <= level) break;
+    out.push({ no: i + 1, text: lines[i] });
+  }
+  return out;
 }
 
 // PR の本文が U-2 などの実機確認へ送った確認を、実機確認の Issue の受け入れ基準が持つかを確かめる。
@@ -779,35 +793,42 @@ function unconfirmedRange(prBody) {
 export async function checkU2Handoff(prBody, fetchBody) {
   const out = [];
   const range = unconfirmedRange(prBody);
-  const numbered = new Map(); // 実機確認の Issue の番号
+  const numbered = new Set(); // 実機確認の Issue の番号
   const withNumber = new Set(); // 番号が付いた U-<数>
-  for (const m of range.matchAll(/U-(\d+)[（(]#(\d+)[）)]/g)) {
-    withNumber.add(m[1]);
-    numbered.set(+m[2], m[1]);
+  const bare = new Map(); // 番号が付かない U-<数> と、最初に出る行
+  // U の後のハイフンは、半角のほか ‐ ‑ − － も認める。番号は （#M）、(#M)、「、#M」のどれか
+  const ref = /U[-‐‑−－](\d+)(\s*[（(]\s*#(\d+)\s*[）)]|\s*、\s*#(\d+))?/g;
+  for (const { no, text } of range) {
+    for (const m of text.matchAll(ref)) {
+      const issue = m[3] ?? m[4];
+      if (issue) {
+        withNumber.add(m[1]);
+        numbered.add(+issue);
+      } else if (!bare.has(m[1])) bare.set(m[1], no);
+    }
   }
-  for (const m of range.matchAll(/U-(\d+)(?![\d]|[（(]#)/g)) {
-    if (withNumber.has(m[1])) continue;
-    withNumber.add(m[1]);
+  for (const [id, no] of bare) {
+    if (withNumber.has(id)) continue;
     out.push({
-      line: 1,
+      line: no,
       rule: 'u2-issue-number',
-      message: `PR の本文の「確認していないこと」の U-${m[1]} に Issue の番号がない。U-${m[1]}（#番号）の形で書く`,
+      message: `U-${id} の Issue の番号を、U-${id}（#番号）の形で書く`,
     });
   }
   const outsideCode = linesOutsideFences(prBody)
     .map((l) => (l ?? '').replace(/`[^`]*`/g, ''))
     .join('\n');
-  const closes = [...outsideCode.matchAll(/closes\s+#(\d+)/gi)].map((m) => +m[1]);
-  for (const [m] of numbered) {
+  const closes = parseClosedIssues(outsideCode);
+  for (const m of numbered) {
     if (closes.includes(m)) continue;
     const body = await fetchBody(m);
-    const items = sectionLines(body, '受け入れ基準').filter((l) => l.includes('から送られた確認'));
+    const items = sectionLines(body, '受け入れ基準');
     for (const n of closes) {
       if (!items.some((l) => new RegExp(`#${n}(?!\\d)`).test(l))) {
         out.push({
-          line: 1,
+          line: range[0]?.no ?? 1,
           rule: 'u2-handoff-missing',
-          message: `#${m} の受け入れ基準に、#${n} から送られた確認の項目がない。「（#${n}）から送られた確認」を含む項目を足す`,
+          message: `#${m} の受け入れ基準に、この PR が閉じる #${n} の番号を付けた確認の項目がない。#${m} の受け入れ基準に項目を足してから、CI の実行をやり直す`,
         });
       }
     }
