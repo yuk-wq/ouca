@@ -14,7 +14,7 @@
 //   - sheet.protect()、range.protect() は警告つきでない保護を返し、setWarningOnly(true) で警告つきになる
 //   - 条件付き書式は、setConditionalFormatRules で、そのタブの規則を丸ごと置き換える
 //   - Charts の BAR は横棒、COLUMN は縦棒
-//   - getNotes は範囲と同じ大きさの2次元配列を返し、メモのないセルは空の文字（資料 range-getnotes）。setNotes は範囲と同じ大きさの2次元配列を受け取る（資料 range-setnotes）
+//   - getNotes は範囲と同じ大きさの2次元配列を返す（資料 range-getnotes）。setNotes は範囲と同じ大きさの2次元配列を受け取る（資料 range-setnotes）
 //   - setNotes の null の値はメモを消す（資料 range-setnotes-null）
 //   - deleteRows(行, 数) は、その行から数だけの行を消す（資料 sheet-deleterows）。insertRowsAfter(行, 数) は、その行の後ろに数だけの行を足す（資料 sheet-insertrowsafter）。getMaxRows は行数を返す（資料 sheet-getmaxrows）。タブごとに行数を持ち、範囲が行数を超えると例外
 // 違い得る点（偽物にはない）
