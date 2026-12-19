@@ -71,7 +71,7 @@ export function getSheet(spreadsheet: Spreadsheet, name: string): Sheet {
   return sheet;
 }
 
-const parseRevision = (text: string | undefined): number => {
+export const parseRevision = (text: string | undefined): number => {
   const s = normalizeHeader(text ?? '');
   const n = /^\d+$/.test(s) ? Number(s) : 0;
   return Number.isSafeInteger(n) ? n : 0;

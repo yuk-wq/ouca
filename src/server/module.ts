@@ -4,6 +4,8 @@ import type { ModuleAdminResponse, ModuleContext } from '../loader/contract';
 import { BUNDLE_ADMIN_HTML, DO_GET_PAGE } from '../shared/admin-api';
 import { APP_ENTRY_URL } from '../shared/app-api';
 import { formatVersionLabel } from '../shared/version';
+import { saveCategory, saveDelivery } from './admin/categories';
+import { getSettings, saveSettings } from './admin/settings';
 import { listProducts, reorderRows, saveProduct, setProductFlags } from './admin/products';
 import { getCatalog } from './catalog/get-catalog';
 import { placeOrder } from './order/place-order';
@@ -43,6 +45,10 @@ export const adminOps: readonly string[] = [
   'saveProduct',
   'setProductFlags',
   'reorderRows',
+  'getSettings',
+  'saveSettings',
+  'saveCategory',
+  'saveDelivery',
 ];
 
 /** 管理画面の操作（docs/to-be/spec/loader.md §6.2）。認証、引数の検証、画面のバージョンの確認、操作の名前の照合はローダーが行う */
@@ -56,6 +62,14 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return setProductFlags(ctx, request.args);
     case 'reorderRows':
       return reorderRows(ctx, request.args);
+    case 'getSettings':
+      return getSettings(ctx);
+    case 'saveSettings':
+      return saveSettings(ctx, request.args);
+    case 'saveCategory':
+      return saveCategory(ctx, request.args);
+    case 'saveDelivery':
+      return saveDelivery(ctx, request.args);
     default:
       throw new Error(`unsupported admin op: ${String(request.op)}`);
   }

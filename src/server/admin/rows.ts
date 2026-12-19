@@ -12,6 +12,16 @@ function rowsText(rows: readonly number[]): string {
   return labels.length === 1 ? last : `${labels.slice(0, -1).join('、')}と${last}`;
 }
 
+/** 保存先の行が0行のときの誤り（validation.md §3）。places は空、column は null */
+export function notFoundError(tab: ValidatedTab): ValidationError {
+  return {
+    tab,
+    places: [],
+    column: null,
+    message: `保存できませんでした。保存先の行が${tab}タブに見つかりません。画面を再読み込みして、もう一度操作してください。`,
+  };
+}
+
 /** 保存先の行を ID で探す。0行と2行以上は、保存せずに知らせる誤りにする（validation.md §3）。空の ID は探さない。 */
 export function locateRow(
   tab: ValidatedTab,
@@ -24,19 +34,7 @@ export function locateRow(
   if (found.length === 1 && only !== undefined) {
     return { type: 'found', index: only, row: rowNumbers[only] as number };
   }
-  if (found.length === 0) {
-    return {
-      type: 'invalid',
-      errors: [
-        {
-          tab,
-          places: [],
-          column: null,
-          message: `保存できませんでした。保存先の行が${tab}タブに見つかりません。画面を再読み込みして、もう一度操作してください。`,
-        },
-      ],
-    };
-  }
+  if (found.length === 0) return { type: 'invalid', errors: [notFoundError(tab)] };
   const rows = found.map((i) => rowNumbers[i] as number);
   return {
     type: 'invalid',
@@ -46,6 +44,34 @@ export function locateRow(
         places: rows.map((row) => ({ row, rowId: id })),
         column: 'ID',
         message: `保存できませんでした。${tab} ${rowsText(rows)}の ID が重なっています。複写して増えた方の行の ID を消してから、もう一度操作してください。`,
+      },
+    ],
+  };
+}
+
+/** 保存先の行を名前で探す（設定は設定名。ID を持たないタブ）。0行は ID で探す保存と同じ文言。2行以上は、重なる行すべてを知らせる */
+export function locateRowByName(
+  tab: ValidatedTab,
+  column: string,
+  names: readonly string[],
+  rowNumbers: readonly number[],
+  name: string,
+): RowLookup {
+  const found = name === '' ? [] : names.flatMap((v, i) => (v === name ? [i] : []));
+  const only = found[0];
+  if (found.length === 1 && only !== undefined) {
+    return { type: 'found', index: only, row: rowNumbers[only] as number };
+  }
+  if (found.length === 0) return { type: 'invalid', errors: [notFoundError(tab)] };
+  const rows = found.map((i) => rowNumbers[i] as number);
+  return {
+    type: 'invalid',
+    errors: [
+      {
+        tab,
+        places: rows.map((row) => ({ row, rowId: null })),
+        column,
+        message: `保存できませんでした。${tab} ${rowsText(rows)}の${column}『${name}』が重なっています。複写して増えた方の行を消してから、もう一度操作してください。`,
       },
     ],
   };

@@ -96,10 +96,10 @@ const targetsOf = (): RowTarget[] => productsOf().map((p) => ({ id: p.id, revisi
 const writes = (gas: Gas) => gas.events.filter((e) => /^sheet:[^:]+:set/.test(e));
 
 describe('シナリオ: このタスクの操作は、T4-0 の枠組みに載り、操作の一覧にある', () => {
-  it('モジュールの adminOps は、このタスクの4つの操作で、どれも admin-api.md の操作の一覧 MODULE_OPS にある', () => {
-    expect([...mod.adminOps].sort()).toEqual(
-      ['listProducts', 'reorderRows', 'saveProduct', 'setProductFlags'].sort(),
-    );
+  it('モジュールの adminOps に、このタスクの4つの操作があり、どれも admin-api.md の操作の一覧 MODULE_OPS にある', () => {
+    for (const op of ['listProducts', 'reorderRows', 'saveProduct', 'setProductFlags']) {
+      expect(mod.adminOps).toContain(op);
+    }
     for (const op of mod.adminOps) expect(MODULE_OPS as readonly string[]).toContain(op);
   });
 
@@ -489,9 +489,9 @@ describe('シナリオ: 並び替えは、全行の ID の並びと各行の更�
     expect(writes(gas)).toEqual([]);
   });
 
-  it('tab が豆でないときは、このタスクの範囲の外なので BAD_REQUEST で、何も書かない', () => {
+  it('tab が豆、カテゴリ、受け取り方法のどれでもないときは、範囲の外なので BAD_REQUEST で、何も書かない', () => {
     const gas = setup();
-    for (const tab of ['カテゴリ', '受け取り方法', '項目', '設定', '知らないタブ']) {
+    for (const tab of ['項目', '設定', '知らないタブ']) {
       expect(call('reorderRows', { tab, before: [], after: [] })).toMatchObject({
         ok: false,
         code: 'BAD_REQUEST',

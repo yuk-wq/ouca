@@ -328,8 +328,12 @@ function readTargets(v: unknown): RowTarget[] | null {
   return out;
 }
 
+const REORDER_SPECS = [SPEC, tabSpec(MENU_TABS.categories), tabSpec(MENU_TABS.deliveries)];
+
 export function reorderRows(ctx: ModuleContext, args: unknown): OpResult<Data<'reorderRows'>> {
-  if (!isObject(args) || args.tab !== TAB) return badRequest('tab');
+  // 並び替えの対象は、豆、カテゴリ、受け取り方法（T4-10 が後の2つを足した）
+  const spec = REORDER_SPECS.find((s) => isObject(args) && s.tab === args.tab);
+  if (!isObject(args) || spec === undefined) return badRequest('tab');
   const before = readTargets(args.before);
   const after =
     Array.isArray(args.after) && args.after.every((v) => typeof v === 'string')
@@ -342,7 +346,7 @@ export function reorderRows(ctx: ModuleContext, args: unknown): OpResult<Data<'r
     return badRequest('after');
   }
   const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () =>
-    reorderLocked(ctx.spreadsheet, SPEC, before, after),
+    reorderLocked(ctx.spreadsheet, spec, before, after),
   );
   return locked.ok ? locked.value : busy();
 }
