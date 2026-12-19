@@ -63,11 +63,11 @@ describe('シナリオ: getCatalog が公開済みのメニューを返す', () 
     expect(post(GET_CATALOG)).toEqual({ ok: true, systemVersion: VERSION, data: null });
   });
 
-  it('placeOrder は、T4-4 が作るまで FAILED', () => {
+  it('placeOrder は T4-4 が作った。order のない本文は、FAILED にせず、data に INVALID の結果が入る', () => {
     publishedGas();
     const res = post({ op: 'placeOrder' });
-    expect(res.ok).toBe(false);
-    expect(res.code).toBe('FAILED');
+    expect(res.ok).toBe(true);
+    expect(res.data).toMatchObject({ ok: false, code: 'INVALID' });
   });
 });
 

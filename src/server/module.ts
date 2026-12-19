@@ -5,6 +5,7 @@ import { BUNDLE_ADMIN_HTML, DO_GET_PAGE } from '../shared/admin-api';
 import { APP_ENTRY_URL } from '../shared/app-api';
 import { formatVersionLabel } from '../shared/version';
 import { getCatalog } from './catalog/get-catalog';
+import { placeOrder } from './order/place-order';
 import { publishMenu } from './publish/publish';
 import { alignSheets } from './sheets/align';
 
@@ -29,9 +30,10 @@ export function doGet(ctx: ModuleContext, e?: unknown): GoogleAppsScript.HTML.Ht
     .addMetaTag(...VIEWPORT);
 }
 
-/** アプリの API（docs/to-be/spec/loader.md §6.2）。`placeOrder` は T4-4 が作るまで例外にする */
+/** アプリの API（docs/to-be/spec/loader.md §6.2）。`placeOrder` は注文を受けて記録する（T4-4） */
 export function api(ctx: ModuleContext, body: Record<string, unknown>): unknown {
   if (body.op === 'getCatalog') return getCatalog(ctx.spreadsheet);
+  if (body.op === 'placeOrder') return placeOrder(ctx, body.order, new Date());
   throw new Error(`unsupported op: ${String(body.op)}`);
 }
 

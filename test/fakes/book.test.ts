@@ -302,3 +302,121 @@ describe('偽物 行数、setNotes の null（T4-2 の2回目）', () => {
     expect(gas.tab('シート1')!.note(1, 2)).toBe('b');
   });
 });
+
+describe('偽物 TextFinder', () => {
+  const seeded = () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheetByName('シート1')!;
+    sheet.getRange(1, 1, 4, 3).setValues([
+      ['見出し', 'ID', 'ほか'],
+      ['a1', 'Abc-1', 'x'],
+      ['a2', 'abc-2', 'abc-1'],
+      ['a3', 'zzz', '=1+1'],
+    ]);
+    return { gas, ss, sheet };
+  };
+
+  it('範囲の中の、表示の文字が合うセルを探す。既定は、大文字小文字を区別せず、一部が合えば合う', () => {
+    const { sheet } = seeded();
+    const hit = sheet.getRange(1, 2, 4, 1).createTextFinder('ABC').findNext()!;
+    expect(hit.getRow()).toBe(2);
+    expect(hit.getValue()).toBe('Abc-1');
+    expect(sheet.getRange(1, 2, 4, 1).createTextFinder('abc').findAll()).toHaveLength(2);
+  });
+
+  it('matchEntireCell(true) は全体が合うセルだけ、matchCase(true) は大文字小文字を区別する', () => {
+    const { sheet } = seeded();
+    const range = sheet.getRange(1, 2, 4, 1);
+    expect(range.createTextFinder('abc').matchEntireCell(true).findNext()).toBeNull();
+    expect(range.createTextFinder('abc-2').matchEntireCell(true).findNext()!.getRow()).toBe(3);
+    expect(range.createTextFinder('abc-1').matchCase(true).findNext()).toBeNull();
+    expect(range.createTextFinder('Abc-1').matchCase(true).findNext()!.getRow()).toBe(2);
+  });
+
+  it('見つからなければ findNext() は null、findAll() は空の配列', () => {
+    const { sheet } = seeded();
+    const finder = sheet.getRange(1, 1, 4, 3).createTextFinder('ない文字');
+    expect(finder.findNext()).toBeNull();
+    expect(finder.findAll()).toEqual([]);
+  });
+
+  it('範囲の外のセルは探さない。タブから作ると、タブ全体を探す', () => {
+    const { sheet } = seeded();
+    expect(
+      sheet.getRange(1, 1, 4, 2).createTextFinder('abc-1').matchEntireCell(true).findAll(),
+    ).toHaveLength(1);
+    expect(
+      sheet
+        .getRange(1, 3, 4, 1)
+        .createTextFinder('abc-1')
+        .matchEntireCell(true)
+        .findNext()!
+        .getRow(),
+    ).toBe(3);
+    expect(sheet.createTextFinder('abc-1').matchEntireCell(true).findAll()).toHaveLength(2);
+  });
+
+  it('複数が合うとき findNext() は、上から下、左から右の最初の1つで、1つのセルの範囲を返す', () => {
+    const { sheet } = seeded();
+    const hit = sheet.createTextFinder('abc-1').findNext()!;
+    expect([hit.getRow(), hit.getColumn(), hit.getNumRows(), hit.getNumColumns()]).toEqual([
+      2, 2, 1, 1,
+    ]);
+  });
+
+  it('数式のセルは探さず、非表示の列は探す（偽物の決め。どちらも本物は未確認）', () => {
+    const { gas, sheet } = seeded();
+    expect(sheet.createTextFinder('=1+1').findNext()).toBeNull();
+    sheet.hideColumns(2);
+    expect(sheet.createTextFinder('zzz').findNext()!.getRow()).toBe(4);
+    expect(gas.tab('シート1')!.hiddenColumns).toEqual([2]);
+  });
+
+  it('探した呼び出しは events に textfinder:<タブ>:<範囲> で残る', () => {
+    const { gas, sheet } = seeded();
+    gas.resetRecords();
+    sheet.getRange(1, 2, 4, 1).createTextFinder('abc').findNext();
+    expect(gas.events).toContain('textfinder:シート1:B1:B4');
+  });
+});
+
+describe('偽物 MailApp', () => {
+  it('sendEmail(宛先、件名、本文) を mails に記録し、events に mail:send が残る。resetRecords で空になる', () => {
+    const gas = installGas();
+    MailApp.sendEmail('a@example.com', '件名', '本文');
+    expect(gas.mails).toEqual([
+      { to: 'a@example.com', subject: '件名', body: '本文', options: undefined },
+    ]);
+    expect(gas.events).toEqual(['mail:send']);
+    gas.resetRecords();
+    expect(gas.mails).toEqual([]);
+  });
+
+  it('config.mailThrows の文字を例外の文にして例外になる。例外のとき mails には入らず、events には残る', () => {
+    const gas = installGas();
+    gas.config.mailThrows = 'Service invoked too many times for one day: email.';
+    expect(() => MailApp.sendEmail('a@example.com', '件名', '本文')).toThrow(
+      'Service invoked too many times for one day: email.',
+    );
+    expect(gas.mails).toEqual([]);
+    expect(gas.events).toEqual(['mail:send']);
+    gas.config.mailThrows = null;
+    MailApp.sendEmail('a@example.com', '件名', '本文');
+    expect(gas.mails).toHaveLength(1);
+  });
+
+  it('4つ目の引数（オプション）は、そのまま記録する', () => {
+    const gas = installGas();
+    MailApp.sendEmail('a@example.com', '件名', '本文', { htmlBody: '<b>x</b>' });
+    expect(gas.mails[0]!.options).toEqual({ htmlBody: '<b>x</b>' });
+  });
+});
+
+describe('偽物 LockService の lockQueue', () => {
+  it('tryLock の結果を、呼ぶ順に先頭から使い、空になったら lockAcquired を使う', () => {
+    const gas = installGas();
+    gas.config.lockQueue = [true, false];
+    const lock = LockService.getScriptLock();
+    expect([lock.tryLock(0), lock.tryLock(0), lock.tryLock(0)]).toEqual([true, false, true]);
+  });
+});

@@ -453,6 +453,21 @@ describe('parseOrder: 読み取り', () => {
     expect(parseOrder(json({ ...valid, requestId: '' }))).toEqual(readFail);
   });
 
+  it.each(['r1', 'abc', `${valid.requestId}-x`, ` ${valid.requestId}`, "'=1+1", '=1+1'])(
+    'requestId が UUID の形でない（%s）と読み取りの文言',
+    (requestId) => {
+      expect(parseOrder(json({ ...valid, requestId }))).toEqual(readFail);
+    },
+  );
+
+  it('requestId は UUID の形なら、大文字でも読める', () => {
+    const requestId = valid.requestId.toUpperCase();
+    expect(parseOrder(json({ ...valid, requestId }))).toEqual({
+      ok: true,
+      order: { ...valid, requestId },
+    });
+  });
+
   it('lines が配列でなく文字列のとき読み取りの文言', () => {
     expect(parseOrder(json({ ...valid, lines: 'abc' }))).toEqual(readFail);
   });
