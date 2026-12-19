@@ -235,6 +235,41 @@ describe('U-2 へ送った確認の書き漏れ（checkU2Handoff）', () => {
     });
   });
 
+  describe('範囲の始まりと閉じる Issue の読み取り', () => {
+    it('文の途中にある「確認していないこと」は範囲の始まりにしない', async () => {
+      const pr = [
+        'Closes #29',
+        '',
+        '## 使う人から見て変わること',
+        '',
+        '- 「確認していないこと」で U-2（#71）などの項目を照らす',
+      ].join('\n');
+      const { v, fetchBody } = await run(pr, {});
+      expect(v).toEqual([]);
+      expect(fetchBody).not.toHaveBeenCalled();
+    });
+
+    it('インラインのコードとコードブロックの中の Closes は、閉じる Issue にしない', async () => {
+      const pr = [
+        'Closes #29',
+        '',
+        '## テストは十分か',
+        '',
+        '- 手で確認したこと',
+        '  - `Closes #30` を書いた本文で確かめた',
+        '```',
+        'Closes #31',
+        '```',
+        '- 確認していないことと、その理由',
+        '  - U-2（#71）で確認する',
+      ].join('\n');
+      const { v } = await run(pr, {
+        71: issue71('- [ ] T4-4（#29）から送られた確認を行っている'),
+      });
+      expect(v).toEqual([]);
+    });
+  });
+
   describe('実データ', () => {
     it('PR #156 の本文は、#71 の本文に対して違反なし', async () => {
       const dir = resolve(__dirname, 'fixtures');

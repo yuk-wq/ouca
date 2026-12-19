@@ -762,7 +762,7 @@ function sectionLines(text, name) {
 // PR の本文の「確認していないこと」から次の「## 」の見出しまでの文
 function unconfirmedRange(prBody) {
   const lines = linesOutsideFences(prBody).map((l) => l ?? '');
-  const start = lines.findIndex((l) => l.includes('確認していないこと'));
+  const start = lines.findIndex((l) => /^\s*[-*]\s*確認していないこと/.test(l));
   if (start < 0) return '';
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) {
@@ -794,7 +794,10 @@ export async function checkU2Handoff(prBody, fetchBody) {
       message: `PR の本文の「確認していないこと」の U-${m[1]} に Issue の番号がない。U-${m[1]}（#番号）の形で書く`,
     });
   }
-  const closes = [...prBody.matchAll(/closes\s+#(\d+)/gi)].map((m) => +m[1]);
+  const outsideCode = linesOutsideFences(prBody)
+    .map((l) => (l ?? '').replace(/`[^`]*`/g, ''))
+    .join('\n');
+  const closes = [...outsideCode.matchAll(/closes\s+#(\d+)/gi)].map((m) => +m[1]);
   for (const [m] of numbered) {
     if (closes.includes(m)) continue;
     const body = await fetchBody(m);
