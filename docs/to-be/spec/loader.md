@@ -157,6 +157,10 @@
 - 置くのに失敗しても（例外）、読んだ内容で処理を続ける
 - 1回の実行の中では、読んだ見出しと本文を覚えておき、読み直さない
 - 公開した `Catalog` のキャッシュも同じ作りにする（モジュールが「メニューを公開」で置く。T4-2。読む側は T4-3）。鍵は `OUCA_M_CATALOG_HEAD`（見出しの JSON。つないだ字数 `length`、断片の数 `count`、メニューのバージョン `catalogVersion`）と `OUCA_M_CATALOG_<メニューのバージョン>_<番号>`（30,000 字ずつ。0 から数える）。読む側は、見出しの `catalogVersion` から断片の鍵を作り、つないだ字数、JSON として読めること、中の `version` が見出しの `catalogVersion` と同じことを確認して、合わなければシートから読む。置く前に古い見出しの鍵を消し、断片を置いてから、最後に見出しを置く。シートへの書き込みの途中で失敗したときも、見出しを消す。期限は 21,600 秒。置くのに失敗しても公開は成功として扱う
+- 公開した `Catalog` のキャッシュを読む側（T4-3）の決まり
+  - キャッシュになければ、スクリプトのロックを待たずに（`tryLock(0)`）取れたときだけ、ロックの中で `_公開データ` を読んで置き直す。公開はロックの中で `_公開データ` を書いてキャッシュを置くので、古い内容で上書きしない（資料 lock-script。本物の GAS での確認は U-2（#71））
+  - ロックが取れないときは、シートから読んで返し、置かない。公開の途中で書きかけの A 列を読んだ場合は、JSON として読めずに失敗（`FAILED`）になり、誤ったメニューは返さない。1回の書き込みの途中の状態が別の実行から見えるかは未確認
+  - まだ一度も公開していない（メニューのセルが空）ときは、`api` が `null` を返す
 
 ## 4. スクリプトのプロパティ
 
@@ -220,7 +224,7 @@
 | `setup` | `menuSetup_` | `(ctx)` | なし（§14.6） |
 
 - 管理画面の操作の一覧は、モジュールが `adminOps`、`uploadOps` で持つ。操作は「システムを更新」で足せる（設計書 §3.3）。ローダーは `Array.isArray(list) && list.includes(op)` で照らし、表を引かない
-- T4-0 のモジュール（`src/server/module.ts`）は、`doGet`、`adminOps`（空の配列）、`uploadOps`（空の配列）だけを持つ。`doGet` は `ctx.readFile('index')` の HTML を、題名 `OUCA <版の表示>`（`formatVersionLabel(ctx.systemVersion)`）で返し、`index` が `null` なら例外を投げる（ローダーが「ページを表示できない」にする）。ほかの欄は §13 のタスクが足す。足すまで、`doPost` は `FAILED`、モジュールの操作は `UNKNOWN_OP`、「メニューを公開」と「調査用に書き出す」は「操作を完了できなかった」、`onTimer_` はログだけになる
+- モジュール（`src/server/module.ts`）の今の作り。`doGet` は `page=admin` なら `admin` の HTML、それ以外はアプリの経路（`APP_ENTRY_URL` へのリンクだけのページ）を返す。どちらも題名は `OUCA <システムのバージョンの表示>`（`formatVersionLabel(ctx.systemVersion)`）で、`addMetaTag` で viewport を付ける。`admin` の HTML が読めないときは例外を投げる（ローダーが「ページを表示できない」にする）。`api` は `getCatalog` を返し、`placeOrder` は T4-4 が作るまで例外（`FAILED`）。`index` はバンドルに残るが今は読まない（Cloudflare Pages が使えないときの予備。設計書 §1）。ほかの欄は §13 のタスクが足す。足すまで、モジュールの操作は `UNKNOWN_OP`、「調査用に書き出す」は「操作を完了できなかった」、`onTimer_` はログだけになる
 - 初期設定で呼ぶモジュールの関数は `setup`（§14.6）。「列と行の追加」と「メニューの公開のやり直し」で呼ぶモジュールの関数は T4-7（#32）が決め、この表に足す。ローダーに入るので、テンプレートの前に足す
 
 ## 7. 入口ごとの処理
@@ -457,7 +461,7 @@
 | `getActiveUser()` のメールアドレスは、その人の承認なしに動く場面（シンプルトリガー、「自分として実行」の Web アプリなど）では取れず、空になる。開発者本人が動かすときと、開発者と同じ Google Workspace のドメインの人には、この制限がふつう当たらない | 資料 session-active-user、資料 session-active-user-contexts、資料 session-active-user-exception | 空なら認証が通らない（S4 のテスト）。所有アカウントで取れることと、知らない人で空になることは検証済み（T1-3 の S10、S14、S11）。ローダーの `adminCall` でも検証済み（T4-0 の V6） |
 | google.script.run は、値、オブジェクト、配列、ただ1つの引数の form を渡せる。form は欄の名前を鍵にしたオブジェクトで届き、file は Blob。末尾 `_` の関数は呼べない | 資料 script-run-params、資料 script-run-form-object、資料 script-run-form、資料 script-run-private | form の欄が文字列で届くことに頼る（§7.5 の検証。D15 のテスト）。検証済み（T4-0 の V6）。末尾 `_` の関数を呼べないことには頼らない（メニューの操作も所有アカウント認証をする。S4 のテスト） |
 | `setXFrameOptionsMode` を設定しなければ DEFAULT | 資料 htmloutput-xframe-default | 頼らない。ローダーが DEFAULT を付け直す（D10 のテスト） |
-| `tryLock(timeoutInMillis)` は取れなければ偽 | 資料 lock-trylock | T4-0 の入口は、ロックの補助の関数を呼ばない。例外になっても `fn` は呼ばれない（D20 のテスト）。ロックで同時に動かないことに頼るのは T4-7（#32）からで、そこで検証する |
+| `tryLock(timeoutInMillis)` は取れなければ偽 | 資料 lock-trylock | T4-0 の入口は、ロックの補助の関数を呼ばない。例外になっても `fn` は呼ばれない（D20 のテスト）。`getCatalog` は、キャッシュを置き直すときのロック（`tryLock(0)`）に頼る（資料 lock-script。§3.6）。ロックで同時に動かないことの検証は、U-2（#71）と T4-7（#32）で行う |
 | `getProjectTriggers()` は、このプロジェクトと今のアカウントに紐づく、インストール型のトリガーをすべて返す | 資料 scriptapp-project-triggers | `triggerUid` との一致は検証済み（T1-3 の S12）。一致しなければ止まる（S8 のテスト） |
 | インストール型のトリガーの関数が例外を出すと、画面には何も出ず、失敗のまとめのメールが届く | 資料 installable-triggers-error-email、資料 installable-triggers-errors | 頼らない。`onTimer_` は例外を投げずにログを出す（S8、F3 のテスト） |
 | スクリプトのプロパティは、値 9KB まで、全体 500KB まで、読み書きは個人のアカウントで1日 50,000 回まで。1回の実行は 6 分まで | 資料 quotas-properties-value、資料 quotas-properties-total、資料 quotas-properties-rw、資料 quotas-runtime | 読むのは1回の実行で1回だけ（D7 のテスト）。値はどれも 1KB に満たない。6 分は V1〜V3 の操作を分けて収める |

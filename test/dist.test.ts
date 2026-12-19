@@ -11,6 +11,7 @@ import {
   parseSlotHeader,
   validateBundle,
 } from '../src/loader/codec';
+import { APP_ENTRY_URL } from '../src/shared/app-api';
 import { SCHEMA_VERSION } from '../src/shared/types';
 
 const dist = resolve(__dirname, '../dist');
@@ -132,10 +133,11 @@ describe('ローダーのビルド結果は、_コード タブのバンドル�
     expect(Object.keys(result.data)).not.toContain('usingInitialCode');
   });
 
-  it('S1 doGet の中身は、バンドルの index の source と同じ', () => {
+  // 変更（T4-3）: 引数なしの doGet は、index でなく、アプリの経路のページ（リンクだけ）を返す
+  it('S1 引数なしの doGet は、APP_ENTRY_URL へのリンクのページを返す', () => {
     const context = runLoader((gas) => gas.setUp(bundle()));
     const page = vm.runInContext('doGet({})', context) as { getContent(): string };
-    expect(page.getContent()).toBe(bundle().files.find((f) => f.name === 'index')!.source);
+    expect(page.getContent()).toContain(APP_ENTRY_URL);
   });
 
   it('シナリオ: `_コード` が読めないときは、「システムを更新」を押すよう案内する（ビルド結果のローダーで、_コード タブがないとき）', () => {

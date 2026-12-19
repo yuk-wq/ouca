@@ -21,3 +21,6 @@ export type AppApiRejectionCode = (typeof APP_API_REJECTION_CODES)[number];
 export type AppApiResponse<T> =
   | { ok: true; systemVersion: string; data: T }
   | { ok: false; systemVersion: string | null; code: AppApiRejectionCode; detail: string };
+
+/** doGet のアプリの経路のページが出すリンク先（Cloudflare Pages）。変えるときは「システムを更新」で届く。 */
+export const APP_ENTRY_URL = 'https://ouca-coffee.pages.dev/';
