@@ -15,9 +15,11 @@
 //   - 条件付き書式は、setConditionalFormatRules で、そのタブの規則を丸ごと置き換える
 //   - Charts の BAR は横棒、COLUMN は縦棒
 //   - getNotes は範囲と同じ大きさの2次元配列を返し、メモのないセルは空の文字（資料 range-getnotes）。setNotes は範囲と同じ大きさの2次元配列を受け取る（資料 range-setnotes）
-//   - deleteRows(行, 数) は、その行から数だけの行を消して、下の行を上に詰める。セルの値とメモは一緒に動く（資料 sheet-deleterows）
+//   - setNotes の null の値はメモを消す（資料 range-setnotes-null）
+//   - deleteRows(行, 数) は、その行から数だけの行を消す（資料 sheet-deleterows）。insertRowsAfter(行, 数) は、その行の後ろに数だけの行を足す（資料 sheet-insertrowsafter）。getMaxRows は行数を返す（資料 sheet-getmaxrows）。タブごとに行数を持ち、範囲が行数を超えると例外
 // 違い得る点（偽物にはない）
-//   - setNotes に空の文字を渡したときにメモが消えること（偽物は消す。本物の動きは未確認）、メモの文字数の上限、setNotes の大きさの不一致の例外の文（偽物は setValues と同じ文）
+//   - メモのないセルの getNotes が空の文字であること、setNotes に空の文字を渡したときの動き（どちらも未確認。偽物は空の文字を返し、空の文字は null と同じにメモを消す）
+//   - deleteRows で下の行が詰まること、行数が減ること、メモが一緒に動くこと（どれも未確認。偽物は詰め、減らし、動かす。行数が減らなくても足りる作りかを確かめるため）、メモの文字数の上限、setNotes の大きさの不一致の例外の文（偽物は setValues と同じ文）
 //   - 先頭が ' の文字を ' を除いた文字として残す動き、先頭が + の文字を数式にする動き（どちらも未確認。T4-1 の U-2 で確かめる）
 //   - getValues は数式のセルに '#FORMULA' を返す（本物は計算した値を返す）
 //   - 数式の計算、数や日付への自動の変換（'5' を数にしない）、書式 @ の効き方
@@ -72,6 +74,16 @@ class CellMap<T> {
       const [r, c] = k.split(',').map(Number) as [number, number];
       if (r >= from && r < from + count) continue;
       next.set(key(r >= from + count ? r - count : r, c), v);
+    }
+    this.map.clear();
+    next.forEach((v, k) => this.map.set(k, v));
+  }
+  /** 行 after の後ろに count 行を足す（insertRowsAfter）。下の行は count だけ下へ動く */
+  insertRowsAfter(after: number, count: number) {
+    const next = new Map<string, T>();
+    for (const [k, v] of this.map) {
+      const [r, c] = k.split(',').map(Number) as [number, number];
+      next.set(key(r > after ? r + count : r, c), v);
     }
     this.map.clear();
     next.forEach((v, k) => this.map.set(k, v));
@@ -148,6 +160,8 @@ export type ProtectionData = {
 
 class SheetData {
   hidden = false;
+  /** 行数。新しいタブは MAX_ROWS。deleteRows で減り、insertRowsAfter で増える */
+  maxRows = MAX_ROWS;
   tabColor: string | null = null;
   values = new CellMap<unknown>();
   formulas = new CellMap<string>();
@@ -531,7 +545,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
     s = {
       getName: () => sd.name,
       getIndex: () => sheets.indexOf(sd) + 1,
-      getMaxRows: () => MAX_ROWS,
+      getMaxRows: () => sd.maxRows,
       getMaxColumns: () => MAX_COLS,
       getLastRow() {
         hooks.touch('sheet.getLastRow');
@@ -560,7 +574,10 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
             throw gasException('The coordinates or dimensions of the range are invalid.');
           }
         }
-        if (area.row + area.numRows - 1 > MAX_ROWS || area.col + area.numCols - 1 > MAX_COLS) {
+        if (
+          (!area.wholeColumn && area.row + area.numRows - 1 > sd.maxRows) ||
+          area.col + area.numCols - 1 > MAX_COLS
+        ) {
           throw gasException('The coordinates or dimensions of the range are invalid.');
         }
         if (hooks.failures.rangeThrowsColumn() === area.col)
@@ -594,6 +611,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       },
       deleteRow(row: number) {
         hooks.write('sheet.deleteRow');
+        sd.maxRows -= 1;
         for (const m of [
           sd.values,
           sd.formulas,
@@ -606,10 +624,13 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       },
       deleteRows(row: number, howMany: number) {
         hooks.write('sheet.deleteRows');
+        if (hooks.failures.throwOnTab() === sd.name)
+          throw gasException('Service error: Spreadsheets');
         hooks.event(`sheet:${sd.name}:deleteRows:${row}:${howMany}`);
         if (!Number.isInteger(row) || !Number.isInteger(howMany) || row < 1 || howMany < 1) {
           throw gasException('The coordinates or dimensions of the range are invalid.');
         }
+        sd.maxRows -= howMany;
         for (const m of [
           sd.values,
           sd.formulas,
@@ -619,6 +640,25 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
           sd.validations,
         ])
           m.shiftRows(row, howMany);
+      },
+      insertRowsAfter(after: number, howMany: number) {
+        hooks.write('sheet.insertRowsAfter');
+        if (hooks.failures.throwOnTab() === sd.name)
+          throw gasException('Service error: Spreadsheets');
+        hooks.event(`sheet:${sd.name}:insertRowsAfter:${after}:${howMany}`);
+        if (!Number.isInteger(after) || !Number.isInteger(howMany) || after < 0 || howMany < 1) {
+          throw gasException('The coordinates or dimensions of the range are invalid.');
+        }
+        sd.maxRows += howMany;
+        for (const m of [
+          sd.values,
+          sd.formulas,
+          sd.formats,
+          sd.backgrounds,
+          sd.notes,
+          sd.validations,
+        ])
+          m.insertRowsAfter(after, howMany);
       },
       deleteColumn(col: number) {
         hooks.write('sheet.deleteColumn');

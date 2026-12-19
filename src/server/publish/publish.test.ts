@@ -44,7 +44,7 @@ import {
   historyHeaders,
   type IdTab,
 } from '../sheets/schema';
-import { readCatalogCache } from './cache';
+import { putCatalogCache, readCatalogCache } from './cache';
 import { commitPublish, preparePublish, publishMenu, type ReadyPublish } from './publish';
 
 afterEach(() => {
@@ -747,18 +747,61 @@ describe('シナリオ: ロックは書き込みの間だけ持ち、検証は�
     expect(gas.writtenValues).toEqual([]);
   });
 
-  it('振る先の ID のセルが、準備の後に別の画面で先に埋まったときは、何も書かずに例外にし、ロックを外す', () => {
+  it('振る先の ID のセルが、準備の後に別の画面で先に埋まったときは、何も書かずに CHANGED を返し、ロックを外す', () => {
     const gas = bookWith(emptyBeanId(eightBeans(), [3, 6]));
     const prepared = preparePublish(ss(), CLOCK) as ReadyPublish;
     const idCol = columnOfHeader(gas, '豆', 'ID');
     ss().getSheetByName('豆')!.getRange(6, idCol).setValue('b99999999');
     gas.resetRecords();
-    expect(() => commitPublish(ss(), prepared, LockService.getScriptLock())).toThrow();
+    expect(commitPublish(ss(), prepared, LockService.getScriptLock())).toEqual({
+      ok: false,
+      code: 'CHANGED',
+    });
     expect(gas.writtenValues).toEqual([]);
     expect(gas.tab(PUBLISHED_DATA)!.lastRow()).toBe(0);
     expect(gas.tab(HISTORY)!.lastRow()).toBe(1);
     expect(cellOf(gas, '豆', 3, idCol)).toBe('');
     expect(gas.lockCalls).toEqual(['tryLock:10000', 'releaseLock']);
+  });
+
+  it('ID を振る行の、ID 以外の値が準備のときと違うとき（行が足されたり消されたりして、別の豆の行になったとき）も、何も書かずに CHANGED を返す', () => {
+    const gas = bookWith(emptyBeanId(eightBeans(), [3]));
+    const prepared = preparePublish(ss(), CLOCK) as ReadyPublish;
+    ss()
+      .getSheetByName('豆')!
+      .getRange(3, columnOfHeader(gas, '豆', '名前'))
+      .setValue('別の豆');
+    gas.resetRecords();
+    expect(commitPublish(ss(), prepared, LockService.getScriptLock())).toEqual({
+      ok: false,
+      code: 'CHANGED',
+    });
+    expect(gas.writtenValues).toEqual([]);
+    expect(gas.tab(PUBLISHED_DATA)!.lastRow()).toBe(0);
+  });
+
+  it('メニュー OUCA は、準備の後にシートが変わったとき、「公開の準備の後にシートが変わったため、公開できませんでした。もう一度公開してください。」を出し、書かず、例外にしない', () => {
+    const gas = bookWith(emptyBeanId(eightBeans(), [3]), {
+      published: [['前回', 'v0', 't', '{}']],
+    });
+    const lock = LockService.getScriptLock();
+    const original = lock.tryLock.bind(lock);
+    vi.spyOn(lock, 'tryLock').mockImplementation((ms: number) => {
+      ss()
+        .getSheetByName('豆')!
+        .getRange(3, columnOfHeader(gas, '豆', 'ID'))
+        .setValue('b99999999');
+      return original(ms);
+    });
+    gas.resetRecords();
+    expect(() => publish()).not.toThrow();
+    expect(gas.alerts).toEqual([
+      '公開の準備の後にシートが変わったため、公開できませんでした。もう一度公開してください。',
+    ]);
+    expect(gas.toasts).toEqual([]);
+    // 書いたのは、テストが差し込んだ別の画面の ID だけ
+    expect(gas.writtenValues.map((w) => w.values[0]![0])).toEqual(['b99999999']);
+    expect(cellOf(gas, PUBLISHED_DATA, 1, 1)).toBe('前回');
   });
 });
 
@@ -936,5 +979,95 @@ describe('シナリオ: 足したアイコンを含むメニューが大きく�
     expect(cellOf(gas, PUBLISHED_DATA, 3, 1).length).toBeGreaterThan(0);
     expect(historyContentJson(gas, 2)).toBe(json);
     expect(readCatalogCache(CacheService.getScriptCache()!)).toBe(json);
+  });
+});
+
+describe('書き込みの途中の失敗で、古いキャッシュを残さない', () => {
+  const previousJson = JSON.stringify({ version: 'v-old', products: [] });
+  const previous = [['', 'v-old', '2026-01-01T00:00:00+09:00', '{"notifyEmail":""}']];
+  previous[0]![0] = previousJson;
+
+  for (const tab of [HISTORY, ERROR_LOG_TAB, PUBLISHED_DATA]) {
+    it(`${tab} の書き込みで例外になったとき、古いキャッシュは組み立て直せず（読むと null）、_公開データは前回のままか新しいかのどちらかで、例外はそのまま伝わる`, () => {
+      const gas = bookWith(eightBeans(), {
+        published: previous,
+        errorLog: Array.from({ length: 250 }, (_, i) => ['t', '通知メール', '', `log-${i + 1}`]),
+      });
+      putCatalogCache(CacheService.getScriptCache()!, previousJson, 'v-old');
+      expect(readCatalogCache(CacheService.getScriptCache()!)).toBe(previousJson);
+      gas.config.throwOnTab = tab;
+      expect(() => publish()).toThrow('Service error');
+      expect(readCatalogCache(CacheService.getScriptCache()!)).toBeNull();
+      const a1 = cellOf(gas, PUBLISHED_DATA, 1, 1);
+      expect(a1 === previousJson || a1.includes(CLOCK_VERSION)).toBe(true);
+      expect(gas.lockCalls).toEqual(['tryLock:10000', 'releaseLock']);
+      expect(gas.toasts).toEqual([]);
+    });
+  }
+
+  it('キャッシュを消す処理が例外になっても、元の例外を伝える', () => {
+    const gas = bookWith(eightBeans());
+    gas.config.throwOnTab = PUBLISHED_DATA;
+    gas.config.cacheServiceThrows = true;
+    expect(() => publish()).toThrow('Service error: Spreadsheets');
+  });
+
+  it('`_公開データ` は、振った ID、`_公開の履歴`、`_記録` の後に、最後に書く（書いた時点で公開が確定する）', () => {
+    const gas = bookWith(emptyBeanId(eightBeans(), [3]), {
+      errorLog: Array.from({ length: 250 }, (_, i) => ['t', '通知メール', '', `log-${i + 1}`]),
+    });
+    gas.resetRecords();
+    publish();
+    const at = (pattern: RegExp) => gas.events.findIndex((e) => pattern.test(e));
+    const data = at(/^sheet:_公開データ:/);
+    expect(at(/^sheet:豆:setValue:/)).toBeLessThan(data);
+    expect(at(/^sheet:_公開の履歴:setValues:/)).toBeLessThan(data);
+    expect(at(/^sheet:_記録:deleteRows:/)).toBeLessThan(data);
+    expect(gas.events.filter((e) => e.startsWith('sheet:')).at(-1)).toMatch(/^sheet:_公開データ:/);
+  });
+});
+
+describe('公開を続けても、表の行数の外に書かない', () => {
+  it('`_公開の履歴` が、タブの行数ちょうどまで埋まっていても、行を足して書き、50行になる', () => {
+    const rows = Array.from({ length: 999 }, (_, i) => ['t', '1', `old-${i + 1}`, '{}']);
+    const gas = bookWith(eightBeans(), { history: rows });
+    expect(gas.tab(HISTORY)!.lastRow()).toBe(1000);
+    publish();
+    expect(gas.tab(HISTORY)!.lastRow()).toBe(51);
+    expect(cellOf(gas, HISTORY, 51, 3)).toBe(CLOCK_VERSION);
+    expect(cellOf(gas, HISTORY, 2, 3)).toBe('old-951');
+  });
+
+  it('`_公開データ` の A 列が、タブの行数より下まで要るときも、行を足して書く', () => {
+    const gas = bookWith(sheetsWithJsonLength(100000));
+    ss().getSheetByName(PUBLISHED_DATA)!.deleteRows(2, 999);
+    expect(ss().getSheetByName(PUBLISHED_DATA)!.getMaxRows()).toBe(1);
+    publish();
+    expect(publishedMenuJson(gas)).toHaveLength(100000);
+    expect(cellOf(gas, PUBLISHED_DATA, 3, 1)).toHaveLength(10000);
+  });
+});
+
+describe('シナリオ: 公開データが1セルの上限を超えるときは、A2 から下のセルに分けて保存される（A 列を1回で書く）', () => {
+  it('前回が3つのセルで今回が1つのセルのとき、A 列は余りを空の文字で埋めた配列にして、1回の書き込みで書く', () => {
+    const gas = bookWith(eightBeans(), {
+      published: [['古い1', 'v0', 't', '{}'], ['古い2'], ['古い3']],
+    });
+    gas.resetRecords();
+    publish();
+    const writes = gas.writtenValues.filter((w) => w.tab === PUBLISHED_DATA && w.col === 1);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.row).toBe(1);
+    expect(writes[0]!.values.map((r) => r[0])).toEqual([publishedMenuJson(gas), '', '']);
+    expect(gas.sheetWrites.filter((w) => w === 'range.clearContent')).toEqual([]);
+  });
+});
+
+describe('シナリオ: 公開するとキャッシュが新しい内容になる（断片の鍵）', () => {
+  it('断片の鍵にメニューのバージョンが入り、前の公開の断片は読まない', () => {
+    const gas = bookWith(eightBeans());
+    publish();
+    expect(gas.cacheKeys()).toContain(`OUCA_M_CATALOG_${CLOCK_VERSION}_0`);
+    expect(JSON.parse(gas.cacheValue('OUCA_M_CATALOG_HEAD')!).catalogVersion).toBe(CLOCK_VERSION);
   });
 });

@@ -53,14 +53,21 @@ export function planNotes(
     }));
 }
 
-/** メモの2次元配列から、「OUCA:」で始まるメモだけを空にした配列を返す。消すメモがなければ null。 */
-export function withoutOucaNotes(notes: readonly (readonly string[])[]): string[][] | null {
+/**
+ * メモの2次元配列から、「OUCA:」で始まるメモを消す形にした配列を返す。消すセルとメモのないセル（空の文字）は null（setNotes は null でメモを消す）。
+ * 消すメモがなければ null（何も書かない）。
+ */
+export function withoutOucaNotes(
+  notes: readonly (readonly string[])[],
+): (string | null)[][] | null {
   let changed = false;
   const next = notes.map((row) =>
     row.map((note) => {
-      if (!note.startsWith(OUCA_NOTE_PREFIX)) return note;
-      changed = true;
-      return '';
+      if (note.startsWith(OUCA_NOTE_PREFIX)) {
+        changed = true;
+        return null;
+      }
+      return note === '' ? null : note;
     }),
   );
   return changed ? next : null;

@@ -265,3 +265,40 @@ describe('偽物 メモ、行の削除、flush、toast（T4-2）', () => {
     expect(gas.toasts).toEqual(['完了']);
   });
 });
+
+describe('偽物 行数、setNotes の null（T4-2 の2回目）', () => {
+  it('getMaxRows は行数を返し、deleteRows で減り、insertRowsAfter で増える。行数を超える範囲は例外', () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheetByName('シート1')!;
+    const first = sheet.getMaxRows();
+    sheet.deleteRows(2, 10);
+    expect(sheet.getMaxRows()).toBe(first - 10);
+    expect(() => sheet.getRange(first - 9, 1)).toThrow();
+    sheet.deleteRow(2);
+    expect(sheet.getMaxRows()).toBe(first - 11);
+    sheet.insertRowsAfter(sheet.getMaxRows(), 5);
+    expect(sheet.getMaxRows()).toBe(first - 6);
+    expect(() => sheet.getRange(first - 6, 1)).not.toThrow();
+    expect(gas.events).toContain(`sheet:シート1:insertRowsAfter:${first - 11}:5`);
+  });
+
+  it('insertRowsAfter は、その行の後ろに行を足し、下の行（値とメモ）を下へ動かす', () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheetByName('シート1')!;
+    sheet.getRange(1, 1, 3, 1).setValues([['r1'], ['r2'], ['r3']]);
+    sheet.getRange(3, 1).setNotes([['メモ3']]);
+    sheet.insertRowsAfter(1, 2);
+    expect(gas.tab('シート1')!.displayColumn(1, 5)).toEqual(['r1', '', '', 'r2', 'r3']);
+    expect(gas.tab('シート1')!.note(5, 1)).toBe('メモ3');
+    expect(() => sheet.insertRowsAfter(1, 0)).toThrow();
+  });
+
+  it('setNotes の null の値は、そのセルのメモを消す', () => {
+    const { gas, ss } = setup();
+    const sheet = ss.getSheetByName('シート1')!;
+    sheet.getRange(1, 1, 1, 2).setNotes([['a', 'b']]);
+    sheet.getRange(1, 1, 1, 2).setNotes([[null as unknown as string, 'b']]);
+    expect(gas.tab('シート1')!.note(1, 1)).toBe('');
+    expect(gas.tab('シート1')!.note(1, 2)).toBe('b');
+  });
+});

@@ -27,7 +27,7 @@
 //   gas.setPointerCell(text)         _コード の C1 に直接置く（readPointerCell で読む）
 //   gas.setProperty(key, value) / gas.deleteProperty(key)
 //   gas.config.*                     呼ぶたびに読む設定（active、effective、所有アカウント、getActive、openById（openable: true は開ける、false は例外、'null' は null を返す）、例外にする呼び出し、ロック、トリガーの ID）
-//     新しい設定: throwOnTab（そのタブの getRange が例外）、codeWriteMangles（_コード への書き込みが欠けて残る）、fetchResponse（UrlFetchApp.fetch の結果。'throw' は例外）、promptResult（ui.prompt の結果）
+//     新しい設定: throwOnTab（そのタブの getRange、deleteRows、insertRowsAfter が例外）、codeWriteMangles（_コード への書き込みが欠けて残る）、fetchResponse（UrlFetchApp.fetch の結果。'throw' は例外）、promptResult（ui.prompt の結果）
 //     例外にする呼び出し: activeUserThrows、effectiveUserThrows（Session の getEmail）、getOwnerThrows、getActiveThrows、getProjectTriggersThrows、getProperties、getSheetByName、範囲の特定の列（rangeThrowsColumn）、CacheService.getScriptCache、cache の get、getAll、put、putAll
 //
 // 記録（gas.resetRecords() で空にする）

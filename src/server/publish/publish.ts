@@ -6,7 +6,7 @@ import { applyIds, assignMissingIds, type AssignedId, type RandomFn } from '../.
 import { readMenuSheets } from '../../shared/menu/read';
 import type { RawMenuSheets } from '../../shared/menu/types';
 import { validateMenu } from '../../shared/menu/validate';
-import { withLock, type LockLike, type LockResult } from '../../shared/lock';
+import { withLock, type LockLike } from '../../shared/lock';
 import type {
   Catalog,
   IsoDateTime,
@@ -19,6 +19,7 @@ import {
   ERROR_LOG,
   ERROR_LOG_TAB,
   MENU_TABS,
+  type IdTab,
   PUBLISHED_DATA_TAB as PUBLISHED_DATA,
   PUBLISH_HISTORY,
   PUBLISH_HISTORY_TAB as HISTORY,
@@ -28,7 +29,7 @@ import {
   historyHeaders,
   splitIntoCells,
 } from '../sheets/schema';
-import { putCatalogCache } from './cache';
+import { CATALOG_CACHE, putCatalogCache } from './cache';
 import { collectRawMenuSheets } from './collect';
 import { historyRow } from './history';
 import { planNotes, withoutOucaNotes } from './notes';
@@ -53,9 +54,15 @@ export type Prepared =
       serverSettings: PublishedServerSettings;
       /** 空の ID に振る ID。シートにはまだ書かない。 */
       assigned: AssignedId[];
+      /** 準備のときに読んだ、ID を振る行のセルの値（ID の列は空）。書く前に、シートが変わっていないかを比べる元。 */
+      seen: { tab: IdTab; row: number; cells: string[] }[];
     };
 
 export type ReadyPublish = Extract<Prepared, { type: 'ready' }>;
+
+/** 書き込みの結果。BUSY はロックが取れなかった、CHANGED は準備の後にシートが変わった（どちらも何も書かない）。 */
+export type CommitOutcome =
+  { ok: true; value: CommitResult } | { ok: false; code: 'BUSY' | 'CHANGED' };
 
 export type CommitResult = {
   catalogVersion: string;
@@ -75,7 +82,17 @@ export function preparePublish(spreadsheet: Spreadsheet, clock: PublishClock): P
     version: formatMenuVersion(clock.now, clock.suffix),
     publishedAt: formatPublishedAt(clock.now),
   });
-  return { type: 'ready', catalog, serverSettings, assigned };
+  const seen = assigned.map((a) => {
+    const key = (Object.keys(MENU_TABS) as (keyof typeof MENU_TABS)[]).find(
+      (k) => MENU_TABS[k] === a.tab,
+    ) as Exclude<keyof typeof MENU_TABS, 'customers'>;
+    return {
+      tab: a.tab,
+      row: a.row,
+      cells: (raw[key][a.row - 1] ?? []).map((c) => String(c ?? '')),
+    };
+  });
+  return { type: 'ready', catalog, serverSettings, assigned, seen };
 }
 
 /** タブごとに、ID の列の番号を見つける。 */
@@ -93,24 +110,41 @@ function getSheet(spreadsheet: Spreadsheet, name: string): GoogleAppsScript.Spre
   return sheet;
 }
 
-/** 振った ID を書く。書く前に、振る先のセルが空のままか読み直し、どれかが埋まっていたら何も書かずに例外にする。 */
-function writeAssignedIds(spreadsheet: Spreadsheet, assigned: readonly AssignedId[]): void {
+/** 行数が足りないときは、行を足す（行数が減らなくても、減っても、書ける）。 */
+function ensureRows(sheet: GoogleAppsScript.Spreadsheet.Sheet, needed: number): void {
+  const max = sheet.getMaxRows();
+  if (needed > max) sheet.insertRowsAfter(max, needed - max);
+}
+
+/**
+ * 振った ID を書く。書く前に、振る先の行を読み直し、準備のときと違う（ID のセルが埋まった、ほかの値が変わった）ときは、何も書かずに false を返す。
+ */
+function writeAssignedIds(
+  spreadsheet: Spreadsheet,
+  assigned: readonly AssignedId[],
+  seen: ReadyPublish['seen'],
+): boolean {
   const tabs = [...new Set(assigned.map((a) => a.tab))];
   const targets = tabs.map((tab) => {
     const sheet = getSheet(spreadsheet, tab);
     const column = idColumn(sheet, tab);
     const mine = assigned.filter((a) => a.tab === tab);
     const values = sheet
-      .getRange(1, column, Math.max(...mine.map((a) => a.row)), 1)
+      .getRange(1, 1, Math.max(...mine.map((a) => a.row)), sheet.getMaxColumns())
       .getDisplayValues();
-    if (mine.some((a) => (values[a.row - 1]?.[0] ?? '') !== '')) {
-      throw new Error(`${tab}タブの ID が、公開の準備の後に別の操作で入力されました`);
-    }
-    return { sheet, column, mine };
+    const same = seen
+      .filter((r) => r.tab === tab)
+      .every((r) => {
+        const now = values[r.row - 1] ?? [];
+        return now.length === r.cells.length && now.every((c, i) => c === r.cells[i]);
+      });
+    return { sheet, column, mine, same };
   });
+  if (targets.some((t) => !t.same)) return false;
   for (const { sheet, column, mine } of targets) {
     for (const a of mine) sheet.getRange(a.row, column).setValue(a.id);
   }
+  return true;
 }
 
 /** `_公開データ` を書く。前回より少ない数のセルになったときは、余った下のセルを空にする。 */
@@ -123,11 +157,11 @@ function writePublishedData(
   const sheet = getSheet(spreadsheet, PUBLISHED_DATA);
   const parts = splitIntoCells(json);
   const { catalog } = prepared;
-  const last = sheet.getLastRow();
-  if (last > parts.length)
-    sheet.getRange(parts.length + 1, 1, last - parts.length, 1).clearContent();
-  sheet.getRange(1, 1, parts.length, 4).setNumberFormat(TEXT_FORMAT);
-  sheet.getRange(1, 1, parts.length, 1).setValues(parts.map((p) => [p]));
+  // A 列は、前回と今回の多い方まで、余りを空の文字で埋めて1回で書く
+  const rows = Math.max(parts.length, sheet.getLastRow());
+  ensureRows(sheet, rows);
+  sheet.getRange(1, 1, rows, 4).setNumberFormat(TEXT_FORMAT);
+  sheet.getRange(1, 1, rows, 1).setValues(Array.from({ length: rows }, (_, i) => [parts[i] ?? '']));
   sheet.getRange(1, 2, 1, 3).setValues([[catalog.version, catalog.publishedAt, serverJson]]);
 }
 
@@ -146,6 +180,7 @@ function writeHistory(spreadsheet: Spreadsheet, catalog: Catalog, json: string):
     sheet.getRange(1, 1, 1, HISTORY_FIXED_COLUMNS + needed).setValues([historyHeaders(needed)]);
   }
   const next = Math.max(sheet.getLastRow(), 1) + 1;
+  ensureRows(sheet, next);
   const range = sheet.getRange(next, 1, 1, row.length);
   range.setNumberFormat(TEXT_FORMAT);
   range.setValues([row]);
@@ -168,17 +203,26 @@ export function commitPublish(
   spreadsheet: Spreadsheet,
   prepared: ReadyPublish,
   lock: LockLike,
-): LockResult<CommitResult> {
-  const { catalog, serverSettings, assigned } = prepared;
+): CommitOutcome {
+  const { catalog, serverSettings, assigned, seen } = prepared;
   const json = JSON.stringify(catalog);
-  return withLock(lock, LOCK_WAIT_MS, () => {
+  const locked = withLock(lock, LOCK_WAIT_MS, (): CommitResult | 'CHANGED' => {
     try {
       getSheet(spreadsheet, PUBLISHED_DATA);
-      writeAssignedIds(spreadsheet, assigned);
+      if (!writeAssignedIds(spreadsheet, assigned, seen)) return 'CHANGED';
       createMissingTabs(spreadsheet, [HISTORY, ERROR_LOG_TAB]);
-      writePublishedData(spreadsheet, prepared, json, JSON.stringify(serverSettings));
       writeHistory(spreadsheet, catalog, json);
       trimErrorLog(spreadsheet);
+      // `_公開データ` を最後に書く。書いた時点で公開が確定する
+      writePublishedData(spreadsheet, prepared, json, JSON.stringify(serverSettings));
+    } catch (error) {
+      // 途中で失敗したときは、古いメニューのキャッシュを読まれないように、見出しを消す（消せなくても、元の例外を伝える）
+      try {
+        CacheService.getScriptCache()!.remove(CATALOG_CACHE.headKey);
+      } catch {
+        // 何もしない
+      }
+      throw error;
     } finally {
       // 書く途中で例外になっても、ロックを外す前に確定させる（docs/to-be/spec/loader.md §9）
       SpreadsheetApp.flush();
@@ -194,6 +238,10 @@ export function commitPublish(
       products: catalog.products.length,
     };
   });
+  if (!locked.ok) return locked;
+  return locked.value === 'CHANGED'
+    ? { ok: false, code: 'CHANGED' }
+    : { ok: true, value: locked.value };
 }
 
 /** 前回の公開で付けたメモ（「OUCA:」で始まるものだけ）を、検証する12のタブから消す。 */
@@ -223,6 +271,7 @@ function markErrors(
   }
   for (const cell of planNotes(errors, headers)) {
     const range = getSheet(spreadsheet, cell.tab).getRange(cell.row, cell.column);
+    // メモのないセルは、空の文字でも null でも、メモなしとして扱う
     if ((range.getNotes()[0]?.[0] ?? '') === '') range.setNotes([[cell.note]]);
   }
 }
@@ -248,7 +297,9 @@ export function publishMenu(ctx: ModuleContext, clock: PublishClock = defaultClo
   }
   const result = commitPublish(spreadsheet, prepared, LockService.getScriptLock());
   if (!result.ok) {
-    SpreadsheetApp.getUi().alert(PUBLISH_TEXTS.busy);
+    SpreadsheetApp.getUi().alert(
+      result.code === 'BUSY' ? PUBLISH_TEXTS.busy : PUBLISH_TEXTS.changed,
+    );
     return;
   }
   spreadsheet.toast(
