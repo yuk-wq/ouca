@@ -441,6 +441,22 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
         });
         return api;
       },
+      setFormulasR1C1(formulas: string[][]) {
+        record('range.setFormulasR1C1');
+        if (formulas.length !== nr || formulas.some((r) => r.length !== nc)) {
+          throw gasException(
+            'The number of rows in the data does not match the number in the range.',
+          );
+        }
+        formulas.forEach((r, i) =>
+          r.forEach((f, j) => {
+            if (f === '') return;
+            sd.values.delete(row + i, col + j);
+            sd.formulas.set(row + i, col + j, r1c1ToA1(f, row + i, col + j));
+          }),
+        );
+        return api;
+      },
       getBackgrounds: () => {
         hooks.touch('range.getBackgrounds');
         return grid((r, c) => sd.backgrounds.get(r, c) ?? '#ffffff');

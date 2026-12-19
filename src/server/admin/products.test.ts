@@ -1047,3 +1047,156 @@ describe('ロックを取る直前に、別の処理がシートを書き換え�
     expect(gas.writtenValues.filter((w) => w.tab === PRODUCT_TAB && w.row === 4)).toHaveLength(1);
   });
 });
+
+/** 範囲の呼び出し（メソッドの名前、範囲、引数）を記録する ctx */
+function recordingCtx() {
+  type Call = {
+    method: string;
+    row: number;
+    col: number;
+    numRows: number;
+    numCols: number;
+    args: unknown[];
+  };
+  const calls: Call[] = [];
+  const real = ctxOf(V);
+  const ctx = {
+    ...real,
+    spreadsheet: new Proxy(real.spreadsheet, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        if (prop !== 'getSheetByName')
+          return typeof value === 'function' ? value.bind(target) : value;
+        return (name: string) => {
+          const sheet = target.getSheetByName(name);
+          if (!sheet) return sheet;
+          return new Proxy(sheet, {
+            get(s, p) {
+              const v = Reflect.get(s, p, s);
+              if (p !== 'getRange') return typeof v === 'function' ? v.bind(s) : v;
+              return (...a: number[]) => {
+                const range = (v as (...x: unknown[]) => object).apply(s, a);
+                const [row = 1, col = 1, numRows = 1, numCols = 1] = a;
+                return new Proxy(range, {
+                  get(r, q) {
+                    const rv = Reflect.get(r, q, r);
+                    if (typeof rv !== 'function') return rv;
+                    return (...args: unknown[]) => {
+                      calls.push({ method: String(q), row, col, numRows, numCols, args });
+                      return rv.apply(r, args);
+                    };
+                  },
+                });
+              };
+            },
+          });
+        };
+      },
+    }),
+  } as ModuleContext;
+  return { ctx, calls };
+}
+
+describe('並び替えで、豆の行の間に空の行や、メモだけの行があるとき', () => {
+  const memoCol = (gas: Gas) =>
+    gas
+      .tab(PRODUCT_TAB)!
+      .displayRow(1, 40)
+      .filter((h) => h !== '').length + 1;
+  const idAt = (gas: Gas, row: number) => cellOf(gas, PRODUCT_TAB, row, col(gas, 'ID'));
+  const reverseAll = () => {
+    const before = targetsOf();
+    const after = before.map((t) => t.id).reverse();
+    return { before, after, res: () => call('reorderRows', { tab: '豆', before, after }) };
+  };
+
+  it('豆の行の途中に空の行が1行ある: 並び替えができ、空の行はその位置に残る', () => {
+    const gas = setup((s) => {
+      s.products.rowNumbers = s.products.rowNumbers.map((r) => (r >= 5 ? r + 1 : r));
+    });
+    const { after, res } = reverseAll();
+    expect(res().ok).toBe(true);
+    const ids = Array.from({ length: 9 }, (_, i) => idAt(gas, i + 2));
+    expect(ids).toEqual([...after.slice(0, 3), '', ...after.slice(3)]);
+  });
+
+  it('豆の行の下にメモの列だけを書いた行がある: 並び替えができ、メモだけの行はその位置に残る', () => {
+    const gas = setup();
+    const sheet = SpreadsheetApp.getActive()!.getSheetByName(PRODUCT_TAB)!;
+    const memo = memoCol(gas);
+    sheet.getRange(1, memo).setValue('メモ');
+    sheet.getRange(10, memo).setValue('下の方のメモ');
+    NAMES.forEach((name, i) => sheet.getRange(i + 2, memo).setValue(`メモ:${name}`));
+    const { after, res } = reverseAll();
+    expect(res().ok).toBe(true);
+    expect(idsInSheet(gas)).toEqual(after);
+    expect(gas.tab(PRODUCT_TAB)!.display(10, memo)).toBe('下の方のメモ');
+    expect(idAt(gas, 10)).toBe('');
+    expect(gas.tab(PRODUCT_TAB)!.display(2, memo)).toBe('メモ:タンザニア');
+  });
+
+  it('豆の行の間に、メモだけの行がある: その行は動かさず、豆だけが並び替わる', () => {
+    const gas = setup((s) => {
+      s.products.rowNumbers = s.products.rowNumbers.map((r) => (r >= 5 ? r + 1 : r));
+    });
+    const sheet = SpreadsheetApp.getActive()!.getSheetByName(PRODUCT_TAB)!;
+    const memo = memoCol(gas);
+    sheet.getRange(1, memo).setValue('メモ');
+    sheet.getRange(5, memo).setValue('途中のメモ');
+    const { after, res } = reverseAll();
+    expect(res().ok).toBe(true);
+    expect(idAt(gas, 5)).toBe('');
+    expect(gas.tab(PRODUCT_TAB)!.display(5, memo)).toBe('途中のメモ');
+    expect([2, 3, 4, 6, 7, 8, 9, 10].map((r) => idAt(gas, r))).toEqual(after);
+  });
+});
+
+describe('並び替えの書き込みの呼び出し', () => {
+  function withFormulas(n: number) {
+    const gas = setup();
+    const sheet = SpreadsheetApp.getActive()!.getSheetByName(PRODUCT_TAB)!;
+    const memo = sheet.getLastColumn() + 1;
+    sheet.getRange(1, memo).setValue('式');
+    for (let r = 2; r < 2 + n; r++) sheet.getRange(r, memo).setFormula(`=C${r}`);
+    return { gas, memo };
+  }
+
+  it('式のあるセルが続く範囲ごとに setFormulasR1C1 でまとめて書き、セルごとには書かない', () => {
+    const { memo } = withFormulas(8);
+    const { ctx, calls } = recordingCtx();
+    const before = targetsOf();
+    call('reorderRows', { tab: '豆', before, after: before.map((t) => t.id).reverse() }, ctx);
+    const formulaCalls = calls.filter((c) => c.method.startsWith('setFormula'));
+    expect(formulaCalls.map((c) => c.method)).toEqual(['setFormulasR1C1']);
+    expect(formulaCalls[0]).toMatchObject({ row: 2, col: memo, numRows: 8, numCols: 1 });
+  });
+
+  it('式のない範囲には、式を書かない（式のあるセルが2か所に分かれていれば2回）', () => {
+    const { memo } = withFormulas(8);
+    const sheet = SpreadsheetApp.getActive()!.getSheetByName(PRODUCT_TAB)!;
+    sheet.getRange(5, memo).setValue('式でない値');
+    const { ctx, calls } = recordingCtx();
+    const before = targetsOf();
+    // 5 行目の豆（4番目）が動かない並びにする
+    const ids = before.map((t) => t.id);
+    const after = [ids[1]!, ids[0]!, ids[2]!, ids[3]!, ...ids.slice(4)];
+    call('reorderRows', { tab: '豆', before, after }, ctx);
+    const formulaCalls = calls.filter((c) => c.method === 'setFormulasR1C1');
+    expect(formulaCalls.map((c) => [c.row, c.numRows])).toEqual([
+      [2, 3],
+      [6, 4],
+    ]);
+  });
+
+  it('setNotes に空の文字を渡さない（メモのないセルは null）', () => {
+    withFormulas(2);
+    const { ctx, calls } = recordingCtx();
+    const before = targetsOf();
+    call('reorderRows', { tab: '豆', before, after: before.map((t) => t.id).reverse() }, ctx);
+    const notes = calls
+      .filter((c) => c.method === 'setNotes')
+      .flatMap((c) => (c.args[0] as unknown[][]).flat());
+    expect(notes.length).toBeGreaterThan(0);
+    expect(notes).not.toContain('');
+  });
+});

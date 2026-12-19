@@ -430,6 +430,12 @@ describe('偽物の R1C1 の数式、背景色、数の書式の表示（T4-8。
     expect(sheet.getRange(1, 1).getFormulasR1C1()).toEqual([['']]);
   });
 
+  it('setFormulasR1C1 は、範囲のセルごとに、そのセルから見た相対参照で書く。空の文字のセルには書かない', () => {
+    const sheet = setup().ss.getSheetByName('シート1')!;
+    sheet.getRange(1, 1, 3, 1).setFormulasR1C1([['=RC[1]'], [''], ['=R[-1]C']]);
+    expect(sheet.getRange(1, 1, 3, 1).getFormulas()).toEqual([['=B1'], [''], ['=A2']]);
+  });
+
   it('setBackgrounds と getBackgrounds は、範囲と同じ大きさで往復し、背景色のないセルは #ffffff', () => {
     const sheet = setup().ss.getSheetByName('シート1')!;
     sheet.getRange(1, 1, 1, 2).setBackgrounds([['#010000', null]]);

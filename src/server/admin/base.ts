@@ -43,7 +43,13 @@ export const LOCK_WAIT_MS = 10000;
 const MAX_REDRAWS = 100;
 
 /** 行の ID と更新番号の列の見出し（タブの定義から引く） */
-export type TabSpec = { tab: IdTab; idHeader: string; revisionHeader: string };
+export type TabSpec = {
+  tab: IdTab;
+  idHeader: string;
+  revisionHeader: string;
+  /** 空の行かの判定に使う列（更新番号を除く、タブの定義のすべての列） */
+  fillColumns: { header: string; checkbox: boolean }[];
+};
 
 export function tabSpec(tab: IdTab): TabSpec {
   const columns = TABS.find((t) => t.name === tab)?.columns ?? [];
@@ -53,7 +59,10 @@ export function tabSpec(tab: IdTab): TabSpec {
   if (idHeader === undefined || revisionHeader === undefined) {
     throw new Error(`${tab}タブの定義に ID か更新番号の列がありません`);
   }
-  return { tab, idHeader, revisionHeader };
+  const fillColumns = columns
+    .filter((c) => c.field !== 'revision')
+    .map((c) => ({ header: normalizeHeader(c.header), checkbox: c.valueType === 'boolean' }));
+  return { tab, idHeader, revisionHeader, fillColumns };
 }
 
 export function getSheet(spreadsheet: Spreadsheet, name: string): Sheet {
@@ -68,9 +77,23 @@ const parseRevision = (text: string | undefined): number => {
   return Number.isSafeInteger(n) ? n : 0;
 };
 
-/** ロックの中で読み直す、タブの ID と更新番号（空欄と数でない更新番号は 0） */
+/** 空の行（更新番号を除くすべての列が空。チェックボックスはオフ）か。readMenuSheets と同じ判定 */
+function isBlankRow(row: Record<string, string>, spec: TabSpec): boolean {
+  return spec.fillColumns.every(({ header, checkbox }) => {
+    const text = normalizeHeader(row[header] ?? '');
+    return checkbox ? text.toUpperCase() !== 'TRUE' : text === '';
+  });
+}
+
+/** ロックの中で読み直す、タブの ID と更新番号（空欄と数でない更新番号は 0）。空の行（メモだけの行を含む）は除く */
 function readIdTable(sheet: Sheet, spec: TabSpec) {
-  const table = readTable(sheet);
+  const all = readTable(sheet);
+  const keep = all.rows.map((r) => !isBlankRow(r, spec));
+  const table = {
+    headers: all.headers,
+    rows: all.rows.filter((_, i) => keep[i]),
+    rowNumbers: all.rowNumbers.filter((_, i) => keep[i]),
+  };
   const idKey = normalizeHeader(spec.idHeader);
   const revKey = normalizeHeader(spec.revisionHeader);
   return {
@@ -169,6 +192,9 @@ export function fillEmptyIdsLocked(spreadsheet: Spreadsheet): MenuSheets {
 // 並び替え
 // ---------------------------------------------------------------------------
 
+const isFormula = (f: string | null | undefined): f is string =>
+  f !== undefined && f !== null && f !== '';
+
 /** 数式の列は R1C1 形式で書き直すので、値の配列には空の文字を置く */
 const asWritable = (value: unknown): unknown =>
   typeof value === 'string' ? inputText(value) : value;
@@ -205,13 +231,23 @@ export function moveRowContents(
     row.map((v, c) => ((moved.formulas[i] as string[])[c] !== '' ? '' : asWritable(v))),
   );
   area.setValues(nextValues);
-  moved.formulas.forEach((row, i) =>
-    row.forEach((f, c) => {
-      if (f !== '' && f !== null) sheet.getRange(first + i, c + 1).setFormulaR1C1(f);
-    }),
-  );
+  // 式は、式のあるセルが列方向に続く範囲ごとに、まとめて書く。式のない範囲には書かない
+  for (let c = 0; c < width; c++) {
+    let i = 0;
+    while (i < moved.formulas.length) {
+      if (!isFormula(moved.formulas[i]?.[c])) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j + 1 < moved.formulas.length && isFormula(moved.formulas[j + 1]?.[c])) j++;
+      const run = moved.formulas.slice(i, j + 1).map((row) => [row[c] as string]);
+      sheet.getRange(first + i, c + 1, run.length, 1).setFormulasR1C1(run);
+      i = j + 1;
+    }
+  }
   area.setBackgrounds(moved.backgrounds);
-  area.setNotes(moved.notes);
+  area.setNotes(moved.notes.map((row) => row.map((n) => (n === '' ? null : n))));
 }
 
 /** 並び替え。今のタブの ID の重なり、並びと更新番号の照合をしてから、行を移す。ロックの中で呼ぶ */
