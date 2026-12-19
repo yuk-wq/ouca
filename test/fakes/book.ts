@@ -14,7 +14,10 @@
 //   - sheet.protect()、range.protect() は警告つきでない保護を返し、setWarningOnly(true) で警告つきになる
 //   - 条件付き書式は、setConditionalFormatRules で、そのタブの規則を丸ごと置き換える
 //   - Charts の BAR は横棒、COLUMN は縦棒
+//   - getNotes は範囲と同じ大きさの2次元配列を返し、メモのないセルは空の文字（資料 range-getnotes）。setNotes は範囲と同じ大きさの2次元配列を受け取る（資料 range-setnotes）
+//   - deleteRows(行, 数) は、その行から数だけの行を消して、下の行を上に詰める。セルの値とメモは一緒に動く（資料 sheet-deleterows）
 // 違い得る点（偽物にはない）
+//   - setNotes に空の文字を渡したときにメモが消えること（偽物は消す。本物の動きは未確認）、メモの文字数の上限、setNotes の大きさの不一致の例外の文（偽物は setValues と同じ文）
 //   - 先頭が ' の文字を ' を除いた文字として残す動き、先頭が + の文字を数式にする動き（どちらも未確認。T4-1 の U-2 で確かめる）
 //   - getValues は数式のセルに '#FORMULA' を返す（本物は計算した値を返す）
 //   - 数式の計算、数や日付への自動の変換（'5' を数にしない）、書式 @ の効き方
@@ -150,6 +153,7 @@ class SheetData {
   formulas = new CellMap<string>();
   formats = new CellMap<string>();
   backgrounds = new CellMap<string>();
+  notes = new CellMap<string>();
   validations = new CellMap<RuleData>();
   hiddenColumns = new Set<number>();
   protections: ProtectionData[] = [];
@@ -275,22 +279,50 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       area: { ...area, sheet: sd.name },
       getValues(): unknown[][] {
         hooks.touch('range.getValues');
+        hooks.event(`read:${sd.name}`);
         hooks.read({ row, col, numRows: nr, numCols: nc });
         return grid(valueAt);
       },
       getValue(): unknown {
         hooks.touch('range.getValue');
+        hooks.event(`read:${sd.name}`);
         hooks.read({ row, col, numRows: nr, numCols: nc });
         return valueAt(row, col);
       },
       getDisplayValues(): string[][] {
         hooks.touch('range.getDisplayValues');
+        hooks.event(`read:${sd.name}`);
         hooks.read({ row, col, numRows: nr, numCols: nc });
         return grid((r, c) => displayOf(valueAt(r, c)));
       },
       getDisplayValue(): string {
         hooks.touch('range.getDisplayValue');
+        hooks.event(`read:${sd.name}`);
         return displayOf(valueAt(row, col));
+      },
+      getNotes(): string[][] {
+        hooks.touch('range.getNotes');
+        hooks.event(`read:${sd.name}`);
+        return grid((r, c) => sd.notes.get(r, c) ?? '');
+      },
+      setNotes(notes: string[][]) {
+        record('range.setNotes');
+        if (
+          !Array.isArray(notes) ||
+          notes.length !== nr ||
+          notes.some((r) => !Array.isArray(r) || r.length !== nc)
+        ) {
+          throw gasException(
+            'The number of rows in the data does not match the number in the range.',
+          );
+        }
+        notes.forEach((r, i) =>
+          r.forEach((n, j) => {
+            if (n === '' || n === null || n === undefined) sd.notes.delete(row + i, col + j);
+            else sd.notes.set(row + i, col + j, String(n));
+          }),
+        );
+        return api;
       },
       getFormulas: () => {
         hooks.touch('range.getFormulas');
@@ -562,12 +594,42 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       },
       deleteRow(row: number) {
         hooks.write('sheet.deleteRow');
-        for (const m of [sd.values, sd.formulas, sd.formats, sd.backgrounds, sd.validations])
+        for (const m of [
+          sd.values,
+          sd.formulas,
+          sd.formats,
+          sd.backgrounds,
+          sd.notes,
+          sd.validations,
+        ])
           m.shiftRows(row, 1);
+      },
+      deleteRows(row: number, howMany: number) {
+        hooks.write('sheet.deleteRows');
+        hooks.event(`sheet:${sd.name}:deleteRows:${row}:${howMany}`);
+        if (!Number.isInteger(row) || !Number.isInteger(howMany) || row < 1 || howMany < 1) {
+          throw gasException('The coordinates or dimensions of the range are invalid.');
+        }
+        for (const m of [
+          sd.values,
+          sd.formulas,
+          sd.formats,
+          sd.backgrounds,
+          sd.notes,
+          sd.validations,
+        ])
+          m.shiftRows(row, howMany);
       },
       deleteColumn(col: number) {
         hooks.write('sheet.deleteColumn');
-        for (const m of [sd.values, sd.formulas, sd.formats, sd.backgrounds, sd.validations])
+        for (const m of [
+          sd.values,
+          sd.formulas,
+          sd.formats,
+          sd.backgrounds,
+          sd.notes,
+          sd.validations,
+        ])
           m.shiftCols(col, 1);
       },
       protect() {
@@ -729,6 +791,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       formula: (r: number, c: number) => sd.formulas.get(r, c) ?? '',
       numberFormat: (r: number, c: number) => sd.formats.get(r, c) ?? '',
       background: (r: number, c: number) => sd.backgrounds.get(r, c) ?? '',
+      note: (r: number, c: number) => sd.notes.get(r, c) ?? '',
       /** 行 r の表示の文字を、1列目から n 列 */
       displayRow: (r: number, n: number) => Array.from({ length: n }, (_, i) => display(r, i + 1)),
       /** 列 c の表示の文字を、1行目から n 行 */
@@ -774,6 +837,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
             formulas: s.formulas.runs(),
             formats: s.formats.runs(),
             backgrounds: s.backgrounds.runs(),
+            notes: s.notes.runs(),
             validations: s.validations.runs(),
             hiddenColumns: [...s.hiddenColumns].sort((a, b) => a - b),
             protections: s.protections,

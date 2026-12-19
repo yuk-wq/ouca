@@ -2,6 +2,8 @@
 // 欄は src/server/module.ts の export。T4-0 は doGet、adminOps、uploadOps だけを持つ。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installGas } from '../../test/fakes/gas';
+import { bookWith, eightBeans } from '../../test/helpers/publish-book';
+import { ctxOf, seedRandom } from '../../test/helpers/sheet-book';
 import type { ModuleContext } from '../loader/contract';
 import { formatVersionLabel } from '../shared/version';
 import * as mod from './module';
@@ -44,10 +46,34 @@ describe('F13 モジュールの欄', () => {
     expect(mod.uploadOps).toEqual([]);
   });
 
-  it('F13 api、admin、upload、menu、timer の欄を持たない（doGet、adminOps、uploadOps と、T4-1 の setup だけ）', () => {
-    expect(Object.keys(mod).sort()).toEqual(['adminOps', 'doGet', 'setup', 'uploadOps']);
-    for (const name of ['api', 'admin', 'upload', 'menu', 'timer']) {
+  it('F13 api、admin、upload、timer の欄を持たない（doGet、adminOps、uploadOps と、T4-1 の setup、T4-2 の menu だけ）', () => {
+    expect(Object.keys(mod).sort()).toEqual(['adminOps', 'doGet', 'menu', 'setup', 'uploadOps']);
+    for (const name of ['api', 'admin', 'upload', 'timer']) {
       expect(name in mod, name).toBe(false);
     }
+  });
+});
+
+describe('T4-2 モジュールの menu', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('menu(ctx, "publish") は、今の時刻（日本時間）と乱数からメニューのバージョンと公開日時を作って公開する', () => {
+    const gas = bookWith(eightBeans());
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-19T00:30:15Z'));
+    seedRandom();
+    mod.menu(ctxOf(), 'publish');
+    expect(gas.toasts).toEqual(['8種類を公開しました']);
+    expect(gas.tab('_公開データ')!.display(1, 2)).toMatch(/^20261219-093015-[0-9a-z]{4}$/);
+    expect(gas.tab('_公開データ')!.display(1, 3)).toBe('2026-12-19T09:30:15+09:00');
+  });
+
+  it('menu(ctx, "export") は、T4-6 が作るまで、知らない action と同じく例外にする', () => {
+    installGas();
+    expect(() => mod.menu(ctxWith({}), 'export')).toThrow();
+    expect(() => mod.menu(ctxWith({}), 'unknown' as 'publish')).toThrow();
   });
 });

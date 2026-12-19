@@ -40,9 +40,10 @@
 //   cacheGets           get、getAll で読んだ鍵
 //   menus               createMenu で作ったメニュー { caption, items, added }
 //   alerts              ui.alert の文
+//   toasts              spreadsheet.toast の文
 //   lockCalls           tryLock(ms)、releaseLock
 //   sheetWrites         シートへの書き込みの呼び出し（読みは含まない）
-//   events              時系列の記録（fetch、prop:set:<鍵>、sheet:<タブ>:<呼び出し>:<範囲>、insertSheet:<タブ>、deleteSheet:<タブ>、module:<関数>）
+//   events              時系列の記録（fetch、prop:set:<鍵>、sheet:<タブ>:<呼び出し>:<範囲>、sheet:<タブ>:deleteRows:<行>:<数>、read:<タブ>（値かメモを読んだ呼び出し）、insertSheet:<タブ>、deleteSheet:<タブ>、lock:tryLock、lock:releaseLock、flush、cache:put:<鍵>、cache:remove:<鍵>、toast、alert、module:<関数>）
 //   writtenValues       setValue、setValues に渡した値
 //   fetchCalls、prompts、dialogs、newTriggerCalls、uuids、getUrlCalls
 //   tab(name)、tabNames()、snapshot(exclude)  タブの中身を読む偽物だけの取り出し口（記録に残らない）
@@ -173,6 +174,7 @@ export function installGas(options: GasOptions = {}) {
   const cacheGets: string[] = [];
   const menus: FakeMenu[] = [];
   const alerts: string[] = [];
+  const toasts: string[] = [];
   const lockCalls: string[] = [];
   const sheetWrites: string[] = [];
   const events: string[] = [];
@@ -225,6 +227,11 @@ export function installGas(options: GasOptions = {}) {
     book.spreadsheetApi({
       /** どの呼び出しで得たか（ctx.spreadsheet の出どころをテストが見分けるための印。本物にはない） */
       via,
+      /** トーストの記録だけ。画面には出さない */
+      toast(msg: string) {
+        toasts.push(msg);
+        events.push('toast');
+      },
       getOwner() {
         if (config.getOwnerThrows) throw gasException('Service error: Spreadsheets');
         return config.owner === null ? null : { getEmail: () => config.owner as string };
@@ -264,6 +271,10 @@ export function installGas(options: GasOptions = {}) {
       if (config.getActiveThrows) throw gasException('Service error: Spreadsheets');
       return config.hasActive ? makeSpreadsheet('getActive') : null;
     },
+    /** 呼び出しの記録だけ（events の flush）。本物のように保留中の変更をまとめては持たない */
+    flush() {
+      events.push('flush');
+    },
     ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' },
     newDataValidation: () => book.newValidationRule(),
     newConditionalFormatRule: () => book.newConditionalFormatRule(),
@@ -300,6 +311,7 @@ export function installGas(options: GasOptions = {}) {
         },
         alert(text: string) {
           alerts.push(text);
+          events.push('alert');
           return 'OK';
         },
       };
@@ -354,6 +366,7 @@ export function installGas(options: GasOptions = {}) {
       if (config.cachePutThrows) throw gasException('Service error: Cache');
       checkCacheEntry(key, value);
       cachePuts.push({ key, value, seconds });
+      events.push(`cache:put:${key}`);
       cache.set(key, value);
     },
     putAll(values: Record<string, string>, seconds?: number) {
@@ -361,10 +374,12 @@ export function installGas(options: GasOptions = {}) {
       for (const [k, v] of Object.entries(values)) checkCacheEntry(k, v);
       for (const [k, v] of Object.entries(values)) {
         cachePuts.push({ key: k, value: v, seconds });
+        events.push(`cache:put:${k}`);
         cache.set(k, v);
       }
     },
     remove(key: string) {
+      events.push(`cache:remove:${key}`);
       cache.delete(key);
     },
   };
@@ -409,11 +424,13 @@ export function installGas(options: GasOptions = {}) {
   const lock = {
     tryLock(ms: number) {
       lockCalls.push(`tryLock:${ms}`);
+      events.push('lock:tryLock');
       held = config.lockAcquired;
       return config.lockAcquired;
     },
     releaseLock() {
       lockCalls.push('releaseLock');
+      events.push('lock:releaseLock');
       held = false;
     },
     hasLock: () => held,
@@ -501,6 +518,8 @@ export function installGas(options: GasOptions = {}) {
     cacheGets,
     menus,
     alerts,
+    /** ownerのシートに出たトースト（spreadsheet.toast の文） */
+    toasts,
     lockCalls,
     hook,
     /** シートへの書き込みの呼び出し（読みは sheetTouches だけに残る） */
@@ -550,6 +569,7 @@ export function installGas(options: GasOptions = {}) {
       cacheGets.length = 0;
       menus.length = 0;
       alerts.length = 0;
+      toasts.length = 0;
       lockCalls.length = 0;
       sheetWrites.length = 0;
       events.length = 0;
