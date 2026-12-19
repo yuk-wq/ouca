@@ -1,5 +1,7 @@
 // 文書が引く根拠と参照が実在するかを確認する（npm run check:docs の一部）。
 // ここの関数は純粋関数。ファイルを読む部分は check-docs.mjs にある。
+import { parseClosedIssues } from './check-trace.mjs';
+
 const FENCE = /^\s*(```|~~~)/;
 
 // コードブロックの中の行を null にした行の配列を返す（インラインのコードは残す）
@@ -704,5 +706,132 @@ export function checkDecisionDates(text) {
       });
     }
   });
+  return out;
+}
+
+// ---------- 偽物の表の根拠の列 ----------
+
+const FAKE_BASIS_COLUMN = '本物と同じにする点（根拠）';
+
+// 偽物の表（見出しのセルに根拠の列がある表）で、根拠の列のセルに「未確認」があれば違反にする
+export function checkFakeBasis(text) {
+  const out = [];
+  const lines = linesOutsideFences(text);
+  const isRow = (l) => l !== null && l.trim().startsWith('|');
+  let col = null; // 今の表の根拠の列の位置（対象の表でなければ null）
+  let inTable = false;
+  lines.forEach((line, i) => {
+    if (!isRow(line)) {
+      col = null;
+      inTable = false;
+      return;
+    }
+    const cells = splitCells(line);
+    if (!inTable) {
+      inTable = true;
+      const idx = cells.indexOf(FAKE_BASIS_COLUMN);
+      const next = lines[i + 1];
+      const hasSeparator = isRow(next) && splitCells(next).every((c) => SEPARATOR_CELL.test(c));
+      col = idx >= 0 && hasSeparator ? idx : null;
+      return;
+    }
+    if (col === null || cells.every((c) => SEPARATOR_CELL.test(c))) return;
+    if ((cells[col] ?? '').includes('未確認')) {
+      out.push({
+        line: i + 1,
+        rule: 'fake-basis-unconfirmed',
+        message: `「${FAKE_BASIS_COLUMN}」の列に「未確認」がある。根拠のない点は「違い得る点」の列に移す`,
+      });
+    }
+  });
+  return out;
+}
+
+// ---------- U-2 へ送った確認 ----------
+
+// 見出し（行頭の「## 名前」）の節の中の行を返す。コードブロックの中は除く
+function sectionLines(text, name) {
+  const out = [];
+  let inside = false;
+  for (const line of linesOutsideFences(text)) {
+    if (line === null) continue;
+    if (/^## /.test(line)) inside = line.replace(/^## /, '').trim() === name;
+    else if (inside) out.push(line);
+  }
+  return out;
+}
+
+// PR の本文の「確認していないこと」の範囲。始まりは、箇条書き（番号付きとチェックボックスを含む）、
+// 見出し、太字のどれか。終わりは、始まりより上位か同じ階層の見出し、または「## 」の見出し。
+function unconfirmedRange(prBody) {
+  const lines = linesOutsideFences(prBody).map((l) => l ?? '');
+  const KEY = '確認していないこと';
+  const startRe = new RegExp(
+    `^(?:\\s*(?:[-*]|\\d+\\.)\\s+(?:\\[[ xX]\\]\\s*)?|\\s*\\*\\*|(#{1,6})\\s+)${KEY}`,
+  );
+  let start = -1;
+  let level = 2;
+  for (let i = 0; i < lines.length && start < 0; i++) {
+    const m = startRe.exec(lines[i]);
+    if (m) {
+      start = i;
+      if (m[1]) level = Math.max(m[1].length, 2);
+    }
+  }
+  if (start < 0) return [];
+  const out = [{ no: start + 1, text: lines[start] }];
+  for (let i = start + 1; i < lines.length; i++) {
+    const h = /^(#{1,6})\s/.exec(lines[i]);
+    if (h && h[1].length <= level) break;
+    out.push({ no: i + 1, text: lines[i] });
+  }
+  return out;
+}
+
+// PR の本文が U-2 などの実機確認へ送った確認を、実機確認の Issue の受け入れ基準が持つかを確かめる。
+// fetchBody は Issue の番号から本文を返す非同期の関数（失敗はそのまま投げる）
+export async function checkU2Handoff(prBody, fetchBody) {
+  const out = [];
+  const range = unconfirmedRange(prBody);
+  const numbered = new Set(); // 実機確認の Issue の番号
+  const withNumber = new Set(); // 番号が付いた U-<数>
+  const bare = new Map(); // 番号が付かない U-<数> と、最初に出る行
+  // U の後のハイフンは、半角のほか ‐ ‑ − － も認める。番号は （#M）、(#M)、「、#M」のどれか
+  const ref = /U[-‐‑−－](\d+)(\s*[（(]\s*#(\d+)\s*[）)]|\s*、\s*#(\d+))?/g;
+  for (const { no, text } of range) {
+    for (const m of text.matchAll(ref)) {
+      const issue = m[3] ?? m[4];
+      if (issue) {
+        withNumber.add(m[1]);
+        numbered.add(+issue);
+      } else if (!bare.has(m[1])) bare.set(m[1], no);
+    }
+  }
+  for (const [id, no] of bare) {
+    if (withNumber.has(id)) continue;
+    out.push({
+      line: no,
+      rule: 'u2-issue-number',
+      message: `U-${id} の Issue の番号を、U-${id}（#番号）の形で書く`,
+    });
+  }
+  const outsideCode = linesOutsideFences(prBody)
+    .map((l) => (l ?? '').replace(/`[^`]*`/g, ''))
+    .join('\n');
+  const closes = parseClosedIssues(outsideCode);
+  for (const m of numbered) {
+    if (closes.includes(m)) continue;
+    const body = await fetchBody(m);
+    const items = sectionLines(body, '受け入れ基準');
+    for (const n of closes) {
+      if (!items.some((l) => new RegExp(`#${n}(?!\\d)`).test(l))) {
+        out.push({
+          line: range[0]?.no ?? 1,
+          rule: 'u2-handoff-missing',
+          message: `#${m} の受け入れ基準に、この PR が閉じる #${n} の番号を付けた確認の項目がない。#${m} の受け入れ基準に項目を足してから、CI の実行をやり直す`,
+        });
+      }
+    }
+  }
   return out;
 }
