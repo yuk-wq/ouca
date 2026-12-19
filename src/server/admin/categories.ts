@@ -74,14 +74,11 @@ function renamedProducts(
 
 const productHeader = (field: string): string =>
   TABS.find((t) => t.name === MENU_TABS.products)!.columns.find((c) => c.field === field)!.header;
-const categoryNameHeader = (): string =>
-  TABS.find((t) => t.name === MENU_TABS.categories)!.columns.find((c) => c.field === 'name')!
-    .header;
 
 /**
  * 保存を止める誤りに絞る（validation.md §3）。保存する行の ID が places にある誤りと、
  * カテゴリを保存するときは、取扱終了にしていない豆が使っているカテゴリが取扱終了の誤り（豆タブのカテゴリの列の誤りで、
- * その豆のカテゴリが保存するカテゴリの新しい名前で、そのカテゴリが取扱終了）。
+ * その豆のカテゴリが保存するカテゴリの新しい名前。保存するカテゴリは存在するので、その豆の誤りは取扱終了だけ）。
  */
 function errorsToStop(
   errors: readonly ValidationError[],
@@ -89,11 +86,6 @@ function errorsToStop(
   id: string,
   category: { after: MenuSheets; name: string } | null,
 ): ValidationError[] {
-  const discontinued =
-    category !== null &&
-    category.after.categories.rows.some(
-      (c) => normalizeHeader(c.name) === category.name && c.discontinued,
-    );
   const beanUses = (row: number): boolean => {
     const products = category!.after.products;
     const i = products.rowNumbers.indexOf(row);
@@ -103,21 +95,9 @@ function errorsToStop(
     (e) =>
       (e.tab === tab && e.places.some((p) => p.rowId === id)) ||
       (category !== null &&
-        discontinued &&
         e.tab === MENU_TABS.products &&
         e.column === productHeader('category') &&
         e.places.some((p) => beanUses(p.row))),
-  );
-}
-
-/** 名前を変える保存で、元の名前がほかのカテゴリにもあるときの誤り（名前の重複。validateMenu の誤りから取る） */
-function oldNameDuplicates(before: readonly ValidationError[], id: string): ValidationError[] {
-  return before.filter(
-    (e) =>
-      e.tab === MENU_TABS.categories &&
-      e.column === categoryNameHeader() &&
-      e.places.length > 1 &&
-      e.places.some((p) => p.rowId === id),
   );
 }
 
@@ -273,21 +253,23 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Data<'
   const isCategory = kind.key === 'categories';
   const oldName = existing === null ? '' : normalizeHeader(existing.name);
   const newName = normalizeHeader(String(fields.name));
-  const renamed = isCategory && existing !== null && oldName !== '' && oldName !== newName;
+  // 元の名前をほかのカテゴリも使っているときは、豆はそちらを指し続けるので、豆は書き換えない
+  const sharedName = current.rows.some(
+    (r, i) => i !== index && normalizeHeader(r.name) === oldName,
+  );
+  const renamed =
+    isCategory && existing !== null && oldName !== '' && oldName !== newName && !sharedName;
   const after: MenuSheets = {
     ...sheets,
     [kind.key]: { rows, rowNumbers },
     products: renamed ? renamedProducts(sheets.products, oldName, newName) : sheets.products,
   };
-  const errors = [
-    ...(renamed ? oldNameDuplicates(validateMenu(sheets), id) : []),
-    ...errorsToStop(
-      validateMenu(after),
-      kind.tab,
-      id,
-      isCategory ? { after, name: newName } : null,
-    ),
-  ];
+  const errors = errorsToStop(
+    validateMenu(after),
+    kind.tab,
+    id,
+    isCategory ? { after, name: newName } : null,
+  );
   if (errors.length > 0) return invalid(errors);
 
   const targetId = id;

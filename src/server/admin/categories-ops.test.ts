@@ -17,6 +17,9 @@ import type { RowTarget, SaveRowData } from '../../shared/admin-api';
 import type { MenuSheets } from '../../shared/menu/types';
 import type { CategoryRow, DeliveryRow } from '../../shared/types';
 import { ID_FORMAT } from '../sheets/schema';
+import { readMenuSheets } from '../../shared/menu/read';
+import { validateMenu } from '../../shared/menu/validate';
+import { collectRawMenuSheets } from '../publish/collect';
 import * as mod from '../module';
 
 afterEach(() => {
@@ -638,28 +641,23 @@ describe('カテゴリの名前の変更の例外（レビューの指摘）', (
     expect(shown(gas, BEAN_TAB, 3, '更新番号')).toBe('0');
   });
 
-  it('元の名前と同じ名前のカテゴリがほかにもあるとき、名前を変える保存は、カテゴリにも豆にも書かず、名前の重複の誤りで拒否する', () => {
+  it('元の名前と同じ名前のカテゴリがほかにもあるとき、名前を変える保存はカテゴリの行の名前だけを変え、豆タブは書き換えない', () => {
     const gas = setup((s) => {
       usesStandard([2, 4])(s);
       patch(s.categories, 3, { name: 'STANDARD' });
     });
     const res = saveCategory(CATEGORY.standard, { name: '定番' });
-    expect(res).toMatchObject({
-      ok: false,
-      code: 'INVALID',
-      errors: [
-        {
-          tab: 'カテゴリ',
-          places: [
-            { row: 2, rowId: CATEGORY.standard },
-            { row: 3, rowId: CATEGORY.special },
-          ],
-          message: 'カテゴリ 2行目と3行目の名前『STANDARD』が重なっています',
-        },
-      ],
+    expect(res).toEqual({
+      ok: true,
+      data: { id: CATEGORY.standard, revision: 1, rewrittenTabs: [] },
     });
-    expect(gas.sheetWrites).toEqual([]);
-    expect(gas.lockCalls).toEqual([]);
+    expect(shown(gas, CATEGORY_TAB, 2, '名前')).toBe('定番');
+    expect(writtenTabs(gas)).toEqual([CATEGORY_TAB]);
+    // 保存の後、名前の重なりの誤りは消え、豆は元の名前（もう一方のカテゴリ）を指し続ける
+    const sheets = readMenuSheets(collectRawMenuSheets(SpreadsheetApp.getActive()!));
+    expect(validateMenu(sheets).filter((e) => e.tab === 'カテゴリ')).toEqual([]);
+    expect(shown(gas, BEAN_TAB, 2, 'カテゴリ')).toBe('STANDARD');
+    expect(shown(gas, BEAN_TAB, 2, '更新番号')).toBe('0');
   });
 
   it('豆タブに更新番号の列がないとき、名前の変更は、カテゴリの行も書かずに例外にする', () => {
@@ -741,6 +739,33 @@ describe('シナリオ: 取扱終了にしていない豆が使っているカ�
     });
     expect(saveCategory(CATEGORY.special, { price100g: 610 }).ok).toBe(true);
     expect(shown(gas, CATEGORY_TAB, 3, '100g価格')).toBe('610');
+  });
+});
+
+describe('取扱終了の誤りで保存を止める条件（errorsToStop の判定）', () => {
+  it('取扱終了にしていないカテゴリを使う豆に、カテゴリの列の誤り（カテゴリにない名前）があっても、別のカテゴリの保存は止めない', () => {
+    const gas = setup((s) => {
+      usesStandard([])(s);
+      patch(s.products, 3, { category: '存在しない' });
+    });
+    expect(saveCategory(CATEGORY.special, { price100g: 610 }).ok).toBe(true);
+    expect(shown(gas, CATEGORY_TAB, 3, '100g価格')).toBe('610');
+  });
+
+  it('取扱終了にするカテゴリを使う取扱終了の豆に、カテゴリの列でない誤り（取扱終了なのに表示になっている）があっても、止めない', () => {
+    const gas = setup((s) => {
+      usesStandard([5])(s);
+      patch(s.products, 5, { discontinued: true, visible: true });
+    });
+    expect(saveCategory(CATEGORY.standard, { discontinued: true }).ok).toBe(true);
+    expect(raw(gas, CATEGORY_TAB, 2, '取扱終了')).toBe(true);
+  });
+
+  it('取扱終了にするカテゴリを使う、取扱終了にしていない豆の誤りは止める（比較用）', () => {
+    setup(usesStandard([5]));
+    expect(saveCategory(CATEGORY.standard, { discontinued: true })).toMatchObject({
+      code: 'INVALID',
+    });
   });
 });
 
