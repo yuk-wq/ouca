@@ -1,0 +1,134 @@
+// 管理画面の保存の土台のうち、行の配列を受け取る純粋関数（docs/to-be/spec/admin-api.md §2、validation.md §3）。
+import type { RowTarget } from '../../shared/admin-api';
+import type { ItemValue, ValidatedTab, ValidationError } from '../../shared/types';
+
+export type RowLookup =
+  { type: 'found'; index: number; row: number } | { type: 'invalid'; errors: ValidationError[] };
+
+/** 行の番号を「2行目と6行目」「2行目、4行目と7行目」の形にする（validation.md §1.2） */
+function rowsText(rows: readonly number[]): string {
+  const labels = rows.map((r) => `${r}行目`);
+  const last = labels[labels.length - 1] as string;
+  return labels.length === 1 ? last : `${labels.slice(0, -1).join('、')}と${last}`;
+}
+
+/** 保存先の行を ID で探す。0行と2行以上は、保存せずに知らせる誤りにする（validation.md §3）。空の ID は探さない。 */
+export function locateRow(
+  tab: ValidatedTab,
+  ids: readonly string[],
+  rowNumbers: readonly number[],
+  id: string,
+): RowLookup {
+  const found = id === '' ? [] : ids.flatMap((v, i) => (v === id ? [i] : []));
+  const only = found[0];
+  if (found.length === 1 && only !== undefined) {
+    return { type: 'found', index: only, row: rowNumbers[only] as number };
+  }
+  if (found.length === 0) {
+    return {
+      type: 'invalid',
+      errors: [
+        {
+          tab,
+          places: [],
+          column: null,
+          message: `保存できませんでした。保存先の行が${tab}タブに見つかりません。画面を再読み込みして、もう一度操作してください。`,
+        },
+      ],
+    };
+  }
+  const rows = found.map((i) => rowNumbers[i] as number);
+  return {
+    type: 'invalid',
+    errors: [
+      {
+        tab,
+        places: rows.map((row) => ({ row, rowId: id })),
+        column: 'ID',
+        message: `保存できませんでした。${tab} ${rowsText(rows)}の ID が重なっています。複写して増えた方の行の ID を消してから、もう一度操作してください。`,
+      },
+    ],
+  };
+}
+
+/** 同じ ID の行が2行以上あるときの誤り（locateRow と同じ文言）。重なった ID ごとに1件 */
+export function duplicateIdErrors(
+  tab: ValidatedTab,
+  ids: readonly string[],
+  rowNumbers: readonly number[],
+): ValidationError[] {
+  const seen = new Set<string>();
+  const errors: ValidationError[] = [];
+  for (const id of ids) {
+    if (id === '' || seen.has(id)) continue;
+    seen.add(id);
+    const found = locateRow(tab, ids, rowNumbers, id);
+    if (found.type === 'invalid') errors.push(...found.errors);
+  }
+  return errors;
+}
+
+export type ReorderCheck =
+  | { type: 'ok'; order: string[] }
+  | { type: 'conflict'; currentRevisions: Record<string, number> }
+  | { type: 'bad' };
+
+/** 並び替えの照合。after が before の ID と同じ集合でなければ bad、今の並びと更新番号が before と違えば conflict。 */
+export function checkReorder(
+  current: readonly RowTarget[],
+  before: readonly RowTarget[],
+  after: readonly string[],
+): ReorderCheck {
+  const beforeIds = new Set(before.map((t) => t.id));
+  const afterIds = new Set(after);
+  const sameSet =
+    beforeIds.size === before.length &&
+    afterIds.size === after.length &&
+    beforeIds.size === afterIds.size &&
+    [...afterIds].every((id) => beforeIds.has(id));
+  if (!sameSet) return { type: 'bad' };
+  const same =
+    current.length === before.length &&
+    current.every((c, i) => c.id === before[i]?.id && c.revision === before[i]?.revision);
+  if (!same) {
+    const currentRevisions: Record<string, number> = {};
+    for (const c of current) {
+      Object.defineProperty(currentRevisions, c.id, {
+        value: c.revision,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return { type: 'conflict', currentRevisions };
+  }
+  return { type: 'ok', order: [...after] };
+}
+
+const setOwn = (target: Record<string, unknown>, key: string, value: unknown): void => {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+};
+const hasOwn = (target: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(target, key);
+
+/** 項目の値の合成。送られたキーだけを書き換え、null のキーは消し、項目タブにない ID は無視する。 */
+export function mergeItemValues(
+  current: Readonly<Record<string, unknown>>,
+  sent: Readonly<Record<string, ItemValue>>,
+  itemIds: readonly string[],
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = {};
+  for (const key of Object.keys(current)) setOwn(merged, key, current[key]);
+  for (const id of new Set(itemIds)) {
+    if (!hasOwn(sent, id)) continue;
+    const value = sent[id];
+    if (value === null || value === undefined) delete merged[id];
+    else setOwn(merged, id, value);
+  }
+  return merged;
+}

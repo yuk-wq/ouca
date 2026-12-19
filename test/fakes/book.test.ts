@@ -420,3 +420,33 @@ describe('偽物 LockService の lockQueue', () => {
     expect([lock.tryLock(0), lock.tryLock(0), lock.tryLock(0)]).toEqual([true, false, true]);
   });
 });
+
+describe('偽物の R1C1 の数式、背景色、数の書式の表示（T4-8。#60）', () => {
+  it('setFormulaR1C1 は、そのセルから見た相対参照を A1 形式で持ち、getFormulasR1C1 で同じ R1C1 に戻る', () => {
+    const sheet = setup().ss.getSheetByName('シート1')!;
+    sheet.getRange(3, 2).setFormulaR1C1('=RC[1]+R[-1]C+R1C1');
+    expect(sheet.getRange(3, 2).getFormula()).toBe('=C3+B2+$A$1');
+    expect(sheet.getRange(3, 2).getFormulasR1C1()).toEqual([['=RC[1]+R[-1]C+R1C1']]);
+    expect(sheet.getRange(1, 1).getFormulasR1C1()).toEqual([['']]);
+  });
+
+  it('setFormulasR1C1 は、範囲のセルごとに、そのセルから見た相対参照で書く。空の文字のセルには書かない', () => {
+    const sheet = setup().ss.getSheetByName('シート1')!;
+    sheet.getRange(1, 1, 3, 1).setFormulasR1C1([['=RC[1]'], [''], ['=R[-1]C']]);
+    expect(sheet.getRange(1, 1, 3, 1).getFormulas()).toEqual([['=B1'], [''], ['=A2']]);
+  });
+
+  it('setBackgrounds と getBackgrounds は、範囲と同じ大きさで往復し、背景色のないセルは #ffffff', () => {
+    const sheet = setup().ss.getSheetByName('シート1')!;
+    sheet.getRange(1, 1, 1, 2).setBackgrounds([['#010000', null]]);
+    expect(sheet.getRange(1, 1, 1, 2).getBackgrounds()).toEqual([['#010000', '#ffffff']]);
+    expect(() => sheet.getRange(1, 1, 1, 2).setBackgrounds([['#010000']])).toThrow();
+  });
+
+  it('getDisplayValues は、書式 #,##0 の数だけ3桁区切りにする', () => {
+    const sheet = setup().ss.getSheetByName('シート1')!;
+    sheet.getRange(1, 1).setValue(1200).setNumberFormat('#,##0');
+    sheet.getRange(1, 2).setValue(1200);
+    expect(sheet.getRange(1, 1, 1, 2).getDisplayValues()).toEqual([['1,200', '1200']]);
+  });
+});

@@ -22,6 +22,8 @@
 //   - TextFinder の、既定の大文字小文字の扱い、複数が合ったときの findNext() の順（偽物は上から下、左から右）、非表示の列を探せるか（偽物は探せる）、数式のセルを探すか（偽物は探さない）、書式で表示が変わるセルの表示の文字（偽物は書いた値の文字）。どれも未確認（資料の一覧にない）。実機確認 U-2 で確認する
 //   - メモのないセルの getNotes が空の文字であること、setNotes に空の文字を渡したときの動き（どちらも未確認。偽物は空の文字を返し、空の文字は null と同じにメモを消す）
 //   - deleteRows で下の行が詰まること、行数が減ること、メモが一緒に動くこと（どれも未確認。偽物は詰め、減らし、動かす。行数が減らなくても足りる作りかを確かめるため）、メモの文字数の上限、setNotes の大きさの不一致の例外の文（偽物は setValues と同じ文）
+//   - getFormulasR1C1、setFormulaR1C1、getBackgrounds、setBackgrounds（T4-8。#60）。資料の一覧にないので、同じに振る舞うと言える点はない。偽物は、A1 形式の数式の単純な参照（`C2`、`$A$1`、範囲の両端）だけを R1C1 形式（`RC[-1]`、`R[1]C`、`R1C1`）と相互に変換し、関数名、文字列の中、別のシートの参照は区別しない。getBackgrounds は背景色のないセルに '#ffffff' を返し、setBackgrounds の '#ffffff' と null は背景色を消す（本物が返す色の表記と、setBackgrounds に null を渡したときの動きは未確認。U-4 で確認）
+//   - getDisplayValues の数の書式は、'#,##0'（3桁区切り）だけを表示に効かせる。ほかの書式は表示に効かない（本物は書式で表示が変わる。書式の細部は未確認）
 //   - 先頭が ' の文字を ' を除いた文字として残す動き、先頭が + の文字を数式にする動き（どちらも未確認。T4-1 の U-2 で確かめる）
 //   - getValues は数式のセルに '#FORMULA' を返す（本物は計算した値を返す）
 //   - 数式の計算、数や日付への自動の変換（'5' を数にしない）、書式 @ の効き方
@@ -235,6 +237,36 @@ const displayOf = (v: unknown): string => {
   return String(v);
 };
 
+/** A1 形式の数式の参照を、セル (r, c) から見た R1C1 形式にする（単純な参照だけ。違い得る点は先頭の注釈） */
+const a1ToR1C1 = (formula: string, r: number, c: number): string =>
+  formula.replace(
+    /(?<![A-Za-z0-9])(\$?)([A-Z]{1,3})(\$?)(\d+)\b/g,
+    (_m, ca: string, col: string, ra: string, row: string) => {
+      const cn = colNumber(col);
+      const rn = Number(row);
+      const rp = ra === '$' ? `R${rn}` : rn === r ? 'R' : `R[${rn - r}]`;
+      const cp = ca === '$' ? `C${cn}` : cn === c ? 'C' : `C[${cn - c}]`;
+      return rp + cp;
+    },
+  );
+
+/** R1C1 形式の数式の参照を、セル (r, c) から見た A1 形式にする */
+const r1c1ToA1 = (formula: string, r: number, c: number): string =>
+  formula.replace(
+    /\bR(\[-?\d+\]|\d+)?C(\[-?\d+\]|\d+)?(?![A-Za-z0-9])/g,
+    (_m, rp?: string, cp?: string) => {
+      const part = (p: string | undefined, base: number) =>
+        p === undefined
+          ? { n: base, abs: false }
+          : p.startsWith('[')
+            ? { n: base + Number(p.slice(1, -1)), abs: false }
+            : { n: Number(p), abs: true };
+      const row = part(rp, r);
+      const col = part(cp, c);
+      return `${col.abs ? '$' : ''}${letters(col.n)}${row.abs ? '$' : ''}${row.n}`;
+    },
+  );
+
 export type Book = ReturnType<typeof createBook>;
 
 export function createBook(hooks: Hooks, spreadsheetId: string) {
@@ -350,7 +382,13 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
         hooks.touch('range.getDisplayValues');
         hooks.event(`read:${sd.name}`);
         hooks.read({ row, col, numRows: nr, numCols: nc });
-        return grid((r, c) => displayOf(valueAt(r, c)));
+        return grid((r, c) => {
+          const v = valueAt(r, c);
+          // 数の書式は #,##0 だけ表示に効く（違い得る点は先頭の注釈）
+          return typeof v === 'number' && sd.formats.get(r, c) === '#,##0'
+            ? v.toLocaleString('en-US')
+            : displayOf(v);
+        });
       },
       getDisplayValue(): string {
         hooks.touch('range.getDisplayValue');
@@ -387,6 +425,57 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       getFormulas: () => {
         hooks.touch('range.getFormulas');
         return grid((r, c) => sd.formulas.get(r, c) ?? '');
+      },
+      getFormulasR1C1: () => {
+        hooks.touch('range.getFormulasR1C1');
+        return grid((r, c) => {
+          const f = sd.formulas.get(r, c);
+          return f === undefined ? '' : a1ToR1C1(f, r, c);
+        });
+      },
+      setFormulaR1C1(formula: string) {
+        record('range.setFormulaR1C1');
+        each((r, c) => {
+          sd.values.delete(r, c);
+          sd.formulas.set(r, c, r1c1ToA1(formula, r, c));
+        });
+        return api;
+      },
+      setFormulasR1C1(formulas: string[][]) {
+        record('range.setFormulasR1C1');
+        if (formulas.length !== nr || formulas.some((r) => r.length !== nc)) {
+          throw gasException(
+            'The number of rows in the data does not match the number in the range.',
+          );
+        }
+        formulas.forEach((r, i) =>
+          r.forEach((f, j) => {
+            if (f === '') return;
+            sd.values.delete(row + i, col + j);
+            sd.formulas.set(row + i, col + j, r1c1ToA1(f, row + i, col + j));
+          }),
+        );
+        return api;
+      },
+      getBackgrounds: () => {
+        hooks.touch('range.getBackgrounds');
+        return grid((r, c) => sd.backgrounds.get(r, c) ?? '#ffffff');
+      },
+      setBackgrounds(colors: (string | null)[][]) {
+        record('range.setBackgrounds');
+        if (colors.length !== nr || colors.some((r) => r.length !== nc)) {
+          throw gasException(
+            'The number of rows in the data does not match the number in the range.',
+          );
+        }
+        colors.forEach((r, i) =>
+          r.forEach((color, j) =>
+            color === null || color === '#ffffff'
+              ? sd.backgrounds.delete(row + i, col + j)
+              : sd.backgrounds.set(row + i, col + j, color),
+          ),
+        );
+        return api;
       },
       getFormula: () => {
         hooks.touch('range.getFormula');

@@ -198,14 +198,18 @@ describe('F13 URL の引数の名前', () => {
 });
 
 describe('F13 モジュールの欄', () => {
-  it('F13 adminOps と uploadOps は空の配列', () => {
-    expect(mod.adminOps).toEqual([]);
+  // 変更（T4-8）: adminOps に、豆の操作が入った
+  it('F13 adminOps は T4-8 の4つの操作、uploadOps は空の配列', () => {
+    expect([...mod.adminOps].sort()).toEqual(
+      ['listProducts', 'reorderRows', 'saveProduct', 'setProductFlags'].sort(),
+    );
     expect(mod.uploadOps).toEqual([]);
   });
 
-  // 変更（T4-3）: api の欄が増えた
-  it('F13 admin、upload、timer の欄を持たない（doGet、adminOps、uploadOps と、T4-1 の setup、T4-2 の menu、T4-3 の api だけ）', () => {
+  // 変更（T4-8）: admin の欄が増えた
+  it('F13 upload、timer の欄を持たない（doGet、adminOps、uploadOps と、T4-1 の setup、T4-2 の menu、T4-3 の api、T4-8 の admin だけ）', () => {
     expect(Object.keys(mod).sort()).toEqual([
+      'admin',
       'adminOps',
       'api',
       'doGet',
@@ -213,7 +217,7 @@ describe('F13 モジュールの欄', () => {
       'setup',
       'uploadOps',
     ]);
-    for (const name of ['admin', 'upload', 'timer']) {
+    for (const name of ['upload', 'timer']) {
       expect(name in mod, name).toBe(false);
     }
   });
