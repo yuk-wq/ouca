@@ -304,6 +304,43 @@ describe('シナリオ: 2回動かしても結果は同じ', () => {
   });
 });
 
+describe('途中で例外になったとき（空でない形）', () => {
+  const NAME =
+    'シナリオ: 後のリリースで足したタブを作り、既にある列の入力規則と条件付き書式を付け直す';
+  const defs = [...TABS, LATE];
+
+  /** 受け取り方法の列を欠かし、後のリリースのタブもない状態で、お客さんタブの条件付き書式の付け直しが例外になる */
+  function failing(): Gas {
+    const gas = ready();
+    sheet('受け取り方法').deleteColumn(columnOf('受け取り方法', '送料無料になる豆代'));
+    vi.spyOn(sheet('お客さん'), 'setConditionalFormatRules').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    return gas;
+  }
+
+  it(`${NAME}（空でない形で途中で例外になると、その実行で作ったタブは消え、例外が投げ直される。元からあるタブは消えない）`, () => {
+    const gas = failing();
+    const before = gas.tabNames();
+    expect(() => alignSheets(ss(), { defs })).toThrow('boom');
+    expect(gas.tabNames()).toEqual(before);
+    expect(gas.tabNames()).not.toContain('新しいタブ');
+  });
+
+  it(`${NAME}（空でない形で途中で例外になっても、足した列は残る）`, () => {
+    const gas = failing();
+    const width = def('受け取り方法').columns.length;
+    expect(() => alignSheets(ss(), { defs })).toThrow('boom');
+    expect(gas.tab('受け取り方法')!.displayRow(1, width)).toContain('送料無料になる豆代');
+  });
+
+  it(`${NAME}（新しいタブは、一番後ろの位置に作られる）`, () => {
+    const gas = ready();
+    alignSheets(ss(), { defs });
+    expect(gas.tabNames().at(-1)).toBe('新しいタブ');
+  });
+});
+
 describe('足りない列と行を足す', () => {
   const NAME =
     'シナリオ: 後のリリースで足したタブを作り、既にある列の入力規則と条件付き書式を付け直す';

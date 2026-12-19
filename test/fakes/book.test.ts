@@ -17,15 +17,18 @@ const setup = () => {
 describe('偽物 タブ', () => {
   it('insertSheet は一番後ろに足し、同じ名前は例外、deleteSheet は最後の1枚だと例外', () => {
     const { gas, ss } = setup();
-    ss.insertSheet('豆');
+    ss.insertSheet('豆', ss.getSheets().length);
     expect(gas.tabNames()).toEqual(['シート1', '豆']);
-    expect(() => ss.insertSheet('豆')).toThrow();
+    expect(() => ss.insertSheet('豆', 0)).toThrow();
+    expect(() => ss.insertSheet('位置なし')).toThrow();
+    ss.insertSheet('先頭', 0);
+    expect(gas.tabNames()[0]).toBe('先頭');
+    ss.deleteSheet(ss.getSheetByName('先頭')!);
     ss.deleteSheet(ss.getSheetByName('シート1')!);
     expect(() => ss.deleteSheet(ss.getSheetByName('豆')!)).toThrow();
     // 例外になった呼び出しも、呼んだ記録として残る
-    expect(gas.sheetWrites).toEqual([
-      'insertSheet:豆',
-      'insertSheet:豆',
+    expect(gas.sheetWrites.filter((w) => w.startsWith('deleteSheet'))).toEqual([
+      'deleteSheet:先頭',
       'deleteSheet:シート1',
       'deleteSheet:豆',
     ]);

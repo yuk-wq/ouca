@@ -26,28 +26,25 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('シナリオ: 空のスプレッドシートでは、稼働バンドルの指定が両方に書かれ、最新のリリースのバンドルが A に保存される（push:test --with-bundle の引数）', () => {
-  const NAME =
-    'シナリオ: 空のスプレッドシートでは、稼働バンドルの指定が両方に書かれ、最新のリリースのバンドルが A に保存される';
-
-  it(`${NAME}（--with-bundle があれば true、なければ false）`, () => {
+describe('push:test --with-bundle の引数', () => {
+  it(`--with-bundle があれば true、なければ false`, () => {
     expect(parseWithBundle(['--with-bundle'])).toBe(true);
     expect(parseWithBundle([])).toBe(false);
     expect(parseWithBundle(['--pad-loader-kb=3'])).toBe(false);
   });
 
-  it(`${NAME}（--with-bundle=x のように値をつけた形、似た名前は、指定にならない）`, () => {
+  it(`--with-bundle=x のように値をつけた形、似た名前は、指定にならない`, () => {
     expect(parseWithBundle(['--with-bundle=1'])).toBe(false);
     expect(parseWithBundle(['--with-bundles'])).toBe(false);
   });
 
-  it(`${NAME}（--pad-loader-kb と同時に使うと、2つを同時に使えないと伝える理由つきの例外）`, () => {
+  it(`--pad-loader-kb と同時に使うと、2つを同時に使えないと伝える理由つきの例外`, () => {
     const padKb = parsePadLoaderKb(['--pad-loader-kb=100']);
     expect(() => checkPushTestOptions({ padKb, withBundle: true })).toThrow(/--with-bundle/);
     expect(() => checkPushTestOptions({ padKb, withBundle: true })).toThrow(/--pad-loader-kb/);
   });
 
-  it(`${NAME}（どちらか一方、またはどちらもなしなら、例外にならない）`, () => {
+  it(`どちらか一方、またはどちらもなしなら、例外にならない`, () => {
     expect(() => checkPushTestOptions({ padKb: 100, withBundle: false })).not.toThrow();
     expect(() => checkPushTestOptions({ padKb: null, withBundle: true })).not.toThrow();
     expect(() => checkPushTestOptions({ padKb: null, withBundle: false })).not.toThrow();

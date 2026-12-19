@@ -5,15 +5,18 @@
 //
 // 本物と同じにした点
 //   - 新しいタブは 1000 行 × 26 列。範囲がそれを超えると例外（getRange、insertSheet の既定の大きさ）
-//   - insertSheet は同じ名前があると例外、一番後ろに足す。deleteSheet は最後の1枚だと例外
-//   - setValue、setValues は、先頭が = か + の文字を数式にし、先頭が ' の文字は ' を除いた文字として残す（未確認。T4-1 の U-2 で確かめる）
-//   - getValues は数式のセルに '#FORMULA' を返す（計算しない）。getDisplayValues は真偽を TRUE、FALSE の文字にする
+//   - insertSheet(name, index) は、位置の引数で入れる。同じ名前があると例外。位置を渡さないと例外（位置を渡さないときの動きは未確認なので、頼らない）。deleteSheet は最後の1枚だと例外
+//   - setValue、setValues は、先頭が = の文字を数式にする（資料 range-setvalue-formula）
+//   - getDisplayValues は真偽を TRUE、FALSE の文字にする
+//   - getRange('E:E') のように列全体を A1 形式で指すと、その列のすべての行になる
 //   - チェックボックスの入力規則があり値のないセルは、false（表示は FALSE）
 //   - 入力規則の許可しない入力（setAllowInvalid）の既定は true（本物の既定）
 //   - sheet.protect()、range.protect() は警告つきでない保護を返し、setWarningOnly(true) で警告つきになる
 //   - 条件付き書式は、setConditionalFormatRules で、そのタブの規則を丸ごと置き換える
 //   - Charts の BAR は横棒、COLUMN は縦棒
 // 違い得る点（偽物にはない）
+//   - 先頭が ' の文字を ' を除いた文字として残す動き、先頭が + の文字を数式にする動き（どちらも未確認。T4-1 の U-2 で確かめる）
+//   - getValues は数式のセルに '#FORMULA' を返す（本物は計算した値を返す）
 //   - 数式の計算、数や日付への自動の変換（'5' を数にしない）、書式 @ の効き方
 //   - 隠した列と保護の編集者、グラフの見た目、setPosition の座標の意味（行と列の番号だけを記録する）
 export type Hooks = {
@@ -105,7 +108,14 @@ class CellMap<T> {
   }
 }
 
-type Area = { row: number; col: number; numRows: number; numCols: number };
+type Area = {
+  row: number;
+  col: number;
+  numRows: number;
+  numCols: number;
+  /** 列全体を A1 形式（E:E）で指した範囲。偽物だけの印 */
+  wholeColumn?: boolean;
+};
 
 export type RuleData = {
   type: 'CHECKBOX' | 'VALUE_IN_LIST' | 'VALUE_IN_RANGE' | 'NUMBER_BETWEEN';
@@ -146,6 +156,13 @@ class SheetData {
   rules: ConditionalRuleData[] = [];
   charts: ChartData[] = [];
   constructor(public name: string) {}
+  lastColumn(): number {
+    let last = 0;
+    for (const m of [this.values.map, this.formulas.map]) {
+      for (const k of m.keys()) last = Math.max(last, Number(k.split(',')[1]));
+    }
+    return last;
+  }
   lastRow(): number {
     let last = 0;
     for (const m of [this.values.map, this.formulas.map]) {
@@ -172,11 +189,19 @@ function parseA1(a1: string): Area {
   const r1 = whole ? 1 : Number(m[2]);
   if (!m[3]) return { row: r1, col: c1, numRows: whole ? MAX_ROWS : 1, numCols: 1 };
   const c2 = colNumber(m[3]);
+  const wholeColumns = whole && m[4] === '';
   const r2 = m[4] === '' ? MAX_ROWS : Number(m[4]);
-  return { row: r1, col: c1, numRows: r2 - r1 + 1, numCols: c2 - c1 + 1 };
+  return {
+    row: r1,
+    col: c1,
+    numRows: r2 - r1 + 1,
+    numCols: c2 - c1 + 1,
+    ...(wholeColumns ? { wholeColumn: true } : {}),
+  };
 }
 
 const a1Of = (a: Area): string => {
+  if (a.wholeColumn) return `${letters(a.col)}:${letters(a.col + a.numCols - 1)}`;
   const head = `${letters(a.col)}${a.row}`;
   return a.numRows === 1 && a.numCols === 1
     ? head
@@ -480,6 +505,10 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
         hooks.touch('sheet.getLastRow');
         return sd.lastRow();
       },
+      getLastColumn() {
+        hooks.touch('sheet.getLastColumn');
+        return sd.lastColumn();
+      },
       getRange(a: number | string, b?: number, numRows = 1, numCols = 1) {
         hooks.touch('sheet.getRange');
         if (hooks.failures.throwOnTab() === sd.name)
@@ -654,12 +683,15 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       hooks.touch('getSheets');
       return sheets.map(sheetObject);
     },
-    insertSheet(name: string) {
+    insertSheet(name: string, index?: number) {
       hooks.write(`insertSheet:${name}`);
       hooks.event(`insertSheet:${name}`);
       if (data(name)) throw gasException(`A sheet with the name "${name}" already exists.`);
+      if (!Number.isInteger(index) || (index as number) < 0 || (index as number) > sheets.length) {
+        throw gasException('The sheet position is required, from 0 to the number of sheets.');
+      }
       const sd = new SheetData(name);
-      sheets.push(sd);
+      sheets.splice(index as number, 0, sd);
       return sheetObject(sd);
     },
     deleteSheet(sheet: { getName(): string }) {

@@ -23,6 +23,19 @@ describe('使わない語の一覧', () => {
   });
 });
 
+describe('「確認る」「確認た」の誤字', () => {
+  it('「する」「し」が抜けた形は違反になる', () => {
+    for (const text of ['設定を確認る。', '設定を確認た。']) {
+      expect(ruleIds(text), text).toContain('word');
+    }
+  });
+  it('「確認する」「確認した」「確認ための」と、「確認」だけの文は違反にならない', () => {
+    for (const text of ['設定を確認する。', '設定を確認した。', '設定の確認ため', '確認']) {
+      expect(ruleIds(text), text).not.toContain('word');
+    }
+  });
+});
+
 describe('用語集の「使わない語」の表と一覧', () => {
   const glossary = readFileSync(resolve(import.meta.dirname, '../docs/to-be/glossary.md'), 'utf8');
   const section = glossary.split('\n').filter((l) => l.startsWith('|'));
@@ -59,6 +72,7 @@ describe('用語集の「使わない語」の表と一覧', () => {
     '使用中の保存場所',
     '稼働している保存場所',
     '版',
+    '確認る・確認た',
   ]);
   const words = new Set((rules as { word: string }[]).map((r) => r.word));
 

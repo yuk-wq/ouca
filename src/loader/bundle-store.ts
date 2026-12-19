@@ -34,7 +34,7 @@ export function fetchLatestBundle(): Bundle {
 function ensureCodeTab(spreadsheet: Spreadsheet) {
   const existing = spreadsheet.getSheetByName(CODE_TAB_NAME);
   if (existing) return existing;
-  const sheet = spreadsheet.insertSheet(CODE_TAB_NAME);
+  const sheet = spreadsheet.insertSheet(CODE_TAB_NAME, spreadsheet.getSheets().length);
   sheet.hideSheet();
   sheet.protect().setWarningOnly(true);
   sheet.setTabColor(CODE_TAB_COLOR);

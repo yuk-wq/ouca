@@ -159,7 +159,7 @@ export function alignSheets(
   try {
     const creating = plan.ops.flatMap((o) => (o.type === 'createTab' ? [o.tab] : []));
     for (const name of creating) {
-      spreadsheet.insertSheet(name);
+      spreadsheet.insertSheet(name, spreadsheet.getSheets().length);
       created.push(name);
     }
     const seeds = new Seeder(random);
@@ -189,12 +189,10 @@ export function alignSheets(
       removeEmptyUndefinedTabs(spreadsheet, defined);
     }
   } catch (error) {
-    // 空のスプレッドシートでは、この実行で作ったタブを消してから、例外を投げ直す（押し直すと、やり直せる）
-    if (plan.empty) {
-      for (const name of created) {
-        const sheet = spreadsheet.getSheetByName(name);
-        if (sheet) spreadsheet.deleteSheet(sheet);
-      }
+    // どの形でも、この実行で作ったタブだけを消してから、例外を投げ直す（足した列と行は残す。押し直すと、やり直せる）
+    for (const name of created) {
+      const sheet = spreadsheet.getSheetByName(name);
+      if (sheet) spreadsheet.deleteSheet(sheet);
     }
     throw error;
   }
@@ -511,8 +509,14 @@ function createChart(spreadsheet: Spreadsheet, title: string): void {
     .newChart()
     .setChartType(chart.type === 'bar' ? Charts.ChartType.BAR : Charts.ChartType.COLUMN);
   for (const h of [chart.xHeader, chart.yHeader]) {
+    const letter = columnLetter(table.firstColumn + table.headers.indexOf(h));
+    // 範囲は列全体にする（行が増えても作り直さない）
     builder.addRange(
-      sheet.getRange(1, table.firstColumn + table.headers.indexOf(h), sheet.getMaxRows(), 1),
+      sheet.getRange(
+        DASHBOARD.chartRange === 'wholeColumn'
+          ? `${letter}:${letter}`
+          : `${letter}1:${letter}${sheet.getMaxRows()}`,
+      ),
     );
   }
   // 人ごとの表の右に2列空けた列から、縦に並べる。作る時点の列で決め、作った後は動かさない
@@ -577,11 +581,13 @@ function writeBeans(spreadsheet: Spreadsheet, defs: readonly TabDef[], seeds: Se
   );
 }
 
-/** 定義にない空のタブ（既定の「シート1」。値のないタブ）を消す。`_コード` と、値のあるタブは消さない */
+/** 定義にない空のタブ（既定の「シート1」。値も、グラフもないタブ）を消す。`_コード` と、値のあるタブは消さない */
 function removeEmptyUndefinedTabs(spreadsheet: Spreadsheet, defs: readonly TabDef[]): void {
   for (const sheet of spreadsheet.getSheets()) {
     const name = sheet.getName();
     if (name === CODE_TAB || defs.some((d) => d.name === name)) continue;
-    if (sheet.getLastRow() === 0) spreadsheet.deleteSheet(sheet);
+    const empty =
+      sheet.getLastRow() === 0 && sheet.getLastColumn() === 0 && sheet.getCharts().length === 0;
+    if (empty) spreadsheet.deleteSheet(sheet);
   }
 }

@@ -271,8 +271,8 @@ describe('シナリオ: ダッシュボードタブに、集計の表の見出�
         expect(a, expected.title).toMatchObject({
           sheet: 'ダッシュボード',
           row: 1,
-          numRows: 1000,
           numCols: 1,
+          wholeColumn: true,
         });
       }
     });
@@ -540,6 +540,25 @@ describe('空のスプレッドシートの途中の失敗と、既定のタブ'
     expect(gas.tabNames()).not.toContain('シート1');
     expect(gas.tabNames()).toContain('メモ');
     expect(gas.tab('メモ')!.display(1, 1)).toBe('大事なメモ');
+  });
+
+  it(`${NAME}（グラフだけがある、定義にないタブは、消さない）`, () => {
+    const gas = emptySpreadsheet();
+    gas.addTab('グラフだけ');
+    const only = SpreadsheetApp.getActive()!.getSheetByName('グラフだけ')!;
+    only.insertChart(
+      only
+        .newChart()
+        .setChartType(Charts.ChartType.BAR)
+        .addRange(only.getRange('A:A'))
+        .setPosition(1, 3, 0, 0)
+        .setOption('title', 'オーナーのグラフ')
+        .build(),
+    );
+    setup(ctxOf());
+    expect(gas.tabNames()).toContain('グラフだけ');
+    expect(gas.tabNames()).not.toContain('シート1');
+    expect(gas.tab('グラフだけ')!.charts).toHaveLength(1);
   });
 
   it(`${NAME}（既定のシート1に値があるときは、消さない）`, () => {

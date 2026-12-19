@@ -105,6 +105,8 @@ export function checkSources(text) {
     }
     if (!isRealDate(r.date)) bad(`取得日「${r.date}」は実在する YYYY-MM-DD で書く`);
     if ([...r.quote].length < QUOTE_MIN_LEN) bad(`原文は${QUOTE_MIN_LEN}字以上にする`);
+    if (r.quote.includes('`'))
+      bad('原文に逆引用符（`）を入れない。原文はページの文の写しで、書式の記号を含めない');
     if (r.claim === '') bad('主張が空');
   }
   return out;
