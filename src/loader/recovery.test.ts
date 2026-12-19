@@ -109,3 +109,17 @@ describe('シナリオ: ページの縮みを防ぐ viewport を addMetaTag で�
     }
   });
 });
+
+describe('復旧用のページを作る処理が例外のとき', () => {
+  it('doGet は例外を投げず、「ページを表示できない」固定の文のページを返す（入口の中身を1つの try で囲む。loader.md §7）', () => {
+    const gas = installGas();
+    setUpWith(gas);
+    const create = HtmlService.createHtmlOutput.bind(HtmlService);
+    vi.spyOn(HtmlService, 'createHtmlOutput').mockImplementation(((html?: string) => {
+      if (String(html).includes('復旧用のページ')) throw new Error('boom');
+      return create(html as string);
+    }) as typeof HtmlService.createHtmlOutput);
+    const page = recovery();
+    expect(page.getContent()).toContain(LOADER_TEXTS.pageUnavailable);
+  });
+});
