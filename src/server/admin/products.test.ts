@@ -24,7 +24,10 @@ import {
 } from '../../shared/admin-api';
 import type { MenuSheets } from '../../shared/menu/types';
 import type { ProductRow } from '../../shared/types';
-import { ID_FORMAT } from '../sheets/schema';
+import { readMenuSheets } from '../../shared/menu/read';
+import type { RawMenuSheets } from '../../shared/menu/types';
+import { TABS, ID_FORMAT, normalizeHeader } from '../sheets/schema';
+import { isBlankRow, tabSpec } from './base';
 import * as mod from '../module';
 
 afterEach(() => {
@@ -1198,5 +1201,77 @@ describe('並び替えの書き込みの呼び出し', () => {
       .flatMap((c) => (c.args[0] as unknown[][]).flat());
     expect(notes.length).toBeGreaterThan(0);
     expect(notes).not.toContain('');
+  });
+});
+
+describe('空の行の判定（並び替えが同じ位置に残す行）', () => {
+  /** 豆の行の途中（5行目）に、空に見える行がある */
+  const gapped = () =>
+    setup((s) => {
+      s.products.rowNumbers = s.products.rowNumbers.map((r) => (r >= 5 ? r + 1 : r));
+    });
+  const put = (row: number, col: number, value: unknown) =>
+    SpreadsheetApp.getActive()!.getSheetByName(PRODUCT_TAB)!.getRange(row, col).setValue(value);
+  const cases: [string, (gas: Gas) => void][] = [
+    [
+      '表示、売り切れ、NEW、取扱終了の列が、チェックボックスがオフ（値が false、表示が FALSE）',
+      (gas) => {
+        for (const h of ['表示', '売り切れ', 'NEW', '取扱終了']) put(5, col(gas, h), false);
+      },
+    ],
+    [
+      '名前の列に、空白（全角を含む）だけが入っている',
+      (gas) => put(5, col(gas, '名前'), ' \u3000 '),
+    ],
+    ['更新番号の列にだけ、数が残っている', (gas) => put(5, col(gas, '更新番号'), 7)],
+  ];
+
+  it.each(cases)('%s: 並び替えができ、その行は同じ位置に残る', (_name, fill) => {
+    const gas = gapped();
+    fill(gas);
+    const snapshot = gas.tab(PRODUCT_TAB)!.displayRow(5, 20);
+    const before = targetsOf();
+    const after = before.map((t) => t.id).reverse();
+    expect(call('reorderRows', { tab: '豆', before, after }).ok).toBe(true);
+    const idAt = (r: number) => cellOf(gas, PRODUCT_TAB, r, col(gas, 'ID'));
+    expect([2, 3, 4, 6, 7, 8, 9, 10].map(idAt)).toEqual(after);
+    expect(idAt(5)).toBe('');
+    expect(gas.tab(PRODUCT_TAB)!.displayRow(5, 20)).toEqual(snapshot);
+  });
+
+  it('同じ行の組を、readMenuSheets の空の行の判定と base.ts の isBlankRow に通すと、結果が一致する', () => {
+    const def = TABS.find((t) => t.name === PRODUCT_TAB)!;
+    const headers = [...def.columns.map((c) => c.header), 'メモ'];
+    const blank = headers.map(() => '');
+    const withCell = (header: string, value: string) =>
+      blank.map((v, i) => (headers[i] === header ? value : v));
+    const rows: string[][] = [
+      blank,
+      withCell('表示', 'FALSE'),
+      withCell('表示', 'TRUE'),
+      withCell('取扱終了', 'FALSE'),
+      withCell('売り切れ', 'true'),
+      withCell('NEW', ' TRUE '),
+      withCell('名前', ' \u3000 '),
+      withCell('名前', '豆'),
+      withCell('更新番号', '5'),
+      withCell('ID', 'b00000001'),
+      withCell('100g価格', '0'),
+      withCell('項目の値', '{}'),
+      withCell('メモ', 'メモだけ'),
+      withCell('メモ', ''),
+    ];
+    const raw = { products: [headers, ...rows] } as unknown as RawMenuSheets;
+    const filled = new Set(readMenuSheets(raw).products.rowNumbers);
+    const spec = tabSpec(PRODUCT_TAB);
+    rows.forEach((cells, i) => {
+      const record = Object.fromEntries(
+        headers.map((h, c) => [normalizeHeader(h), cells[c] ?? '']),
+      );
+      expect(!isBlankRow(record, spec), cells.join('|')).toBe(filled.has(i + 2));
+    });
+    // 判定の分かれ目を、両方の結果が含む
+    expect(filled.size).toBeGreaterThan(0);
+    expect(filled.size).toBeLessThan(rows.length);
   });
 });

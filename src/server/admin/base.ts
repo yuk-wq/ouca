@@ -78,7 +78,7 @@ const parseRevision = (text: string | undefined): number => {
 };
 
 /** 空の行（更新番号を除くすべての列が空。チェックボックスはオフ）か。readMenuSheets と同じ判定 */
-function isBlankRow(row: Record<string, string>, spec: TabSpec): boolean {
+export function isBlankRow(row: Record<string, string>, spec: TabSpec): boolean {
   return spec.fillColumns.every(({ header, checkbox }) => {
     const text = normalizeHeader(row[header] ?? '');
     return checkbox ? text.toUpperCase() !== 'TRUE' : text === '';
