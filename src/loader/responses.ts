@@ -5,9 +5,10 @@ import type { AdminRejection } from '../shared/admin-api';
 /** 固定の文のページ。DEFAULT、題名 OUCA。 */
 export function fixedPage(text: string): GoogleAppsScript.HTML.HtmlOutput {
   return HtmlService.createHtmlOutput(
-    `<!DOCTYPE html><html><head><base target="_top"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><p>${text}</p></body></html>`,
+    `<!DOCTYPE html><html><head><base target="_top"><meta charset="utf-8"></head><body><p>${text}</p></body></html>`,
   )
     .setTitle('OUCA')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 

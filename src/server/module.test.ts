@@ -93,6 +93,24 @@ describe('F13 モジュール doGet', () => {
     });
   }
 
+  describe('シナリオ: ページの縮みを防ぐ viewport を addMetaTag で付ける', () => {
+    const VIEWPORT = { name: 'viewport', content: 'width=device-width, initial-scale=1' };
+    it('管理画面の経路は addMetaTag で viewport を付ける。HTML の文字には meta viewport を書かない', () => {
+      installGas();
+      const { ctx } = guardedCtx({ [BUNDLE_ADMIN_HTML]: '<p>admin</p>' });
+      const page = mod.doGet(ctx, pageOf(DO_GET_PAGE.admin)) as any;
+      expect(page.metaTags).toEqual([VIEWPORT]);
+      expect(page.getContent()).not.toMatch(/<meta[^>]*name="viewport"/);
+    });
+    it('アプリの経路は addMetaTag で viewport を付ける。HTML の文字には meta viewport を書かない', () => {
+      installGas();
+      const { ctx } = guardedCtx({});
+      const page = mod.doGet(ctx, {}) as any;
+      expect(page.metaTags).toEqual([VIEWPORT]);
+      expect(page.getContent()).not.toMatch(/<meta[^>]*name="viewport"/);
+    });
+  });
+
   describe('シナリオ: 知らない引数の値ではアプリの経路のページを返す', () => {
     it('F13 引数なしと同じ内容', () => {
       installGas();

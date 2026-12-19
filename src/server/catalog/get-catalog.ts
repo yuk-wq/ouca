@@ -1,5 +1,6 @@
 // getCatalog: 公開済みのメニュー（Catalog）を返す（docs/to-be/spec/loader.md §3.6）。
 import type { Catalog } from '../../shared/types';
+import { withLock } from '../../shared/lock';
 import { putCatalogCache, readCatalogCache } from '../publish/cache';
 import { PUBLISHED_DATA_TAB } from '../sheets/schema';
 
@@ -31,13 +32,8 @@ export function getCatalog(spreadsheet: Spreadsheet): Catalog | null {
   const cached = readCache();
   if (cached !== null) return JSON.parse(cached) as Catalog;
 
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(0)) {
-    // 古い内容でキャッシュを上書きしないよう、置かない
-    const json = readPublishedJson(spreadsheet);
-    return json === '' ? null : (JSON.parse(json) as Catalog);
-  }
-  try {
+  // 取れなければ、古い内容でキャッシュを上書きしないよう、置かずに読む
+  const locked = withLock(LockService.getScriptLock(), 0, () => {
     const json = readPublishedJson(spreadsheet);
     if (json === '') return null;
     const catalog = JSON.parse(json) as Catalog;
@@ -47,7 +43,8 @@ export function getCatalog(spreadsheet: Spreadsheet): Catalog | null {
       // 置けなくても、読んだ内容を返す
     }
     return catalog;
-  } finally {
-    lock.releaseLock();
-  }
+  });
+  if (locked.ok) return locked.value;
+  const json = readPublishedJson(spreadsheet);
+  return json === '' ? null : (JSON.parse(json) as Catalog);
 }

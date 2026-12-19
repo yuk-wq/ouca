@@ -8,20 +8,25 @@ import { getCatalog } from './catalog/get-catalog';
 import { publishMenu } from './publish/publish';
 import { alignSheets } from './sheets/align';
 
+// HTML の中の meta は効かないので、addMetaTag で付ける（docs/to-be/design.md §4.2）
+const VIEWPORT = ['viewport', 'width=device-width, initial-scale=1'] as const;
+
 export function doGet(ctx: ModuleContext, e?: unknown): GoogleAppsScript.HTML.HtmlOutput {
   const parameter = (e as { parameter?: Record<string, unknown> } | null | undefined)?.parameter;
   if (parameter?.[DO_GET_PAGE.param] === DO_GET_PAGE.admin) {
     // createTemplateFromFile は使わない（docs/to-be/design.md §4.2）
     const html = ctx.readFile(BUNDLE_ADMIN_HTML);
     if (html === null) throw new Error('admin is missing');
-    return HtmlService.createHtmlOutput(html).setTitle(
-      `OUCA ${formatVersionLabel(ctx.systemVersion)}`,
-    );
+    return HtmlService.createHtmlOutput(html)
+      .setTitle(`OUCA ${formatVersionLabel(ctx.systemVersion)}`)
+      .addMetaTag(...VIEWPORT);
   }
   // アプリの経路: リンクだけのページ。シートの値は入れない
   return HtmlService.createHtmlOutput(
-    `<!DOCTYPE html><html><head><base target="_top"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><p><a href="${APP_ENTRY_URL}">OUCA を開く</a></p></body></html>`,
-  ).setTitle(`OUCA ${formatVersionLabel(ctx.systemVersion)}`);
+    `<!DOCTYPE html><html><head><base target="_top"><meta charset="utf-8"></head><body><p><a href="${APP_ENTRY_URL}">OUCA を開く</a></p></body></html>`,
+  )
+    .setTitle(`OUCA ${formatVersionLabel(ctx.systemVersion)}`)
+    .addMetaTag(...VIEWPORT);
 }
 
 /** アプリの API（docs/to-be/spec/loader.md §6.2）。`placeOrder` は T4-4 が作るまで例外にする */

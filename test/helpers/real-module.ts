@@ -1,40 +1,22 @@
-// 本物のモジュール（src/server/module.ts）を、ビルドと同じ形（scripts/build.mjs の 2）でローダーに渡す補助。
-import { readFileSync } from 'node:fs';
+// 本物のモジュール（src/server/module.ts）を、ビルドと同じ設定（scripts/module-build-options.mjs）でローダーに渡す補助。
 import { resolve } from 'node:path';
 import { buildSync } from 'esbuild';
+// @ts-expect-error .mjs には型がない
+import { moduleBuildOptions, wrapModuleSource } from '../../scripts/module-build-options.mjs';
 import { makeBundle, type Gas } from '../fakes/gas';
 
-const NAME = '__ouca_module__';
 let cached: string | undefined;
 
 /** モジュールのコード（関数の本体の文字列）。1回だけビルドする。 */
 export function realModuleSource(): string {
   if (cached === undefined) {
-    // scripts/build.mjs の設定とずれたら落ちる
-    const build = readFileSync(resolve(__dirname, '../../scripts/build.mjs'), 'utf8');
-    for (const setting of [
-      `const NAME = '${NAME}'`,
-      'bundle: true',
-      "format: 'iife'",
-      'globalName: NAME',
-      "target: 'es2020'",
-      "platform: 'neutral'",
-      "`'use strict';\\n${moduleResult.outputFiles[0].text}\\nreturn ${NAME};\\n`",
-    ]) {
-      if (!build.includes(setting)) throw new Error(`scripts/build.mjs と設定がずれた: ${setting}`);
-    }
-    const result = buildSync({
-      entryPoints: [resolve(__dirname, '../../src/server/module.ts')],
-      write: false,
-      bundle: true,
-      format: 'iife',
-      globalName: NAME,
-      target: 'es2020',
-      platform: 'neutral',
-      define: { __APP_VERSION__: JSON.stringify('0.0.0-test') },
-      logLevel: 'silent',
-    });
-    cached = `'use strict';\n${result.outputFiles[0]!.text}\nreturn ${NAME};\n`;
+    const result = buildSync(
+      moduleBuildOptions(resolve(__dirname, '../..'), {
+        version: '0.0.0-test',
+        logLevel: 'silent',
+      }),
+    );
+    cached = wrapModuleSource(result.outputFiles[0]!.text) as string;
   }
   return cached;
 }

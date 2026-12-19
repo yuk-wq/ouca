@@ -75,6 +75,18 @@ describe('シナリオ: キャッシュが消えていてもシートから返�
   });
 });
 
+describe('シナリオ: ロックが取れないとき、公開の途中で切れた内容を返さない', () => {
+  it('A 列の JSON が途中で切れているときは、誤った Catalog を返さず例外にし、キャッシュに置かない', () => {
+    const json = sampleCatalogJson();
+    const gas = installGas();
+    gas.addTab('_公開データ', [[json.slice(0, json.length - 10)]]);
+    gas.resetRecords();
+    gas.config.lockAcquired = false;
+    expect(() => getCatalog()).toThrow();
+    expect(gas.cachePuts).toEqual([]);
+  });
+});
+
 describe('シナリオ: 複数のセルに分けて保存されたメニューも元に戻って返る', () => {
   it('A 列の複数のセルをつないだメニューが返る', () => {
     const json = bigCatalogJson();
@@ -168,7 +180,7 @@ describe('getCatalog の振る舞い', () => {
   });
 
   it('placeOrder は、T4-4 が作るまで例外にする（ローダーが FAILED にする）', () => {
-    installGas();
+    gasWithPublished();
     expect(() => mod.api(ctxOf(), { op: 'placeOrder' })).toThrow();
   });
 });

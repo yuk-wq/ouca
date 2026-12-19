@@ -12,7 +12,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-type Page = { getContent(): string; getTitle(): string; xFrameModes: string[] };
+type Page = {
+  getContent(): string;
+  getTitle(): string;
+  xFrameModes: string[];
+  metaTags: unknown[];
+};
 const recovery = (extra: Record<string, string> = {}) =>
   loader.doGet({ parameter: { [DO_GET_PAGE.param]: DO_GET_PAGE.recovery, ...extra } }) as Page;
 
@@ -86,5 +91,21 @@ describe('シナリオ: 引数で変わるのは返す HTML だけで、操作�
     expect(gas.lockCalls).toEqual([]);
     expect(gas.cachePuts).toEqual([]);
     expect(gas.propertyWrites).toEqual([]);
+  });
+});
+
+describe('シナリオ: ページの縮みを防ぐ viewport を addMetaTag で付ける', () => {
+  const VIEWPORT = { name: 'viewport', content: 'width=device-width, initial-scale=1' };
+  it('復旧用のページと、固定の文のページは addMetaTag で viewport を付け、HTML の文字には meta viewport を書かない', () => {
+    const gas = installGas();
+    setUpWith(gas);
+    const recoveryPage = recovery();
+    gas.deleteProperty('OUCA_L_SPREADSHEET_ID');
+    const fixed = loader.doGet({}) as Page;
+    expect(fixed.getContent()).toContain(LOADER_TEXTS.pageNotSetUp);
+    for (const page of [recoveryPage, fixed]) {
+      expect(page.metaTags).toEqual([VIEWPORT]);
+      expect(page.getContent()).not.toMatch(/<meta[^>]*name="viewport"/);
+    }
   });
 });

@@ -389,8 +389,14 @@ export function installGas(options: GasOptions = {}) {
     createHtmlOutput(html = '') {
       let title = '';
       const xFrameModes: string[] = [];
+      const metaTags: { name: string; content: string }[] = [];
       const out = makeOutput({
         xFrameModes,
+        metaTags,
+        addMetaTag(name: string, content: string) {
+          metaTags.push({ name, content });
+          return out;
+        },
         getContent: () => html,
         setTitle(t: string) {
           title = t;

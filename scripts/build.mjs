@@ -6,6 +6,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildLoader } from './build-loader.mjs';
 import { GAS_ENTRIES } from './gas-globals.mjs';
+import { moduleBuildOptions, wrapModuleSource } from './module-build-options.mjs';
 import { checkEntries, makeEntryFooter } from './gas-entries.mjs';
 
 process.env.NODE_ENV = 'production';
@@ -26,20 +27,10 @@ rmSync(dist, { recursive: true, force: true });
 await viteBuild({ configFile: resolve(root, 'vite.config.ts'), logLevel: 'warn' });
 
 // 2. モジュール。関数の本体の文字列にする（先頭に 'use strict';、末尾に return <名前>;）
-const NAME = '__ouca_module__';
-const moduleResult = await esbuild({
-  entryPoints: [resolve(root, 'src/server/module.ts')],
-  write: false,
-  bundle: true,
-  format: 'iife',
-  globalName: NAME,
-  target: 'es2020',
-  platform: 'neutral',
-  define: { __APP_VERSION__: JSON.stringify(version) },
-  metafile: true,
-  logLevel: 'warning',
-});
-const moduleSource = `'use strict';\n${moduleResult.outputFiles[0].text}\nreturn ${NAME};\n`;
+const moduleResult = await esbuild(
+  moduleBuildOptions(root, { version, metafile: true, logLevel: 'warning' }),
+);
+const moduleSource = wrapModuleSource(moduleResult.outputFiles[0].text);
 mkdirSync(resolve(dist, 'meta'), { recursive: true });
 writeFileSync(resolve(dist, 'meta/module.json'), JSON.stringify(moduleResult.metafile));
 

@@ -9,10 +9,10 @@ import { createRun, openSavedSpreadsheet, readPointer, readProps } from './runti
 import { fixedPage, isRecord } from './responses';
 
 export function doGet(e?: unknown): unknown {
-  // 復旧用のページは、スプレッドシートもモジュールも開く前に返す（docs/to-be/spec/loader.md §7.1）
-  const parameter = isRecord(e) && isRecord(e.parameter) ? e.parameter : undefined;
-  if (parameter?.[DO_GET_PAGE.param] === DO_GET_PAGE.recovery) return recoveryPage();
   try {
+    // 復旧用のページは、スプレッドシートもモジュールも開く前に返す（docs/to-be/spec/loader.md §7.1）
+    const parameter = isRecord(e) && isRecord(e.parameter) ? e.parameter : undefined;
+    if (parameter?.[DO_GET_PAGE.param] === DO_GET_PAGE.recovery) return recoveryPage();
     const props = readProps();
     const spreadsheet = openSavedSpreadsheet(props);
     const pointer = readPointer(props);
