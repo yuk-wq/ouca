@@ -15,6 +15,8 @@ import {
   checkSourceByName,
   checkTableCells,
   checkDecisionDates,
+  checkFakeBasis,
+  checkU2Handoff,
   checkUnsourcedLimits,
   checkLinks,
   checkSourceUrls,
@@ -283,6 +285,7 @@ export function checkRoot(root, rules, retired = []) {
       ...(byName(file) ? [...checkSourceByName(text), ...checkUnsourcedLimits(text)] : []),
       ...(inSpikes(file) ? checkSourceByName(text) : []),
       ...checkTableCells(text),
+      ...checkFakeBasis(text),
       ...(datedDoc(rel(root, file)) ? checkDecisionDates(text) : []),
       ...checkRetired(text, retired, { file: rel(root, file) }),
     ]
@@ -456,7 +459,7 @@ const USAGE = [
   '使い方',
   '  文書の確認: npm run check:docs（--root <フォルダ> で対象のフォルダを変える）',
   '  Issue の本文の確認: npm run check:issue -- <番号>... [--comments]（gh api で本文を取る。--comments でコメントも見る。非表示（Outdated）のコメントは除き、コメントの番号は非表示のものも数える）',
-  '  標準入力の文章の確認: <文章を出すコマンド> | npm run check:issue',
+  '  標準入力の文章の確認: <文章を出すコマンド> | npm run check:issue（PR の本文なら、「確認していないこと」の U-2（#番号）へ送った確認が、その Issue の受け入れ基準にあるかも照らす）',
 ].join('\n');
 
 async function main() {
@@ -516,7 +519,19 @@ async function main() {
       );
     }
   } else if (args.includes('--stdin')) {
-    violations = checkStdin(readFileSync(0, 'utf8'), root, rules, undefined, { retired });
+    const input = readFileSync(0, 'utf8');
+    violations = checkStdin(input, root, rules, undefined, { retired });
+    try {
+      violations.push(
+        ...(await checkU2Handoff(input, async (n) => (await fetchIssue(n)).body)).map((v) => ({
+          file: '(標準入力)',
+          ...v,
+        })),
+      );
+    } catch (e) {
+      console.error(`実機確認の Issue を取得できない（${e.message}）`);
+      process.exit(2);
+    }
   } else {
     violations = checkRoot(root, rules, retired);
   }

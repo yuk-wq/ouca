@@ -706,3 +706,108 @@ export function checkDecisionDates(text) {
   });
   return out;
 }
+
+// ---------- 偽物の表の根拠の列 ----------
+
+const FAKE_BASIS_COLUMN = '本物と同じにする点（根拠）';
+
+// 偽物の表（見出しのセルに根拠の列がある表）で、根拠の列のセルに「未確認」があれば違反にする
+export function checkFakeBasis(text) {
+  const out = [];
+  const lines = linesOutsideFences(text);
+  const isRow = (l) => l !== null && l.trim().startsWith('|');
+  let col = null; // 今の表の根拠の列の位置（対象の表でなければ null）
+  let inTable = false;
+  lines.forEach((line, i) => {
+    if (!isRow(line)) {
+      col = null;
+      inTable = false;
+      return;
+    }
+    const cells = splitCells(line);
+    if (!inTable) {
+      inTable = true;
+      const idx = cells.indexOf(FAKE_BASIS_COLUMN);
+      const next = lines[i + 1];
+      const hasSeparator = isRow(next) && splitCells(next).every((c) => SEPARATOR_CELL.test(c));
+      col = idx >= 0 && hasSeparator ? idx : null;
+      return;
+    }
+    if (col === null || cells.every((c) => SEPARATOR_CELL.test(c))) return;
+    if ((cells[col] ?? '').includes('未確認')) {
+      out.push({
+        line: i + 1,
+        rule: 'fake-basis-unconfirmed',
+        message: `「${FAKE_BASIS_COLUMN}」の列に「未確認」がある。根拠のない点は「違い得る点」の列に移す`,
+      });
+    }
+  });
+  return out;
+}
+
+// ---------- U-2 へ送った確認 ----------
+
+// 見出し（行頭の「## 名前」）の節の中の行を返す。コードブロックの中は除く
+function sectionLines(text, name) {
+  const out = [];
+  let inside = false;
+  for (const line of linesOutsideFences(text)) {
+    if (line === null) continue;
+    if (/^## /.test(line)) inside = line.replace(/^## /, '').trim() === name;
+    else if (inside) out.push(line);
+  }
+  return out;
+}
+
+// PR の本文の「確認していないこと」から次の「## 」の見出しまでの文
+function unconfirmedRange(prBody) {
+  const lines = linesOutsideFences(prBody).map((l) => l ?? '');
+  const start = lines.findIndex((l) => l.includes('確認していないこと'));
+  if (start < 0) return '';
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^## /.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  return lines.slice(start, end).join('\n');
+}
+
+// PR の本文が U-2 などの実機確認へ送った確認を、実機確認の Issue の受け入れ基準が持つかを確かめる。
+// fetchBody は Issue の番号から本文を返す非同期の関数（失敗はそのまま投げる）
+export async function checkU2Handoff(prBody, fetchBody) {
+  const out = [];
+  const range = unconfirmedRange(prBody);
+  const numbered = new Map(); // 実機確認の Issue の番号
+  const withNumber = new Set(); // 番号が付いた U-<数>
+  for (const m of range.matchAll(/U-(\d+)[（(]#(\d+)[）)]/g)) {
+    withNumber.add(m[1]);
+    numbered.set(+m[2], m[1]);
+  }
+  for (const m of range.matchAll(/U-(\d+)(?![\d]|[（(]#)/g)) {
+    if (withNumber.has(m[1])) continue;
+    withNumber.add(m[1]);
+    out.push({
+      line: 1,
+      rule: 'u2-issue-number',
+      message: `PR の本文の「確認していないこと」の U-${m[1]} に Issue の番号がない。U-${m[1]}（#番号）の形で書く`,
+    });
+  }
+  const closes = [...prBody.matchAll(/closes\s+#(\d+)/gi)].map((m) => +m[1]);
+  for (const [m] of numbered) {
+    if (closes.includes(m)) continue;
+    const body = await fetchBody(m);
+    const items = sectionLines(body, '受け入れ基準').filter((l) => l.includes('から送られた確認'));
+    for (const n of closes) {
+      if (!items.some((l) => new RegExp(`#${n}(?!\\d)`).test(l))) {
+        out.push({
+          line: 1,
+          rule: 'u2-handoff-missing',
+          message: `#${m} の受け入れ基準に、#${n} から送られた確認の項目がない。「（#${n}）から送られた確認」を含む項目を足す`,
+        });
+      }
+    }
+  }
+  return out;
+}

@@ -35,3 +35,4 @@ jobs:
         run: |
           printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
           npm run check:trace -- --pr-body "$RUNNER_TEMP/pr-body.md"
+          npm run check:issue < "$RUNNER_TEMP/pr-body.md"
