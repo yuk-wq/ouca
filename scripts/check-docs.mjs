@@ -354,18 +354,63 @@ export function parseIssueArgs(args) {
   return { numbers, comments, error: null };
 }
 
+// 取得したコメント（{ isMinimized, body }）のうち、Outdated で非表示にしていないものを順に返す
+// position は非表示のものも数えた Issue の上での位置（1 から）。違反の「コメント M」に使う
+export function visibleComments(nodes) {
+  return nodes.flatMap((n, i) => (n.isMinimized ? [] : [{ position: i + 1, body: n.body }]));
+}
+
+// ラベル「タスク」の Issue の本文に、必須の節（行頭の「## 名前」）が欠けていれば違反にする。コードブロックの中は数えない
+const TASK_SECTIONS = ['前提条件一覧', '参照範囲'];
+export function checkTaskSections(body, labels) {
+  if (!labels.includes('タスク')) return [];
+  const found = new Set();
+  let fence = null;
+  for (const line of body.split('\n')) {
+    const m = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (m) {
+      if (fence === null) fence = m[1][0];
+      else if (m[1][0] === fence) fence = null;
+      continue;
+    }
+    if (fence === null) {
+      const h = line.match(/^## (.+?)\s*$/);
+      if (h) found.add(h[1]);
+    }
+  }
+  return TASK_SECTIONS.filter((name) => !found.has(name)).map((name) => ({
+    line: 1,
+    rule: 'missing-task-section',
+    message: `ラベル「タスク」の Issue に「${name}」の節（## ${name}）がない`,
+  }));
+}
+
 // Issue の本文とコメントを同じ規則で確認する。コメントは「(Issue #N コメント M)」のラベルで分ける
-export function checkIssueTexts({ number, body, comments }, root, rules, { retired = [] } = {}) {
+// コメントは文字列か { position, body }。M は position があればそれ、なければ並びの位置
+// labels（ラベル名の並び）があれば、本文の節の欠けも確認する
+export function checkIssueTexts(
+  { number, body, comments, labels = [] },
+  root,
+  rules,
+  { retired = [] } = {},
+) {
   return [
     ...checkStdin(body, root, rules, `(Issue #${number})`, {
       retired,
       origin: { issue: number, comment: false },
     }),
+    ...checkTaskSections(body, labels).map((v) => ({ file: `(Issue #${number})`, ...v })),
     ...comments.flatMap((c, i) =>
-      checkStdin(c, root, rules, `(Issue #${number} コメント ${i + 1})`, {
-        retired,
-        origin: { issue: number, comment: true },
-      }),
+      checkStdin(
+        typeof c === 'string' ? c : c.body,
+        root,
+        rules,
+        `(Issue #${number} コメント ${typeof c === 'string' ? i + 1 : c.position})`,
+        {
+          retired,
+          origin: { issue: number, comment: true },
+        },
+      ),
     ),
   ];
 }
@@ -378,28 +423,39 @@ function gh(args) {
   });
 }
 
-function fetchIssue(number) {
-  return gh(['api', `repos/yuk-wq/ouca/issues/${number}`, '--jq', '"# "+.title+"\\n\\n"+.body']);
-}
-
-async function fetchComments(number) {
+async function fetchIssue(number) {
   const out = await gh([
     'api',
-    '--paginate',
-    `repos/yuk-wq/ouca/issues/${number}/comments`,
+    `repos/yuk-wq/ouca/issues/${number}`,
     '--jq',
-    '.[] | .body | @json',
+    '{text: ("# "+.title+"\\n\\n"+.body), labels: [.labels[].name]} | @json',
   ]);
-  return out
-    .split('\n')
-    .filter((l) => l.trim() !== '')
-    .map((l) => JSON.parse(l));
+  const { text, labels } = JSON.parse(out);
+  return { body: text, labels };
+}
+
+const COMMENTS_QUERY =
+  'query($n:Int!,$after:String){repository(owner:"yuk-wq",name:"ouca"){issue(number:$n){comments(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{isMinimized body}}}}}';
+
+// コメントをすべて取り、非表示（Outdated）のものを除いて返す
+async function fetchComments(number) {
+  const nodes = [];
+  let after = null;
+  for (;;) {
+    const args = ['api', 'graphql', '-F', `n=${number}`, '-f', `query=${COMMENTS_QUERY}`];
+    if (after) args.push('-f', `after=${after}`);
+    const { comments } = JSON.parse(await gh(args)).data.repository.issue;
+    nodes.push(...comments.nodes);
+    if (!comments.pageInfo.hasNextPage) break;
+    after = comments.pageInfo.endCursor;
+  }
+  return visibleComments(nodes);
 }
 
 const USAGE = [
   '使い方',
   '  文書の確認: npm run check:docs（--root <フォルダ> で対象のフォルダを変える）',
-  '  Issue の本文の確認: npm run check:issue -- <番号>... [--comments]（gh api で本文を取る。--comments でコメントも見る）',
+  '  Issue の本文の確認: npm run check:issue -- <番号>... [--comments]（gh api で本文を取る。--comments でコメントも見る。非表示（Outdated）のコメントは除き、コメントの番号は非表示のものも数える）',
   '  標準入力の文章の確認: <文章を出すコマンド> | npm run check:issue',
 ].join('\n');
 
@@ -439,16 +495,25 @@ async function main() {
   if (issues.numbers.length > 0) {
     violations = [];
     for (const n of issues.numbers) {
-      let body;
+      let issue;
       let comments = [];
       try {
-        body = await fetchIssue(n);
+        issue = await fetchIssue(n);
         if (issues.comments) comments = await fetchComments(n);
       } catch (e) {
         console.error(`Issue #${n} を取得できない（${e.message}）`);
         process.exit(2);
       }
-      violations.push(...checkIssueTexts({ number: n, body, comments }, root, rules, { retired }));
+      violations.push(
+        ...checkIssueTexts(
+          { number: n, body: issue.body, comments, labels: issue.labels },
+          root,
+          rules,
+          {
+            retired,
+          },
+        ),
+      );
     }
   } else if (args.includes('--stdin')) {
     violations = checkStdin(readFileSync(0, 'utf8'), root, rules, undefined, { retired });

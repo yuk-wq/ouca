@@ -161,7 +161,8 @@ LLM がコードを書くときによくある誤り（黙った思い込み、�
 | まとめて | 型、書式、テスト、ビルド、文書、`TODO(論点)` の残り、Issue のシナリオとテストの対応 | `npm run verify -- --issue <番号>` |
 | シナリオとテスト | Issue の要件のシナリオのうち、テストも `@実機`、`@文書` の印もないもの | `npm run check:trace -- <番号>`（`--markdown` で PR に貼る形） |
 | 文書 | 対象は、`docs/to-be/` の文書（`spikes.md` を除く）、作業の決まりの文書（`CLAUDE.md`、`AGENTS.md`、`README.md`、`.claude/agents/`、Issue と PR のテンプレート）、検証の設計と手順（`spikes/*/DESIGN.md`、`README.md`）。見つけるのは、書き方と用語、表のセルの数、決定の日付の印（`docs/to-be/` の文書だけ。資料の一覧 `sources.md` を除く）、引いた検証の項目と資料が実在しないもの、§ と節の参照の切れ、一覧の外の資料の URL、作業の決まりの写し | `npm run check:docs`、Issue と PR の本文は `npm run check:issue` |
-| 使わなくなった言い回し | 決め直した後に文書と Issue に残った古い言い回し（一覧は `scripts/retired-phrases.json`。正規表現、決め直した Issue、許す場所） | `npm run check:docs`、Issue の本文とコメントは `npm run check:issue -- <番号> --comments`（コメントは、自分が書いたコメントの違反だけを直す。前からあるコメントは経緯の記録なので直さない） |
+| 使わなくなった言い回し | 決め直した後に文書と Issue に残った古い言い回し（一覧は `scripts/retired-phrases.json`。正規表現、決め直した Issue、許す場所） | `npm run check:docs`、Issue の本文とコメントは `npm run check:issue -- <番号> --comments`（非表示にしたコメントは見ない。コメントは、自分が書いたコメントの違反だけを直す。前からあるコメントは経緯の記録なので直さない） |
+| タスクの Issue の節 | ラベル「タスク」の Issue の本文に、「前提条件一覧」「参照範囲」の節がないもの | `npm run check:issue -- <番号>` |
 | 資料の原文 | 一覧の原文が、今の資料のページに見つからないもの | `npm run check:sources`（ネットワークを使う。CI では動かさない） |
 
 - 自己点検: 実行役とメインのセッションは、報告とコミットの前に `npm run verify -- --issue <番号>` を動かし、すべて通ることを確認する。報告には結果の行を書く。通らないものは、直すか、論点として理由を書く
