@@ -628,6 +628,16 @@ describe('シナリオ: カテゴリの名前を変えると、そのカテゴ�
 });
 
 describe('カテゴリの名前の変更の例外（レビューの指摘）', () => {
+  it('カテゴリの名前を空にする保存は、その行の誤りだけを知らせ、カテゴリが空の豆の誤りを並べない', () => {
+    const gas = setup((s) => patch(s.products, 3, { category: '' }));
+    const res = saveCategory(CATEGORY.limited, { name: '' });
+    expect(res).toMatchObject({ ok: false, code: 'INVALID' });
+    if (res.ok || res.code !== 'INVALID') throw new Error('INVALID のはず');
+    expect(res.errors.length).toBeGreaterThan(0);
+    expect(res.errors.every((e) => e.tab === CATEGORY_TAB)).toBe(true);
+    expect(writes(gas)).toEqual([]);
+  });
+
   it('元の名前が空のカテゴリに名前を付ける保存は、名前の変更として扱わず、カテゴリが空の豆を書き換えない', () => {
     const gas = setup((s) => {
       patch(s.categories, 4, { name: '' });

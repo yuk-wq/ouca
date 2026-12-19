@@ -95,6 +95,7 @@ function errorsToStop(
     (e) =>
       (e.tab === tab && e.places.some((p) => p.rowId === id)) ||
       (category !== null &&
+        category.name !== '' &&
         e.tab === MENU_TABS.products &&
         e.column === productHeader('category') &&
         e.places.some((p) => beanUses(p.row))),
