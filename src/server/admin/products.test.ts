@@ -166,6 +166,18 @@ describe('listProducts', () => {
   });
 });
 
+describe('シナリオ: 桁区切りの書式が付いた100g価格を、管理画面の豆の一覧で読める', () => {
+  it('1番目の豆の100g価格のセルに 1200 が入り、表示が「1,200」のとき、listProducts の100g価格は 1200 で返る', () => {
+    const gas = setup();
+    const cell = SpreadsheetApp.getActive()!
+      .getSheetByName(PRODUCT_TAB)!
+      .getRange(rowOfBean(1), col(gas, '100g価格'));
+    cell.setValue(1200).setNumberFormat('#,##0');
+    expect(cell.getDisplayValues()).toEqual([['1,200']]);
+    expect(productsOf()[0]!.price100g).toBe(1200);
+  });
+});
+
 describe('シナリオ: ID が空の行は、読むときに短いロックの中で ID が振られてから返る', () => {
   const emptyIds = (s: MenuSheets) => {
     patch(s.products, 4, { id: '' });
