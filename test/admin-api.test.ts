@@ -149,6 +149,9 @@ describe('シナリオ: 保存の操作が更新番号を受け取る', () => {
     'saveSettings',
     'saveCategory',
     'saveDelivery',
+    'saveOrderChoice',
+    'saveAddedIcon',
+    'deleteAddedIcon',
     'reorderRows',
     'saveItem',
     'renameGroup',
@@ -454,5 +457,45 @@ describe('シナリオ: 通知メールの明細と管理画面の注文の一�
     expect(l).toBeDefined();
     if (!l) return;
     expect(l.lineTotal).toBe(Math.round((l.price100g * l.grams) / 100) + l.choicesFee);
+  });
+});
+
+// T4-13（#164）注文時の選択肢と足したアイコンの操作。実装のテストは T4-13 の実装で書く。
+describe('シナリオ: 注文時の選択肢とアイコンの操作が、操作の一覧にある', () => {
+  const section = doc.slice(doc.indexOf('### 5.12'), doc.indexOf('## 6. 例'));
+
+  it('5つの操作が MODULE_OPS と、仕様の §5.12 にある', () => {
+    for (const op of [
+      'getOrderChoices',
+      'saveOrderChoice',
+      'listAddedIcons',
+      'saveAddedIcon',
+      'deleteAddedIcon',
+    ] as const) {
+      expect(MODULE_OPS).toContain(op);
+      expect(section, op).toContain(`\`${op}\``);
+    }
+  });
+
+  it('足したアイコンの保存の名前は頭のない名前で、読み出しは頭つきの名前を返す', () => {
+    expect(moduleRequests.saveAddedIcon.args.fields.name.startsWith('追加_')).toBe(false);
+    for (const icon of moduleData.listAddedIcons.icons) expect(icon.name).toMatch(/^追加_./);
+  });
+
+  it('足したアイコンの名前を変えた保存は、書き換えた豆とカテゴリを rewrittenTabs で返す', () => {
+    expect(boundaries.renamedAddedIcon.data.rewrittenTabs).toEqual(['豆', 'カテゴリ']);
+    expect(moduleData.saveOrderChoice.rewrittenTabs).toEqual([]);
+  });
+
+  it('使われているアイコンの削除は、使っている行ごとの INVALID で返す', () => {
+    const [e] = boundaries.addedIconInUse.errors;
+    expect(e).toMatchObject({ tab: '豆', column: 'アイコン' });
+    expect(e!.places.length).toBe(1);
+  });
+
+  it('注文時の選択肢の行を消す操作はない', () => {
+    expect((MODULE_OPS as readonly string[]).some((o) => /^delete.*OrderChoice/.test(o))).toBe(
+      false,
+    );
   });
 });

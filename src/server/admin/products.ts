@@ -336,10 +336,12 @@ const REORDER_SPECS = [
   tabSpec(MENU_TABS.bands),
   tabSpec(MENU_TABS.filters),
   tabSpec(MENU_TABS.sorts),
+  tabSpec(MENU_TABS.orderChoices),
+  tabSpec(MENU_TABS.addedIcons),
 ];
 
 export function reorderRows(ctx: ModuleContext, args: unknown): OpResult<Data<'reorderRows'>> {
-  // 並び替えの対象は、豆、カテゴリ、受け取り方法（T4-10 が足した）、項目、区分け、絞り込み、並べ替え（T4-5 が足した）
+  // 並び替えの対象は、豆、カテゴリ、受け取り方法（T4-10 が足した）、項目、区分け、絞り込み、並べ替え（T4-5 が足した）、注文時の選択肢、アイコン（T4-13 が足した）
   const spec = REORDER_SPECS.find((s) => isObject(args) && s.tab === args.tab);
   if (!isObject(args) || spec === undefined) return badRequest('tab');
   const before = readTargets(args.before);

@@ -140,8 +140,8 @@ export function writeFields(
 // ---------------------------------------------------------------------------
 
 type Kind = {
-  tab: typeof MENU_TABS.categories | typeof MENU_TABS.deliveries;
-  key: 'categories' | 'deliveries';
+  tab: typeof MENU_TABS.categories | typeof MENU_TABS.deliveries | typeof MENU_TABS.orderChoices;
+  key: 'categories' | 'deliveries' | 'orderChoices';
   spec: TabSpec;
   read: (v: unknown) => Record<string, unknown> | null;
 };
@@ -176,24 +176,47 @@ const DELIVERY_KIND: Kind = {
   },
 };
 
+/** 注文時の選択肢（T4-13）。保存の流れは受け取り方法と同じ（名前の変更で書き換えるものはない） */
+const ORDER_CHOICE_KIND: Kind = {
+  tab: MENU_TABS.orderChoices,
+  key: 'orderChoices',
+  spec: tabSpec(MENU_TABS.orderChoices),
+  read: (v) => {
+    if (!isObject(v)) return null;
+    const ok =
+      ['name', 'value'].every((k) => typeof v[k] === 'string') &&
+      isNumberOrNull(v.fee) &&
+      typeof v.enabled === 'boolean';
+    return ok ? v : null;
+  },
+};
+
 // ---------------------------------------------------------------------------
 // 豆の行の書き換え（名前の変更。ロックの中で呼ぶ）
 // ---------------------------------------------------------------------------
 
 /**
- * 豆タブをロックの中で読み直し、旧い名前のカテゴリを使う行の書き換えを用意する（列がなければ、何も書く前に例外）。
- * apply で、その行を新しい名前にして、更新番号を1上げる。count は書き換える行の数
+ * タブをロックの中で読み直し、欄（field）が旧い値（from。正規化済み）の行の書き換えを用意する（列がなければ、何も書く前に例外）。
+ * apply で、その行の欄を新しい値にして、更新番号を1上げる。count は書き換える行の数。
+ * カテゴリの名前の変更（豆のカテゴリの列）と、足したアイコンの名前の変更（豆とカテゴリのアイコンの列）が使う
  */
-function planRenameInProductsLocked(spreadsheet: Spreadsheet, from: string, to: string) {
-  const tab = MENU_TABS.products;
+export function planRenameLocked(
+  spreadsheet: Spreadsheet,
+  tab: string,
+  field: string,
+  from: string,
+  to: string,
+) {
+  const headerOf = (f: string) =>
+    TABS.find((t) => t.name === tab)!.columns.find((c) => c.field === f)!.header;
   const sheet = getSheet(spreadsheet, tab);
   const table = readTable(sheet);
-  const catKey = normalizeHeader(productHeader('category'));
-  const revKey = normalizeHeader(productHeader('revision'));
-  const catCol = columnOf(table.headers, productHeader('category'), tab);
-  const revCol = columnOf(table.headers, productHeader('revision'), tab);
+  const fieldKey = normalizeHeader(headerOf(field));
+  const revKey = normalizeHeader(headerOf('revision'));
+  const fieldCol = columnOf(table.headers, headerOf(field), tab);
+  const revCol = columnOf(table.headers, headerOf('revision'), tab);
   const hits = table.rows.flatMap((r, i) =>
-    normalizeHeader(r[catKey] ?? '') === from
+    normalizeHeader(r[fieldKey] ?? '') === from
       ? [{ row: table.rowNumbers[i]!, revision: parseRevision(r[revKey]) }]
       : [],
   );
@@ -202,7 +225,7 @@ function planRenameInProductsLocked(spreadsheet: Spreadsheet, from: string, to: 
     apply: () => {
       for (const h of hits) {
         writeCells(sheet, h.row, [
-          { col: catCol, value: inputText(to) },
+          { col: fieldCol, value: inputText(to) },
           { col: revCol, value: h.revision + 1 },
         ]);
       }
@@ -225,7 +248,7 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Data<'
   const spreadsheet = ctx.spreadsheet;
   const raw = collectRawMenuSheets(spreadsheet);
   const sheets: MenuSheets = readMenuSheets(raw);
-  const current = sheets[kind.key] as SheetRows<CategorySheetRow & DeliverySheetRow>;
+  const current = sheets[kind.key] as unknown as SheetRows<CategorySheetRow & DeliverySheetRow>;
   let id = args.id as string | null;
   let index = -1;
   if (id === null) {
@@ -290,7 +313,9 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Data<'
       targetId,
       args.revision as number,
       (sheet, at, headers, revision) => {
-        const plan = renamed ? planRenameInProductsLocked(spreadsheet, oldName, newName) : null;
+        const plan = renamed
+          ? planRenameLocked(spreadsheet, MENU_TABS.products, 'category', oldName, newName)
+          : null;
         writeFields(kind.tab, sheet, at, headers, { ...row, revision }, true);
         plan?.apply();
         rewritten = plan?.count ?? 0;
@@ -310,3 +335,8 @@ export const saveCategory = (ctx: ModuleContext, args: unknown): OpResult<Data<'
 
 export const saveDelivery = (ctx: ModuleContext, args: unknown): OpResult<Data<'saveDelivery'>> =>
   saveRow(ctx, args, DELIVERY_KIND);
+
+export const saveOrderChoice = (
+  ctx: ModuleContext,
+  args: unknown,
+): OpResult<Data<'saveOrderChoice'>> => saveRow(ctx, args, ORDER_CHOICE_KIND);
