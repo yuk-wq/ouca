@@ -4,7 +4,7 @@ import type { ModuleAdminResponse, ModuleContext } from '../loader/contract';
 import { BUNDLE_ADMIN_HTML, DO_GET_PAGE } from '../shared/admin-api';
 import { APP_ENTRY_URL } from '../shared/app-api';
 import { formatVersionLabel } from '../shared/version';
-import { saveCategory, saveDelivery } from './admin/categories';
+import { saveCategory, saveDelivery, saveOrderChoice } from './admin/categories';
 import {
   deleteBand,
   getDisplaySettings,
@@ -16,6 +16,12 @@ import {
   saveSort,
   saveText,
 } from './admin/display';
+import {
+  deleteAddedIcon,
+  getOrderChoices,
+  listAddedIcons,
+  saveAddedIcon,
+} from './admin/order-choices-icons';
 import { getSettings, saveSettings } from './admin/settings';
 import { listProducts, reorderRows, saveProduct, setProductFlags } from './admin/products';
 import { getCatalog } from './catalog/get-catalog';
@@ -69,6 +75,11 @@ export const adminOps: readonly string[] = [
   'saveFilter',
   'saveSort',
   'saveText',
+  'getOrderChoices',
+  'saveOrderChoice',
+  'listAddedIcons',
+  'saveAddedIcon',
+  'deleteAddedIcon',
 ];
 
 /** 管理画面の操作（docs/to-be/spec/loader.md §6.2）。認証、引数の検証、画面のバージョンの確認、操作の名前の照合はローダーが行う */
@@ -108,6 +119,16 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return saveSort(ctx, request.args);
     case 'saveText':
       return saveText(ctx, request.args);
+    case 'getOrderChoices':
+      return getOrderChoices(ctx);
+    case 'saveOrderChoice':
+      return saveOrderChoice(ctx, request.args);
+    case 'listAddedIcons':
+      return listAddedIcons(ctx);
+    case 'saveAddedIcon':
+      return saveAddedIcon(ctx, request.args);
+    case 'deleteAddedIcon':
+      return deleteAddedIcon(ctx, request.args);
     default:
       throw new Error(`unsupported admin op: ${String(request.op)}`);
   }

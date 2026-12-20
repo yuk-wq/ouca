@@ -15,6 +15,7 @@ import type {
   RejectionCode,
 } from '../../src/shared/admin-api';
 import type {
+  AddedIconRow,
   BandRow,
   Catalog,
   CategoryRow,
@@ -23,6 +24,7 @@ import type {
   FilterRow,
   ItemRow,
   OptionColumn,
+  OrderChoiceRow,
   ProductRow,
   SettingsRow,
   SortRow,
@@ -63,6 +65,22 @@ const categories: CategoryRow[] = [
     revision: 1,
   },
 ];
+const ICON_IMAGE = 'data:image/png;base64,iVBORw0KGgo=';
+const orderChoiceRow: OrderChoiceRow = {
+  id: 'o3k7m1p5s',
+  name: '挽き方',
+  value: '中挽き',
+  fee: 50,
+  enabled: true,
+  revision: 1,
+};
+const addedIconRow: AddedIconRow = {
+  id: 'a3k5m7n9p',
+  name: '追加_ゲイシャ',
+  image: ICON_IMAGE,
+  revision: 1,
+};
+
 const deliveries: DeliveryRow[] = [
   {
     id: 'd4j7n1q6r',
@@ -311,6 +329,31 @@ export const moduleRequests = {
       fields: { name: '郵送', fee: 300, freeShippingFrom: null, description: '', enabled: true },
     },
   },
+  getOrderChoices: { op: 'getOrderChoices', systemVersion: V, args: none },
+  saveOrderChoice: {
+    op: 'saveOrderChoice',
+    systemVersion: V,
+    args: {
+      id: null,
+      revision: null,
+      fields: { name: '挽き方', value: '中挽き', fee: 50, enabled: true },
+    },
+  },
+  listAddedIcons: { op: 'listAddedIcons', systemVersion: V, args: none },
+  saveAddedIcon: {
+    op: 'saveAddedIcon',
+    systemVersion: V,
+    args: {
+      id: 'a3k5m7n9p',
+      revision: 1,
+      fields: { name: 'ゲイシャ', image: ICON_IMAGE },
+    },
+  },
+  deleteAddedIcon: {
+    op: 'deleteAddedIcon',
+    systemVersion: V,
+    args: { id: 'a3k5m7n9p', revision: 1 },
+  },
   reorderRows: {
     op: 'reorderRows',
     systemVersion: V,
@@ -426,6 +469,11 @@ export const moduleData = {
   saveSettings: { revisions: { accepting: 2 } },
   saveCategory: { id: 'c3h8k2m5p', revision: 2, rewrittenTabs: ['豆'] },
   saveDelivery: { id: 'd5k8p2s7t', revision: 1, rewrittenTabs: [] },
+  getOrderChoices: { orderChoices: [orderChoiceRow] },
+  saveOrderChoice: { id: 'o3k7m1p5s', revision: 1, rewrittenTabs: [] },
+  listAddedIcons: { icons: [addedIconRow] },
+  saveAddedIcon: { id: 'a3k5m7n9p', revision: 2, rewrittenTabs: ['豆', 'カテゴリ'] },
+  deleteAddedIcon: { id: 'a3k5m7n9p' },
   reorderRows: { order: ['b3n8x1c5d', 'b7k2m9q4x'] },
   previewPublish: { draftHash: HASH, changes },
   getDraftCatalog: {
@@ -506,6 +554,20 @@ export const rejections: { [C in RejectionCode]: (AdminRejection & { code: C })[
           column: null,
           message:
             '保存できませんでした。保存先の行が豆タブに見つかりません。画面を再読み込みして、もう一度操作してください。',
+        },
+      ],
+    },
+    {
+      ok: false,
+      code: 'INVALID',
+      detail: 'added icon is in use',
+      errors: [
+        {
+          tab: '豆',
+          places: [{ row: 5, rowId: 'b7k2m9q4x' }],
+          column: 'アイコン',
+          message:
+            '豆 5行目『ケニア』がアイコン『追加_ゲイシャ』を使っているので、消せません。豆のアイコンを変えてから、もう一度消してください',
         },
       ],
     },
@@ -610,6 +672,13 @@ export const boundaries = {
       },
     },
   } satisfies { ok: true; data: ModuleOpMap['previewPublish']['data'] },
+  /** 使われている足したアイコンの削除。消さずに、使っている豆を知らせる。 */
+  addedIconInUse: rejections.INVALID[2]!,
+  /** 足したアイコンの名前を変える保存。豆とカテゴリのアイコンの欄も書き換え、読み直しを促す。 */
+  renamedAddedIcon: {
+    ok: true,
+    data: { id: 'a3k5m7n9p', revision: 2, rewrittenTabs: ['豆', 'カテゴリ'] },
+  } satisfies { ok: true; data: ModuleOpMap['saveAddedIcon']['data'] },
   /** 戻す先がない（テンプレートのコピーの直後など）。 */
   nothingToRollBack: {
     ok: true,

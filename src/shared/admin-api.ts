@@ -3,6 +3,7 @@
 // 画面（T5-4〜T5-6）とサーバー（T4-8、T4-9）が同じ型を前提にする。
 import type { IdTab } from '../server/sheets/schema';
 import type {
+  AddedIconRow,
   BandRow,
   Catalog,
   CategoryRow,
@@ -12,6 +13,7 @@ import type {
   IsoDateTime,
   ItemRow,
   OptionColumn,
+  OrderChoiceRow,
   OrderLineRow,
   OrderRow,
   OrderStatus,
@@ -48,7 +50,13 @@ export const MODULE_OPS = [
   'saveSettings',
   'saveCategory',
   'saveDelivery',
-  // 並び替え（豆、カテゴリ、受け取り方法、項目、区分け、絞り込み、並べ替え）
+  // 注文時の選択肢と足したアイコン
+  'getOrderChoices',
+  'saveOrderChoice',
+  'listAddedIcons',
+  'saveAddedIcon',
+  'deleteAddedIcon',
+  // 並び替え（豆、カテゴリ、受け取り方法、注文時の選択肢、アイコン、項目、区分け、絞り込み、並べ替え）
   'reorderRows',
   // 公開
   'previewPublish',
@@ -247,6 +255,9 @@ export type RowFields<R extends { id: string; revision: number }> = Omit<R, 'id'
  */
 export type ProductFields = RowFields<ProductRow>;
 
+/** 足したアイコンの保存の欄。name は頭のない名前（サーバーが頭を付けて書く）。 */
+export type AddedIconFields = Pick<AddedIconRow, 'name' | 'image'>;
+
 export type SettingsFields = Omit<SettingsRow, 'revisions'>;
 export type SettingName = keyof SettingsFields;
 
@@ -384,6 +395,26 @@ export type ModuleOpMap = {
   };
   saveCategory: { args: SaveRowArgs<RowFields<CategoryRow>>; data: SaveRowData };
   saveDelivery: { args: SaveRowArgs<RowFields<DeliveryRow>>; data: SaveRowData };
+
+  /** 注文時の選択肢の全行（行の順）。空の ID を振るとき BUSY。 */
+  getOrderChoices: { args: Record<string, never>; data: { orderChoices: OrderChoiceRow[] } };
+  /**
+   * 注文時の選択肢の1行（1つの候補）の追加と編集。「有効」を外すも含む。rewrittenTabs は常に空。
+   * 選択肢の名前は行ごとの値で、ほかの行と過去の注文は書き換えない。行を消す操作は作らない。
+   */
+  saveOrderChoice: { args: SaveRowArgs<RowFields<OrderChoiceRow>>; data: SaveRowData };
+
+  /** 足したアイコンの全行（行の順）。name は頭 `追加_` が付いた形のまま。空の ID を振るとき BUSY。 */
+  listAddedIcons: { args: Record<string, never>; data: { icons: AddedIconRow[] } };
+  /**
+   * 足したアイコン1行の追加と編集。fields.name はオーナーが入力した、頭のない名前。サーバーが保存のとき withAddedIconPrefix で頭を付けて書く。
+   * 名前を変えると、旧い名前を使う豆とカテゴリ（取扱終了を含む）のアイコンの欄も書き換える。rewrittenTabs は書き換えた分だけ `豆`、`カテゴリ`。
+   */
+  saveAddedIcon: { args: SaveRowArgs<AddedIconFields>; data: SaveRowData };
+  /**
+   * 足したアイコン1行の削除。取扱終了にしていない豆かカテゴリが使っているときは、消さずに INVALID を返す。
+   */
+  deleteAddedIcon: { args: RowTarget; data: { id: string } };
 
   /**
    * 並び替えの保存。before は読んだときの並びの行の ID と更新番号の組すべて、after は新しい並びの行の ID。
