@@ -1,6 +1,6 @@
 // T4-5（#30）。表示設定の操作（getDisplaySettings、saveItem、saveOptions、renameGroup、saveBand、deleteBand、saveFilter、saveSort、saveText、
 // reorderRows の tab が項目、区分け、絞り込み、並べ替え）。モジュールの admin(ctx, request) を、偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
-// 偽物の違い得る点: 先頭が ' の文字を、偽物は ' を除いて残す（本物は未確認）。偽物に足した機能はない（選択肢タブの新しい列は、見出しの右の空の列に書くので insertColumn は使わない前提）。本物の確認は U-4（#73）。
+// 偽物の違い得る点: 先頭が ' の文字を、偽物は ' を除いて残す（本物は未確認）。偽物に insertColumnsAfter を足して使っている（選択肢タブの最後の列まで見出しが埋まっているとき、列を足す）。本物の確認は U-4（#73）で行う。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Gas } from '../../../test/fakes/gas';
 import {
@@ -259,6 +259,23 @@ const saveOptions = (
 const keep = (...names: string[]) => names.map((n) => ({ name: n, previousName: n }));
 const targetsOf = (rows: { id: string; revision: number }[]): RowTarget[] =>
   rows.map((r) => ({ id: r.id, revision: r.revision }));
+
+/** tryLock の直前に、別の保存を模した書き込み fn を入れる（読んだ後、ロックを取るまでの間に別の保存があった場合） */
+const onBeforeLock = (fn: () => void): void => {
+  const lock = LockService.getScriptLock();
+  const real = lock.tryLock.bind(lock);
+  vi.spyOn(lock, 'tryLock').mockImplementation((ms: number) => {
+    fn();
+    return real(ms);
+  });
+  vi.spyOn(LockService, 'getScriptLock').mockReturnValue(lock);
+};
+const setCell = (gas: Gas, tab: string, row: number, field: string, value: unknown): void => {
+  SpreadsheetApp.getActive()!
+    .getSheetByName(tab)!
+    .getRange(row, columnOfHeader(gas, tab, headerOf(tab, field)))
+    .setValue(value);
+};
 
 const NOT_FOUND = (tab: string) =>
   `保存できませんでした。保存先の行が${tab}タブに見つかりません。画面を再読み込みして、もう一度操作してください。`;
@@ -1853,5 +1870,187 @@ describe('シナリオ: このタスクの操作は、T4-0 の枠組みに載り
     ]) {
       expect(JSON.parse(JSON.stringify(res))).toEqual(res);
     }
+  });
+});
+
+describe('既にある項目の種類が選択式のとき、その項目名の選択肢タブの列がなければ列を作る', () => {
+  const origin = (s: MenuSheets) => {
+    s.options = s.options.filter((c) => c.item !== '産地');
+  };
+
+  it('「オーガニック」（有無）を選択式（複数選択）に変える保存の後、選択肢タブに列ができ、rewrittenTabs は選択肢。続く saveOptions が通る', () => {
+    const gas = setup();
+    expect(optionCol(gas, 'オーガニック')).toBe(0);
+    const res = saveItem(ITEM.organic, { kind: '選択式（複数選択）', display: 'チップ' });
+    expect(res).toMatchObject({ ok: true, data: { revision: 1, rewrittenTabs: ['選択肢'] } });
+    expect(optionCol(gas, 'オーガニック')).toBeGreaterThan(0);
+    const column = display().optionColumns.find((c) => c.item === 'オーガニック')!;
+    const saved = saveOptions(
+      'オーガニック',
+      [{ name: 'あり', previousName: null }],
+      column.revision,
+    );
+    expect(saved).toMatchObject({ ok: true });
+    expect(optionValues(gas, 'オーガニック')).toEqual(['あり']);
+    expect(writtenTabs(gas)).not.toContain(BEAN_TAB);
+  });
+
+  it('シートで直接足した選択式の項目（列がない）を保存すると、列ができる', () => {
+    const gas = setup(origin);
+    expect(optionCol(gas, '産地')).toBe(0);
+    const res = saveItem(ITEM.origin, { onCard: true });
+    expect(res).toMatchObject({ ok: true, data: { rewrittenTabs: ['選択肢'] } });
+    expect(optionCol(gas, '産地')).toBeGreaterThan(0);
+    expect(optionValues(gas, '産地')).toEqual([]);
+  });
+
+  it('列がない選択式の項目の名前を変える保存は、新しい名前の列を作る', () => {
+    const gas = setup(origin);
+    const res = saveItem(ITEM.origin, { name: '生産地' });
+    expect(res).toMatchObject({ ok: true, data: { rewrittenTabs: ['選択肢'] } });
+    expect(optionCol(gas, '生産地')).toBeGreaterThan(0);
+    expect(optionCol(gas, '産地')).toBe(0);
+  });
+
+  it('列が既にある選択式の項目を保存しても、列は増えず、rewrittenTabs は空', () => {
+    const gas = setup();
+    const before = gas.tab(OPTION_TAB)!.displayRow(1, 30);
+    expect(saveItem(ITEM.taste, { onCard: true })).toMatchObject({
+      ok: true,
+      data: { rewrittenTabs: [] },
+    });
+    expect(gas.tab(OPTION_TAB)!.displayRow(1, 30)).toEqual(before);
+    expect(writtenTabs(gas)).toEqual(['項目']);
+  });
+
+  it('有無や段階評価のままの項目を保存しても、列は作らない', () => {
+    const gas = setup();
+    expect(saveItem(ITEM.organic, { onCard: true })).toMatchObject({ data: { rewrittenTabs: [] } });
+    expect(saveItem(ITEM.roast, { onCard: false })).toMatchObject({ data: { rewrittenTabs: [] } });
+    expect(writtenTabs(gas)).toEqual(['項目']);
+  });
+});
+
+describe('項目名を、項目のない選択肢タブの列と同じ名前に変える（自分の列を持たない項目は、その列を使い回す。自分の列を持つ項目は、列が重なるので INVALID）', () => {
+  const orphan = (s: MenuSheets) => removeRow(s.items, 5);
+
+  it('列のない項目（有無）の名前を、項目のない列「産地」と同じ名前に変える保存は、その列を使い回して通る。列は1つのままで、書き換えない', () => {
+    const gas = setup(orphan);
+    const before = gas.tab(OPTION_TAB)!.displayRow(1, 30);
+    const res = saveItem(ITEM.organic, { name: '産地' });
+    expect(res).toMatchObject({ ok: true, data: { revision: 1, rewrittenTabs: [] } });
+    expect(shown(gas, ITEM_TAB, 6, 'name')).toBe('産地');
+    expect(gas.tab(OPTION_TAB)!.displayRow(1, 30)).toEqual(before);
+    expect(optionValues(gas, '産地')).toEqual(['ブラジル']);
+    expect(writtenTabs(gas)).toEqual(['項目']);
+  });
+
+  it('列のない選択式の項目の名前を、項目のない列と同じ名前に変える保存も、その列を使い、列を足さない', () => {
+    const gas = setup((s) => {
+      orphan(s);
+      s.options = s.options.filter((c) => c.item !== '味わい');
+    });
+    const before = gas.tab(OPTION_TAB)!.displayRow(1, 30);
+    const res = saveItem(ITEM.taste, { name: '産地' });
+    // 絞り込みの対象「味わい」は書き換わるが、選択肢タブは書かない
+    expect(res).toMatchObject({ ok: true, data: { rewrittenTabs: ['絞り込み'] } });
+    expect(gas.tab(OPTION_TAB)!.displayRow(1, 30)).toEqual(before);
+    expect(optionValues(gas, '産地')).toEqual(['ブラジル']);
+  });
+
+  it('選択式の項目（列あり）の名前を、項目のない列と同じ名前に変える保存も止め、列の名前も書き換えない', () => {
+    const gas = setup(orphan);
+    const res = saveItem(ITEM.taste, { name: '産地' });
+    expect(res).toMatchObject({ ok: false, code: 'INVALID', errors: [{ tab: '選択肢' }] });
+    noChange(gas);
+    expect(optionCol(gas, '味わい')).toBe(1);
+  });
+
+  it('項目を足すときは、同じ名前の列が既にあれば、列を足さずに使い回す。候補は残り、rewrittenTabs は空', () => {
+    const gas = setup(orphan);
+    const before = gas.tab(OPTION_TAB)!.displayRow(1, 30);
+    const res = newItem({ name: '産地', kind: '選択式（単一選択）' });
+    expect(res).toMatchObject({ ok: true, data: { rewrittenTabs: [] } });
+    expect(gas.tab(OPTION_TAB)!.displayRow(1, 30)).toEqual(before);
+    expect(optionValues(gas, '産地')).toEqual(['ブラジル']);
+  });
+});
+
+describe('ロックの中で読み直していること（読んだ後、ロックを取るまでの間に別の保存があった場合）', () => {
+  it('renameGroup: 同じグループに項目が足されたら、CONFLICT。何も書き換えない', () => {
+    const gas = setup(balanceGroup);
+    const items = targetsOf(display().items.filter((i) => balanceIds.includes(i.id)));
+    onBeforeLock(() => {
+      setCell(gas, ITEM_TAB, 10, 'id', 'i5x6c7v8b');
+      setCell(gas, ITEM_TAB, 10, 'name', '別の処理の項目');
+      setCell(gas, ITEM_TAB, 10, 'kind', '段階評価');
+      setCell(gas, ITEM_TAB, 10, 'group', '味のバランス');
+    });
+    const res = call('renameGroup', { from: '味のバランス', to: '味の傾向', items });
+    expect(res).toMatchObject({ ok: false, code: 'CONFLICT' });
+    expect(shown(gas, ITEM_TAB, 3, 'group')).toBe('味のバランス');
+    expect(shown(gas, ITEM_TAB, 3, 'revision')).toBe('0');
+    expect(shown(gas, FILTER_TAB, 3, 'target')).toBe('味のバランス');
+  });
+
+  it('renameGroup: 項目の更新番号が上がっていたら、CONFLICT（鍵は行の ID）。何も書き換えない', () => {
+    const gas = setup(balanceGroup);
+    const items = targetsOf(display().items.filter((i) => balanceIds.includes(i.id)));
+    onBeforeLock(() => setCell(gas, ITEM_TAB, 7, 'revision', 1));
+    const res = call('renameGroup', { from: '味のバランス', to: '味の傾向', items });
+    expect(res).toMatchObject({ ok: false, code: 'CONFLICT' });
+    expect(
+      (res as { currentRevisions: Record<string, number> }).currentRevisions[ITEM_X.sweet],
+    ).toBe(1);
+    expect(shown(gas, ITEM_TAB, 3, 'group')).toBe('味のバランス');
+    expect(shown(gas, FILTER_TAB, 3, 'target')).toBe('味のバランス');
+  });
+
+  it('saveOptions: 列の更新番号が上がっていたら、CONFLICT（鍵は項目名）。何も書き換えない', () => {
+    const gas = setup(tasteOptions);
+    onBeforeLock(() => {
+      SpreadsheetApp.getActive()!.getSheetByName(OPTION_TAB)!.getRange(2, 1).setValue(3);
+    });
+    const res = saveOptions('味わい', [
+      { name: '香ばしい', previousName: 'ナッツ' },
+      ...keep('フルーティ', 'ビター'),
+    ]);
+    expect(res).toMatchObject({ ok: false, code: 'CONFLICT' });
+    expect((res as { currentRevisions: unknown }).currentRevisions).toEqual({ 味わい: 3 });
+    expect(optionValues(gas, '味わい')).toEqual(['ナッツ', 'フルーティ', 'ビター']);
+    expect(shown(gas, BEAN_TAB, 2, 'revision')).toBe('0');
+  });
+
+  it('saveText: 文言の行が2行になっていたら、INVALID（重なる行をすべて知らせる）。書かない', () => {
+    const gas = setup();
+    onBeforeLock(() => {
+      setCell(gas, TEXT_TAB, 5, 'place', '見出し');
+      setCell(gas, TEXT_TAB, 5, 'text', '別の処理');
+    });
+    const res = call('saveText', { place: '見出し', revision: 0, text: '新しい見出し' });
+    expect(res).toMatchObject({
+      ok: false,
+      code: 'INVALID',
+      errors: [{ tab: '文言', places: [{ row: 2 }, { row: 5 }], column: '場所' }],
+    });
+    expect(shown(gas, TEXT_TAB, 2, 'text')).toBe('COFFEE MENU');
+    expect(shown(gas, TEXT_TAB, 2, 'revision')).toBe('0');
+  });
+});
+
+describe('saveOptions: 豆の項目の値が JSON として読めない豆があるときの止め方', () => {
+  it('候補を足すか並べ替えるだけの保存は、豆を読まないので止めず、壊れた豆も書き換えない', () => {
+    const gas = setup((s) => {
+      tasteOptions(s);
+      patch(s.products, 3, { valuesText: '{壊れた' });
+    });
+    const res = saveOptions('味わい', [
+      ...keep('ビター', 'ナッツ', 'フルーティ'),
+      { name: '新しい', previousName: null },
+    ]);
+    expect(res).toEqual({ ok: true, data: { revision: 1, rewrittenTabs: [] } });
+    expect(optionValues(gas, '味わい')).toEqual(['ビター', 'ナッツ', 'フルーティ', '新しい']);
+    expect(shown(gas, BEAN_TAB, 3, 'valuesText')).toBe('{壊れた');
+    expect(writtenTabs(gas)).toEqual(['選択肢']);
   });
 });

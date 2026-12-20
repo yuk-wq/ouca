@@ -416,11 +416,17 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Saved>
     existing !== null &&
     oldName !== newName &&
     rewritesOthers(sheets.items, targetId, oldName);
+  // 自分の列を持つ項目の名前を、項目のない列と同じ名前に変えると、列が重なる。自分の列を持たない項目は、その列を使い回す
+  const columnsNamed = (name: string) => sheets.options.filter((c) => same(c.item, name));
+  const ownColumns = isItem && existing !== null ? columnsNamed(oldName).length : 0;
+  if (ownColumns > 0 && oldName !== newName && columnsNamed(newName).length > 0) {
+    return invalid([duplicatedColumnError(newName, columnsNamed(newName).length + ownColumns)]);
+  }
+  // 保存した後の種類が選択式で、その項目名の列がなければ列を作る（名前を変えるときは、列の名前も変わった後で見る）
   const addColumn =
     isItem &&
-    existing === null &&
     needsOptionColumn(String(fields.kind)) &&
-    !sheets.options.some((c) => same(c.item, newName));
+    columnsNamed(newName).length + (renamed ? columnsNamed(oldName).length : 0) === 0;
 
   const locked = writeLocked(lockOf(), LOCK_WAIT_MS, (): OpResult<Saved> => {
     if (existing === null) {
@@ -440,7 +446,8 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Saved>
         const plan = renamed ? planItemRename(spreadsheet, oldName, String(fields.name)) : null;
         writeFields(kind.tab, sheet, at, headers, { ...row, revision }, true);
         plan?.apply();
-        tabs = plan?.tabs ?? [];
+        if (addColumn) addOptionColumnLocked(spreadsheet, String(fields.name));
+        tabs = addColumn ? [MENU_TABS.options, ...(plan?.tabs ?? [])] : (plan?.tabs ?? []);
       },
     );
     return res.ok ? { ok: true, data: { ...res.data, rewrittenTabs: tabs } } : res;
