@@ -58,6 +58,7 @@
 //     関数の欄（doGet、api、admin、upload、menu、timer）は、呼ばれたことを hook.calls に残す。一覧の欄（adminOps、uploadOps）は式のまま。
 //   rawModuleSource('1')            評価が返す値を式で直接決める（オブジェクトでない値、関数でない欄）
 //   THROWING_CODE                   評価すると例外になる（hook.evals は増える）
+import { createHash } from 'node:crypto';
 import { vi } from 'vitest';
 import { createBook, gasException } from './book';
 import {
@@ -513,10 +514,22 @@ export function installGas(options: GasOptions = {}) {
       },
     },
     Utilities: {
+      // 本物は列挙型の値を渡す。偽物は SHA_256 と UTF_8 だけを持ち、ほかを渡すと例外にする
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
+      Charset: { UTF_8: 'UTF_8' },
       getUuid() {
         const id = `uuid-${uuids.length + 1}`;
         uuids.push(id);
         return id;
+      },
+      /** SHA-256 を、符号つきのバイト（-128〜127）の配列で返す。符号つきの範囲は、本物では未確認（loader.md §11） */
+      computeDigest(algorithm: unknown, value: unknown, charset: unknown): number[] {
+        if (algorithm !== 'SHA_256' || charset !== 'UTF_8' || typeof value !== 'string') {
+          throw gasException('Invalid argument: computeDigest');
+        }
+        return [...createHash('sha256').update(value, 'utf8').digest()].map((b) =>
+          b > 127 ? b - 256 : b,
+        );
       },
     },
     Charts: { ChartType: { BAR: 'BAR', COLUMN: 'COLUMN', LINE: 'LINE' } },

@@ -7,7 +7,7 @@ import { PUBLISHED_DATA_TAB } from '../sheets/schema';
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
 
 /** `_公開データ` の A 列を上から最後の行まで読んでつなぐ。D1 など、ほかの列は読まない。 */
-function readPublishedJson(spreadsheet: Spreadsheet): string {
+export function readPublishedJson(spreadsheet: Spreadsheet): string {
   const sheet = spreadsheet.getSheetByName(PUBLISHED_DATA_TAB);
   if (!sheet) throw new Error(`${PUBLISHED_DATA_TAB} is missing`);
   const last = sheet.getLastRow();

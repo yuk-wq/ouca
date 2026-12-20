@@ -294,7 +294,7 @@ export type PublishChanges = {
   priceChanges: PriceChange[];
   /** 受付中の変更。変わらないときは null。 */
   accepting: { before: boolean | null; after: boolean } | null;
-  /** 上の欄に当たらない変更（文言、説明、項目など）があるか。 */
+  /** 上の欄に出ない変更（文言、説明、項目、並びなど）があるか。上の欄に出る変更があっても、出ない変更が別にあれば true。 */
   otherChanged: boolean;
 };
 

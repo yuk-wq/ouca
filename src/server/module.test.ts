@@ -198,8 +198,8 @@ describe('F13 URL の引数の名前', () => {
 });
 
 describe('F13 モジュールの欄', () => {
-  // 変更（T4-8、T4-10、T4-5、T4-13）: adminOps に、豆の操作と、設定、カテゴリ、受け取り方法の操作と、表示設定の操作と、注文時の選択肢とアイコンの操作が入った
-  it('F13 adminOps は T4-8 の4つの操作と T4-10 の4つの操作（reorderRows は共通）と T4-5 の9つの操作と T4-13 の5つの操作、uploadOps は空の配列', () => {
+  // 変更（T4-8、T4-10、T4-5、T4-13、T4-12）: adminOps に、豆の操作と、設定、カテゴリ、受け取り方法の操作と、表示設定の操作と、注文時の選択肢とアイコンの操作と、公開とホームの操作が入った
+  it('F13 adminOps は T4-8 の4つの操作と T4-10 の4つの操作（reorderRows は共通）と T4-5 の9つの操作と T4-13 の5つの操作と T4-12 の4つの操作、uploadOps は空の配列', () => {
     expect([...mod.adminOps].sort()).toEqual(
       [
         'listProducts',
@@ -224,6 +224,10 @@ describe('F13 モジュールの欄', () => {
         'listAddedIcons',
         'saveAddedIcon',
         'deleteAddedIcon',
+        'previewPublish',
+        'getDraftCatalog',
+        'publish',
+        'getHome',
       ].sort(),
     );
     expect(mod.uploadOps).toEqual([]);
