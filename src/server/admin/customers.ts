@@ -16,6 +16,7 @@ import {
   type OpResult,
 } from './base';
 import { writeLocked } from './locked-write';
+import { locateRowByName } from './rows';
 import { ensureRows } from '../publish/publish';
 import { headerOf, toNumber } from './publish-ops';
 
@@ -46,9 +47,9 @@ export function readCustomers(sheet: Sheet): { rows: CustomerRow[]; rowNumbers: 
   return { rows, rowNumbers };
 }
 
-const FIELDS = ['mergedName', 'confirmed', 'reason', 'firstOrderedAt', 'orderCount'] as const;
+type Field = 'mergedName' | 'confirmed' | 'reason' | 'firstOrderedAt' | 'orderCount';
 
-const cellOf = (row: CustomerRow, field: (typeof FIELDS)[number]): unknown => {
+const cellOf = (row: CustomerRow, field: Field): unknown => {
   switch (field) {
     case 'mergedName':
       return inputText(row.mergedName);
@@ -64,41 +65,51 @@ const cellOf = (row: CustomerRow, field: (typeof FIELDS)[number]): unknown => {
 };
 
 /**
- * 名寄せの行を書く。行が足されるとき（rowNumbers より多い分）は、タブの最後の行の下へ足す。
- * 注文の名前の列は、新しい行にだけ書く。オーナーが入力した値なので、数式にならないように書く。ロックの中で呼ぶ。
+ * 名寄せの行を書く。足す行は、タブの最後の行の下へ足す。ロックの中で呼ぶ。
+ * オーナーの入力を書き換えない。「確認」は足す行にだけ、「集計に使う名前」と「候補の理由」は ☑ のない行と足す行にだけ書く（数え直す「最初の注文」と「注文回数」はすべての行）。
+ * オーナーが入力した値なので、文字は数式にならないように書く。
  */
 export function writeCustomers(
   sheet: Sheet,
   rows: readonly CustomerRow[],
-  existingRowNumbers: readonly number[],
+  existing: { rows: readonly CustomerRow[]; rowNumbers: readonly number[] },
 ): void {
   const headers = readTable(sheet).headers;
-  const nameCol = columnOf(headers, head('orderName'), TAB);
-  const numbers = [...existingRowNumbers];
+  const numbers = [...existing.rowNumbers];
   let next = Math.max(sheet.getLastRow(), 1) + 1;
-  for (let i = existingRowNumbers.length; i < rows.length; i++) numbers.push(next++);
+  for (let i = existing.rowNumbers.length; i < rows.length; i++) numbers.push(next++);
   const last = numbers[numbers.length - 1];
   if (last === undefined) return;
   ensureRows(sheet, last);
-  // 続く行は、列ごとに1回で書く
-  let start = 0;
-  while (start < numbers.length) {
-    let end = start;
-    while (end + 1 < numbers.length && numbers[end + 1] === (numbers[end] as number) + 1) end++;
-    const run = rows.slice(start, end + 1);
-    const first = numbers[start] as number;
-    if (start + run.length > existingRowNumbers.length) {
-      const from = Math.max(existingRowNumbers.length - start, 0);
-      const added = run.slice(from);
+  const isAdded = (i: number) => i >= existing.rows.length;
+  const writes: { field: Field | 'orderName'; allowed: (i: number) => boolean }[] = [
+    { field: 'orderName', allowed: isAdded },
+    { field: 'confirmed', allowed: isAdded },
+    { field: 'mergedName', allowed: (i) => isAdded(i) || !existing.rows[i]?.confirmed },
+    { field: 'reason', allowed: (i) => isAdded(i) || !existing.rows[i]?.confirmed },
+    { field: 'firstOrderedAt', allowed: () => true },
+    { field: 'orderCount', allowed: () => true },
+  ];
+  for (const { field, allowed } of writes) {
+    const col = columnOf(headers, head(field), TAB);
+    // 書く行が続く範囲ごとに、1回で書く
+    let i = 0;
+    while (i < rows.length) {
+      if (!allowed(i)) {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j + 1 < rows.length && allowed(j + 1) && numbers[j + 1] === (numbers[j] as number) + 1)
+        j++;
+      const run = rows.slice(i, j + 1);
       sheet
-        .getRange(first + from, nameCol, added.length, 1)
-        .setValues(added.map((r) => [inputText(r.orderName)]));
+        .getRange(numbers[i] as number, col, run.length, 1)
+        .setValues(
+          run.map((r) => [field === 'orderName' ? inputText(r.orderName) : cellOf(r, field)]),
+        );
+      i = j + 1;
     }
-    for (const field of FIELDS) {
-      const col = columnOf(headers, head(field), TAB);
-      sheet.getRange(first, col, run.length, 1).setValues(run.map((r) => [cellOf(r, field)]));
-    }
-    start = end + 1;
   }
 }
 
@@ -130,19 +141,16 @@ export function confirmCustomer(
     (): OpResult<Data<'confirmCustomer'>> => {
       const sheet = getSheet(ctx.spreadsheet, TAB);
       const { rows, rowNumbers } = readCustomers(sheet);
-      const found = rows.flatMap((r, i) => (r.orderName === orderName ? [i] : []));
-      if (found.length === 0) return badRequest('orderName');
-      if (found.length > 1) {
-        return invalid([
-          {
-            tab: TAB,
-            places: found.map((i) => ({ row: rowNumbers[i] as number, rowId: null })),
-            column: head('orderName'),
-            message: `注文の名前「${orderName}」の行が${found.length}行あります。お客さんタブで重なった行を1つにしてから、もう一度押してください。`,
-          },
-        ]);
-      }
-      const index = found[0] as number;
+      if (!rows.some((r) => r.orderName === orderName)) return badRequest('orderName');
+      const located = locateRowByName(
+        TAB,
+        head('orderName'),
+        rows.map((r) => r.orderName),
+        rowNumbers,
+        orderName,
+      );
+      if (located.type === 'invalid') return invalid(located.errors);
+      const index = located.index;
       const headers = readTable(sheet).headers;
       const row = rowNumbers[index] as number;
       writeCells(sheet, row, [

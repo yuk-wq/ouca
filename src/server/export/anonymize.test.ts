@@ -86,6 +86,22 @@ describe('候補の理由の文の中の名前の置き換え', () => {
     expect(out).toBe(`「${map.get('山田.*')}」「${map.get('山田(株)?')}」「${map.get('山田')}」`);
   });
 
+  it('割り当てにある名前を長い順に「」ごと置き換える。名前に「」」が入っても、名前の一部が残らない', () => {
+    const map = new Map([
+      ['山', 'お客さん1'],
+      ['山」田', 'お客さん2'],
+    ]);
+    expect(replaceNamesInReason('同じ端末から「山」田」の注文あり、「山」と同じ', map)).toBe(
+      '同じ端末から「お客さん2」の注文あり、「お客さん1」と同じ',
+    );
+    const out = replaceNamesInReason('「山」田」', map);
+    expect(out).not.toContain('田');
+  });
+
+  it('割り当てにない名前は、最初の「」」までを1つの名前として「（伏せた）」にする（残りの文字は文のまま）', () => {
+    expect(replaceNamesInReason('「消えた」人」', new Map())).toBe(`「${MASKED_TEXT}」人」`);
+  });
+
   it('名前の「」を含まない文と、空の文は、そのまま', () => {
     const map = aliases(['岡本']);
     expect(replaceNamesInReason('', map)).toBe('');

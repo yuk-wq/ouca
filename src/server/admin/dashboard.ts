@@ -41,6 +41,18 @@ const PERIODS: readonly AggregationPeriod[] = ['全期間', '直近4週', '直�
 const orderCol = (field: string) => headerOf(ORDERS_TAB, field);
 const lineCol = (field: string) => headerOf(ORDER_LINES_TAB, field);
 
+/** A列に書く更新の日時。オーナーがシートで読みやすい `YYYY/MM/DD HH:mm`（日本時間） */
+const updatedAtText = (now: Date): string => {
+  const iso = formatPublishedAt(now);
+  return `${iso.slice(0, 10).replace(/-/g, '/')} ${iso.slice(11, 16)}`;
+};
+
+/** A列の日時を IsoDateTime（日本時間。秒は 00）に読み戻す。読めなければ null */
+function parseUpdatedAt(text: string): string | null {
+  const m = /^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2})$/.exec(text.trim());
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00+09:00` : null;
+}
+
 const jstToday = (now: Date): string => formatPublishedAt(now).slice(0, 10);
 
 function parseValues(text: string | undefined): Record<string, ItemValue> {
@@ -104,9 +116,10 @@ function readLines(spreadsheet: Spreadsheet): OrderLineRow[] {
 
 function readProducts(spreadsheet: Spreadsheet): ProductRow[] {
   const col = (field: string) => headerOf(MENU_TABS.products, field);
-  return rowsOf(spreadsheet, MENU_TABS.products).map(
-    (r) => ({ id: r[col('id')] ?? '', name: r[col('name')] ?? '' }) as ProductRow,
-  );
+  // 名前が空の豆は、明細の豆名を使う（空の名前の行を集計の表に出さない）
+  return rowsOf(spreadsheet, MENU_TABS.products)
+    .filter((r) => (r[col('name')] ?? '') !== '')
+    .map((r) => ({ id: r[col('id')] ?? '', name: r[col('name')] ?? '' }) as ProductRow);
 }
 
 /** 項目タブの、段階評価の項目名（項目タブの順） */
@@ -173,7 +186,7 @@ export function getDashboard(ctx: ModuleContext): OpResult<Data<'getDashboard'>>
   return {
     ok: true,
     data: {
-      updatedAt: updated === '' ? null : updated,
+      updatedAt: parseUpdatedAt(updated),
       byProduct: rowsOfTable(beans?.firstColumn).map((r) => {
         const c = beans!.firstColumn;
         return {
@@ -249,7 +262,7 @@ export function refreshDashboard(
     const customerSheet = getSheet(spreadsheet, MENU_TABS.customers);
     const existing = readCustomers(customerSheet);
     const customers = buildCustomerRows(existing.rows, orders);
-    writeCustomers(customerSheet, customers, existing.rowNumbers);
+    writeCustomers(customerSheet, customers, existing);
 
     const tables = aggregateDashboard({
       orders,
@@ -263,7 +276,7 @@ export function refreshDashboard(
     const [beans, weeks, people] = dashboardTablesFor(names);
     const sheet = getSheet(spreadsheet, DASHBOARD_TAB);
     const pending = countPendingMerges(customers);
-    const updatedAt = formatPublishedAt(now);
+    const updatedAt = parseUpdatedAt(updatedAtText(now)) as string;
 
     const lastColumn = (people?.firstColumn ?? 1) + (people?.headers.length ?? 0) - 1;
     const maxRows = Math.max(tables.byProduct.length, tables.byWeek.length, tables.byPerson.length);
@@ -278,7 +291,7 @@ export function refreshDashboard(
     label(DASHBOARD.pendingCount.labelCell, DASHBOARD.pendingCount.label);
     sheet.getRange(DASHBOARD.pendingCount.valueCell).setValue(pending);
     label(DASHBOARD.updatedAt.labelCell, DASHBOARD.updatedAt.label);
-    label(DASHBOARD.updatedAt.valueCell, updatedAt);
+    label(DASHBOARD.updatedAt.valueCell, updatedAtText(now));
     if (beans)
       writeTable(
         sheet,

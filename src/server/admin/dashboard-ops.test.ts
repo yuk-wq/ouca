@@ -187,11 +187,14 @@ describe('シナリオ: 「ダッシュボードを更新」で、豆ごと、�
     expect(dash('getDashboard')).toEqual(refreshed);
   });
 
-  it('最後に更新した日時を、定義のセル（A列）に日本時間の日時で書く', () => {
-    fixedNow();
+  it('最後に更新した日時を、定義のセル（A列）に、オーナーが読みやすい「YYYY/MM/DD HH:mm」（日本時間）で書き、getDashboard は日本時間の IsoDateTime に読み戻す', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T03:34:56Z'));
     const gas = dashboardBook(basic());
-    dash('refreshDashboard');
-    expect(cellAt(gas, DASHBOARD.updatedAt.valueCell)).toBe(UPDATED_AT);
+    const refreshed = dash('refreshDashboard');
+    expect(cellAt(gas, DASHBOARD.updatedAt.valueCell)).toBe('2026/12/20 12:34');
+    expect(refreshed.updatedAt).toBe('2026-12-20T12:34:00+09:00');
+    expect(dash('getDashboard').updatedAt).toBe('2026-12-20T12:34:00+09:00');
     expect(cellAt(gas, DASHBOARD.updatedAt.labelCell)).toBe(DASHBOARD.updatedAt.label);
   });
 
@@ -717,5 +720,137 @@ describe('更新の書き込みは、ロックの中で行い、取れなけれ�
     );
     expect(after).toEqual(before);
     expect(gas.sheetWrites.some((w) => /^insertSheet|^deleteSheet/.test(w))).toBe(false);
+  });
+});
+
+describe('豆タブの豆名が空の行', () => {
+  it('名前が空の豆の行があっても、明細の豆名を使い、豆ごとの表のすべての行を getDashboard が返す', () => {
+    fixedNow();
+    dashboardBook({
+      beans: [bean('b01', ''), bean('b02', 'エチオピア'), bean('b03', 'ブラジル')],
+      orders: [order('261215-01', '岡本', '2026-12-15', { 合計g: 600 })],
+      lines: [
+        line('261215-01', '岡本', '2026-12-15', 'b01', 300, { 豆名: '注文時の名前A' }),
+        line('261215-01', '岡本', '2026-12-15', 'b02', 200),
+        line('261215-01', '岡本', '2026-12-15', 'b03', 100),
+      ],
+    });
+    const refreshed = dash('refreshDashboard');
+    expect(refreshed.byProduct.map((p) => p.productName)).toEqual([
+      '注文時の名前A',
+      'エチオピア',
+      'ブラジル',
+    ]);
+    expect(dash('getDashboard').byProduct).toEqual(refreshed.byProduct);
+  });
+});
+
+describe('表が今のシートの大きさを超えるとき', () => {
+  const manyScaleItems = (n: number) =>
+    Array.from({ length: n }, (_, i) => scaleItem(`i0${i}`, `項目${i + 1}`));
+
+  it('人ごとの表が26列を超える（段階評価の項目が8つ）とき、列を足して、すべての列を書く。getDashboard も読み戻す', () => {
+    fixedNow();
+    const names = manyScaleItems(8).map((i) => String(i['項目名']));
+    const gas = dashboardBook({
+      items: manyScaleItems(8),
+      orders: [order('261215-01', '岡本', '2026-12-15', { 合計g: 100 })],
+      lines: [
+        line('261215-01', '岡本', '2026-12-15', 'b01', 100, {
+          項目の値: JSON.stringify(Object.fromEntries(names.map((n, i) => [n, i + 1]))),
+        }),
+      ],
+    });
+    gas.resetRecords();
+    const data = dash('refreshDashboard');
+    const cols = tableColumns(8).people;
+    expect(cols.first + cols.width - 1).toBeGreaterThan(26);
+    expect(gas.sheetWrites).toContain('sheet.insertColumnsAfter');
+    const table = readTable(gas, 'people', 8);
+    expect(table.headers.slice(-8)).toEqual(
+      names.map((n) => `${n}${DASHBOARD.itemHeaderSuffix.scale}`),
+    );
+    expect(table.rows[0]!.slice(-8)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
+    expect(data.scaleItems).toEqual(names);
+    expect(dash('getDashboard')).toEqual(data);
+  });
+
+  it('ダッシュボードタブの行数が表の行より少ないとき、行を足して、すべての行を書く', () => {
+    fixedNow();
+    const people = Array.from({ length: 10 }, (_, i) => `客${i + 1}`);
+    const gas = dashboardBook({
+      orders: people.map((name, i) =>
+        order(`2612${10 + i}-01`, name, '2026-12-15', { 合計g: 100 + i }),
+      ),
+    });
+    SpreadsheetApp.getActive()!.getSheetByName('ダッシュボード')!.deleteRows(6, 995);
+    gas.resetRecords();
+    const data = dash('refreshDashboard');
+    expect(data.byPerson).toHaveLength(10);
+    expect(gas.sheetWrites).toContain('sheet.insertRowsAfter');
+    expect(readTable(gas, 'people', 2).rows).toHaveLength(10);
+    expect(dash('getDashboard').byPerson).toHaveLength(10);
+  });
+
+  it('お客さんタブの行数が、足す名前の行より少ないとき、行を足して、すべての名前を書く', () => {
+    fixedNow();
+    const people = Array.from({ length: 10 }, (_, i) => `客${i + 1}`);
+    const gas = dashboardBook({
+      orders: people.map((name, i) => order(`2612${10 + i}-01`, name, '2026-12-15')),
+    });
+    SpreadsheetApp.getActive()!.getSheetByName('お客さん')!.deleteRows(3, 997);
+    gas.resetRecords();
+    dash('refreshDashboard');
+    expect(gas.sheetWrites).toContain('sheet.insertRowsAfter');
+    expect(customerCells(gas).map((r) => r['注文の名前'])).toEqual(people);
+  });
+});
+
+describe('お客さんタブへの書き込みは、☑ の行の入力を書き換えない', () => {
+  it('☑ の行の「確認」「集計に使う名前」「候補の理由」のセルには書かない（オーナーが直した値が残る）。数え直す「最初の注文」と「注文回数」は書く', () => {
+    fixedNow();
+    const gas = dashboardBook({
+      customers: [
+        customerRow('岡本', {
+          集計に使う名前: '手で直した名前',
+          確認: true,
+          候補の理由: '手で書いた理由',
+          注文回数: 99,
+        }),
+        customerRow('佐藤'),
+      ],
+      orders: [
+        order('261201-01', '岡本', '2026-12-01', { 端末ID: 'dev-1' }),
+        order('261202-01', '佐藤', '2026-12-02', { 端末ID: 'dev-1' }),
+        order('261203-01', '田中', '2026-12-03'),
+      ],
+    });
+    gas.resetRecords();
+    dash('refreshDashboard');
+    const headers = headersOf('お客さん');
+    const col = (h: string) => headers.indexOf(h) + 1;
+    const wrote = (row: number, c: number) =>
+      gas.writtenValues.some(
+        (w) =>
+          w.tab === 'お客さん' &&
+          w.row <= row &&
+          row < w.row + w.values.length &&
+          w.col <= c &&
+          c < w.col + (w.values[0]?.length ?? 0),
+      );
+    expect(customerCells(gas)[0]).toMatchObject({
+      集計に使う名前: '手で直した名前',
+      確認: 'TRUE',
+      候補の理由: '手で書いた理由',
+      注文回数: '1',
+    });
+    for (const h of ['集計に使う名前', '確認', '候補の理由'])
+      expect(wrote(2, col(h)), h).toBe(false);
+    expect(wrote(2, col('注文回数'))).toBe(true);
+    // ☑ のない行（佐藤、足した田中）は、候補の更新を書く。確認は足した行にだけ書く
+    expect(wrote(3, col('候補の理由'))).toBe(true);
+    expect(wrote(3, col('確認'))).toBe(false);
+    expect(wrote(4, col('確認'))).toBe(true);
+    expect(customerCells(gas)[1]!['候補の理由']).toContain('同じ端末から「岡本」の注文あり');
   });
 });

@@ -1242,7 +1242,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
 
   describe('シナリオ: 初期設定と公開時の検証が同じ定義を使う', () => {
     // src/server と src/shared の、schema.ts と テスト以外のファイルに、タブの名前の文字列がない。
-    // 画面とダイアログに出す文言のファイル（texts.ts）は、タブを指さず、タブの名前と同じ語を文言として持ち得るので除く
+    // 調査用の書き出しの文言のファイル（server/export/texts.ts）は、タブを指さず、別名の頭に付ける語（お客さん）をタブの名前と同じ文字で持つので除く
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((f) => {
         const p = join(dir, f);
@@ -1254,7 +1254,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
         p.endsWith('.ts') &&
         !p.endsWith('.test.ts') &&
         !p.endsWith('sheets/schema.ts') &&
-        !p.endsWith('/texts.ts'),
+        !p.endsWith('server/export/texts.ts'),
     );
     it('タブの名前を、schema.ts のほかに文字列として持たない', () => {
       expect(TABS.length).toBeGreaterThan(0);

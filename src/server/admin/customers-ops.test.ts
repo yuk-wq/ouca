@@ -208,7 +208,23 @@ describe('シナリオ: 名寄せの確定は、お客さんタブに名前で�
       customers: [customerRow('岡本'), customerRow('佐藤'), customerRow('岡本')],
     });
     const before = rowsOfCustomers(gas);
-    expect(confirm('岡本', '佐藤', true)).toMatchObject({ ok: false, code: 'INVALID' });
+    expect(confirm('岡本', '佐藤', true)).toEqual({
+      ok: false,
+      code: 'INVALID',
+      detail: 'validation failed',
+      errors: [
+        {
+          tab: 'お客さん',
+          places: [
+            { row: 2, rowId: null },
+            { row: 4, rowId: null },
+          ],
+          column: '注文の名前',
+          message:
+            '保存できませんでした。お客さん 2行目と4行目の注文の名前『岡本』が重なっています。複写して増えた方の行を消してから、もう一度操作してください。',
+        },
+      ],
+    });
     expect(gas.sheetWrites).toEqual([]);
     expect(rowsOfCustomers(gas)).toEqual(before);
   });

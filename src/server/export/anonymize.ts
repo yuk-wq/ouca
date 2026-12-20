@@ -12,13 +12,20 @@ export function buildAliases(values: readonly string[], prefix: string): Map<str
   return aliases;
 }
 
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
- * 候補の理由の文の「」の中を1つの名前として置き換える（docs/to-be/spec/validation.md §8 の文の形）。
- * 割り当てにない名前は「（伏せた）」にする。「」のない部分はそのまま。1回の走査で置き換えるので、置き換えた後の文字をもう一度置き換えない。
+ * 候補の理由の文の名前を置き換える（docs/to-be/spec/validation.md §8 の文の形）。
+ * 割り当てにある名前を長い順に「」ごと置き換え（名前に「」」が入っても、名前の一部が残らない）、残った「」の中は「（伏せた）」にする。
+ * 「」のない部分はそのまま。1回の走査で置き換えるので、置き換えた後の文字をもう一度置き換えない。
  */
 export function replaceNamesInReason(text: string, aliases: ReadonlyMap<string, string>): string {
+  const known = [...aliases.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((name) => `「${escapeRegExp(name)}」`);
+  const pattern = new RegExp([...known, '「[^」]*」'].join('|'), 'g');
   return text.replace(
-    /「([^」]*)」/g,
-    (_all, name: string) => `「${aliases.get(name) ?? MASKED_TEXT}」`,
+    pattern,
+    (matched) => `「${aliases.get(matched.slice(1, -1)) ?? MASKED_TEXT}」`,
   );
 }

@@ -373,6 +373,8 @@ describe('調査用の書き出しの、名前、ダイアログ、失敗', () =
     expect(text).toMatch(/target="_blank"/);
     expect(text).toContain('確認');
     expect(text).toContain('共有');
+    expect(text).toContain('閲覧者');
+    expect(text).toMatch(/メニューの設定のタブのメモは伏せて/);
     for (const secret of PERSONAL) expect(text, secret).not.toContain(secret);
   });
 
@@ -410,10 +412,10 @@ describe('調査用の書き出しの、名前、ダイアログ、失敗', () =
     expect(gas.snapshot()).toEqual(before);
   });
 
-  it('タブを写している途中で失敗したとき、例外で知らせ、URL を出さず、元のシートは変わらず、名前は作成中のまま残る。それまでに写したタブは、すでに伏せてある', () => {
+  it('タブを入れている途中で失敗したとき、例外で知らせ、URL を出さず、元のシートは変わらず、名前は作成中のまま残る。作りかけのコピーに、伏せる前の値は一度も入っていない', () => {
     const gas = sourceBook();
     const before = gas.snapshot();
-    gas.config.copyToThrowsOn = '注文明細';
+    gas.config.copyToThrowsOn = '_記録';
     expect(exportNow).toThrow();
     expect(gas.alerts).toEqual([]);
     expect(gas.dialogs).toEqual([]);
@@ -424,6 +426,111 @@ describe('調査用の書き出しの、名前、ダイアログ、失敗', () =
     expect(copy.tabNames().length).toBeGreaterThan(1);
     const cells = allCopiedCells(gas).join('\n');
     for (const secret of PERSONAL) expect(cells, secret).not.toContain(secret);
+    const written = JSON.stringify(copy.writtenValues);
+    for (const secret of PERSONAL) expect(written, secret).not.toContain(secret);
+  });
+});
+
+describe('調査用の書き出しの、作る前の確認と、個人情報を持つタブの入れ方', () => {
+  const header = (tab: string, text: string): number => headersOf(tab).indexOf(text) + 1;
+
+  // 個人情報の列の見出し（設計書 §2.14）
+  const PERSONAL_HEADERS: [string, string][] = [
+    ['DB', '名前'],
+    ['DB', '端末ID'],
+    ['DB', '備考'],
+    ['注文明細', '名前'],
+    ['お客さん', '注文の名前'],
+    ['お客さん', '集計に使う名前'],
+    ['お客さん', '候補の理由'],
+    ['設定', '設定名'],
+    ['設定', '値'],
+  ];
+  it.each(PERSONAL_HEADERS)(
+    '元の %s の「%s」の見出しが見つからないとき、スプレッドシートを作らずに例外にする',
+    (tab, text) => {
+      const gas = sourceBook();
+      SpreadsheetApp.getActive()!
+        .getSheetByName(tab)!
+        .getRange(1, header(tab, text))
+        .setValue('変えた見出し');
+      gas.resetRecords();
+      expect(exportNow).toThrow();
+      expect(gas.created()).toEqual([]);
+      expect(gas.events.some((e) => e.startsWith('create:'))).toBe(false);
+      expect(gas.dialogs).toEqual([]);
+    },
+  );
+
+  it('見出しがすべてあるときは作る（見出しの前後の空白は無視して探す）', () => {
+    const gas = sourceBook();
+    SpreadsheetApp.getActive()!
+      .getSheetByName('DB')!
+      .getRange(1, header('DB', '名前'))
+      .setValue(' 名前　');
+    exportNow();
+    expect(gas.created()).toHaveLength(1);
+  });
+
+  it('個人情報を持つタブ（DB、注文明細、お客さん、ダッシュボード、設定、_公開データ）は元のタブを写さず、ほかのタブ（豆など）は写す', () => {
+    const gas = sourceBook();
+    exportNow();
+    const copied = gas.created()[0]!.writes.filter((w) => w.startsWith('copySheet:'));
+    for (const tab of ['DB', '注文明細', 'お客さん', 'ダッシュボード', '設定', '_公開データ']) {
+      expect(copied, tab).not.toContain(`copySheet:Copy of ${tab}`);
+    }
+    for (const tab of ['豆', '項目', '_記録'])
+      expect(copied, tab).toContain(`copySheet:Copy of ${tab}`);
+  });
+
+  it('伏せる前の値は、作ったスプレッドシートへの書き込みの記録に、一度も出ない（名前、備考、端末ID、通知先メール）', () => {
+    const gas = sourceBook();
+    exportNow();
+    const written = JSON.stringify(gas.created()[0]!.writtenValues);
+    expect(written.length).toBeGreaterThan(100);
+    for (const secret of PERSONAL) expect(written, secret).not.toContain(secret);
+  });
+
+  it('DB、注文明細、お客さんは、定義にある列だけを書く。オーナーが足した列は入れない', () => {
+    const gas = sourceBook();
+    const book = SpreadsheetApp.getActive()!;
+    for (const tab of ['DB', '注文明細', 'お客さん']) {
+      const sheet = book.getSheetByName(tab)!;
+      const n = headersOf(tab).length;
+      sheet.getRange(1, n + 1).setValue('オーナーの足した列');
+      sheet.getRange(2, n + 1).setValue('足した列の中身-岡本');
+    }
+    exportNow();
+    for (const tab of ['DB', '注文明細', 'お客さん']) {
+      const t = gas.created()[0]!.tab(tab)!;
+      const n = headersOf(tab).length;
+      expect(t.displayRow(1, n + 3)).toEqual([...headersOf(tab), '', '', '']);
+      expect(t.displayColumn(n + 1, 5)).toEqual(['', '', '', '', '']);
+    }
+    expect(allCopiedCells(gas).join('\n')).not.toContain('足した列の中身');
+  });
+
+  it('入れた値は、数式にも日付にもならない（日時は文字、数は数、確認は真偽）', () => {
+    const gas = sourceBook();
+    exportNow();
+    const db = gas.created()[0]!.tab('DB')!;
+    expect(db.value(2, header('DB', '受付日時'))).toBe(at('2026-12-01'));
+    expect(db.value(2, header('DB', '合計'))).toBe(1200);
+    expect(db.formula(2, header('DB', '名前'))).toBe('');
+    const customers = gas.created()[0]!.tab('お客さん')!;
+    expect(customers.value(2, header('お客さん', '確認'))).toBe(true);
+    expect(customers.value(3, header('お客さん', '確認'))).toBe(false);
+  });
+
+  it('元の名前が = で始まっても、コピーの名前は別名で、数式にならない', () => {
+    const gas = dashboardBook({
+      orders: [order('261201-01', '=1+1', '2026-12-01')],
+    });
+    gas.resetRecords();
+    exportNow();
+    const db = gas.created()[0]!.tab('DB')!;
+    expect(db.display(2, header('DB', '名前'))).toMatch(ALIAS_NAME);
+    expect(db.formula(2, header('DB', '名前'))).toBe('');
   });
 });
 

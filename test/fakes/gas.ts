@@ -204,6 +204,7 @@ export function installGas(options: GasOptions = {}) {
     id: string;
     book: ReturnType<typeof createBook>;
     writes: string[];
+    written: { tab: string; row: number; col: number; values: unknown[][] }[];
     spreadsheet: unknown;
   }[] = [];
   const events: string[] = [];
@@ -311,6 +312,7 @@ export function installGas(options: GasOptions = {}) {
       if (config.createThrows) throw gasException('Service error: Spreadsheets');
       const id = `created-${createdBooks.length + 1}`;
       const writes: string[] = [];
+      const written: { tab: string; row: number; col: number; values: unknown[][] }[] = [];
       const made = createBook(
         {
           touch() {},
@@ -323,7 +325,7 @@ export function installGas(options: GasOptions = {}) {
             manglesCodeWrites: () => false,
             copyToThrowsOn: () => null,
           },
-          written() {},
+          written: (entry) => written.push(entry),
           read() {},
         },
         id,
@@ -341,7 +343,7 @@ export function installGas(options: GasOptions = {}) {
         getUrl: () => `https://docs.google.com/spreadsheets/d/${id}/edit${config.createdUrlSuffix}`,
         toast() {},
       });
-      createdBooks.push({ names, id, book: made, writes, spreadsheet });
+      createdBooks.push({ names, id, book: made, writes, written, spreadsheet });
       return spreadsheet;
     },
     /** 呼び出しの記録だけ（events の flush）。本物のように保留中の変更をまとめては持たない */
@@ -731,6 +733,8 @@ export function installGas(options: GasOptions = {}) {
         tabNames: () => c.book.sheetNames(),
         tab: (tabName: string) => c.book.view(tabName),
         writes: c.writes,
+        /** setValue、setValues で書いた値の記録（元の記録の writtenValues と同じ形） */
+        writtenValues: c.written,
       })),
     /** タブごとの状態を、決まった形にしたもの（2回目で何も変わらないことの確認用。exclude のタブは除く） */
     snapshot: (exclude: readonly string[] = []) => ({
