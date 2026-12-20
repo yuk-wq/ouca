@@ -671,15 +671,11 @@ export const DASHBOARD_TAB: TabName = 'ダッシュボード';
 export const LIST_TAB: TabName = '_リスト';
 export const CODE_TAB: TabName = '_コード';
 
-/** 項目の行から、3つの表の見出しと最初の列（1始まり）を作る。項目の数で右端の人ごとの表だけが広がる。 */
-export function dashboardTables(
-  items: readonly ItemRow[],
+/** 段階評価の項目名から、3つの表の見出しと最初の列（1始まり）を作る。項目の数で右端の人ごとの表だけが広がる。 */
+export function dashboardTablesFor(
+  scaleItemNames: readonly string[],
 ): { key: DashboardTable['key']; firstColumn: number; headers: string[] }[] {
-  const itemHeaders = items.flatMap((item): string[] => {
-    if (item.kind === '段階評価') return [`${item.name}${DASHBOARD.itemHeaderSuffix.scale}`];
-    // 選択式と有無と、種類が空欄の項目（公開時の検証 T3-3 が知らせる）は列を持たない。
-    return [];
-  });
+  const itemHeaders = scaleItemNames.map((name) => `${name}${DASHBOARD.itemHeaderSuffix.scale}`);
   let next = DASHBOARD.firstTableColumn;
   return DASHBOARD.tables.map((t) => {
     const headers = t.perItem ? [...t.headers, ...itemHeaders] : [...t.headers];
@@ -687,6 +683,13 @@ export function dashboardTables(
     next += headers.length + DASHBOARD.gapColumns;
     return { key: t.key, firstColumn, headers };
   });
+}
+
+/** 項目の行から、3つの表の見出しと最初の列（1始まり）を作る。選択式と有無と、種類が空欄の項目（公開時の検証 T3-3 が知らせる）は列を持たない。 */
+export function dashboardTables(
+  items: readonly ItemRow[],
+): { key: DashboardTable['key']; firstColumn: number; headers: string[] }[] {
+  return dashboardTablesFor(items.filter((i) => i.kind === '段階評価').map((i) => i.name));
 }
 
 // ---------------------------------------------------------------------------

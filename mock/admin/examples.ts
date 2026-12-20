@@ -203,6 +203,7 @@ const dashboard = {
       scaleAverages: { 焙煎度: 4.2 },
     },
   ],
+  scaleItems: ['焙煎度'],
   pendingMergeCount: 1,
 };
 const HASH = 'a3f1c9d2e7b84a5069d1c2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d';
@@ -492,7 +493,7 @@ export const moduleData = {
   setOrderStatus: { orderNo: '261205-01', status: '確認済み' },
   getDashboard: dashboard,
   refreshDashboard: dashboard,
-  listCustomers: { customers: [customer] },
+  listCustomers: { customers: [customer], pendingMergeCount: 0 },
   confirmCustomer: { customer },
   getDisplaySettings: { items, optionColumns, bands, filters, sorts, texts },
   saveItem: { id: 'i8q3t6w9z', revision: 1, rewrittenTabs: [] },

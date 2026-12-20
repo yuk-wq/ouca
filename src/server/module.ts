@@ -24,9 +24,12 @@ import {
 } from './admin/order-choices-icons';
 import { getSettings, saveSettings } from './admin/settings';
 import { listProducts, reorderRows, saveProduct, setProductFlags } from './admin/products';
+import { confirmCustomer, listCustomers } from './admin/customers';
+import { getDashboard, refreshDashboard } from './admin/dashboard';
 import { listOrders, setOrderStatus } from './admin/orders';
 import { getDraftCatalog, getHome, previewPublish, publish } from './admin/publish-ops';
 import { getCatalog } from './catalog/get-catalog';
+import { exportForInvestigation } from './export/export';
 import { placeOrder } from './order/place-order';
 import { publishMenu } from './publish/publish';
 import { alignSheets } from './sheets/align';
@@ -88,6 +91,10 @@ export const adminOps: readonly string[] = [
   'getHome',
   'listOrders',
   'setOrderStatus',
+  'getDashboard',
+  'refreshDashboard',
+  'listCustomers',
+  'confirmCustomer',
 ];
 
 /** 管理画面の操作（docs/to-be/spec/loader.md §6.2）。認証、引数の検証、画面のバージョンの確認、操作の名前の照合はローダーが行う */
@@ -149,6 +156,14 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return listOrders(ctx, request.args);
     case 'setOrderStatus':
       return setOrderStatus(ctx, request.args);
+    case 'getDashboard':
+      return getDashboard(ctx);
+    case 'refreshDashboard':
+      return refreshDashboard(ctx);
+    case 'listCustomers':
+      return listCustomers(ctx);
+    case 'confirmCustomer':
+      return confirmCustomer(ctx, request.args);
     default:
       throw new Error(`unsupported admin op: ${String(request.op)}`);
   }
@@ -163,10 +178,14 @@ export function setup(ctx: ModuleContext): void {
   }
 }
 
-/** メニュー OUCA の操作（docs/to-be/spec/loader.md §6.2）。`export` は T4-6 が作るまで、知らない action と同じく例外にする */
+/** メニュー OUCA の操作（docs/to-be/spec/loader.md §6.2）。知らない action は例外にする */
 export function menu(ctx: ModuleContext, action: 'publish' | 'export'): void {
   if (action === 'publish') {
     publishMenu(ctx);
+    return;
+  }
+  if (action === 'export') {
+    exportForInvestigation(ctx);
     return;
   }
   throw new Error(`unsupported menu action: ${String(action)}`);

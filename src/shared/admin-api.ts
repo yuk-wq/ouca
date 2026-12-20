@@ -350,6 +350,8 @@ export type DashboardData = {
     /** 段階評価の項目名から、量で重み付けした平均。 */
     scaleAverages: Record<string, number>;
   }[];
+  /** 人ごとの表の平均の列の項目名の並び（設計書 §5.2）。`byPerson[].scaleAverages` の鍵はこの中の名前。 */
+  scaleItems: string[];
   pendingMergeCount: number;
 };
 
@@ -457,7 +459,11 @@ export type ModuleOpMap = {
 
   getDashboard: { args: Record<string, never>; data: DashboardData };
   refreshDashboard: { args: Record<string, never>; data: DashboardData };
-  listCustomers: { args: Record<string, never>; data: { customers: CustomerRow[] } };
+  listCustomers: {
+    args: Record<string, never>;
+    /** お客さんタブの全部の行（行の順）と、名寄せの確認待ちの件数。 */
+    data: { customers: CustomerRow[]; pendingMergeCount: number };
+  };
   /** 名寄せの確定。注文の名前で探し、更新番号を持たない。お客さんタブに0行のときは BAD_REQUEST、2行以上のときは INVALID。 */
   confirmCustomer: {
     args: { orderName: string; mergedName: string; confirmed: boolean };
