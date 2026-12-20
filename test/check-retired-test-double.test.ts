@@ -25,7 +25,7 @@ function run(files: Record<string, string>): V[] {
   return (checkRoot(root, rules, retired) as V[]).filter((v) => v.rule === 'retired');
 }
 
-describe('シナリオ: 使わなくなった言い回し「偽物」を点検が知らせる', () => {
+describe('シナリオ: 使わなくなった用語を点検が知らせる', () => {
   it('許す場所の外の文書に「偽物」があると、使わなくなった言い回しとして知らせる', () => {
     const v = run({ 'docs/to-be/spec/data-model.md': 'GAS の偽物を置く\n' });
     expect(v).toHaveLength(1);

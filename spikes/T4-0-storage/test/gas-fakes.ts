@@ -1,5 +1,5 @@
 // main.ts を動かすための GAS のテストダブル（SpreadsheetApp、CacheService、Utilities）と、時間を進められる偽の Date.now。
-// 偽の Cache は test/fakes.ts の makeFakeCache を元にする。
+// テストダブルの Cache は test/fakes.ts の makeFakeCache を元にする。
 //
 // 本物と違い得る点
 // - Sheet: 新しいタブの行数は 1000 行（本物の既定）。範囲が行数を超えれば例外にする。セルの字数の上限はテストダブルに持たせない（本物が 50,000 字を超えて例外にするかは未確認。Drive の資料は Excel から変換するときの目安だけ）。
