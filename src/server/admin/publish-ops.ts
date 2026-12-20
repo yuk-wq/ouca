@@ -139,20 +139,20 @@ export function publish(
   };
 }
 
-const headerOf = (tab: string, field: string): string => {
+export const headerOf = (tab: string, field: string): string => {
   const header = TABS.find((t) => t.name === tab)?.columns.find((c) => c.field === field)?.header;
   if (header === undefined) throw new Error(`${tab}タブの定義に ${field} の列がありません`);
   return normalizeHeader(header);
 };
 
 /** タブの行を、見出しの文字をキーにした表示の文字で読む。タブがなければ空。 */
-function rowsOf(spreadsheet: Spreadsheet, tab: string): Record<string, string>[] {
+export function rowsOf(spreadsheet: Spreadsheet, tab: string): Record<string, string>[] {
   const sheet = spreadsheet.getSheetByName(tab);
   return sheet ? readTable(sheet).rows : [];
 }
 
 /** 桁区切りや通貨の書式のある数も読む（数字、小数点、マイナス以外を除く）。数にできなければ 0。 */
-const toNumber = (text: string | undefined): number => {
+export const toNumber = (text: string | undefined): number => {
   const n = Number((text ?? '').replace(/[^0-9.-]/g, ''));
   return Number.isFinite(n) ? n : 0;
 };
