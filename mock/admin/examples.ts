@@ -167,6 +167,7 @@ const customer: CustomerRow = {
 };
 const home: HomeData = {
   systemVersion: V,
+  needsRepublish: false,
   draftAccepting: true,
   publishedAccepting: true,
   publishedAt: '2026-11-21T09:00:00+09:00',
@@ -275,11 +276,17 @@ export const loaderData = {
   },
   checkSystemUpdate: {
     result: 'available',
-    latestVersion: '1.4.0',
+    currentVersion: V,
+    version: '1.4.0',
     notes: '絞り込みの見た目を変更しました',
   },
-  applySystemUpdate: { result: 'updated', version: '1.4.0' },
-  rollbackSystem: { result: 'rolledBack', version: V },
+  applySystemUpdate: {
+    result: 'updated',
+    systemVersion: '1.4.0',
+    previousVersion: V,
+    republish: 'done',
+  },
+  rollbackSystem: { result: 'rolledBack', systemVersion: V, republish: 'done' },
 } satisfies { [K in LoaderOp]: LoaderOpMap[K]['data'] };
 
 // ---------------------------------------------------------------------------
@@ -688,6 +695,6 @@ export const boundaries = {
   /** 更新の照合で違った。 */
   updateMismatch: {
     ok: true,
-    data: { result: 'mismatch', expectedVersion: '1.4.0', fetchedVersion: '1.3.0' },
+    data: { result: 'mismatch', version: '1.3.0' },
   } satisfies { ok: true; data: LoaderOpMap['applySystemUpdate']['data'] },
 };

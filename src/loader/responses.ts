@@ -13,7 +13,7 @@ export function fixedPage(text: string): GoogleAppsScript.HTML.HtmlOutput {
 }
 
 export const adminRejection = (
-  code: 'NOT_OWNER' | 'NOT_SET_UP' | 'OUTDATED' | 'UNKNOWN_OP' | 'BAD_REQUEST' | 'FAILED',
+  code: 'NOT_OWNER' | 'NOT_SET_UP' | 'BUSY' | 'OUTDATED' | 'UNKNOWN_OP' | 'BAD_REQUEST' | 'FAILED',
   detail: string,
 ): string => JSON.stringify({ ok: false, code, detail } satisfies AdminRejection);
 

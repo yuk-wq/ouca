@@ -29,6 +29,7 @@ import {
   historyHeaders,
   splitIntoCells,
 } from '../sheets/schema';
+import { NEEDS_REPUBLISH_PROPERTY } from './needs-republish';
 import { CATALOG_CACHE, putCatalogCache } from './cache';
 import { collectRawMenuSheets } from './collect';
 import { historyRow } from './history';
@@ -226,6 +227,11 @@ export function commitPublish(
     } finally {
       // 書く途中で例外になっても、ロックを外す前に確定させる（docs/to-be/spec/loader.md §9）
       SpreadsheetApp.flush();
+    }
+    try {
+      PropertiesService.getScriptProperties().deleteProperty(NEEDS_REPUBLISH_PROPERTY);
+    } catch {
+      // 消せなくても、公開は成功として扱う
     }
     try {
       putCatalogCache(CacheService.getScriptCache()!, json, catalog.version);

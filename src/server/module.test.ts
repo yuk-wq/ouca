@@ -239,14 +239,16 @@ describe('F13 モジュールの欄', () => {
     expect(mod.uploadOps).toEqual([]);
   });
 
-  // 変更（T4-8）: admin の欄が増えた
-  it('F13 upload、timer の欄を持たない（doGet、adminOps、uploadOps と、T4-1 の setup、T4-2 の menu、T4-3 の api、T4-8 の admin だけ）', () => {
+  // 変更（T4-8）: admin の欄が増えた。変更（T4-7。#32）: align、republish の欄が増えた
+  it('F13 upload、timer の欄を持たない（doGet、adminOps、uploadOps と、T4-1 の setup、T4-2 の menu、T4-3 の api、T4-8 の admin、T4-7 の align と republish だけ）', () => {
     expect(Object.keys(mod).sort()).toEqual([
       'admin',
       'adminOps',
+      'align',
       'api',
       'doGet',
       'menu',
+      'republish',
       'setup',
       'uploadOps',
     ]);

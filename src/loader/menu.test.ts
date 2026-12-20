@@ -227,8 +227,8 @@ describe('D17 メニュー OUCA の操作', () => {
     }
   });
 
-  it('D17 menuUpdate_、menuRollback_ は T4-7 の前なので、menuSetup_ は setup 欄がないモジュールなので、「操作を完了できなかった」（例外を投げない）', () => {
-    for (const fn of ['menuUpdate_', 'menuRollback_', 'menuSetup_'] as const) {
+  it('D17 menuSetup_ は setup 欄がないモジュールなので、「操作を完了できなかった」（例外を投げない）。menuUpdate_、menuRollback_ は T4-7（#32）で中身ができた', () => {
+    for (const fn of ['menuSetup_'] as const) {
       vi.unstubAllGlobals();
       const gas = installGas();
       setUpWith(gas);

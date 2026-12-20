@@ -13,6 +13,7 @@ import {
   type Run,
 } from './runtime';
 import { adminRejection, isRecord } from './responses';
+import { applySystemUpdate, checkSystemUpdate, rollbackSystem } from './update-run';
 
 const LAST_UPDATED_AT_FORM = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/;
 
@@ -41,11 +42,18 @@ function getSystemVersion(run: Run): unknown {
   };
 }
 
-/** ローダーの処理。更新と戻しの中身は T4-7（#32）が作る。それまでは例外として扱い、FAILED になる。 */
-function runLoaderOp(op: LoaderOp, run: Run): unknown {
+function runLoaderOp(op: LoaderOp, run: Run, args: Record<string, unknown>): unknown {
   return stage(`loader.${op}`, () => {
     if (op === 'getSystemVersion') return getSystemVersion(run);
-    throw new Error(`${op} is not available yet`);
+    if (op === 'checkSystemUpdate') return checkSystemUpdate(run);
+    if (op === 'applySystemUpdate') {
+      return applySystemUpdate(run.spreadsheet, {
+        entry: 'adminCall',
+        expectedVersion: args.expectedVersion as string,
+        menuBundle: null,
+      });
+    }
+    return rollbackSystem(run.spreadsheet);
   });
 }
 
@@ -92,7 +100,14 @@ export function adminCall(json?: unknown): string {
     if (typeof op !== 'string') return adminRejection('BAD_REQUEST', 'bad request: op');
     if ((LOADER_OPS as readonly string[]).includes(op)) {
       if (!isRecord(request.args)) return adminRejection('BAD_REQUEST', 'bad request: args');
-      return JSON.stringify({ ok: true, data: runLoaderOp(op as LoaderOp, run) });
+      if (op === 'applySystemUpdate' && typeof request.args.expectedVersion !== 'string') {
+        return adminRejection('BAD_REQUEST', 'bad request: args');
+      }
+      const data = runLoaderOp(op as LoaderOp, run, request.args) as { rejection?: string };
+      if (data && data.rejection === 'BUSY') return adminRejection('BUSY', 'lock not acquired');
+      if (data && data.rejection === 'NOT_SET_UP')
+        return adminRejection('NOT_SET_UP', 'not set up');
+      return JSON.stringify({ ok: true, data });
     }
     if (typeof request.systemVersion !== 'string' || !isRecord(request.args)) {
       return adminRejection('BAD_REQUEST', 'bad request: args');

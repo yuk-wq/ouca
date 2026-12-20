@@ -30,6 +30,7 @@
 //   - getDisplayValues の数の書式は、'#,##0'（3桁区切り）だけを表示に効かせる。ほかの書式は表示に効かない（本物は書式で表示が変わる。書式の細部は未確認）
 //   - 先頭が ' の文字を ' を除いた文字として残す動き、先頭が + の文字を数式にする動き（どちらも未確認。T4-1 の U-2 で確かめる）
 //   - getValues は数式のセルに '#FORMULA' を返す（本物は計算した値を返す）
+//   - deleteColumns(列, 数)（T4-7。#32）。資料の一覧にないので、同じに振る舞うと言える点はない。偽物は、その列から数だけの列を消し、右の列を左へ詰め、列数を減らし、最後の列より右の範囲は例外にする。すべての列を消すと例外にする（本物の例外の文と、列数が減ることは未確認。U-4 で確認）。deleteColumn(列)（1列。T4-1）は列数を減らさない
 //   - insertColumnsAfter(列, 数)、getMaxColumns（T4-5。#30）。資料の一覧にないので、同じに振る舞うと言える点はない。偽物は、その列の右に数だけの列を足して右のセルを動かし、列数を増やし、最後の列より右の範囲は例外にする。本物は足した列に左の列の書式や入力規則を写し得るが、偽物は写さない（どれも未確認。U-4 で確認）
 //   - 数式の計算、数や日付への自動の変換（'5' を数にしない）、書式 @ の効き方
 //   - 隠した列と保護の編集者、グラフの見た目、setPosition の座標の意味（行と列の番号だけを記録する）
@@ -864,6 +865,29 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
           sd.validations,
         ])
           m.shiftCols(col, 1);
+      },
+      /** 列 col から数だけの列を消し、右の列を左へ詰め、列数を減らす（T4-7。#32。「_コード の列を消した」状態を作る）。すべての列を消すと例外 */
+      deleteColumns(col: number, howMany: number) {
+        hooks.write('sheet.deleteColumns');
+        if (!Number.isInteger(col) || !Number.isInteger(howMany) || col < 1 || howMany < 1) {
+          throw gasException('The coordinates or dimensions of the range are invalid.');
+        }
+        if (col + howMany - 1 > sd.maxCols) {
+          throw gasException('The coordinates or dimensions of the range are invalid.');
+        }
+        if (howMany >= sd.maxCols) {
+          throw gasException("You can't delete all the columns on the sheet.");
+        }
+        for (const m of [
+          sd.values,
+          sd.formulas,
+          sd.formats,
+          sd.backgrounds,
+          sd.notes,
+          sd.validations,
+        ])
+          m.shiftCols(col, howMany);
+        sd.maxCols -= howMany;
       },
       protect() {
         hooks.write('sheet.protect');

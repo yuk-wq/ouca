@@ -41,11 +41,18 @@ function ensureCodeTab(spreadsheet: Spreadsheet) {
   return sheet;
 }
 
+/** 列が3つに足りなければ、右に足す */
+export function ensureCodeTabColumns(sheet: GoogleAppsScript.Spreadsheet.Sheet): void {
+  const max = sheet.getMaxColumns();
+  if (max < 3) sheet.insertColumnsAfter(max, 3 - max);
+}
+
 /** 保存場所にバンドルを書いて読み直し、新しい id を返す。読み直しが合わなければ例外 */
 export function writeSlot(spreadsheet: Spreadsheet, slot: Slot, bundle: Bundle): string {
   const id = Utilities.getUuid();
   const values = encodeSlot(bundle, id); // 見出しが長すぎるときは、書く前に例外
   const sheet = ensureCodeTab(spreadsheet);
+  ensureCodeTabColumns(sheet);
   const column = SLOT_COLUMN[slot];
   const whole = sheet.getRange(1, column, sheet.getMaxRows(), 1);
   whole.clearContent();
@@ -102,7 +109,9 @@ export function writeActivePointer(
   if (props[ACTIVE_BUNDLE_PROPERTY] !== text) {
     PropertiesService.getScriptProperties().setProperty(ACTIVE_BUNDLE_PROPERTY, text);
   }
-  const cell = ensureCodeTab(spreadsheet).getRange(1, SLOT_COLUMN.C);
+  const codeSheet = ensureCodeTab(spreadsheet);
+  ensureCodeTabColumns(codeSheet);
+  const cell = codeSheet.getRange(1, SLOT_COLUMN.C);
   if (cell.getValue() !== CELL_PREFIX + text) {
     cell.setNumberFormat('@');
     cell.setValue(CELL_PREFIX + text);

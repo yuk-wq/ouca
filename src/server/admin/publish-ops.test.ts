@@ -698,6 +698,7 @@ describe('シナリオ: ホームの状態が返る', () => {
     fixedNow();
     expect(homeOf()).toEqual({
       systemVersion: V,
+      needsRepublish: false,
       draftAccepting: true,
       publishedAccepting: true,
       publishedAt: CLOCK_PUBLISHED_AT,

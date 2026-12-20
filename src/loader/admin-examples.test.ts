@@ -143,8 +143,12 @@ describe('admin-api.md §6.5 入口の拒否', () => {
 
   it('E21 ローダーの処理が例外を出す、またはモジュールを読み込めないときは FAILED。例外を投げない', () => {
     ready(THROWING_CODE);
-    expect(() => loader.adminCall(adminJson('checkSystemUpdate', {}, null))).not.toThrow();
-    expect(call(adminJson('checkSystemUpdate', {}, null))).toMatchObject({ code: 'FAILED' });
+    // ローダーの処理の中の例外（ロックの中の flush が例外）。T4-7（#32）の後は、処理の中身ができたので、この形で再現する
+    vi.spyOn(SpreadsheetApp, 'flush').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    expect(() => loader.adminCall(adminJson('rollbackSystem', {}, null))).not.toThrow();
+    expect(call(adminJson('rollbackSystem', {}, null))).toMatchObject({ code: 'FAILED' });
     expect(call(adminJson('getHome'))).toMatchObject({ code: 'FAILED' });
   });
 
