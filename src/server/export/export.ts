@@ -28,6 +28,7 @@ type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
 type Aliases = ReadonlyMap<string, string>;
 type Grid = unknown[][];
 
+const TEXT_FORMAT = '@';
 const NOTIFY_EMAIL = SETTING_ROWS.find((s) => s.field === 'notifyEmail')?.name ?? '';
 const CUSTOMERS = MENU_TABS.customers;
 const SETTINGS = MENU_TABS.settings;
@@ -47,6 +48,8 @@ const PERSONAL_COLUMNS: readonly (readonly [string, string])[] = [
 /** 定義にある列だけを、伏せて書くタブ */
 const DEFINED_COLUMN_TABS: readonly string[] = [ORDERS_TAB, ORDER_LINES_TAB, CUSTOMERS, SETTINGS];
 
+const DEFINED_TABS: ReadonlySet<string> = new Set(TABS.map((t) => t.name));
+
 const escapeHtml = (text: string): string =>
   text
     .replace(/&/g, '&amp;')
@@ -57,16 +60,16 @@ const escapeHtml = (text: string): string =>
 
 const columnsOf = (tab: string): ColumnDef[] => TABS.find((t) => t.name === tab)?.columns ?? [];
 
-/** 元のタブにある個人情報の列の見出しがすべて見つかるか。1つでも見つからなければ例外にする（タブがなければ、書き出す値がないので確認しない） */
-function checkHeaders(spreadsheet: Spreadsheet): void {
+/** 元のタブにある個人情報の列の見出しがすべて見つかるか。見つからない最初の列の知らせの文を返す（すべて見つかれば null）。タブがなければ、書き出す値がないので確認しない */
+function missingHeader(spreadsheet: Spreadsheet): string | null {
   for (const [tab, field] of PERSONAL_COLUMNS) {
     const sheet = spreadsheet.getSheetByName(tab);
     if (!sheet) continue;
     const header = headerOf(tab, field);
     const first = sheet.getRange(1, 1, 1, sheet.getMaxColumns()).getDisplayValues()[0] ?? [];
-    if (findHeaderIndex(first, header) < 0)
-      throw new Error(`${tab}タブに ${header} の列がありません`);
+    if (findHeaderIndex(first, header) < 0) return EXPORT_TEXTS.missingHeader(tab, header);
   }
+  return null;
 }
 
 /** 見出しの下の値（表示の文字）。列かタブがなければ空 */
@@ -199,12 +202,12 @@ function publishedDataGrid(sheet: Sheet): Grid {
     0,
   );
   return usedGrid(sheet).map((r, i) =>
-    r.map((text, j) => inputText(i === row - 1 && j === col - 1 ? maskServerSettings(text) : text)),
+    r.map((text, j) => (i === row - 1 && j === col - 1 ? maskServerSettings(text) : text)),
   );
 }
 
 /** 作ったスプレッドシートの最後に新しいタブを足して、表を書く */
-function addTab(created: Spreadsheet, name: string, grid: Grid): void {
+function addTab(created: Spreadsheet, name: string, grid: Grid, asText = false): void {
   const sheet = created.insertSheet(name, created.getSheets().length);
   const rows = grid.length;
   const cols = Math.max(0, ...grid.map((r) => r.length));
@@ -213,9 +216,10 @@ function addTab(created: Spreadsheet, name: string, grid: Grid): void {
   if (cols > sheet.getMaxColumns()) {
     sheet.insertColumnsAfter(sheet.getMaxColumns(), cols - sheet.getMaxColumns());
   }
-  sheet
-    .getRange(1, 1, rows, cols)
-    .setValues(grid.map((r) => [...r, ...Array(cols - r.length).fill('')]));
+  const range = sheet.getRange(1, 1, rows, cols);
+  // 公開と同じく、書式を文字にしてから生の値を書く
+  if (asText) range.setNumberFormat(TEXT_FORMAT);
+  range.setValues(grid.map((r) => [...r, ...Array(cols - r.length).fill('')]));
 }
 
 /** 個人情報を持つタブなら、伏せた後の値の表を返す。ほかのタブは null（元のタブを写す） */
@@ -229,16 +233,21 @@ function maskedGrid(sheet: Sheet, tab: string, names: Aliases, devices: Aliases)
 /** 調査用に書き出す。例外で知らせ、途中で失敗したときの名前は「作成中」のまま残る（伏せる前の値は入っていない） */
 export function exportForInvestigation(ctx: ModuleContext, now: Date = new Date()): void {
   const source = ctx.spreadsheet;
-  checkHeaders(source);
+  const missing = missingHeader(source);
+  if (missing !== null) {
+    SpreadsheetApp.getUi().alert(missing);
+    return;
+  }
   const { names, devices } = collectAliases(source);
   const created = SpreadsheetApp.create(EXPORT_TEXTS.working);
   const initial = created.getSheets()[0];
   const copies: { sheet: Sheet; name: string }[] = [];
   for (const sheet of source.getSheets()) {
     const name = sheet.getName();
-    if (name === CODE_TAB) continue;
+    // 定義にあるタブだけを入れる。オーナーが足したタブは、伏せる列が分からないので入れない
+    if (name === CODE_TAB || !DEFINED_TABS.has(name)) continue;
     const grid = maskedGrid(sheet, name, names, devices);
-    if (grid) addTab(created, name, grid);
+    if (grid) addTab(created, name, grid, name === PUBLISHED_DATA_TAB);
     else copies.push({ sheet: sheet.copyTo(created), name });
   }
   // 作ったときの最初の空のタブを消してから、写したタブの名前を元に戻す（名前が重ならないように）

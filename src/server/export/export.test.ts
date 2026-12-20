@@ -10,6 +10,7 @@ import {
   dashboardBook,
   headersOf,
   line,
+  rowOf,
   order,
   tableColumns,
 } from '../../../test/helpers/dashboard-book';
@@ -17,7 +18,7 @@ import { setUpWithRealModule } from '../../../test/helpers/real-module';
 import { ctxOf } from '../../../test/helpers/sheet-book';
 import * as loader from '../../loader/main';
 import { LOADER_TEXTS } from '../../loader/texts';
-import { DASHBOARD } from '../sheets/schema';
+import { DASHBOARD, TABS } from '../sheets/schema';
 import * as mod from '../module';
 
 afterEach(() => {
@@ -163,12 +164,16 @@ const ALIAS_NAME = /^お客さん\d+$/;
 const ALIAS_DEVICE = /^端末\d+$/;
 
 describe('シナリオ: 調査用に書き出すと、名前、備考、端末ID が伏せられる', () => {
-  it('新しいスプレッドシートが1つ作られ、_コード のほかの全部のタブが、元と同じ名前と並びで写される（最初の空のタブは残らない）', () => {
+  it('新しいスプレッドシートが1つ作られ、定義（TABS）にあるタブのうち _コード のほかの全部が、元と同じ名前と並びで入る（最初の空のタブは残らない）', () => {
     const gas = sourceBook();
+    const defined = TABS.map((t) => t.name as string);
     const sourceTabs = gas.tabNames();
     exportNow();
     expect(gas.created()).toHaveLength(1);
-    expect(gas.created()[0]!.tabNames()).toEqual(sourceTabs.filter((n) => n !== '_コード'));
+    expect(gas.created()[0]!.tabNames()).toEqual(
+      sourceTabs.filter((n) => n !== '_コード' && defined.includes(n)),
+    );
+    expect(gas.created()[0]!.tabNames().length).toBeGreaterThan(8);
     expect(allCopiedCells(gas)).not.toContain(CODE_TEXT);
   });
 
@@ -351,11 +356,14 @@ describe('シナリオ: 調査用に書き出すと、名前、備考、端末ID
     expect(gas.sheetWrites).toEqual([]);
   });
 
-  it('元に「シート1」の名前のタブがあっても、作ったときの最初のタブと名前が重ならずに写せる', () => {
+  it('オーナーが自分で足したタブ（定義にないタブ。「シート1」を含む）は入れない。中身の名前も出ない', () => {
     const gas = sourceBook();
-    expect(gas.tabNames()).toContain('シート1');
+    gas.addTab('メモ帳', [['岡本さんの電話は 090-0000-0000'], ['dev-AAA']]);
     exportNow();
-    expect(gas.created()[0]!.tabNames()).toContain('シート1');
+    const names = gas.created()[0]!.tabNames();
+    expect(names).not.toContain('メモ帳');
+    expect(names).not.toContain('シート1');
+    expect(allCopiedCells(gas).join('\n')).not.toContain('090-0000-0000');
   });
 });
 
@@ -373,7 +381,9 @@ describe('調査用の書き出しの、名前、ダイアログ、失敗', () =
     expect(text).toMatch(/target="_blank"/);
     expect(text).toContain('確認');
     expect(text).toContain('共有');
-    expect(text).toContain('閲覧者');
+    expect(text).toContain('共有の画面で、開発者を『閲覧者』にして共有してください。');
+    expect(text).not.toContain('共有はオーナーが行');
+    expect(text).toContain('自分で足したタブは入れていません');
     expect(text).toMatch(/メニューの設定のタブのメモは伏せて/);
     for (const secret of PERSONAL) expect(text, secret).not.toContain(secret);
   });
@@ -447,7 +457,7 @@ describe('調査用の書き出しの、作る前の確認と、個人情報を�
     ['設定', '値'],
   ];
   it.each(PERSONAL_HEADERS)(
-    '元の %s の「%s」の見出しが見つからないとき、スプレッドシートを作らずに例外にする',
+    '元の %s の「%s」の見出しが見つからないとき、例外にせず、スプレッドシートを作らず、どのタブのどの見出しかと案内をダイアログに出す',
     (tab, text) => {
       const gas = sourceBook();
       SpreadsheetApp.getActive()!
@@ -455,10 +465,14 @@ describe('調査用の書き出しの、作る前の確認と、個人情報を�
         .getRange(1, header(tab, text))
         .setValue('変えた見出し');
       gas.resetRecords();
-      expect(exportNow).toThrow();
+      expect(exportNow).not.toThrow();
       expect(gas.created()).toEqual([]);
       expect(gas.events.some((e) => e.startsWith('create:'))).toBe(false);
+      expect(gas.alerts).toEqual([
+        `${tab} タブの見出し『${text}』が見つからないので、書き出しませんでした。見出しを元に戻してから、もう一度押してください。`,
+      ]);
       expect(gas.dialogs).toEqual([]);
+      expect(gas.sheetWrites).toEqual([]);
     },
   );
 
@@ -531,6 +545,75 @@ describe('調査用の書き出しの、作る前の確認と、個人情報を�
     const db = gas.created()[0]!.tab('DB')!;
     expect(db.display(2, header('DB', '名前'))).toMatch(ALIAS_NAME);
     expect(db.formula(2, header('DB', '名前'))).toBe('');
+  });
+});
+
+describe('調査用の書き出しの、値だけを書くタブの書き込み', () => {
+  const colOf = (tab: string, text: string): number => headersOf(tab).indexOf(text) + 1;
+
+  it('伏せない文字の列（DB の明細、注文明細の豆名、ダッシュボードの豆名）が = で始まっても、コピーで数式にならず、文字のまま残る', () => {
+    const gas = sourceBook();
+    const book = SpreadsheetApp.getActive()!;
+    book.getSheetByName('DB')!.getRange(2, colOf('DB', '明細')).setValue("'=1+1");
+    book.getSheetByName('注文明細')!.getRange(2, colOf('注文明細', '豆名')).setValue("'=1+1");
+    const cols = tableColumns(2);
+    book.getSheetByName('ダッシュボード')!.getRange(2, cols.beans.first).setValue("'=1+1");
+    exportNow();
+    const copy = gas.created()[0]!;
+    for (const [tab, row, col] of [
+      ['DB', 2, colOf('DB', '明細')],
+      ['注文明細', 2, colOf('注文明細', '豆名')],
+      ['ダッシュボード', 2, cols.beans.first],
+    ] as const) {
+      expect(copy.tab(tab)!.formula(row, col), tab).toBe('');
+      expect(copy.tab(tab)!.display(row, col), tab).toBe('=1+1');
+    }
+  });
+
+  it('1000行を超える注文でも、行を足して、すべての行を入れる', () => {
+    const gas = dashboardBook();
+    const db = SpreadsheetApp.getActive()!.getSheetByName('DB')!;
+    db.insertRowsAfter(1000, 100);
+    const rows = Array.from({ length: 1050 }, (_, i) =>
+      rowOf('DB', order(`2612${String(i).padStart(4, '0')}-01`, `客${i % 7}`, '2026-12-01')),
+    );
+    db.getRange(2, 1, rows.length, headersOf('DB').length).setValues(rows);
+    gas.resetRecords();
+    exportNow();
+    const copy = gas.created()[0]!;
+    expect(copy.writes).toContain('sheet.insertRowsAfter');
+    expect(copy.tab('DB')!.lastRow()).toBe(1051);
+    expect(copy.tab('DB')!.display(1051, colOf('DB', '受付番号'))).toBe('2612' + '1049' + '-01');
+  });
+
+  it('26列を超えるダッシュボードでも、列を足して、すべての列を入れる', () => {
+    const gas = dashboardBook();
+    const dash = SpreadsheetApp.getActive()!.getSheetByName('ダッシュボード')!;
+    dash.insertColumnsAfter(26, 6);
+    const wide = Array.from({ length: 3 }, (_, r) =>
+      Array.from({ length: 30 }, (_, c) => (r === 0 ? `見出し${c + 1}` : r * 100 + c)),
+    );
+    dash.getRange(1, 1, 3, 30).setValues(wide);
+    gas.resetRecords();
+    exportNow();
+    const copy = gas.created()[0]!;
+    expect(copy.writes).toContain('sheet.insertColumnsAfter');
+    expect(copy.tab('ダッシュボード')!.display(1, 30)).toBe('見出し30');
+    expect(copy.tab('ダッシュボード')!.display(3, 30)).toBe('229');
+  });
+
+  it("_公開データ は、公開と同じく、書式を文字（@）にしてから生の値を書く（先頭に ' を付けない）", () => {
+    const gas = sourceBook();
+    exportNow();
+    const copy = gas.created()[0]!;
+    const tab = copy.tab('_公開データ')!;
+    for (let c = 1; c <= 4; c++) expect(tab.numberFormat(1, c), `列${c}`).toBe('@');
+    const written = copy.writtenValues
+      .filter((w) => w.tab === '_公開データ')
+      .flatMap((w) => w.values.flat());
+    expect(written.length).toBeGreaterThan(0);
+    for (const v of written) expect(String(v).startsWith("'")).toBe(false);
+    expect(JSON.parse(tab.display(1, 4))).toEqual({ notifyEmail: '（伏せた）' });
   });
 });
 

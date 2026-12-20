@@ -854,3 +854,30 @@ describe('お客さんタブへの書き込みは、☑ の行の入力を書き
     expect(customerCells(gas)[1]!['候補の理由']).toContain('同じ端末から「岡本」の注文あり');
   });
 });
+
+describe('お客さんタブの途中に空の行があるとき', () => {
+  it('各行の値は、自分の行に書かれ、空の行には書かれない（足す名前は最後の行の下に足す）', () => {
+    fixedNow();
+    const gas = dashboardBook({
+      customers: [customerRow('岡本'), {}, customerRow('佐藤')],
+      orders: [
+        order('261201-01', '岡本', '2026-12-01'),
+        order('261202-01', '佐藤', '2026-12-02'),
+        order('261202-02', '佐藤', '2026-12-02'),
+        order('261203-01', '田中', '2026-12-03'),
+      ],
+    });
+    dash('refreshDashboard');
+    const tab = gas.tab('お客さん')!;
+    const headers = headersOf('お客さん');
+    const col = (h: string) => headers.indexOf(h) + 1;
+    expect([2, 3, 4, 5].map((r) => tab.display(r, col('注文の名前')))).toEqual([
+      '岡本',
+      '',
+      '佐藤',
+      '田中',
+    ]);
+    expect([2, 3, 4, 5].map((r) => tab.display(r, col('注文回数')))).toEqual(['1', '', '2', '1']);
+    expect(tab.display(3, col('集計に使う名前'))).toBe('');
+  });
+});
