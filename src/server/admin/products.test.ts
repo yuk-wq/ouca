@@ -489,9 +489,9 @@ describe('シナリオ: 並び替えは、全行の ID の並びと各行の更�
     expect(writes(gas)).toEqual([]);
   });
 
-  it('tab が豆、カテゴリ、受け取り方法のどれでもないときは、範囲の外なので BAD_REQUEST で、何も書かない', () => {
+  it('tab が並び替えの対象（豆、カテゴリ、受け取り方法、項目、区分け、絞り込み、並べ替え）のどれでもないときは、範囲の外なので BAD_REQUEST で、何も書かない', () => {
     const gas = setup();
-    for (const tab of ['項目', '設定', '知らないタブ']) {
+    for (const tab of ['設定', '選択肢', '文言', '知らないタブ']) {
       expect(call('reorderRows', { tab, before: [], after: [] })).toMatchObject({
         ok: false,
         code: 'BAD_REQUEST',

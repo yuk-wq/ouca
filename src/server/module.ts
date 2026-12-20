@@ -5,6 +5,17 @@ import { BUNDLE_ADMIN_HTML, DO_GET_PAGE } from '../shared/admin-api';
 import { APP_ENTRY_URL } from '../shared/app-api';
 import { formatVersionLabel } from '../shared/version';
 import { saveCategory, saveDelivery } from './admin/categories';
+import {
+  deleteBand,
+  getDisplaySettings,
+  renameGroup,
+  saveBand,
+  saveFilter,
+  saveItem,
+  saveOptions,
+  saveSort,
+  saveText,
+} from './admin/display';
 import { getSettings, saveSettings } from './admin/settings';
 import { listProducts, reorderRows, saveProduct, setProductFlags } from './admin/products';
 import { getCatalog } from './catalog/get-catalog';
@@ -49,6 +60,15 @@ export const adminOps: readonly string[] = [
   'saveSettings',
   'saveCategory',
   'saveDelivery',
+  'getDisplaySettings',
+  'saveItem',
+  'saveOptions',
+  'renameGroup',
+  'saveBand',
+  'deleteBand',
+  'saveFilter',
+  'saveSort',
+  'saveText',
 ];
 
 /** 管理画面の操作（docs/to-be/spec/loader.md §6.2）。認証、引数の検証、画面のバージョンの確認、操作の名前の照合はローダーが行う */
@@ -70,6 +90,24 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return saveCategory(ctx, request.args);
     case 'saveDelivery':
       return saveDelivery(ctx, request.args);
+    case 'getDisplaySettings':
+      return getDisplaySettings(ctx);
+    case 'saveItem':
+      return saveItem(ctx, request.args);
+    case 'saveOptions':
+      return saveOptions(ctx, request.args);
+    case 'renameGroup':
+      return renameGroup(ctx, request.args);
+    case 'saveBand':
+      return saveBand(ctx, request.args);
+    case 'deleteBand':
+      return deleteBand(ctx, request.args);
+    case 'saveFilter':
+      return saveFilter(ctx, request.args);
+    case 'saveSort':
+      return saveSort(ctx, request.args);
+    case 'saveText':
+      return saveText(ctx, request.args);
     default:
       throw new Error(`unsupported admin op: ${String(request.op)}`);
   }

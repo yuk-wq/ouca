@@ -26,6 +26,7 @@
 //   - getDisplayValues の数の書式は、'#,##0'（3桁区切り）だけを表示に効かせる。ほかの書式は表示に効かない（本物は書式で表示が変わる。書式の細部は未確認）
 //   - 先頭が ' の文字を ' を除いた文字として残す動き、先頭が + の文字を数式にする動き（どちらも未確認。T4-1 の U-2 で確かめる）
 //   - getValues は数式のセルに '#FORMULA' を返す（本物は計算した値を返す）
+//   - insertColumnsAfter(列, 数)、getMaxColumns（T4-5。#30）。資料の一覧にないので、同じに振る舞うと言える点はない。偽物は、その列の右に数だけの列を足して右のセルを動かし、列数を増やし、最後の列より右の範囲は例外にする（どれも未確認。U-4 で確認）
 //   - 数式の計算、数や日付への自動の変換（'5' を数にしない）、書式 @ の効き方
 //   - 隠した列と保護の編集者、グラフの見た目、setPosition の座標の意味（行と列の番号だけを記録する）
 export type Hooks = {
@@ -88,6 +89,16 @@ class CellMap<T> {
     for (const [k, v] of this.map) {
       const [r, c] = k.split(',').map(Number) as [number, number];
       next.set(key(r > after ? r + count : r, c), v);
+    }
+    this.map.clear();
+    next.forEach((v, k) => this.map.set(k, v));
+  }
+  /** 列 after の右に count 列を足す（insertColumnsAfter）。右の列は count だけ右へ動く */
+  insertColumnsAfter(after: number, count: number) {
+    const next = new Map<string, T>();
+    for (const [k, v] of this.map) {
+      const [r, c] = k.split(',').map(Number) as [number, number];
+      next.set(key(r, c > after ? c + count : c), v);
     }
     this.map.clear();
     next.forEach((v, k) => this.map.set(k, v));
@@ -166,6 +177,8 @@ class SheetData {
   hidden = false;
   /** 行数。新しいタブは MAX_ROWS。deleteRows で減り、insertRowsAfter で増える */
   maxRows = MAX_ROWS;
+  /** 列数。新しいタブは MAX_COLS。insertColumnsAfter で増える */
+  maxCols = MAX_COLS;
   tabColor: string | null = null;
   values = new CellMap<unknown>();
   formulas = new CellMap<string>();
@@ -681,7 +694,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       getName: () => sd.name,
       getIndex: () => sheets.indexOf(sd) + 1,
       getMaxRows: () => sd.maxRows,
-      getMaxColumns: () => MAX_COLS,
+      getMaxColumns: () => sd.maxCols,
       getLastRow() {
         hooks.touch('sheet.getLastRow');
         return sd.lastRow();
@@ -691,7 +704,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
         return sd.lastColumn();
       },
       createTextFinder(text: string) {
-        return textFinderOf(sd, { row: 1, col: 1, numRows: sd.maxRows, numCols: MAX_COLS }, text);
+        return textFinderOf(sd, { row: 1, col: 1, numRows: sd.maxRows, numCols: sd.maxCols }, text);
       },
       getRange(a: number | string, b?: number, numRows = 1, numCols = 1) {
         hooks.touch('sheet.getRange');
@@ -714,7 +727,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
         }
         if (
           (!area.wholeColumn && area.row + area.numRows - 1 > sd.maxRows) ||
-          area.col + area.numCols - 1 > MAX_COLS
+          area.col + area.numCols - 1 > sd.maxCols
         ) {
           throw gasException('The coordinates or dimensions of the range are invalid.');
         }
@@ -797,6 +810,25 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
           sd.validations,
         ])
           m.insertRowsAfter(after, howMany);
+      },
+      insertColumnsAfter(after: number, howMany: number) {
+        hooks.write('sheet.insertColumnsAfter');
+        if (hooks.failures.throwOnTab() === sd.name)
+          throw gasException('Service error: Spreadsheets');
+        hooks.event(`sheet:${sd.name}:insertColumnsAfter:${after}:${howMany}`);
+        if (!Number.isInteger(after) || !Number.isInteger(howMany) || after < 0 || howMany < 1) {
+          throw gasException('The coordinates or dimensions of the range are invalid.');
+        }
+        sd.maxCols += howMany;
+        for (const m of [
+          sd.values,
+          sd.formulas,
+          sd.formats,
+          sd.backgrounds,
+          sd.notes,
+          sd.validations,
+        ])
+          m.insertColumnsAfter(after, howMany);
       },
       deleteColumn(col: number) {
         hooks.write('sheet.deleteColumn');

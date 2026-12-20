@@ -117,7 +117,7 @@ function cellFor(c: ColumnDef, v: unknown): unknown {
   return inputText(String(v ?? ''));
 }
 
-function writeFields(
+export function writeFields(
   tab: string,
   sheet: GoogleAppsScript.Spreadsheet.Sheet,
   at: number,
