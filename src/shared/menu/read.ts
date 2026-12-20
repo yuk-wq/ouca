@@ -19,6 +19,8 @@ import type {
 } from './types';
 
 const NUMBER_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
+/** 整数の部分を3桁ごとに半角のカンマで区切った数の表記（桁区切りの書式を付けたセルの表示「1,200」など。#166） */
+const GROUPED_NUMBER_PATTERN = /^[+-]?\d{1,3}(,\d{3})+(\.\d*)?$/;
 const INTEGER_PATTERN = /^\d+$/;
 
 /** セルの値を、前後の空白（全角を含む）を取り除いた文字にする。null と undefined は空。 */
@@ -35,7 +37,8 @@ function text(v: unknown): string {
 function numberCell(v: unknown): NumberCell {
   const s = text(v);
   if (s === '') return null;
-  return NUMBER_PATTERN.test(s) ? Number(s) : s;
+  if (NUMBER_PATTERN.test(s)) return Number(s);
+  return GROUPED_NUMBER_PATTERN.test(s) ? Number(s.replace(/,/g, '')) : s;
 }
 
 const checkbox = (v: unknown): boolean => text(v).toUpperCase() === 'TRUE';

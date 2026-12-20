@@ -129,6 +129,21 @@ describe('シナリオ: 誤りがなければ公開され、画面に出す内�
   });
 });
 
+describe('シナリオ: 桁区切りの書式が付いた100g価格で、メニューを公開できる', () => {
+  it('1番目の豆の100g価格のセルに 1200 が入り、表示が「1,200」のとき、誤りにならずに公開され、メニューの100g価格は 1200 になる', () => {
+    const gas = bookWith(eightBeans());
+    const cell = ss()
+      .getSheetByName('豆')!
+      .getRange(2, columnOfHeader(gas, '豆', '100g価格'));
+    cell.setValue(1200).setNumberFormat('#,##0');
+    expect(cell.getDisplayValues()).toEqual([['1,200']]);
+    publish();
+    expect(gas.alerts).toEqual([]);
+    expect(gas.toasts).toEqual(['8種類を公開しました']);
+    expect(catalogOf(gas).products.find((p) => p.id === beanId(1))?.price100g).toBe(1200);
+  });
+});
+
 describe('シナリオ: 公開中の受付中は、公開した値として `_公開データ` に残る', () => {
   it('受付中がオフで公開すると、公開済みメニューの受付中がオフになり、シートの受付中をオンに変えても、公開し直すまでオフのまま', () => {
     const sheets = eightBeans();
