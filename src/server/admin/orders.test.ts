@@ -263,6 +263,17 @@ describe('buildOrderList（注文の組み立て）', () => {
     expect(res.orders[0]!.lines[0]!.choices).toEqual({});
   });
 
+  it.each(['["中挽き"]', '{"挽き方":1}'])(
+    '選択肢の列が %s のとき（対応でない、候補が文字でない）は choices が {}',
+    (choices) => {
+      const res = build(
+        [dbRow('261219-01', '2026-12-19T10:00:00+09:00')],
+        [lineRow('261219-01', { 選択肢: choices })],
+      );
+      expect(res.orders[0]!.lines[0]!.choices).toEqual({});
+    },
+  );
+
   it('選択肢を何も変えなかった明細は choices が {}、料金は初期値の候補の料金の和', () => {
     const line = lineRow('261219-01', { 選択肢: '{}', 選択肢の料金: '30' });
     const res = build([dbRow('261219-01', '2026-12-19T10:00:00+09:00')], [line]);

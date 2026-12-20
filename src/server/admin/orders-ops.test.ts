@@ -101,7 +101,7 @@ const dbExceptStatus = (gas: Gas): string[][] => {
   return rows;
 };
 
-describe('シナリオ: 注文の一覧と状態の操作は、モジュールの adminOps にあり、admin から呼べる', () => {
+describe('注文の一覧と状態の操作は、モジュールの adminOps にあり、admin から呼べる', () => {
   it('adminOps に listOrders と setOrderStatus があり、どちらも操作の一覧 MODULE_OPS にある', () => {
     for (const op of ['listOrders', 'setOrderStatus']) {
       expect(mod.adminOps).toContain(op);
@@ -147,6 +147,31 @@ describe('シナリオ: 注文の状態を、受付番号で探して変える',
     const gas = three();
     ok(call('setOrderStatus', { orderNo: '261219-02', status: '確認済み' }));
     expect(gas.lockCalls).toEqual(['tryLock:10000', 'releaseLock']);
+  });
+
+  it('受付番号が空の行があっても、空の受付番号の指定は何も書かずに BAD_REQUEST', () => {
+    const gas = book([
+      order('', '2026-12-19T10:00:00+09:00'),
+      order('261219-01', '2026-12-19T11:00:00+09:00'),
+    ]);
+    expect(call('setOrderStatus', { orderNo: '', status: '渡し済み' })).toMatchObject({
+      ok: false,
+      code: 'BAD_REQUEST',
+    });
+    expect(gas.sheetWrites).toEqual([]);
+  });
+
+  it('書いた後に flush してから、ロックを外す', () => {
+    const gas = three();
+    ok(call('setOrderStatus', { orderNo: '261219-02', status: '確認済み' }));
+    const ev = gas.events;
+    const lockAt = ev.indexOf('lock:tryLock');
+    const flushAt = ev.indexOf('flush');
+    const releaseAt = ev.indexOf('lock:releaseLock');
+    const writeAt = ev.map((e, i) => (e.startsWith('sheet:DB:set') ? i : -1)).filter((i) => i >= 0);
+    expect(writeAt.length).toBeGreaterThan(0);
+    expect(writeAt.every((i) => i > lockAt && i < flushAt)).toBe(true);
+    expect(flushAt).toBeLessThan(releaseAt);
   });
 
   it('同じ受付番号の行が重なっていれば、すべて変える', () => {

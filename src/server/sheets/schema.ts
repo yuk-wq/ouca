@@ -8,8 +8,16 @@ import type {
   FilterRow,
   ItemRow,
   OptionColumn,
+  OrderStatus,
   SortRow,
 } from '../../shared/types';
+
+/** 注文の状態の4つの値（DB タブの状態の列の入力規則と、注文の一覧の読み方が使う） */
+export const ORDER_STATES: readonly OrderStatus[] = ['新規', '確認済み', '渡し済み', 'キャンセル'];
+
+/** DB タブの状態の文字を読む。4つの値のどれでもない（空欄を含む）ときは「新規」 */
+export const orderStateOf = (text: string | undefined): OrderStatus =>
+  ORDER_STATES.find((s) => s === text) ?? '新規';
 
 // ---------------------------------------------------------------------------
 // タブ
@@ -796,7 +804,7 @@ export const TABS: TabDef[] = [
       col('状態', 'status', 'text', {
         validation: pick({
           kind: 'values',
-          values: ['新規', '確認済み', '渡し済み', 'キャンセル'],
+          values: [...ORDER_STATES],
         }),
       }),
       script('受付番号', 'orderNo'),

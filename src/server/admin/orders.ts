@@ -4,14 +4,13 @@ import type { ModuleContext } from '../../loader/contract';
 import type { AdminOrder, ModuleOpMap } from '../../shared/admin-api';
 import type { OrderStatus } from '../../shared/types';
 import { readTable } from '../sheets/io';
-import { ORDERS_TAB, ORDER_LINES_TAB } from '../sheets/schema';
+import { ORDERS_TAB, ORDER_LINES_TAB, ORDER_STATES, orderStateOf } from '../sheets/schema';
 import { LOCK_WAIT_MS, badRequest, busy, columnOf, getSheet, type OpResult } from './base';
 import { writeLocked } from './locked-write';
 import { headerOf, rowsOf, toNumber } from './publish-ops';
 
 type Data<Op extends keyof ModuleOpMap> = ModuleOpMap[Op]['data'];
 
-const ORDER_STATUSES: readonly OrderStatus[] = ['新規', '確認済み', '渡し済み', 'キャンセル'];
 const MAX_ORDERS = 100;
 const DEFAULT_DAYS = 56;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -47,9 +46,6 @@ export type OrderListInput = {
 
 const orderCol = (field: string) => headerOf(ORDERS_TAB, field);
 const lineCol = (field: string) => headerOf(ORDER_LINES_TAB, field);
-
-const statusOf = (text: string | undefined): OrderStatus =>
-  ORDER_STATUSES.find((s) => s === text) ?? '新規';
 
 /** 選択肢の名前から候補への対応。空欄、読めない値、文字でない候補を含む値は {} */
 function parseChoices(text: string | undefined): Record<string, string> {
@@ -94,7 +90,7 @@ export function buildOrderList(input: OrderListInput): {
         Number.isFinite(at) &&
         (fromMs === null || at >= fromMs) &&
         (toMs === null || at < toMs) &&
-        (input.status === null || statusOf(r[orderCol('status')]) === input.status),
+        (input.status === null || orderStateOf(r[orderCol('status')]) === input.status),
     )
     .sort(
       (a, b) =>
@@ -105,7 +101,7 @@ export function buildOrderList(input: OrderListInput): {
     const orderNo = r[orderCol('orderNo')] ?? '';
     const favorites = r[orderCol('favoriteNames')] ?? '';
     return {
-      status: statusOf(r[orderCol('status')]),
+      status: orderStateOf(r[orderCol('status')]),
       orderNo,
       receivedAt: r[orderCol('receivedAt')] ?? '',
       name: r[orderCol('name')] ?? '',
@@ -129,7 +125,7 @@ const isDate = (v: unknown): v is string =>
   /^\d{4}-\d{2}-\d{2}$/.test(v) &&
   new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
-const isStatus = (v: unknown): v is OrderStatus => ORDER_STATUSES.some((s) => s === v);
+const isStatus = (v: unknown): v is OrderStatus => ORDER_STATES.some((s) => s === v);
 
 /** 注文の一覧。ロックを取らず、何も書かない */
 export function listOrders(
