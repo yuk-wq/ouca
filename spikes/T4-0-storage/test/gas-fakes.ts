@@ -1,4 +1,4 @@
-// main.ts を動かすための GAS のテストダブル（SpreadsheetApp、CacheService、Utilities）と、時間を進められる偽の Date.now。
+// main.ts を動かすための GAS のテストダブル（SpreadsheetApp、CacheService、Utilities）と、時間を進められるテストダブルの Date.now。
 // テストダブルの Cache は test/fakes.ts の makeFakeCache を元にする。
 //
 // 本物と違い得る点
