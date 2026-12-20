@@ -102,6 +102,21 @@ describe('シナリオ: ホームの状態が返る（今週の注文）', () =>
     expect(counts.newOrderCount).toBe(2);
     expect(counts.weekOrderCount).toBe(2);
   });
+
+  it('状態が空欄か4つの値以外の注文は、新しい注文の件数に数える', () => {
+    const counts = homeCounts(
+      {
+        ...EMPTY,
+        orders: [
+          order('', '2026-12-15T10:00:00+09:00', 100),
+          order('不明', '2026-12-15T10:00:00+09:00', 100),
+          order('渡し済み', '2026-12-15T10:00:00+09:00', 100),
+        ],
+      },
+      NOW,
+    );
+    expect(counts.newOrderCount).toBe(2);
+  });
 });
 
 describe('シナリオ: ホームの状態が返る（通知メールの失敗）', () => {

@@ -1,6 +1,6 @@
 // ホームの件数と、今週の区切り（T4-12。#163。docs/to-be/spec/admin-api.md §5.2）。判断と変換だけの純粋関数。時刻は引数で受け取る。
 import type { HomeData } from '../../shared/admin-api';
-import { ERROR_LOG } from '../sheets/schema';
+import { ERROR_LOG, orderStateOf } from '../sheets/schema';
 
 /** 注文（DB タブの行）。receivedAt は `YYYY-MM-DDTHH:mm:ss+09:00`。 */
 export type HomeOrder = { status: string; receivedAt: string; total: number };
@@ -52,7 +52,7 @@ export function homeCounts(input: HomeCountsInput, now: Date): HomeCounts {
     weekStartedOn: weekStartedOn(now),
     weekOrderCount: week.length,
     weekTotal: week.reduce((sum, o) => sum + o.total, 0),
-    newOrderCount: input.orders.filter((o) => o.status === '新規').length,
+    newOrderCount: input.orders.filter((o) => orderStateOf(o.status) === '新規').length,
     notifyFailures7d: input.errorLog.filter(
       (r) => ERROR_LOG.kinds.includes(r.kind) && Date.parse(r.at) >= now.getTime() - WEEK_MS,
     ).length,

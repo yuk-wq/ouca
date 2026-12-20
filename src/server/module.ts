@@ -24,6 +24,7 @@ import {
 } from './admin/order-choices-icons';
 import { getSettings, saveSettings } from './admin/settings';
 import { listProducts, reorderRows, saveProduct, setProductFlags } from './admin/products';
+import { listOrders, setOrderStatus } from './admin/orders';
 import { getDraftCatalog, getHome, previewPublish, publish } from './admin/publish-ops';
 import { getCatalog } from './catalog/get-catalog';
 import { placeOrder } from './order/place-order';
@@ -85,6 +86,8 @@ export const adminOps: readonly string[] = [
   'getDraftCatalog',
   'publish',
   'getHome',
+  'listOrders',
+  'setOrderStatus',
 ];
 
 /** 管理画面の操作（docs/to-be/spec/loader.md §6.2）。認証、引数の検証、画面のバージョンの確認、操作の名前の照合はローダーが行う */
@@ -142,6 +145,10 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return publish(ctx, request.args);
     case 'getHome':
       return getHome(ctx);
+    case 'listOrders':
+      return listOrders(ctx, request.args);
+    case 'setOrderStatus':
+      return setOrderStatus(ctx, request.args);
     default:
       throw new Error(`unsupported admin op: ${String(request.op)}`);
   }
