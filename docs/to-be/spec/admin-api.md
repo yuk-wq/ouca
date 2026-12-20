@@ -212,9 +212,9 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `getDashboard` | 表とグラフの表示。シートに書いてある集計を読む | なし | 豆ごと、週ごと、人ごとの表と、最後に更新した日時（ダッシュボードタブの A列のセル。`DASHBOARD.updatedAt`）、確認待ちの件数 | |
+| `getDashboard` | 表とグラフの表示。シートに書いてある集計を読む | なし | 豆ごと、週ごと、人ごとの表と、人ごとの表の平均の列の項目名の並び（`scaleItems`。並べ方は設計書 §5.2）、最後に更新した日時（ダッシュボードタブの A列のセル。`DASHBOARD.updatedAt`）、確認待ちの件数 | |
 | `refreshDashboard` | 「ダッシュボードを更新」。集計を計算し直す | なし | `getDashboard` と同じ | `BUSY` |
-| `listCustomers` | 名寄せの候補の一覧 | なし | お客さんタブの行 | |
+| `listCustomers` | 名寄せの候補の一覧 | なし | お客さんタブの全部の行と、確認待ちの件数（`pendingMergeCount`。数え方は設計書 §5.3）。どの行を候補として見せるかは画面が決める | |
 | `confirmCustomer` | まとめるかを決める。注文の名前で探し、更新番号を持たない | `orderName`、`mergedName`、`confirmed` | 変えた行 | `BUSY`、`BAD_REQUEST`（注文の名前の行が0行）、`INVALID`（2行以上） |
 
 ### 5.8 表示設定（`admin-requirements.md` §5.8）
