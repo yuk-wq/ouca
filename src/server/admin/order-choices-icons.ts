@@ -90,7 +90,7 @@ export function iconInUseErrors(
       tab: u.tab,
       places: [{ row: u.row, rowId: u.id }],
       column: ICON_HEADER[u.tab],
-      message: `${u.tab} ${u.row}行目『${nameOf(u)}』がアイコン『${name}』を使っているので、消せません。${u.tab}のアイコンを変えてから、もう一度消してください`,
+      message: `${u.tab} ${u.row}行目『${nameOf(u)}』がアイコン『${normalizeHeader(name)}』を使っているので、消せません。${u.tab}のアイコンを変えてから、もう一度消してください`,
     }));
 }
 
@@ -119,20 +119,6 @@ export function addedIconErrorsToStop(
   id: string,
 ): ValidationError[] {
   return errors.filter((e) => e.tab === ICON_TAB && e.places.some((p) => p.rowId === id));
-}
-
-/** 名前の変更の後の豆とカテゴリ（検証用）。使う行のアイコンを新しい名前にする */
-function renamedUses(sheets: MenuSheets, from: string, to: string): MenuSheets {
-  const wanted = normalizeHeader(from);
-  const rename = <R extends { icon: string }>(rows: SheetRows<R>): SheetRows<R> => ({
-    rows: rows.rows.map((r) => (normalizeHeader(r.icon) === wanted ? { ...r, icon: to } : r)),
-    rowNumbers: [...rows.rowNumbers],
-  });
-  return {
-    ...sheets,
-    products: rename(sheets.products),
-    categories: rename(sheets.categories),
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -215,10 +201,9 @@ export function saveAddedIcon(ctx: ModuleContext, args: unknown): OpResult<Data<
     rowNumbers.push(raw.addedIcons.length + 1);
   } else rows[index] = row;
 
-  // 名前を変えるときは、検証も、豆とカテゴリのアイコンを新しい名前にした後で行う
+  // 保存を止めるのはアイコンタブの保存する行の誤りだけなので、豆とカテゴリの書き換えは検証の前に反映しない
   const renamed = existing !== null && rewritesIconReferences(icons, index, name);
-  const changed: MenuSheets = { ...sheets, addedIcons: { rows, rowNumbers } };
-  const after = renamed ? renamedUses(changed, existing.name, name) : changed;
+  const after: MenuSheets = { ...sheets, addedIcons: { rows, rowNumbers } };
   const errors = addedIconErrorsToStop(validateMenu(after), id);
   if (errors.length > 0) return invalid(errors);
 
