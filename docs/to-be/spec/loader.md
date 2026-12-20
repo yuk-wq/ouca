@@ -130,7 +130,7 @@
 - 読めるのは、JSON として読め、上の形に合うときだけ。合わなければ、ないものとして扱う
 - ふだんの読み込みはスクリプトのプロパティだけを見る。プロパティにないか読めなければ初期設定の前とする。C1 を読むのは初期設定だけ（スクリプトのプロパティはテンプレートのコピーに引き継がれないので、コピーの後の初期設定で C1 から作り直す。`docs/to-be/spikes.md` の T1-2）
 - 切り替えは、スクリプトのプロパティを先に書き、続けて C1 を書く（`docs/to-be/delivery-flow.md` §5.2 の工程3）
-- `prev` の `id` と、戻す先の保存場所の見出しの `id` が違えば、戻す先は書き換わっている（保存の後、切り替えの前に止まった場合など）。この扱いは T4-7（#32）で決める
+- `prev` の `id` と、戻す先の保存場所の見出しの `id` が違えば、戻す先は書き換わっている（保存の後、切り替えの前に止まった場合など）。このときの扱いは §15.4 の 3
 
 ### 3.5 保存場所とファイルが読めるかの判定
 
@@ -172,7 +172,7 @@
 | `OUCA_L_SPREADSHEET_ID` | Web アプリの経路で開くスプレッドシートの ID | 初期設定のうちローダーに置く部分（T4-1） |
 | `OUCA_L_ACTIVE_BUNDLE` | 稼働バンドルの指定（§3.4） | 初期設定（T4-1）、ローダーの処理（T4-7） |
 | `OUCA_L_LAST_UPDATED_AT` | 最後に「システムを更新」で切り替えた日時。形は `YYYY-MM-DDTHH:mm:ss+09:00`（秒まで。`src/shared/types.ts` の `IsoDateTime` の例と同じ） | ローダーの処理（T4-7） |
-| `OUCA_L_STOPPED_AT` | 「システムを更新」が止まった工程の名前。止まっていなければ、ない | ローダーの処理（T4-7）。工程の名前は T4-7 で決める |
+| `OUCA_L_STOPPED_AT` | 「システムを更新」が止まった工程の名前。止まっていなければ、ない | ローダーの処理（T4-7）。工程の名前は §15.2 |
 
 - `OUCA_L` で始まる鍵はローダーだけが書く。モジュールの鍵は `OUCA_M` で始める
 - 値の大きさの上限は1つ 9KB（資料 quotas-properties-value）。どの値も 200 字に収まる
@@ -223,10 +223,12 @@
 | `menu` | `menuPublish_`、`menuExport_` | `(ctx, action)`。`action` は `publish` か `export` | なし（ダイアログはモジュールが出す） |
 | `timer` | `onTimer_` | `(ctx, e)` | なし |
 | `setup` | `menuSetup_` | `(ctx)` | なし（§14.6） |
+| `align` | `applySystemUpdate`、`menuUpdate_`（§15.3 の 10） | `(ctx)` | `{ type: 'done' }` か `{ type: 'stopped'; missing: string[] }`（§15.5） |
+| `republish` | `applySystemUpdate`、`menuUpdate_`、`rollbackSystem`、`menuRollback_`（§15.3 の 11、§15.7） | `(ctx)` | `'done'`、`'notPublished'`、`'needsRepublish'` のどれか（§15.5） |
 
 - 管理画面の操作の一覧は、モジュールが `adminOps`、`uploadOps` で持つ。操作は「システムを更新」で足せる（設計書 §3.3）。ローダーは `Array.isArray(list) && list.includes(op)` で照らし、表を引かない
 - モジュール（`src/server/module.ts`）の今の作り。`doGet` は `page=admin` なら `admin` の HTML、それ以外はアプリの経路（`APP_ENTRY_URL` へのリンクだけのページ）を返す。どちらも題名は `OUCA <システムのバージョンの表示>`（`formatVersionLabel(ctx.systemVersion)`）で、`addMetaTag` で viewport を付ける。`admin` の HTML が読めないときは例外を投げる（ローダーが「ページを表示できない」にする）。`api` は `getCatalog` を返し、`placeOrder` は T4-4 が作るまで例外（`FAILED`）。`index` はバンドルに残るが今は読まない（Cloudflare Pages が使えないときの予備。設計書 §1）。ほかの欄は §13 のタスクが足す。足すまで、モジュールの操作は `UNKNOWN_OP`、「調査用に書き出す」は「操作を完了できなかった」、`onTimer_` はログだけになる
-- 初期設定で呼ぶモジュールの関数は `setup`（§14.6）。「列と行の追加」と「メニューの公開のやり直し」で呼ぶモジュールの関数は T4-7（#32）が決め、この表に足す。ローダーに入るので、テンプレートの前に足す
+- 初期設定で呼ぶモジュールの関数は `setup`（§14.6）。「列と行の追加」と「メニューの公開のやり直し」で呼ぶモジュールの関数は `align`、`republish`（§15.5）
 
 ## 7. 入口ごとの処理
 
@@ -322,7 +324,7 @@
   - `canRollback`: `prev` があり、その保存場所の見出しが §3.5 で読めるか。見出しを読む処理が例外のときは偽（失敗にしない。戻せるかの表示だけなので、今のバージョンの表示を止めない）
   - `lastUpdatedAt`: `OUCA_L_LAST_UPDATED_AT`（ないか、§4 の形でなければ null）
   - `stoppedAt`: `OUCA_L_STOPPED_AT`（ないか、空の文字列なら null。空の文字列の工程の名前はないため）
-- `checkSystemUpdate`、`applySystemUpdate`、`rollbackSystem` の中身は T4-7（#32）が作る。T4-7 の前は例外として扱い、`FAILED` を返す
+- `checkSystemUpdate`、`applySystemUpdate`、`rollbackSystem` の中身は §15 に決めた（T4-7（#32）が作る）。作る前は例外として扱い、`FAILED` を返す
 
 ### 7.5 `adminUpload(form)`
 
@@ -347,7 +349,7 @@
 1. `getActive()` のスプレッドシートで所有アカウント認証（`getActive()` が null なら通らない）。通らなければ、固定の文「この操作は使えない」のダイアログ
 2. 「初期設定」のほかは、稼働バンドルの指定がなければ、固定の文「初期設定が済んでいない」のダイアログ
 3. 「メニューを公開」「調査用に書き出す」は、モジュールを評価して `menu(ctx, 'publish')`、`menu(ctx, 'export')` を呼ぶ
-4. 「システムを更新」「前のバージョンに戻す」は、ローダーの処理（T4-7）。「初期設定」は §14（ローダーに置く部分と、モジュールに置く部分）
+4. 「システムを更新」「前のバージョンに戻す」は、ローダーの処理（§15.7）。「初期設定」は §14（ローダーに置く部分と、モジュールに置く部分）
 5. 稼働中のバンドルが読めない失敗（`CodeUnreadable`。§5）は、固定の文「システムを読み込めなかった」（「システムを更新」を押す案内。§8.2）のダイアログ
 6. ほかの失敗は、固定の文「操作を完了できなかった」のダイアログ
 
@@ -379,7 +381,7 @@
 - `detail` とログの文は、画面に出さない固定の短い英文にする。例外の文は入れない（メールアドレスが入り得る。設計書 §3.3）
   - 形は `<理由>` か `<理由>: <止まった所> <例外の種類>`。例 `not owner`、`not set up`、`bad request: op`、`unknown op`、`outdated`、`failed: module.admin TypeError`
   - `<理由>` の文は次だけ。開発者がログを読む手がかりで、テンプレートの後に変えられない
-    - 拒否の `detail`: `not owner`、`not set up`、`bad request: json`、`bad request: args`、`bad request: form`、`bad request: body`、`bad request: op`、`unknown op`、`outdated`
+    - 拒否の `detail`: `not owner`、`not set up`、`bad request: json`、`bad request: args`、`bad request: form`、`bad request: body`、`bad request: op`、`unknown op`、`outdated`、`lock not acquired`（`BUSY`。§15.3、§15.7）
     - `onTimer_` の止まったときのログ: `bad event`、`unknown trigger`、`not owner`、`not set up`
     - 失敗: `failed`（止まった所と例外の種類が続く）
   - 例外の種類は、例外が `Error` なら `name`、そうでなければ `typeof` の結果。英字だけの 40 字以下でなければ `Error` にする。種類を調べる処理が例外になったときも `Error` にする（入口が例外を投げないため）
@@ -392,7 +394,7 @@
     | `open` | 開いているスプレッドシートを取り出す（メニュー OUCA と `onTimer_` の `getActive()`）。保存した ID で開く処理の例外は、失敗でなく初期設定の前として扱う（§7.4 の 2） |
     | `bundle` | 稼働中のバンドルを決める（§5）。`_コード` タブがない、見出しが読めない、`id` が違うときは、例外の種類が `CodeUnreadable` |
     | `module.eval` | モジュールを評価する。`Code` を読む、評価して返った値がオブジェクトでない、呼ぶ欄がない、欄が関数でない、`adminOps` か `uploadOps` が配列でないときも、ここ |
-    | `module.<欄>` | モジュールの欄を呼ぶ（`module.doGet`、`module.api`、`module.admin`、`module.upload`、`module.menu`、`module.timer`、`module.setup`）。欄の返り値の形が違うときも、ここ（`doGet` が HtmlOutput でない、`api` が JSON にできない、`admin` と `upload` が `ok` を真偽の値で持たない、JSON にできない） |
+    | `module.<欄>` | モジュールの欄を呼ぶ（`module.doGet`、`module.api`、`module.admin`、`module.upload`、`module.menu`、`module.timer`、`module.setup`、`module.align`、`module.republish`）。欄の返り値の形が違うときも、ここ（`doGet` が HtmlOutput でない、`api` が JSON にできない、`admin` と `upload` が `ok` を真偽の値で持たない、JSON にできない） |
     | `loader.<処理>` | ローダーの処理。`adminCall` のローダーの操作（`loader.<op>`）と、メニューの「システムを更新」「前のバージョンに戻す」「初期設定」（`loader.update`、`loader.rollback`、`loader.setup`） |
     | `unknown` | 上のどれにも当たらない所。依頼の本文の読み取りなどは例外を投げない作りなので、出たらローダーの不具合 |
 - 入口が失敗（`FAILED`、固定の文の「ページを表示できない」「操作を完了できなかった」「システムを読み込めない」「システムを読み込めなかった」。`CodeUnreadable` も含む）を返すとき、`onTimer_` と同じく、`console.error` に1行を書く。形は `<入口の名前>: <detail の形の文>`（例 `menuPublish_: failed: module.menu TypeError`、`doGet: failed: bundle CodeUnreadable`）。`adminCall` の `getSystemVersion` が `systemVersion` を `null` で返すのは失敗でないので、書かない。オーナーから「完了できなかった」と連絡を受けたとき、開発者がスクリプトの実行の記録で調べられるようにするため。拒否（`NOT_OWNER`、`NOT_SET_UP`、`BAD_REQUEST`、`UNKNOWN_OP`、`OUTDATED`、`BUSY`、「この操作は使えない」「初期設定が済んでいない」）では書かない（知らない人の呼び出しで記録が埋まらないため）
@@ -418,7 +420,33 @@
 | 初期設定で、貼った URL の形が違う | `貼った URL の形が違います。デプロイを作ったときに出た、https://script.google.com/macros/s/ で始まり /exec で終わる URL を貼ってください。もう一度「OUCA ▸ 初期設定」を押すと、貼り直せます。` |
 | 初期設定の、2つのリンクの画面の題名 | `管理画面と復旧用のページ` |
 | 初期設定の、2つのリンクの画面の本文（「管理画面」「復旧用のページ」の2つのリンクの下に出す） | `それぞれ開いて、ブックマークしてください。管理画面は、お店のスプレッドシートを持っている Google アカウントだけでログインしたブラウザで開いてください。` |
+| 更新の確認（メニュー）の1行目。今のバージョンが読める | `v{新しいバージョン} に更新します（今は v{今のバージョン}）。` |
+| 更新の確認（メニュー）の1行目。今のバージョンが読めない | `v{新しいバージョン} に更新します（今のバージョンは読めません）。` |
+| 更新の確認（メニュー）の問い | `更新しますか？` |
+| 更新の確認（メニュー）の題名。システムを更新の結果のダイアログの題名も同じ | `システムを更新` |
+| 同じバージョンの確認（メニュー） | `既に v{新しいバージョン} です。列と行の追加と、メニューの公開をやり直しますか？` |
+| 更新した | `v{新しいバージョン} に更新しました。` |
+| 同じバージョンで、公開済みのメニューを作り直した（`republish` が `done`） | `既に v{新しいバージョン} です。公開済みのメニューを、今のシステムに合わせ直しました。下書きは公開していません。` |
+| 同じバージョンで、まだ公開していない（`republish` が `notPublished`） | `既に v{新しいバージョン} です。` |
+| 公開を押し直す（更新した、同じバージョン。`republish` が `needsRepublish`。上の文の後に足す） | `お客さんのメニューは、前回公開した内容のまま動いています。新しいシステムに合わせるため、もう一度「メニューを公開」を押してください。` |
+| 公開を押し直す（前のバージョンに戻した後。`republish` が `needsRepublish`。戻した文の後に足す） | `戻したバージョンは、前回公開したメニューの形式に対応していません。お客さんのメニューが正しく出ないことがあるので、「メニューを公開」を押してください。` |
+| 止まった（今のバージョンが読める） | `「{工程の名前}」の途中で止まりました。今のシステムは v{今のバージョン} です。もう一度「システムを更新」を押すと、最初からやり直します。` |
+| 止まった（今のバージョンが読めない） | `「{工程の名前}」の途中で止まりました。今のシステムのバージョンは読めません。もう一度「システムを更新」を押すと、最初からやり直します。` |
+| 最新のシステムを取得できない（`reason` が `fetch`） | `最新のシステムを取得できませんでした。何も変えていません。時間をおいて、もう一度「システムを更新」を押してください。` |
+| 取得したシステムの形が違う（`reason` が `shape`） | `取得したシステムのファイルの形が違うため、何も変えていません。開発者に連絡してください。` |
+| システムを更新で、タブが欠けている（`reason` が `missingTabs`、`align` が止めた場合を含む。`{足りないタブ}` は「、」でつなぐ） | `システムの更新を止めました。次のタブがありません: {足りないタブ}。消したタブを元に戻してから、もう一度押してください。戻せないときは、開発者に連絡してください。` |
+| 別の操作が動いている（`BUSY`） | `ほかの操作が動いています。少し待ってから、もう一度押してください。` |
+| 前のバージョンに戻す確認（メニュー）の文。今のバージョンが読める | `v{前のバージョン} に戻します（今は v{今のバージョン}）。戻しますか？` |
+| 前のバージョンに戻す確認（メニュー）の文。今のバージョンが読めない | `v{前のバージョン} に戻します（今のバージョンは読めません）。戻しますか？` |
+| 前のバージョンに戻す確認と結果のダイアログの題名 | `前のバージョンに戻す` |
+| 戻した | `v{前のバージョン} に戻しました。` |
+| 戻す先がない（`nothingToRollBack`） | `戻す先のバージョンがありません。何も変えていません。` |
 
+- システムを更新と前のバージョンに戻すの文（上の表の「更新の確認」から「戻す先がない」まで）の使い方
+  - 更新の確認のダイアログは、1行目、空行、`変更点` の行、変更点の文、空行、問いの順に並べる。変更点の文が空の文字列のときは、`変更点` の行と変更点の文を省く
+  - 工程の名前は §15.2 の「画面に出す名前」。止まった文の `{今のバージョン}` は、`failed` の `systemVersion`
+  - 管理画面と復旧用のページも、`result` と `reason` からこの表の文を選んで出す。管理画面が文を別に持つときは、文が同じであることをテストで確認する（確認の文は、画面の作りに合わせて並べ方を変えてよいが、意味は変えない）
+  - `republish` が `needsRepublish` のときの、上の2つの「公開を押し直す」の文は、管理画面のホーム（`OUCA_M_NEEDS_REPUBLISH` があるとき。§15.5）も出す
 - 画面の文言に「所有アカウント」を使わない。メールアドレスを出さない（`docs/to-be/spec/validation.md` §5）
 
 ## 9. ロックの補助
@@ -426,7 +454,7 @@
 - `withLock(lock, timeoutMs, fn)`（`src/shared/lock.ts`）は、`lock.tryLock(timeoutMs)` が偽なら `{ ok: false, code: 'BUSY' }` を返し、真なら `fn()` を呼んで `{ ok: true, value }` を返す。`fn` が例外を出しても、`finally` で `releaseLock()` を呼ぶ。資料 lock-release では、ロックは実行が終わると外れるが、要らなくなったらすぐ外すのがよいとされている。`finally` で外すのは、例外の後に同じ実行で別の処理を続けても、ほかの実行を待たせないため
 - ロックの中でスプレッドシートに書く処理は、`fn` の中の `finally` で `SpreadsheetApp.flush()` を呼ぶ（書く途中で例外になったときも、ロックを外す前に呼ぶ。書きかけの変更が、ロックを外した後に別の実行の書く処理と重なって確定しないように）。資料 lock-flush に、スプレッドシートを使うときは、外す前に flush を呼び、待っている変更をロックを持つ間に確定させるとある。`withLock` は GAS のグローバルを使わない（偽物を置かずにテストできるように）ので、flush は呼ぶ側が持つ。書くかどうかを知っているのは呼ぶ側だけでもある。T4-0 の入口は `withLock` を使わない。使う T4-4、T4-7、T4-8 が、flush を呼ぶことと、外す前に呼ぶ順番をテストで確認する（§13）
 - ローダーとモジュールは、どちらも `LockService.getScriptLock()` を渡す。同じスクリプトのロックなので、ローダーの処理とモジュールの操作は同時に動かない
-- 待つ時間は、使う処理ごとに決める（ローダーの処理は T4-7、モジュールの操作は T4-4、T4-8）
+- 待つ時間は、使う処理ごとに決める（ローダーの処理は 10 秒。§15.8。モジュールの操作は T4-4、T4-8）
 - 注文（`placeOrder`。T4-4）のロックを待つ時間は 10 秒。取れなければ `BUSY` を返すので、お客さんが `BUSY` を受け取るまでの時間になる。通知メールの失敗を `_記録` に書く短いロックは 3 秒待ち、取れなければ書かずに捨てる（注文は成功のまま）
 
 ## 10. GAS の動作の根拠
@@ -463,7 +491,7 @@
 | `getActiveUser()` のメールアドレスは、その人の承認なしに動く場面（シンプルトリガー、「自分として実行」の Web アプリなど）では取れず、空になる。開発者本人が動かすときと、開発者と同じ Google Workspace のドメインの人には、この制限がふつう当たらない | 資料 session-active-user、資料 session-active-user-contexts、資料 session-active-user-exception | 空なら認証が通らない（S4 のテスト）。所有アカウントで取れることと、知らない人で空になることは検証済み（T1-3 の S10、S14、S11）。ローダーの `adminCall` でも検証済み（T4-0 の V6） |
 | google.script.run は、値、オブジェクト、配列、ただ1つの引数の form を渡せる。form は欄の名前を鍵にしたオブジェクトで届き、file は Blob。末尾 `_` の関数は呼べない | 資料 script-run-params、資料 script-run-form-object、資料 script-run-form、資料 script-run-private | form の欄が文字列で届くことに頼る（§7.5 の検証。D15 のテスト）。検証済み（T4-0 の V6）。末尾 `_` の関数を呼べないことには頼らない（メニューの操作も所有アカウント認証をする。S4 のテスト） |
 | `setXFrameOptionsMode` を設定しなければ DEFAULT | 資料 htmloutput-xframe-default | 頼らない。ローダーが DEFAULT を付け直す（D10 のテスト） |
-| `tryLock(timeoutInMillis)` は取れなければ偽 | 資料 lock-trylock | T4-0 の入口は、ロックの補助の関数を呼ばない。例外になっても `fn` は呼ばれない（D20 のテスト）。`getCatalog` は、キャッシュを置き直すときのロック（`tryLock(0)`）に頼る（資料 lock-script。§3.6）。ロックで同時に動かないことの検証は、U-2（#71）と T4-7（#32）で行う |
+| `tryLock(timeoutInMillis)` は取れなければ偽 | 資料 lock-trylock | T4-0 の入口は、ロックの補助の関数を呼ばない。例外になっても `fn` は呼ばれない（D20 のテスト）。`getCatalog` は、キャッシュを置き直すときのロック（`tryLock(0)`）に頼る（資料 lock-script。§3.6）。ロックで同時に動かないことの検証は、`spikes/T4-7-lock/`（確認は U-3（#72）。§15.8）と U-2（#71）で行う |
 | `getProjectTriggers()` は、このプロジェクトと今のアカウントに紐づく、インストール型のトリガーをすべて返す | 資料 scriptapp-project-triggers | `triggerUid` との一致は検証済み（T1-3 の S12）。一致しなければ止まる（S8 のテスト） |
 | インストール型のトリガーの関数が例外を出すと、画面には何も出ず、失敗のまとめのメールが届く | 資料 installable-triggers-error-email、資料 installable-triggers-errors | 頼らない。`onTimer_` は例外を投げずにログを出す（S8、F3 のテスト） |
 | スクリプトのプロパティは、値 9KB まで、全体 500KB まで、読み書きは個人のアカウントで1日 50,000 回まで。1回の実行は 6 分まで | 資料 quotas-properties-value、資料 quotas-properties-total、資料 quotas-properties-rw、資料 quotas-runtime | 読むのは1回の実行で1回だけ（D7 のテスト）。値はどれも 1KB に満たない。6 分は V1〜V3 の操作を分けて収める |
@@ -471,6 +499,7 @@
 | `fetch` は `muteHttpExceptions` が真なら、失敗の応答番号でも例外にならず応答を返す。応答の番号は `getResponseCode()` で読む | 資料 urlfetch-mute-http-exceptions、資料 httpresponse-code | 応答の番号が 200 のときだけ使う（§14.5 の例外のテスト）。通信の失敗の例外は、同じ形の例外にする |
 | `Utilities.getUuid()` は UUID の文字列を返す | 資料 utilities-getuuid | 保存のたびの見出しの `id` に使う（§3.2）。同じ値を2回返すことには頼らない |
 | `ui.prompt` は入力欄のあるダイアログを開き、入れた文字は `getResponseText()` で取れる。閉じるボタンは `Button.CLOSE` を返す。`showModalDialog` は HTML の中身を持つダイアログを開く | 資料 ui-prompt、資料 promptresponse-text、資料 promptresponse-close、資料 ui-showmodaldialog | §14.7 の貼る欄と2つのリンクの画面に頼る。本物で出ることは未確認（§10.3 の V8） |
+| `ui.alert(title, prompt, buttons)` は、題名、文、ボタンの組を指定してダイアログを開く | 資料 ui-alert-buttons | §15.7 の確認（「はい」と「いいえ」）に頼る。押されたボタンが `Button.YES` などで返ること、閉じるボタンの値は資料にないので、「はい」（`Button.YES`）が返ったときだけ進め、それ以外は取りやめる。本物で出て動くことは U-3（#72）で確認する（§15.10） |
 | `deleteSheet` は指定したタブを消す。保護は警告つきにできる。`getCharts()` はタブのグラフの配列を返し、`getOptions()` は高さ、色、軸などの設定を返す | 資料 spreadsheet-deletesheet、資料 protection-warning-only、資料 sheet-getcharts、資料 embeddedchart-options | 既定の空のタブを消す。`_コード` の保護を警告つきにする。グラフを題名で見分けることは、`getOptions().get('title')` で題名を読めることが資料にないので未確認（§14.6、§14.11） |
 
 ### 10.3 本物の GAS での検証
@@ -508,14 +537,14 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いた偽物でテストす�
 | `CacheService` | 値は文字列。`getAll` はない鍵を結果に含めない（資料 cache-getall）。項目が先に消えることがある（テストが消す。資料 cache-expiration-hint） | 100KB の数え方（資料 cache-put-limits。30,000 字に抑えるので、どちらでも収まる）。上限を超えたときの動き（偽物は例外。ローダーは置くのに失敗しても続ける。§3.6）。期限では消えない。1,000 項目の上限（資料 cache-item-cap。ローダーは欠けた項目をシートから読み直すので頼らない） |
 | `ScriptApp` | `getProjectTriggers()` の要素が `getUniqueId()` を持つ（資料 scriptapp-project-triggers、資料 trigger-unique-id、T1-3 の S12） | ID の形 |
 | `HtmlService`、`ContentService` | `setXFrameOptionsMode`、`setTitle`、`setMimeType` が自分を返す（資料 htmloutput-chaining、資料 textoutput-chaining） | 出力の中身の扱い。`setXFrameOptionsMode` の呼び出しの記録は偽物だけの欄（本物の HtmlOutput には読み取る方法がない） |
-| `LockService` | `tryLock` は取れなければ偽を返す（資料 lock-trylock） | 待つ時間（偽物は待たない）。偽物は、呼ぶ順に結果を切り替える設定を持つ（失敗の記録のロックが取れない場合のテスト用）。同じ実行の中で、取った後にもう一度 `tryLock` を呼んだときの動き（未確認。注文の処理は入れ子にしない） |
+| `LockService` | `tryLock` は取れなければ偽を返す（資料 lock-trylock） | 待つ時間（偽物は待たない）。偽物は、呼ぶ順に結果を切り替える設定を持つ（失敗の記録のロックが取れない場合のテスト用）。同じ実行の中で、取った後にもう一度 `tryLock` を呼んだときの動き（未確認。注文の処理は入れ子にしない。更新と戻しが呼ぶモジュールの `align`、`republish` も、ロックを取らない。§15.5） |
 | `MailApp` | 1日にメールを送る相手の数は、個人のアカウントで100まで（資料 quotas-email-recipients） | `sendEmail(宛先、件名、本文)` の引数の形、送信の失敗が例外になること、例外の文（`Service invoked too many times for one day: email.` など。validation.md §6.2）（いずれも未確認。U-2（#71）で確認）。偽物は、3つの文字を受け取って送れた内容を記録し、失敗は設定した文の例外にする。宛先と本文の検査（偽物は形式の誤りを例外にしない）、1日の上限の数え方（偽物は数えない）、オブジェクト形式の引数とオプション（偽物は記録するだけ）、送信までの時間 |
 | `createTextFinder`（範囲とタブ） | （資料の一覧にない。同じに振る舞うと言える点はない） | 範囲の中のセルから文字が合うセルを探すこと、`matchEntireCell`、`findNext()` が見つからないと null を返すこと、既定の大文字小文字の扱い、複数が合ったときの `findNext()` の順、非表示の列を探せるか、数式のセルを探すか、書式で表示が変わるセルの表示の文字（どれも未確認。U-2（#71）で確認）。偽物は、表示の文字で探し、`matchEntireCell`、`matchCase` を持ち、既定は大文字小文字を区別せず、上から下と左から右の順で、非表示の列を探し、数式のセルを探さない。注文の再送の検出は非表示のリクエストID列を探すので、U-2 で必ず確認する |
 | `UrlFetchApp` | `fetch(url, { muteHttpExceptions: true })` は、失敗の応答番号でも例外にならず応答を返す。応答は `getResponseCode()` で番号を、`getContentText()` で本文を返す（資料 urlfetch-mute-http-exceptions、資料 httpresponse-code）。転送をたどった後の応答を返す（検証済み。読み込み方式 7） | 転送そのもの（偽物は最後の応答だけを返す）。通信の失敗の例外（偽物は設定で例外を投げる）。リリースを出した直後に古い中身が返ること（読み込み方式 7。再現しない）。文字コードの扱い（偽物は文字列をそのまま返す。`getContentText()` は資料の一覧にない） |
 | `Utilities.getUuid` | 呼ぶたびに UUID の文字列を返す（資料 utilities-getuuid） | UUID の形の細部（偽物は UUID の形の文字列を返すが、形に頼らない。頼るのは、保存のたびに違う値になること） |
 | `Utilities.computeDigest` | `computeDigest(algorithm, value, charset)` は、文字列を指定した文字コードで読み、指定した方式のダイジェストを、バイトの配列で返す（資料 utilities-computedigest-charset、資料 utilities-computedigest-return）。偽物は SHA_256 と UTF_8 だけを持つ | バイトの範囲（偽物は符号つきの -128〜127 で返す。本物が符号つきか 0〜255 かは未確認）。ほかの方式と文字コード。ダイジェストを使う処理は、-128〜127 と 0〜255 のどちらでも同じ結果になるようにし、偽物のどちらの範囲にも頼らない |
 | 日時のセル（DB の受付日時、`_記録` の日時の `getDisplayValues`） | （資料の一覧にない。同じに振る舞うと言える点はない） | 本物のシートが、書いた ISO の文字を日時の値に変えると、表示の文字が ISO でなくなり、`Date.parse` が NaN になり得る（未確認。偽物は書いた文字のまま返す。U-4（#73）で確認する）。ホームの今週の注文と通知メールの失敗の件数に影響する |
-| `ui`（`prompt`、`alert`、`showModalDialog`） | `prompt` は押されたボタンと入れた文字を返す。閉じるボタンは `Button.CLOSE`（資料 ui-prompt、資料 promptresponse-text、資料 promptresponse-close）。`showModalDialog` は HTML の出力を受け取る（資料 ui-showmodaldialog）。呼び出しと、渡した題名と文を記録する | 画面での見え方、入力欄の文字の前後に空白が付くこと（偽物は設定した文字をそのまま返す）、リンクが新しいタブで開くこと（未確認。§10.3 の V8）。`alert` の返り値（ローダーは使わない） |
+| `ui`（`prompt`、`alert`、`showModalDialog`） | `prompt` は押されたボタンと入れた文字を返す。閉じるボタンは `Button.CLOSE`（資料 ui-prompt、資料 promptresponse-text、資料 promptresponse-close）。`showModalDialog` は HTML の出力を受け取る（資料 ui-showmodaldialog）。呼び出しと、渡した題名と文と、ボタンの組を記録する | 画面での見え方、入力欄の文字の前後に空白が付くこと（偽物は設定した文字をそのまま返す）、リンクが新しいタブで開くこと（未確認。§10.3 の V8）。`alert` の返り値のうち、ボタンの組を指定したときの返り値（資料 ui-alert-buttons はボタンの組を指定して開けることだけを書く。ローダーの確認は `Button.YES` のときだけ進め、それ以外は取りやめる。§15.7。偽物は設定したボタンを返す）。ボタンの組を指定しない `alert` の返り値は、ローダーは使わない |
 | シートの作成と削除（`insertSheet`、`getSheetByName`、`deleteSheet`） | 名前でタブを探せる。`insertSheet(name, index)` は、指定した位置（0 から数える）にタブを足す（資料 spreadsheet-insertsheet-index。作る処理は、位置に `getSheets().length` を渡して一番後ろに足す）。消したタブは探せない（資料 spreadsheet-deletesheet は「消す」とだけ書く） | 位置を渡さないときにタブを足す場所（未確認。作る処理は位置を渡すので頼らない）。`deleteSheet` の動きのうち、消したタブを探せなくなること以外（未確認）。最後の1つのタブを消したときの動き（本物の動きは未確認。偽物は例外にする。初期設定は、ほかのタブを作った後にだけ消すので頼らない）。名前の重複の動き。タブを作ったときの既定の行と列の数 |
 | 保護、入力規則、条件付き書式、タブの色と隠す設定 | 設定した内容を、偽物が記録して読み返せる。保護は警告つきにできる（資料 protection-warning-only） | 見た目と効き方（警告が出る、色が付く、入力できない）は、GAS の上でしか確認できない（U-2。`docs/to-be/spec/sheets.md` §3 の末尾）。条件付き書式の規則を、タブの全体で置き換える動き（未確認。偽物は置き換える） |
 | グラフ（`newChart`、`insertChart`、`getCharts`） | `getCharts()` は、そのタブのグラフの配列を返す（資料 sheet-getcharts）。`getOptions()` は設定を返す（資料 embeddedchart-options） | `getOptions().get('title')` で題名を読めること（未確認。偽物は設定した題名を返すが、本物で読めなければ重複する。§14.6）。種類（横棒、縦棒）の対応の名前 |
@@ -562,15 +591,16 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いた偽物でテストす�
 
 | 内容 | 作る Issue |
 |---|---|
-| 初期設定は §14 に決めた。T4-7 には、最新のリリースの取得と `_コード` への書き込み（§14.5）と、`compareSystemVersions`（§14.4）を使うことを渡す。モジュールの `setup`（§14.6）は、T4-7 の「列と行の追加」と同じ「定義に合わせる」処理を使う。グラフの見分け（題名）と条件付き書式の置き換え（オーナーが自分で付けた規則の扱いは T4-7 の仕様で決める）も同じ | T4-1（#26） |
+| 初期設定は §14 に決めた。T4-7 には、最新のリリースの取得と `_コード` への書き込み（§14.5）と、`compareSystemVersions`（§14.4）を使うことを渡す。モジュールの `setup`（§14.6）は、T4-7 の「列と行の追加」と同じ「定義に合わせる」処理を使う。グラフの見分け（題名）と条件付き書式の置き換え（§15.5）も同じ | T4-1（#26） |
 | `doGet` の `page=recovery` の振り分け（シートを開かない）と、モジュールの `doGet` の中身（アプリの経路のリンクのページ、管理画面）、モジュールの `api` の `getCatalog` | T4-3（#28） |
 | モジュールの `api` の `placeOrder`（`body.order` を読む）。ロックの中でシートに書いたら、例外の道でも外す前に flush を呼ぶことと、その順番のテスト（§9） | T4-4（#29） |
 | `menu(ctx, 'publish')` | T4-2（#27） |
 | `menu(ctx, 'export')` | T4-6（#31） |
-| `checkSystemUpdate`、`applySystemUpdate`、`rollbackSystem` の中身、保存場所への書き込みと読み直し、`OUCA_L_LAST_UPDATED_AT`、`OUCA_L_STOPPED_AT` の書き込み、「列と行の追加」と「メニューの公開のやり直し」で呼ぶモジュールの関数を §6.2 に足すこと。ロック（`withLock`）で同時に動かないことを、本物の GAS で検証するコード（§10.2）。T4-1 が作る、最新のリリースの取得と `_コード` への書き込みの処理（`_コード` タブがなければ、書く前に作り、隠し、タブ全体を保護し、色（青）を付ける処理を含む。設計書 §2.14）を使うこと。稼働中のバンドルが読めないとき（`CodeUnreadable`。§5 の 3 と、本文のファイルが読めないときを含むすべて）の「システムを更新」は、同じバージョンでも保存と切り替えを飛ばさない。`_コード` の列を消したなどで見出しを読む処理が例外になり続けると、入口は失敗（§5 の 4）が続く。そのとき「システムを更新」（メニューと復旧用のページ）が、稼働中のバンドルを決める処理（`run.active()`）に頼らずに動き、保存場所を書き直せること。ロックの中でシートに書いたら、例外の道でも外す前に flush を呼ぶことと、その順番のテスト（§9） | T4-7（#32） |
+| `checkSystemUpdate`、`applySystemUpdate`、`rollbackSystem` と、メニューの「システムを更新」「前のバージョンに戻す」（§15）。返り値は `docs/to-be/spec/admin-api.md` §5.1、文言は §8.2。モジュールの `align`、`republish` と、変換の表 `upgradeCatalog`（§15.5、§15.6）。`commitPublish` が `OUCA_M_NEEDS_REPUBLISH` を消すこと。T4-1 が作る、最新のリリースの取得と `_コード` への書き込みの処理を使い、列が足りないときに足す処理を足すこと（§15.4）。`_コード` を読む処理が例外になり続けても、`run.active()` に頼らずに更新できること。ロックの中でシートに書いたら、例外の道でも外す前に flush を呼ぶことと、その順番のテスト（§9）。本物の GAS でロックを検証する `spikes/T4-7-lock/`（設計は `spikes/T4-7-lock/DESIGN.md`）の確認は U-3（#72）。リリースごとに `package.json` の `version` を上げる決まりは `docs/to-be/delivery-flow.md` §6.1 | T4-7（#32） |
 | モジュールの `adminOps` と `admin` の中身。ロックの中でシートに書いたら、例外の道でも外す前に flush を呼ぶことと、その順番のテスト（§9） | T4-8（#60） |
-| 復旧用のページの HTML と文言。`getSystemVersion` の `systemVersion` が `null` のとき、システムが読めないことと、「システムを更新」で直せることを出す（§7.4） | T4-9（#61） |
-| バンドルの `admin` を足す。ローダーにバンドルを埋めない（§2）ので、足してもローダーは大きくならない | T5-4（#62） |
+| 復旧用のページの HTML と文言。`getSystemVersion` の `systemVersion` が `null` のとき、システムが読めないことと、「システムを更新」で直せることを出す（§7.4）。更新と戻しは、`docs/to-be/spec/admin-api.md` §5.1 の返り値の `result` と `reason` から §8.2 の文を選んで出し、確認は2回の呼び出し（`checkSystemUpdate`、`applySystemUpdate`）で行う（§15.3）。`stoppedAt` の名前は §15.2 | T4-9（#61） |
+| バンドルの `admin` を足す。ローダーにバンドルを埋めない（§2）ので、足してもローダーは大きくならない。更新の画面は、T4-9 と同じく `result` と `reason` から §8.2 の文を選ぶ。ホームは `needsRepublish` が真のとき、「公開を押し直す」文（§8.2）を出す（§15.5） | T5-4（#62） |
+| `getHome` の返り値に `needsRepublish`（真偽。`OUCA_M_NEEDS_REPUBLISH` があるか）を足す（`docs/to-be/spec/admin-api.md` §5.2。中身は `docs/to-be/spec/loader.md` §15.5） | T4-12（#163） |
 | リリースのファイル（`notes` を CHANGELOG から入れる） | T6-1（#36） |
 | T4-1 の、`_コード` に書いて読み直す処理（テスト用スクリプトの道具と初期設定が使うもの）で、本番の大きさのバンドルを書いて読み直せること（§10.3）。初期設定の貼る欄と2つのリンクの画面が本物で動くこと（§10.3 の V8）。ダッシュボードのグラフの題名、`getDisplayValues`、先頭の `'`、既定の空のタブの削除（§14.11） | U-2（#71） |
 | テンプレートを作る前に最初のリリースを出し、空のスプレッドシートで初期設定を押して、最初のバンドルを `_コード` に入れる（§2、§12） | T6-2（#37） |
@@ -710,7 +740,7 @@ T4-7 も使う。
   3. ダッシュボードのグラフを作る
   4. 最後に、定義にない空のタブ（既定の「シート1」。値のないタブ）を消す（資料 spreadsheet-deletesheet）
 - 空のスプレッドシートの処理が途中で例外になったら、その実行で作ったタブを消してから、例外を投げ直す。押し直すと、空のスプレッドシートとしてやり直せる。消すのは、この実行で作ったタブだけ（`_コード`、定義にないタブ、元からあったタブは消さない）
-- 空でない（コピー）ときは、足りない列、行、タブ、グラフを足し、入力規則と条件付き書式を付け直す。途中で例外になったら、その実行で作ったタブだけを消してから例外を投げ直し、足した列と行は残す（設計書 §2.14）。作ったばかりのタブは、隠す、色、保護、初期の行が付いていないことがあり、残すと押し直しても「既にあるタブ」として直らないため。条件付き書式は、付け直すときに、タブの規則を定義の規則で置き換える。オーナーが自分で付けた規則の扱いは T4-7（#32）の仕様で決める
+- 空でない（コピー）ときは、足りない列、行、タブ、グラフを足し、入力規則と条件付き書式を付け直す。途中で例外になったら、その実行で作ったタブだけを消してから例外を投げ直し、足した列と行は残す（設計書 §2.14）。作ったばかりのタブは、隠す、色、保護、初期の行が付いていないことがあり、残すと押し直しても「既にあるタブ」として直らないため。条件付き書式は、付け直すときに、タブの規則を定義の規則で置き換える。オーナーが自分で付けた規則は想定しない（§15.5）
 - 判定に含むタブの一部だけがあるときは、何も変えずに例外にする（ローダーが先に止めるので、通常は起きない）
 
 ダッシュボードのグラフ
@@ -804,3 +834,254 @@ T4-7 も使う。
 | 先頭の `'` で、文字として残ること | U-2 | 書き方を直す（モジュールの処理） |
 | 貼る欄、リンクの画面が出て、リンクが新しいタブで開くこと（§14.7） | U-2、テンプレート（T6-2）の前 | ローダーの処理なので、テンプレートの前に直す |
 | 空の既定のタブを `deleteSheet` で消せること | U-2 | 消す処理を直す（モジュールの処理） |
+
+## 15. システムを更新と前のバージョンに戻す
+
+ローダーの処理 `checkSystemUpdate`、`applySystemUpdate`、`rollbackSystem` と、メニュー OUCA の「システムを更新」「前のバージョンに戻す」の仕様。流れは `docs/to-be/delivery-flow.md` §5.2、§5.3、設計は設計書 §2.14。ローダーに置くので、テンプレートの後に変えられない。返り値の形は `docs/to-be/spec/admin-api.md` §5.1、画面とダイアログの文言は §8.2 にあり、ここには写さない。
+
+### 15.1 定義の場所
+
+| 内容 | 場所 |
+|---|---|
+| 返り値の型 | `src/shared/admin-api.ts` の `LoaderOpMap`（実装で、§15.3 と `docs/to-be/spec/admin-api.md` §5.1 に合わせて直す） |
+| 工程の名前、画面に出す名前、今の保存場所の状態の判断、書く先と新しい指定の決め方（いずれも純粋関数） | `src/loader/` |
+| 取得、保存、切り替え、メニューの操作 | `src/loader/`（§14.5 の `fetchLatestBundle`、`writeSlot`、`inspectSlot`、`writeActivePointer` を使う） |
+| モジュールの `align`、`republish` の型 | `src/loader/contract.ts`（`OucaModule`） |
+| `align`、`republish` の実装 | `src/server/` |
+| 公開データの形式の変換 `upgradeCatalog` と、変換の表 | `src/shared/`（`Catalog` の型と同じ場所。純粋関数） |
+
+### 15.2 工程と、止まった工程の名前
+
+「システムを更新」は、次の5つの工程を順に進む。
+
+| 順 | 名前（`OUCA_L_STOPPED_AT`、`stoppedAt` の値） | 工程 | 画面に出す名前 |
+|---|---|---|---|
+| 1 | `fetch` | リリースの取得と確認（取得、形式のバージョンと必要なファイルの確認、判定に含むタブが欠けていないかの確認） | 最新のシステムの取得 |
+| 2 | `save` | 使っていない保存場所への保存と、読み直しの確認 | 新しいシステムの保存 |
+| 3 | `switch` | 稼働バンドルの指定の切り替え | 新しいシステムへの切り替え |
+| 4 | `align` | 列と行の追加 | 列と行の追加 |
+| 5 | `republish` | メニューの公開のやり直し | メニューの公開のやり直し |
+
+- 名前を書く（`OUCA_L_STOPPED_AT` に `setProperty`）のは、`applySystemUpdate` と、メニューの確認の後の実行が、工程で例外を出したときと、工程が止めたとき（`fetch` の確認が止めた、`align` が `stopped` を返した）。書く処理が例外でも、元の結果をそのまま返す
+- 書かないもの: `checkSystemUpdate`、メニューの確認の前の取得と確認（1回目に当たる。何も変えていない）、更新の照合の違い（`mismatch`）、ロックが取れない（`BUSY`）、取りやめ、`rollbackSystem`
+- `republish` が3つの値のどれかを返して最後まで進んだら、`OUCA_L_STOPPED_AT` を消す（`deleteProperty`）。同じバージョンで保存と切り替えを飛ばした実行も、最後まで進めば消す
+- 「画面に出す名前」は、止まったことを知らせる文（§8.2）に入れる。管理画面と復旧用のページも同じ名前を使う
+
+### 15.3 `checkSystemUpdate` と `applySystemUpdate`
+
+取得と確認（工程 `fetch`）は、次の順に確認する。どれかで止まったら、何も保存しない。
+
+1. 最新のリリースを取得する（§14.5 の取得先と `muteHttpExceptions`）。通信の失敗、応答の番号が 200 でないときは `fetch`
+2. 本文が JSON として読めない、`validateBundle` を通らない、`schemaVersion` がローダーの扱える 1 でない、`index`（HTML）がないときは `shape`。ここで必要なファイルは `Code` と `index`
+3. 判定に含むタブ（`SETUP_CHECK_TABS`）が1つでもないときは `missingTabs`。足りないタブを `TABS` の並びで `missing` に入れる。判定に含むタブが1つもないときも止める（初期設定は空のスプレッドシートから作るが、更新は初期設定の後にだけ動くので、作らない）
+
+`checkSystemUpdate`（引数なし。ロックを取らない）
+
+1. 取得と確認を行う。止まったら `failed`（`reason` は `fetch`、`shape`、`missingTabs`。`missingTabs` のときだけ `missing`）
+2. 今の保存場所を調べる（§15.4）。読めて、`compareSystemVersions(取ったバージョン, 今のバージョン) === 0` なら `same`
+3. そうでなければ `available`。今の保存場所が読めないときは `currentVersion` が `null`。取ったバージョンが今より古くても `available` にする（新旧は見ない。開発者が前のコードを新しい番号で出し直す場合がある。`docs/to-be/delivery-flow.md` §5.3）
+
+`applySystemUpdate`（引数 `expectedVersion`）
+
+1. `expectedVersion` が文字列でなければ `BAD_REQUEST`（`bad request: args`）。ロックの前に見る
+2. `withLock(LockService.getScriptLock(), 10000, fn)`。取れなければ `BUSY`（`lock not acquired`）。以降は `fn` の中
+3. スクリプトのプロパティを読み直し、稼働バンドルの指定を取る。ロックを待つ間に、ほかの操作が指定を変えていることがあるため。指定がなければ `NOT_SET_UP`
+4. 工程 `fetch`。止まったら `OUCA_L_STOPPED_AT` に `fetch` を書き、`failed`（`stoppedAt` は `fetch`、`reason` と `missing` は `checkSystemUpdate` と同じ）を返す
+5. 更新の照合。取ったバンドルの `version` が `expectedVersion` と文字列として違えば、何も変えずに `mismatch`（`version` は取ったバンドルのバージョン）を返す。`OUCA_L_STOPPED_AT` も変えない
+6. 今の保存場所を調べる（§15.4）。読めて、`compareSystemVersions(取ったバージョン, 今のバージョン) === 0` なら、同じバージョン（13 へ）
+7. 工程 `save`。書く先を決め（§15.4）、`writeSlot`（`_コード` タブがなければ作り、列が足りなければ足してから書き、読み直して確認する）
+8. 工程 `switch`。スクリプトのプロパティ `OUCA_L_ACTIVE_BUNDLE`、`OUCA_L_LAST_UPDATED_AT`、`_コード` の C1 の順に書く。`OUCA_L_LAST_UPDATED_AT` は、プロパティの指定を書いた直後に書く（形は §4。日本時間）。同じバージョンのときは書かない
+9. 新しい指定で、稼働中のバンドルを決め直す。同じバージョンのときは今の指定のまま。キャッシュの鍵に保存場所と `id` を含むので、古い内容は読まない
+10. 工程 `align`。モジュールの `align(ctx)` を呼ぶ（§15.5）。`stopped` が返れば、`OUCA_L_STOPPED_AT` に `align` を書き、`failed`（`stoppedAt` は `align`、`reason` は `missingTabs`、`missing`）を返す
+11. 工程 `republish`。モジュールの `republish(ctx)` を呼ぶ（§15.5）
+12. `OUCA_L_STOPPED_AT` を消し、`updated`（`systemVersion` は新しいバージョン、`previousVersion` は更新の前に読めたバージョンで、読めなかったときは `null`、`republish` は 11 の値）を返す
+13. 同じバージョンのとき: 保存と切り替え（7、8）を飛ばす。`_コード` の C1 がスクリプトのプロパティと違えば C1 を直す（プロパティの方に従う）。続けて 10、11、`OUCA_L_STOPPED_AT` を消す処理を行い、`same`（`systemVersion` は今のバージョン、`republish` は 11 の値）を返す
+14. 工程の中で例外が出たら、その工程の名前を `OUCA_L_STOPPED_AT` に書き、`failed`（`stoppedAt`、`systemVersion` は、止まった後にスクリプトのプロパティを読み直して、指す保存場所を `inspectSlot` で読んだバージョン。読めなければ `null`。`reason` は付けない）を返す。例外の文は返さず、`console.error` に `<入口の名前>: failed: <止まった所> <例外の種類>` の形で1行書く（止まった所は `loader.<op>`（メニューは `loader.update`）、`module.align`、`module.republish`。§8.1）
+15. `fn` の `finally` で `SpreadsheetApp.flush()` を呼ぶ（§9）
+
+- 同じバージョンかの判断は `compareSystemVersions(...) === 0`（§14.4）。`1.2` と `1.2.0` は同じ。リリースを出すたびに `package.json` の `version` を上げる（`docs/to-be/delivery-flow.md` §6.1）。同じ番号のまま中身を変えたリリースは、取り込まれない
+- 止まった後の押し直しは、どの工程の後でも、最初からやり直す。続きから進める記録は持たない（`docs/to-be/delivery-flow.md` §5.2）
+- `fetch` で止まった場合は、何も変わっていない。`save` で止まった場合は、今の保存場所が読めるなら変わっていない（§15.4 の 3）。`switch` の途中（プロパティだけ書いた後）で止まった場合は、このシートの動きは新しいバージョンのままで、押し直すと同じバージョンの扱い（13）で最後まで進む。`align`、`republish` で止まった場合は、新しいバージョンで動いており、押し直すと13で最後まで進む
+
+### 15.4 今の保存場所の状態と、書く先、新しい指定
+
+今の保存場所は、スクリプトのプロパティの指定（`slot`、`id`）が指す保存場所。次の2つを満たすときだけ「読める」とする。
+
+- `inspectSlot`（§14.5）が値を返す（見出しが §3.2 に合い、すべてのファイルの字数が合う）
+- 返った `id` が指定の `id` と同じ
+
+読めないとき（保存場所が読めない、`id` が違う、`_コード` タブがない、見出しを読む処理が例外）は、今のバージョンを比べずに、違うバージョンとして扱う。`run.active()` には頼らない（見出しを読む処理が例外になり続けても、更新できるようにするため）。
+
+| 今の保存場所 | 書く先 | 切り替えた後の指定 |
+|---|---|---|
+| 読める（指定が `{ slot: S, id: X, prev: P }`） | 使っていない保存場所（S と違う方） | `{ slot: 書いた方, id: 新しい id, prev: { slot: S, id: X } }` |
+| 読めない（指定が `{ slot: S, id: X, prev: P }`） | 今の保存場所 S | `{ slot: S, id: 新しい id, prev: P }` |
+
+1. 読める場合は、戻す先が今の保存場所になる。前の `prev` の保存場所は、使っていない方なので、新しいバンドルで上書きされる
+2. 読めない場合は、`prev` を変えない。読める前のバージョン（`prev`）を上書きしないため。`_コード` の列を消したなどで書く先の列がないときは、書く処理が列を足してから書く
+3. 保存の後、切り替えの前に止まったとき（`save` の後、`switch` の前）
+   - 読めた場合の使っていない保存場所は新しいバンドルで上書きされ、見出しの `id` が `prev.id` と違う。戻す先は読めない扱いになり（§3.5）、`canRollback` は偽、「前のバージョンに戻す」は `nothingToRollBack` になる
+   - もう一度「システムを更新」を押せば最後まで進み、その後は元の保存場所が戻す先になる
+   - 今の保存場所は変わらず読めるので、このシートの動きも変わらない
+4. 書く値が今の値と同じなら書かない（§14.4 と同じ）
+
+### 15.5 モジュールの `align` と `republish`
+
+| 欄 | 呼ぶ工程 | 引数 | 返すもの |
+|---|---|---|---|
+| `align` | `align`（§15.3 の 10） | `(ctx)` | `{ type: 'done' }` か `{ type: 'stopped'; missing: string[] }` |
+| `republish` | `republish`（§15.3 の 11）と、前のバージョンに戻したあと（§15.7） | `(ctx)` | `'done'`、`'notPublished'`、`'needsRepublish'` のどれか |
+
+- ローダーは、切り替えの後、新しい指定で決め直した稼働中のバンドルのモジュールを評価し、`align`、`republish` の順に呼ぶ。同じバージョンのときも同じ順に呼ぶ。欄が関数でない、返り値が上の形でないときは、その工程の失敗（止まった所 `module.eval`、`module.align`、`module.republish`）
+- `align` と `republish` はローダーのロックの中で呼ばれる。中で `LockService` を使わず、`withLock` も呼ばない（同じ実行の中でスクリプトのロックを取り直したときの動きは未確認なので、頼らない。§11）。シートに書いたら、`SpreadsheetApp.flush()` はローダーが `withLock` の `fn` の `finally` で呼ぶ（§9）
+- `ctx` は §6.1 のとおり。`systemVersion` は新しいバージョン
+
+`align(ctx)`
+
+- T4-1 の `alignSheets(ctx.spreadsheet)`（§14.6 の `setup` と同じ「定義に合わせる」処理）を呼ぶ。`_コード` は対象にしない
+- 判定に含むタブが1つもないときは、`alignSheets` が空のスプレッドシートとして作ってしまうので、作らずに `{ type: 'stopped', missing: 判定に含むタブのすべて }` を返す。一部だけがないときは `alignSheets` が `stopped` を返す
+- 例外を投げたときは、その実行で作ったタブだけを消してから、投げ直す（§14.6。足した列と行は残す）
+- 条件付き書式は、定義のタブでは、列と行の追加のたびに、タブの規則を定義の規則で置き換える。定義の外のタブは変えない
+  - オーナーはシートを直接手入れしない（設計書 §2.0。シートを直接直すのは管理画面が開けないときの備え）ので、オーナーが自分で規則を付けることは想定しない。規則を足すときは、リリースの定義に足す
+  - 書式はシステムで固定する
+
+`republish(ctx)`
+
+メニューの公開のやり直し。シートの下書きからは作らず、`_公開データ` の公開した内容（Catalog）を読んで行う。サーバーだけが使う設定（D1）は形式のバージョンを持たないので、変換せず、書き直さない。そのため、サーバーだけが使う設定の形を変えるときは、欄を足すだけにし、読む側は足した欄がなくても既定の値で動くようにする（欄を消す、意味や型を変える変更はしない）。
+
+1. `_公開データ` の A 列をつないだ文字列を読む（`readPublishedJson`）。空なら `'notPublished'`
+2. JSON として読み、`schemaVersion` が今のコードの `SCHEMA_VERSION` と同じなら、`_公開データ` を書き換えず、カタログのキャッシュを置き直す（見出し `OUCA_M_CATALOG_HEAD` を先に消し、断片を置き、最後に見出しを置く。§3.6）。置くのに失敗しても続ける。`OUCA_M_NEEDS_REPUBLISH` を消す。`'done'`
+3. `schemaVersion` が今より古く、`upgradeCatalog` が今の形式まで変換できるときは、A 列を書き直す（`splitIntoCells` で分け、1回の `setValues`）。B1（メニューのバージョン）、C1（公開日時）、D1（サーバーだけが使う設定）は変えない。Catalog の `version` と `publishedAt` も変えない。`_公開の履歴` に行を足さない（公開ではないため）。キャッシュを置き直し（2 と同じ順）、`OUCA_M_NEEDS_REPUBLISH` を消す。`'done'`
+4. 次のときは、`_公開データ` を変えず、カタログのキャッシュの見出しを消し、スクリプトのプロパティ `OUCA_M_NEEDS_REPUBLISH` に記録した日時（§4 の `OUCA_L_LAST_UPDATED_AT` と同じ形）を書き、`'needsRepublish'` を返す
+   - `schemaVersion` が今のコードより新しい
+   - `schemaVersion` が整数でない、または変換の表に必要な変換がない
+   - JSON として読めない
+   - 変換が例外になる
+
+- 見出しを消すのは、キャッシュに前のコードが置いた形式の内容が入っていて、変換を通さずに読まれないため
+- `OUCA_M_NEEDS_REPUBLISH` は、公開が成功したとき（`commitPublish`）も消す。「メニューを公開」が成功すれば、今の形式で書き直されるため
+- 公開データ（Catalog）を読む処理（`getCatalog`、`readCatalogWithoutLock` など。`_公開データ` を Catalog として読むすべての処理）は、JSON を読んだ後に、同じ `upgradeCatalog` を通して今の形式にする。変換できないとき（4 の場合）は、読んだ内容をそのまま返す。キャッシュに置くのは、変換した後の JSON。変換した結果をシートに書き戻すのは `republish` だけ
+- `OUCA_M_NEEDS_REPUBLISH` があるとき、管理画面のホームが「公開を押し直す」文（§8.2）を出す。ホームの返り値（`getHome`）に `needsRepublish`（真偽）を足す（`docs/to-be/spec/admin-api.md` §5.2。出す画面は T4-12（#163）と T5-4（#62））。メニュー OUCA は、更新と戻しの結果のダイアログに同じ文を出す
+- 古い形式の読み替えと、書き直しの対象は Catalog だけ。`Catalog` に欄を足す変更は §15.6 のとおり、形式のバージョンを上げずに済む
+
+### 15.6 `schemaVersion` を上げる条件
+
+- 公開データ（Catalog）の `schemaVersion`（`SCHEMA_VERSION`）は、古いコードが読めない変更のときだけ上げる（欄を消す、欄の意味や型を変える）。上げるリリースは、1つ前の形式からの変換を `upgradeCatalog` の変換の表に足す。変換の表は、形式 n から n+1 への変換の関数を持ち、今は空。古い形式から今の形式までは、表を n から順に通す。途中の変換がなければ変換できない
+- 欄を足すだけで、古いコードが無視して動くなら、上げない
+- バンドルの `schemaVersion`（§3.2）は、ローダーが扱える 1 のまま上げない。上げると、テンプレートのコピーのローダーが取り込めなくなる（`shape` で止まる）
+
+### 15.7 メニュー OUCA の操作と、前のバージョンに戻す
+
+「システムを更新」（`menuUpdate_`）。所有アカウント認証と初期設定が済んでいるかは §7.7 のとおり。
+
+1. 取得と確認（工程 `fetch` と同じ。ロックの外。`OUCA_L_STOPPED_AT` は書かない）。止まったら、取得できない、形が違う、タブが欠けている（§8.2）のどれかをダイアログに出して終わる
+2. 今の保存場所を調べ（§15.4）、確認のダイアログを出す（`ui.alert(題名, 文, ui.ButtonSet.YES_NO)`）。更新するときは、新しいバージョンと変更点と今のバージョン、同じバージョンのときはその旨を出す（§8.2）。「はい」（`Button.YES`）以外は、取りやめとして何も変えずに終わる
+3. 「はい」の後に、ロックを取る（`withLock(LockService.getScriptLock(), 10000, fn)`）。取れなければ、「別の操作が動いている」（§8.2）を出して終わる
+4. ロックの中で、取得したバンドルで（取り直さずに）、§15.3 の 3 と 6 以降を行う（スクリプトのプロパティを読み直し、同じバージョンかの判断からやり直す）。更新の照合は行わない
+5. 結果をダイアログに出す。`updated`、`same`、`failed` で出す文は §8.2。`republish` が `needsRepublish` なら、「公開を押し直す」文を足す
+6. 例外のうち、工程の外（所有アカウント認証、プロパティの読み込みなど）は、`menuFailed`（§8.2）
+
+「前のバージョンに戻す」（`menuRollback_`）
+
+1. 所有アカウント認証と初期設定が済んでいるか（§7.7）。続けて、`prev` と戻す先を調べる（下の「戻せる条件」）。戻せなければ、戻す先がない文を出して終わる
+2. 確認のダイアログ（`YES_NO`。「v{前} に戻します（今は v{今}）。戻しますか？」）。「はい」以外は何も変えずに終わる
+3. ロックを取り（10 秒）、ロックの中で「戻す処理」を行う。結果をダイアログに出す
+
+戻す処理（`rollbackSystem` と同じ。引数なし）
+
+1. `withLock(LockService.getScriptLock(), 10000, fn)`。取れなければ `BUSY`。`fn` の中で、スクリプトのプロパティを読み直して指定を取る
+2. 戻せる条件: 指定に `prev` があり、その保存場所が `inspectSlot` で読め、返った `id` が `prev.id` と同じ。満たさなければ、何も変えずに `nothingToRollBack`
+3. 指定を `{ slot: prev.slot, id: prev.id, prev: null }` に書く（スクリプトのプロパティ、C1 の順）。戻した後は `prev` を持たない。新しい方に戻すときは、「システムを更新」を押す
+4. 戻した先のモジュールを評価し、`republish(ctx)` を呼ぶ。新しい形式の公開データを、戻した先のコードが読めないときに `needsRepublish` で知らせるため。`republish` が例外のとき、欄が関数でないとき、返り値が3つの値でないときは、戻したことを取り消さず、`republish` を `needsRepublish` として返す
+5. `rolledBack`（`systemVersion` は戻した先のバージョン、`republish` は 4 の値）を返す
+6. `fn` の `finally` で `SpreadsheetApp.flush()` を呼ぶ（§9）
+
+- `OUCA_L_LAST_UPDATED_AT` は書かない。「システムを更新」で切り替えた日時のため。`OUCA_L_STOPPED_AT` も変えない。GitHub にはつながない
+- `canRollback`（§7.4）は見出しだけを見るので、ファイルが壊れているときは真でも、戻す処理は `nothingToRollBack` になる。画面は `nothingToRollBack` の文を出す
+- 新しいバージョンが足した列、行、タブと、付け直した入力規則と条件付き書式は戻さない。コードは見出しの文字で列を探し、定義の外の列とタブを残すので、古いコードでも動く。元に戻すための写しは持たない
+- 戻した後に押し直す「システムを更新」は、今の保存場所が読めるので、使っていない保存場所（戻す前の新しいバージョンがあった方）に書く
+
+### 15.8 ロック
+
+- ロックは `withLock(LockService.getScriptLock(), 10000, fn)`。待つ時間は 10 秒。取れなければ `BUSY`（メニューは「別の操作が動いている」の文）
+- `applySystemUpdate` と `rollbackSystem` は、`fetch` の工程から `republish` までを、ロックの中で行う。`checkSystemUpdate` はロックを取らない（何も変えないため）。メニューは取得と確認のダイアログをロックの外で行い、「はい」の後に取る
+- ロックの中でシートに書くので、`fn` の中の `finally` で `SpreadsheetApp.flush()` を呼ぶ。正常と例外の両方で呼ばれることと、`releaseLock()` より前であることを、偽物でテストする（§9）
+- 同じスクリプトのロックなので、「システムを更新」と、モジュールの書く操作（保存、公開、注文）は同時に動かない。本物の GAS で同時に動かないことの検証は `spikes/T4-7-lock/`（設計は `spikes/T4-7-lock/DESIGN.md`）で行い、確認は U-3（#72）に送る
+
+### 15.9 例
+
+テストに直せる入力と期待。保存場所の「読める」は §15.4 の定義。
+
+更新（`applySystemUpdate`）
+
+| 状態 | 取得したバンドル、`expectedVersion` | 期待する結果 |
+|---|---|---|
+| 指定 `{ A, a1, prev: null }`、A は読めて 1.2.0。判定に含むタブはすべてある | 1.3.0、`1.3.0` | B に書く。指定は `{ B, 新しい id, prev: { A, a1 } }`。`updated`（`systemVersion` は `1.3.0`、`previousVersion` は `1.2.0`）。`OUCA_L_LAST_UPDATED_AT` を書く。`OUCA_L_STOPPED_AT` は消えている |
+| 同上 | 1.2.9、`1.3.0`（リリース直後の古い中身） | `mismatch`（`version` は `1.2.9`）。何も書かない。`OUCA_L_STOPPED_AT` も変えない |
+| 同上 | 1.2.0、`1.2.0` | `same`。保存と切り替えをしない。C1 がプロパティと違えば C1 を直す。`align`、`republish` を呼ぶ。`OUCA_L_LAST_UPDATED_AT` は変えない |
+| 同上 | 1.2、`1.2` | `same`（`1.2` と `1.2.0` は同じ） |
+| 指定 `{ A, a1, prev: { B, b1 } }`、A の `id` が見出しと違う | 1.3.0、`1.3.0` | A に書く。指定は `{ A, 新しい id, prev: { B, b1 } }`。B は変えない。`updated`（`previousVersion` は `null`） |
+| `_コード` タブがない（指定は `{ A, a1, prev: null }`） | 1.3.0、`1.3.0` | タブを作り、隠し、保護し、色（青）を付けて A に書く。`updated`（`previousVersion` は `null`） |
+| `_コード` に B 列と C 列がない（列を消した）。指定は `{ B, b1, prev: null }` | 1.3.0、`1.3.0` | 列を足してから B に書く。指定は `{ B, 新しい id, prev: null }`。C1 に同じ指定を書く |
+| 指定 `{ A, a1, prev: null }`、A は読めて 1.2.0 | 通信の失敗 | `failed`（`stoppedAt` は `fetch`、`reason` は `fetch`、`systemVersion` は `1.2.0`）。`OUCA_L_STOPPED_AT` は `fetch`。何も保存しない |
+| 指定 `{ A, a1, prev: null }`、A は読めて 1.2.0 | `schemaVersion` が 2 | `failed`（`reason` は `shape`）。何も保存しない |
+| 指定 `{ A, a1, prev: null }`、A は読めて 1.2.0。判定に含むタブ「豆」がない | 1.3.0、`1.3.0` | `failed`（`reason` は `missingTabs`、`missing` は `['豆']`）。何も保存しない。`OUCA_L_STOPPED_AT` は `fetch` |
+| 指定 `{ A, a1, prev: null }`、A は読めて 1.2.0。判定に含むタブが1つもない | 1.3.0、`1.3.0` | `failed`（`reason` は `missingTabs`、`missing` は判定に含むタブのすべて） |
+| 指定 `{ A, a1, prev: null }`、A は読めて 1.2.0。`align` が `{ type: 'stopped', missing: ['DB'] }` を返す | 1.3.0、`1.3.0` | `failed`（`stoppedAt` は `align`、`reason` は `missingTabs`、`missing` は `['DB']`、`systemVersion` は `1.3.0`）。`OUCA_L_STOPPED_AT` は `align` |
+| 指定 `{ A, a1, prev: null }`、A は読めて 1.2.0。`align` が例外を投げる | 1.3.0、`1.3.0` | `failed`（`stoppedAt` は `align`、`reason` なし）。指定は新しいまま |
+| 指定 `{ A, a1, prev: null }`、A は読めて 1.2.0。`republish` が `'needsRepublish'` を返す | 1.3.0、`1.3.0` | `updated`（`republish` は `needsRepublish`）。`OUCA_L_STOPPED_AT` は消えている |
+| 指定 `{ A, a1, prev: null }`、A は読めて 1.2.0。`writeSlot` の読み直しが一致しない | 1.3.0、`1.3.0` | `failed`（`stoppedAt` は `save`）。指定は変わらない |
+| 指定 `{ A, a1, prev: null }`、A は読めて 1.2.0。ロックが取れない | 1.3.0、`1.3.0` | `BUSY`。何も書かない。`OUCA_L_STOPPED_AT` も変えない |
+| 引数 `expectedVersion` が数 | （取得しない） | `BAD_REQUEST`。取得もロックもしない |
+| `align` で止まった後の押し直し | 1.3.0、`1.3.0` | `same`（今の保存場所が 1.3.0 で読める）。`align`、`republish` を行い、`OUCA_L_STOPPED_AT` を消す。`prev` は変えない |
+
+メニュー「システムを更新」
+
+| 状態 | 期待する結果 |
+|---|---|
+| 確認のダイアログで「はい」以外（「いいえ」、閉じるボタン） | 何も変えない。ロックを取らない |
+| 取得できない | 取得できない文のダイアログ。`OUCA_L_STOPPED_AT` を書かない |
+| 確認の後、ロックが取れない | 「別の操作が動いている」文のダイアログ |
+| 確認を出した後、「はい」の前に、ほかの操作が同じバージョンまで更新を済ませた | 「はい」の後は、同じバージョンの扱い（§15.3 の 13）で進み、「既に v{新} です」の文を出す |
+
+確認（`checkSystemUpdate`）
+
+| 状態 | 取得したバンドル | 期待する結果 |
+|---|---|---|
+| 今は 1.2.0 | 1.3.0、変更点あり | `available`（`currentVersion` は `1.2.0`、`version` は `1.3.0`、`notes`） |
+| 今は 1.3.0 | 1.3.0 | `same` |
+| 今の保存場所が読めない | 1.3.0 | `available`（`currentVersion` は `null`） |
+| どの状態でも | JSON として読めない、`Code` がない、`index` がない、`schemaVersion` が 2 | `failed`（`reason` は `shape`）。`OUCA_L_STOPPED_AT` を書かない |
+
+戻し（`rollbackSystem`）
+
+| 状態 | 期待する結果 |
+|---|---|
+| 指定 `{ B, b1, prev: { A, a1 } }`、A は読めて `id` が `a1` で 1.2.0 | 指定は `{ A, a1, prev: null }`。`rolledBack`（`systemVersion` は `1.2.0`）。`republish` を呼ぶ。`OUCA_L_LAST_UPDATED_AT` は変えない |
+| `prev` が `null` | `nothingToRollBack`。何も書かない |
+| `prev` の保存場所の `id` が `prev.id` と違う（保存の後、切り替えの前に止まった後） | `nothingToRollBack` |
+| `republish` が例外を投げる | 戻す。`rolledBack`（`republish` は `needsRepublish`） |
+| ロックが取れない | `BUSY` |
+| 戻した直後にもう一度戻す | `nothingToRollBack`（`prev` は `null`） |
+
+メニューの公開のやり直し（`republish`。`SCHEMA_VERSION` は 1）
+
+| `_公開データ` | 期待する結果 |
+|---|---|
+| 空 | `'notPublished'` |
+| `schemaVersion` が 1 | `'done'`。`_公開データ` は変えない。キャッシュの見出しを消してから置き直す。`OUCA_M_NEEDS_REPUBLISH` を消す |
+| `schemaVersion` が 0、変換の表に 0 から 1 への変換がある（テストが表を差し込む） | `'done'`。A 列が形式 1 で書き直される。B1、C1、D1 は変わらない。`_公開の履歴` の行は増えない。キャッシュは形式 1 |
+| `schemaVersion` が 0、変換の表が空 | `'needsRepublish'`。`_公開データ` は変わらない。キャッシュの見出しを消す。`OUCA_M_NEEDS_REPUBLISH` に日時を書く |
+| `schemaVersion` が 2 | `'needsRepublish'`（同上） |
+| JSON として読めない | `'needsRepublish'`（同上） |
+| 変換の関数が例外を投げる | `'needsRepublish'`（同上） |
+| 前回 `'needsRepublish'` で、今回 `schemaVersion` が 1 | `'done'`。`OUCA_M_NEEDS_REPUBLISH` を消す |
+| シートの下書きに公開していない変更がある（どの形式でも） | 下書きは公開されない。`_公開データ` の内容は下書きの影響を受けない |
+
+### 15.10 確認することの一覧
+
+| 未確認の動作 | 確認する場所 | 違ったときの影響 |
+|---|---|---|
+| ロック（`getScriptLock`）が、「システムを更新」とモジュールの書く操作を同時に動かさないこと（§15.8） | `spikes/T4-7-lock/`、U-3（#72） | `spikes/T4-7-lock/DESIGN.md` の判定の表。同時に動くなら、ロックの使い方を直す（ローダーの処理なので、テンプレートの前に直す） |
+| `ui.alert` の「はい」と「いいえ」と閉じるボタンが、メニューの確認で本物に出て、「はい」だけが進めること（§15.7） | U-3（#72） | 「はい」以外で進まない作りにしているので、押しても進まないなら、ボタンの扱いを直す（ローダーの処理なので、テンプレートの前に直す） |
+| `insertColumnsAfter` で `_コード` の列を足せること（§15.4 の 2） | U-4（#73） | 列を足せないときは、列を消した状態からの更新が止まる。足す処理を直す（ローダーの処理なので、テンプレートの前に直す） |

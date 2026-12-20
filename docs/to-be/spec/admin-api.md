@@ -47,7 +47,7 @@
 | 拒否する理由は10個（`NOT_OWNER`、`NOT_SET_UP`、`CONFLICT`、`BUSY`、`DRAFT_CHANGED`、`OUTDATED`、`INVALID`、`UNKNOWN_OP`、`BAD_REQUEST`、`FAILED`）。すべて、画面に出さない短い説明 `detail` を持ち、メールアドレスを含めない | `BAD_REQUEST`（引数が文字列でない、JSON として読めない、形が違うとき）と `FAILED`（例外のとき）を、画面が直せない誤りとして、直せる誤りと分ける。`NOT_SET_UP`（保存した ID がない、開けない、稼働バンドルの指定がない）は、所有アカウントに「初期設定」を押すよう伝えるために置く |
 | モジュールかローダーの処理が例外を出したときと、モジュールを読み込めないときは、`adminCall` が例外を投げず `FAILED` を JSON で返す。`detail` には例外の文をそのまま入れず、例外の種類と止まった操作の名前だけの固定の文を入れる。`LoaderRejection` にも `FAILED` を含める | `doPost` と同じく、例外を投げず JSON で返す（設計書 §3.3）。例外のまま返すと、画面がエラーの中身を読めず、GAS の例外の文にメールアドレスが入り得る |
 | `OUTDATED` はモジュールの操作だけが返す。`LoaderRejection` には含めない | 画面のバージョンの確認の対象がモジュールの操作だけなので |
-| ローダーの処理だけに固有の失敗（更新の照合で違った、リリースを取得できない、バンドルの形が違う、戻す先がない、既に同じシステムのバージョン）は、共通の9つに混ぜず、その処理の `data` の `result` で表す。`result` の名前と細部は T4-7（システムを更新、前のバージョンに戻す。#32）で決める | 共通の9つはモジュールの操作も使う。ローダーの処理にしかない失敗を混ぜると、モジュールの操作が返せない理由が増える |
+| ローダーの処理だけに固有の失敗（更新の照合で違った、リリースを取得できない、バンドルの形が違う、戻す先がない、既に同じシステムのバージョン）は、共通の9つに混ぜず、その処理の `data` の `result` で表す。`result` の名前と細部は §5.1 | 共通の9つはモジュールの操作も使う。ローダーの処理にしかない失敗を混ぜると、モジュールの操作が返せない理由が増える |
 | 画面の文言は code から選ぶ。`validation.md` §5 の文言を使い、この文書には写さない。`detail` は画面に出さない。`INVALID` の `errors[].message` は `validateMenu` が作った文言を画面にそのまま出す | 文言を1か所に保つ。サーバーのログと画面の文言を分ける |
 | 下書きを表す値は、ハッシュ `draftHash` にする。入力は今の下書きから作る公開する内容（Catalog から、公開ごとに変わる `version` と `publishedAt` を除いたものと、`PublishedServerSettings`）を JSON にした文字列。SHA-256（GAS の `Utilities.computeDigest`）の結果を、小文字の16進の64字にする。JSON は `{ catalog, serverSettings }` の形で、オブジェクトのキーを入れ子の中まで昇順に並べ、配列の並びは変えない。値が undefined のキーは `JSON.stringify` と同じく落とす。Catalog の日時は文字列（`IsoDateTime`）で持ち、Date を含まないので、日時を変換しない。`computeDigest` が返すバイトは符号つき（-128〜127）でも 0〜255 でも同じ16進になるように変換する（資料 utilities-computedigest-charset、資料 utilities-computedigest-return）。公開中の内容のハッシュは `_公開データ` の A 列の Catalog と D1 の `PublishedServerSettings` をシートから読み、同じ規則で作る（T4-12、#163） | 更新番号の組にしない理由は2つある。並び替えは更新番号を上げない（設計書 §2.0）。シートを直接直したときも更新番号は変わらない（設計書 §2.0、`admin-requirements.md` §6）。更新番号の組では、確認の後の並び替えとシートの直接の編集を見逃し、確認していない内容を公開し得る。公開する内容そのもののハッシュなら、結果が変わる変更をすべて見つける |
 | 公開は変更点の確認 `previewPublish` と公開 `publish` の2つにする。確認はほかの読む操作と同じく、空の ID を短いロックで振ってから読む（ロックが取れなければ `BUSY`）。検証の誤りがあれば `INVALID` で返し、なければ変更点と `draftHash` を返す。公開は `draftHash` を受け取り、読む、検証（ロックの外。誤りがあれば `INVALID`）、Catalog を作る、ハッシュを照合（今の下書きと違えば `DRAFT_CHANGED`）、ロックを取る、照合に使った Catalog をそのまま書く、の順にする。ロックの中では、設計書 §2.14 のとおり空の ID を振るが、Catalog は作り直さない。公開のときに Catalog に入る豆（`products`）の ID が空なら、確認のときの内容と違うので、照合で `DRAFT_CHANGED` になり、確認からやり直す。非表示の豆とカテゴリなど、Catalog に入らない行の空の ID はハッシュを変えずに、ロックの中で振る | 設計書 §2.14 の2回の呼び出し。公開の直前に、確認の後に変わった下書きを見つける。検証を照合より先にするのは、誤りのある下書きから Catalog を作れるとは限らないため。照合に使った Catalog をそのまま書くので、照合の後に下書きが変わっても、確認していない内容を公開しない |
@@ -67,7 +67,7 @@
 | 名前を変えた保存は、その名前を使っている行も書き換え、更新番号を上げる。書き換えたタブを `rewrittenTabs` で返し、画面はそのタブを読み直す。項目名の変更は選択肢、区分け、絞り込み、並べ替え（豆タブの項目の値は項目の ID で持つので、豆は書き換えない。設計書 §2.3）。カテゴリ名の変更は豆。グループ名の変更は項目と絞り込み（絞り込みの対象はグループの名前を書ける。`data-model.md` §4）。候補の名前の変更と削除は豆。項目を足す保存は、選択式の項目なら選択肢。`rewrittenTabs` には実際に書き換えたタブだけを、選択肢、区分け、絞り込み、並べ替え、豆の順に入れる。選択肢タブの1行目を書き換えたときは、その列の2行目（更新番号）を1上げる。項目を足す保存で作る選択肢の列の更新番号は 1 にする。絞り込みの名前（`label`）はオーナーが書いた文なので書き換えず、対象（`target`）だけを書き換える | 設計書 §2.0。画面が持つ古い更新番号で、次の保存が `CONFLICT` にならないように、読み直しを促す |
 | 読む操作が、空の ID を振るために短いロックを取る場合（設計書 §2.0）、ロックが取れなければ `BUSY` を返す | 空の ID を振らずに読むと、保存の時点で ID がない行が出る |
 | 管理画面の HTML にシートの値を埋め込まない。値はすべて `adminCall` で取る。返り値は文字として描画する前提で HTML を返さない | 設計書 §3.3、`admin-requirements.md` §9 |
-| 今のシステムのバージョンは復旧用のページが出す稼働中の保存場所、最後に更新した日時、止まった場所も返す。返り値の細部は T4-7（システムを更新、前のバージョンに戻す。#32）と T4-9（復旧用のページと、管理画面から呼ぶローダーの処理。#61）で決める | `admin-requirements.md` §5.9 |
+| 今のシステムのバージョンは復旧用のページが出す稼働中の保存場所、最後に更新した日時、止まった場所も返す。返り値は §5.1 | `admin-requirements.md` §5.9 |
 | 注文の一覧は端末ID、requestId、お気に入りの豆の ID（`favoriteIds`）を返さない（`AdminOrder`） | 画面が使わない個人に結び付く値を、返り値に入れない |
 | 選択肢の保存 `saveOptions` は候補を `{ name, previousName }` の並びで送る（`previousName` が null なら新しい候補）。名前を変えた候補は、豆タブの「項目の値」（JSON）のその項目の値も書き換える。消した候補（今の候補のうち、どの `previousName` にも出てこないもの）は、その項目の値から外す。単一選択の項目で値が空になった豆も、選択式は必須でない（`validation.md` §2.2）ので、公開の検証の誤りにならない。書き換えた豆の行の更新番号を上げ、`rewrittenTabs` に `豆` を入れる。候補の名前の変更か削除で豆の値を書き換えるとき、項目の値のセルが JSON として読めない豆が1つでもあれば、`saveProduct` と同じ規則で `INVALID` で止め、何も書かない（候補を足すか並べ替えるだけのときは豆を読まないので止めない） | 消した候補を値に残すと、プルダウンにない値として、その候補を持つ豆すべてが公開の検証で止まる。名前を変えただけの候補の値を書き換えないと、同じ理由で止まる |
 | グループの名前の変更は `saveItem` と別の操作 `renameGroup`（`{ from, to, items }`）にする。`items` は読んだときにそのグループに属していた項目の行の ID と更新番号すべて。今のグループの行と更新番号がすべて一致するときだけ、項目の行のグループと、対象が古いグループの名前の絞り込みの行を書き換えて、更新番号を上げる。一致しなければ `CONFLICT`。`to` が空（前後の空白（全角を含む）を取り除いて判断する）なら `BAD_REQUEST`、`to` が項目名か組み込みの候補と同じなら `INVALID`（`validation.md` §2.5）、`to` が既にあるグループの名前なら、まとまるのを許す。`saveItem` でグループの欄を変えるのは、その項目を別のグループに移すこと | グループは名前のほかに情報を持たず、行がない。名前を変えるには、属するすべての項目の行を書き換える必要がある。1行の保存の更新番号では、別の画面が同じグループに項目を足した場合を見つけられない |
@@ -146,20 +146,38 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 ### 5.1 ローダーの処理（モジュールを読み込む前に振り分ける。画面のバージョンの確認を行わない）
 
-`result` の名前と、返り値の細部は、T4-7（システムを更新、前のバージョンに戻す。#32）と T4-9（復旧用のページと、管理画面から呼ぶローダーの処理。#61）で決める。4つとも、所有アカウント認証が通らなければ `NOT_OWNER`、初期設定が済んでいなければ `NOT_SET_UP` を返す。
+4つとも、所有アカウント認証が通らなければ `NOT_OWNER`、初期設定が済んでいなければ `NOT_SET_UP` を返す。中身は `docs/to-be/spec/loader.md` §15。型は実装で `src/shared/admin-api.ts` の `LoaderOpMap` に書く。
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `getSystemVersion` | 今のシステムのバージョン。更新の画面と復旧用のページが出す。中身は T4-0 で作る（`docs/to-be/spec/loader.md` §7.4） | なし | `systemVersion`（稼働中のバンドルが読めないときは `null`。失敗にしない）、稼働バンドルの指定が指す保存場所、戻せるか、最後に更新した日時、止まった場所 | |
-| `checkSystemUpdate` | システムを更新の1回目。最新のリリースを取得し、形を確認する。何も保存しない | なし | `result` が `available`（最新のバージョンと変更点の文）、`same`（同じバージョン）、`failed`（取得できない、バンドルの形が違う） | `BUSY` |
-| `applySystemUpdate` | システムを更新の2回目。更新の照合を行い、更新する | `expectedVersion`（確認したバージョン） | `result` が `updated`、`same`（既に vX.Y.Z です）、`mismatch`（更新の照合で違った。何も変えない）、`failed`（止まった場所を含む） | `BUSY` |
-| `rollbackSystem` | 前のバージョンに戻す。GitHub につながない | なし | `result` が `rolledBack`、`nothingToRollBack`（戻す先がない。何も変えない） | `BUSY` |
+| `getSystemVersion` | 今のシステムのバージョン。更新の画面と復旧用のページが出す。中身は T4-0 で作る（`docs/to-be/spec/loader.md` §7.4） | なし | `systemVersion`（稼働中のバンドルが読めないときは `null`。失敗にしない）、稼働バンドルの指定が指す保存場所、戻せるか、最後に更新した日時、止まった工程の名前（`stoppedAt`。名前は `docs/to-be/spec/loader.md` §15.2） | |
+| `checkSystemUpdate` | システムを更新の1回目。最新のリリースを取得し、形と、判定に含むタブが欠けていないかを確認する。何も保存せず、ロックを取らず、`OUCA_L_STOPPED_AT` を書かない | なし | `result` が `available`、`same`、`failed`（下の表） | |
+| `applySystemUpdate` | システムを更新の2回目。ロックの中で、取り直し、更新の照合、更新を行う | `expectedVersion`（文字列。確認したバージョン。文字列でなければ `BAD_REQUEST`） | `result` が `updated`、`same`、`mismatch`、`failed`（下の表） | `BUSY` |
+| `rollbackSystem` | 前のバージョンに戻す。GitHub につながない | なし | `result` が `rolledBack`、`nothingToRollBack`（下の表） | `BUSY` |
+
+`result` ごとの `data`（バージョンは v を付けない文字列）
+
+| 操作 | `result` | 欄 |
+|---|---|---|
+| `checkSystemUpdate` | `available` | `currentVersion`（今のバージョン。今の保存場所が読めないとき `null`）、`version`（取ったバンドルのバージョン）、`notes`（変更点の文） |
+| `checkSystemUpdate` | `same` | `version` |
+| `checkSystemUpdate` | `failed` | `reason`（`fetch`: 取得できない、`shape`: バンドルの形が違う、`missingTabs`: 判定に含むタブが欠けている）、`missing`（`reason` が `missingTabs` のときだけ。足りないタブの名前の配列） |
+| `applySystemUpdate` | `updated` | `systemVersion`（新しいバージョン）、`previousVersion`（更新の前に読めたバージョン。読めなかったとき `null`）、`republish` |
+| `applySystemUpdate` | `same` | `systemVersion`（今のバージョン）、`republish`。保存と切り替えをしなかった（既に同じバージョン）が、列と行の追加とメニューの公開のやり直しは行った |
+| `applySystemUpdate` | `mismatch` | `version`（取り直したバンドルのバージョン）。更新の照合で `expectedVersion` と違った。何も変えていない |
+| `applySystemUpdate` | `failed` | `stoppedAt`（止まった工程の名前。`fetch`、`save`、`switch`、`align`、`republish`）、`systemVersion`（止まった後に動いているバージョン。読めなければ `null`）、`reason` と `missing`（`checkSystemUpdate` の `failed` と同じ。`fetch`、`shape`、`missingTabs` のときだけ。工程の中の例外では付けない） |
+| `rollbackSystem` | `rolledBack` | `systemVersion`（戻した先のバージョン）、`republish` |
+| `rollbackSystem` | `nothingToRollBack` | なし。戻す先がない。何も変えていない |
+
+- `republish` は、メニューの公開のやり直しの結果。`done`（前回公開した内容を作り直した、または同じ形式のまま置き直した）、`notPublished`（まだ一度も公開していない）、`needsRepublish`（前回公開した内容を今のシステムの形式に作り直せなかった。「メニューを公開」を押し直す必要がある）
+- 照合は、取り直したバンドルの `version` と `expectedVersion` の文字列の一致で行う。同じバージョンかの判断は `compareSystemVersions(...) === 0`（`1.2` と `1.2.0` は同じ。`docs/to-be/spec/loader.md` §14.4）
+- `failed` は、`checkSystemUpdate` では何も変えていない。`applySystemUpdate` では `stoppedAt` の工程までは進んでおり、もう一度押すと最初からやり直す（`docs/to-be/spec/loader.md` §15.3）
 
 ### 5.2 ホーム（`admin-requirements.md` §5.2）
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `getHome` | ホームの表示 | なし | 受付中（下書きと公開中）、最終公開日時、未公開の変更の有無、今週の注文の件数と金額、新しい注文の件数、システムのバージョン、直近7日の通知メールの失敗の件数、名寄せの確認待ちの件数 | |
+| `getHome` | ホームの表示 | なし | 受付中（下書きと公開中）、最終公開日時、未公開の変更の有無、今週の注文の件数と金額、新しい注文の件数、システムのバージョン、直近7日の通知メールの失敗の件数、名寄せの確認待ちの件数、公開を押し直す必要があるか（`needsRepublish`。`OUCA_M_NEEDS_REPUBLISH` があるとき真。`docs/to-be/spec/loader.md` §15.5） | |
 
 - 公開したことがなければ、公開中の受付中と最終公開日時は null
 - 今週は月曜を初日とする。初日を `weekStartedOn` で返す。今週の注文の件数と金額から、キャンセルの注文を除く
@@ -393,10 +411,15 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 入力 | 期待する結果 |
 |---|---|
-| `checkSystemUpdate`。最新が 1.4.0、稼働中が 1.3.0 | `result` は `available`、`latestVersion` は `1.4.0` |
+| `checkSystemUpdate`。最新が 1.4.0、稼働中が 1.3.0 | `result` は `available`、`currentVersion` は `1.3.0`、`version` は `1.4.0` |
 | `applySystemUpdate`（`expectedVersion` は `1.4.0`）。取り直したバンドルが 1.3.0（リリース直後の古い中身） | `result` は `mismatch`。何も変えない |
 | `applySystemUpdate`。取り直したバンドルが稼働中と同じ 1.4.0 | `result` は `same`（既に v1.4.0 です） |
+| `applySystemUpdate`（`expectedVersion` は `1.4.0`）。取得で通信が失敗する | `result` は `failed`、`stoppedAt` は `fetch`、`reason` は `fetch` |
+| `applySystemUpdate`（`expectedVersion` は `1.4.0`）。`align` が `stopped`（足りないタブ `DB`）を返す | `result` は `failed`、`stoppedAt` は `align`、`reason` は `missingTabs`、`missing` は `['DB']` |
+| `applySystemUpdate`（`expectedVersion` は `1.4.0`）。保存まで進み、その後で例外 | `result` は `failed`、`stoppedAt` は `align` などの工程の名前。`reason` はない |
+| `applySystemUpdate`。ロックが取れない | `BUSY` |
 | `rollbackSystem`。戻す先がない | `result` は `nothingToRollBack`。何も変えない |
+| `rollbackSystem`。戻す先がある | `result` は `rolledBack`、`systemVersion` は戻した先のバージョン |
 | `getSystemVersion` を、画面のシステムのバージョンが 1.2.0、サーバーが 1.3.0 で呼ぶ | 通る（ローダーの処理は画面のバージョンの確認をしない） |
 | `getHome` を、画面のシステムのバージョンが 1.2.0、サーバーが 1.3.0 で呼ぶ | `OUTDATED` |
 
@@ -437,6 +460,6 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 |---|---|
 | モジュールの操作の実装（保存の手順、更新番号の確認、ロック、検証の呼び出し、`rewrittenTabs`）。`draftHash` の計算（キーの並びの固定、日時の扱い）と下書きと公開中のメニューの比較。送料無料になる豆代の読み書き、`PriceChange` の新しい2つの種類の計算、`AdminOrder.lines` の `choices` と `choicesFee` | T4-8（管理画面の API。#60）。`getDraftCatalog` の実装を含む |
 | 注文時の選択肢と足したアイコンの読み書き（§5.12。`getOrderChoices`、`saveOrderChoice`、`listAddedIcons`、`saveAddedIcon`、`deleteAddedIcon`、名前の変更の書き換えと、削除で使っている行を知らせる処理） | T4-13（注文時の選択肢と足したアイコン。#164）。保存の土台は T4-8（#60）の関数を使う |
-| ローダーの処理の返り値の細部（名前、止まった場所の形）。復旧用のページの実装と、3つの案内の文言の実装 | T4-7（システムを更新、前のバージョンに戻す。#32）、T4-9（復旧用のページと、管理画面から呼ぶローダーの処理。#61） |
+| 復旧用のページの実装（ローダーの処理の返り値は §5.1）と、3つの案内の文言の実装 | T4-9（復旧用のページと、管理画面から呼ぶローダーの処理。#61） |
 | 管理画面の呼び出しの層（呼び出しの JSON を作る、返り値を読む、拒否の code から文言を選ぶ） | T5-4（管理画面の土台と毎週の操作）、T5-5（管理画面の編集の画面）、T5-6（管理画面のダッシュボード、名寄せ、システムの更新の画面）、T5-7（公開前のプレビュー。#107。`getDraftCatalog` を呼ぶ画面） |
 | 豆の写真のアップロード操作（`UPLOAD_OPS` に足す） | 写真を足すとき |
