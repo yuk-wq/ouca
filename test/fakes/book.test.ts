@@ -204,6 +204,34 @@ describe('偽物 UrlFetchApp、ui、Utilities、ScriptApp', () => {
   });
 });
 
+describe('偽物 Utilities.computeDigest（T4-12）', () => {
+  const hex = (bytes: number[]) =>
+    bytes.map((b) => (b & 0xff).toString(16).padStart(2, '0')).join('');
+
+  it('SHA-256 を、符号つきのバイトの32個の配列で返す（abc の既知の値と、負の値を含む）', () => {
+    installGas();
+    const bytes = Utilities.computeDigest(
+      Utilities.DigestAlgorithm.SHA_256,
+      'abc',
+      Utilities.Charset.UTF_8,
+    );
+    expect(bytes).toHaveLength(32);
+    expect(hex(bytes)).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    expect(Math.min(...bytes)).toBeLessThan(0);
+    expect(bytes.every((b) => b >= -128 && b <= 127)).toBe(true);
+  });
+
+  it('日本語は UTF-8 のバイトで数える', () => {
+    installGas();
+    const bytes = Utilities.computeDigest(
+      Utilities.DigestAlgorithm.SHA_256,
+      'あ',
+      Utilities.Charset.UTF_8,
+    );
+    expect(hex(bytes)).toBe('dc5a4d3d82f7e15792959dc661538ae0e541ce66494516f5c9cfd9cd3308494d');
+  });
+});
+
 describe('偽物 メモ、行の削除、flush、toast（T4-2）', () => {
   it('setNotes で置いたメモを getNotes が同じ大きさの配列で返し、メモのないセルは空の文字', () => {
     const { ss } = setup();

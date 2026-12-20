@@ -50,10 +50,11 @@ describe('シナリオ: 検証は1つの純粋関数で、メニュー OUCA と�
 });
 
 describe('シナリオ: メニュー OUCA の公開は下書きの照合を行わない', () => {
-  it('確認の呼び出しも下書きを表す値も渡さずに、公開が最後まで進む（ハッシュを作る GAS の関数は偽物にない）', () => {
+  it('確認の呼び出しも下書きを表す値も渡さずに、公開が最後まで進み、ハッシュを作る GAS の関数（computeDigest）を呼ばない', () => {
     const gas = bookWith(eightBeans());
-    expect((Utilities as unknown as Record<string, unknown>).computeDigest).toBeUndefined();
+    const digest = vi.spyOn(Utilities, 'computeDigest');
     publishMenu(ctxOf(), CLOCK);
+    expect(digest).not.toHaveBeenCalled();
     expect(gas.toasts).toEqual(['8種類を公開しました']);
     expect(gas.tab('_公開データ')!.displayRow(1, 5)[4]).toBe('');
   });
