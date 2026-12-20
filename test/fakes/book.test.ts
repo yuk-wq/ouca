@@ -478,3 +478,77 @@ describe('偽物の R1C1 の数式、背景色、数の書式の表示（T4-8。
     expect(sheet.getRange(1, 1, 1, 2).getDisplayValues()).toEqual([['1,200', '1200']]);
   });
 });
+
+describe('偽物 SpreadsheetApp.create、Sheet.copyTo、Sheet.setName（T4-6。#31）', () => {
+  const made = () => {
+    const { gas, ss } = setup();
+    gas.addTab('豆', [
+      ['名前', '値'],
+      ['ケニア', 5],
+    ]);
+    const copy = SpreadsheetApp.create('調査用');
+    return { gas, ss, copy };
+  };
+
+  it('create は、最初のタブ「シート1」が1枚ある新しいスプレッドシートを作り、URL と名前を返す。作ったものは created() から読める', () => {
+    const { gas, copy } = made();
+    expect(copy.getSheets().map((s) => s.getName())).toEqual(['シート1']);
+    expect(copy.getUrl()).toMatch(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/.+\/edit$/);
+    expect(gas.created().map((c) => [c.name, c.url])).toEqual([['調査用', copy.getUrl()]]);
+    expect(copy.getUrl()).not.toBe(SpreadsheetApp.getActive()!.getUrl());
+  });
+
+  it('copyTo は、写す先に「Copy of 元の名前」のタブを足して値を写し、元は変えない。写した後の書き込みは元に届かない', () => {
+    const { gas, ss, copy } = made();
+    const copied = ss.getSheetByName('豆')!.copyTo(copy);
+    expect(copied.getName()).toBe('Copy of 豆');
+    expect(gas.created()[0]!.tabNames()).toEqual(['シート1', 'Copy of 豆']);
+    expect(gas.created()[0]!.tab('Copy of 豆')!.displayRow(2, 2)).toEqual(['ケニア', '5']);
+    copied.getRange(2, 1).setValue('書き換えた');
+    expect(gas.tab('豆')!.display(2, 1)).toBe('ケニア');
+  });
+
+  it('copyTo と、作ったものへの書き込みは、元のスプレッドシートの sheetWrites に入らない', () => {
+    const { gas, ss, copy } = made();
+    gas.resetRecords();
+    const copied = ss.getSheetByName('豆')!.copyTo(copy);
+    copied.setName('豆');
+    copy.deleteSheet(copy.getSheetByName('シート1')!);
+    expect(gas.sheetWrites).toEqual([]);
+    expect(gas.created()[0]!.writes.length).toBeGreaterThan(0);
+  });
+
+  it('setName は名前を変え、同じ名前のタブが先にあると例外', () => {
+    const { gas, ss, copy } = made();
+    const copied = ss.getSheetByName('豆')!.copyTo(copy);
+    expect(() => copied.setName('シート1')).toThrow();
+    copy.deleteSheet(copy.getSheetByName('シート1')!);
+    copied.setName('シート1');
+    expect(gas.created()[0]!.tabNames()).toEqual(['シート1']);
+  });
+
+  it('同じ名前の「Copy of」が先にあると、copyTo は例外。同じスプレッドシートへは写せない（偽物の決め）', () => {
+    const { ss, copy } = made();
+    ss.getSheetByName('豆')!.copyTo(copy);
+    expect(() => ss.getSheetByName('豆')!.copyTo(copy)).toThrow();
+    expect(() => ss.getSheetByName('豆')!.copyTo(ss)).toThrow();
+  });
+
+  it('createThrows と copyToThrowsOn の設定で、create と、そのタブの copyTo が例外になる', () => {
+    const { gas, ss, copy } = made();
+    gas.config.copyToThrowsOn = '豆';
+    expect(() => ss.getSheetByName('豆')!.copyTo(copy)).toThrow();
+    gas.config.createThrows = true;
+    expect(() => SpreadsheetApp.create('もう1つ')).toThrow();
+  });
+
+  it('rename は名前を変え、履歴を names に残し、書き込みに spreadsheet.rename を残す。URL は変わらない', () => {
+    const { gas, copy } = made();
+    const url = copy.getUrl();
+    (copy as unknown as { rename(n: string): unknown }).rename('調査用 2026');
+    expect(gas.created()[0]!.names).toEqual(['調査用', '調査用 2026']);
+    expect(gas.created()[0]!.name).toBe('調査用 2026');
+    expect(copy.getUrl()).toBe(url);
+    expect(gas.created()[0]!.writes).toContain('spreadsheet.rename');
+  });
+});

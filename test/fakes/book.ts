@@ -17,7 +17,11 @@
 //   - getNotes は範囲と同じ大きさの2次元配列を返す（資料 range-getnotes）。setNotes は範囲と同じ大きさの2次元配列を受け取る（資料 range-setnotes）
 //   - setNotes の null の値はメモを消す（資料 range-setnotes-null）
 //   - deleteRows(行, 数) は、その行から数だけの行を消す（資料 sheet-deleterows）。insertRowsAfter(行, 数) は、その行の後ろに数だけの行を足す（資料 sheet-insertrowsafter）。getMaxRows は行数を返す（資料 sheet-getmaxrows）。タブごとに行数を持ち、範囲が行数を超えると例外
+//   - sheet.copyTo(spreadsheet)（T4-6。#31）は、別のスプレッドシートに、名前が「Copy of 元の名前」のタブを足して、そのタブを返す（資料 sheet-copyto）。スプレッドシートを作る SpreadsheetApp.create は test/fakes/gas.ts（資料 spreadsheetapp-create）
 // 違い得る点（偽物にはない）
+//   - copyTo（T4-6。#31）で写すのは、値、数式、数の書式、背景色、メモ、入力規則、列の非表示だけ。保護、グラフ、条件付き書式、タブの色、タブを隠す設定は写さない（本物が写すかは未確認）。「Copy of 元の名前」と同じ名前のタブが先にあるとき、偽物は例外にする（本物は別の名前にするか例外にするか未確認）。写す先が同じスプレッドシートのとき、偽物は例外にする（本物は写せる。資料 sheet-copyto の原文）
+//   - sheet.setName(name)（T4-6。#31）は、同じ名前のタブが先にあると例外にする（本物の例外の文は未確認）。名前の長さと使えない文字は検査しない
+//   - SpreadsheetApp.create で作ったスプレッドシートの最初のタブの名前は「シート1」にする（本物の名前は、アカウントの言語で決まり得て、未確認）
 //   - createTextFinder(text)（範囲とタブのどちらにもある）の全体。資料の一覧にないので、同じに振る舞うと言える点はない。偽物は、範囲の中のセルの表示の文字から探し、matchEntireCell(true)、matchCase(true)、findNext()、findAll() を持つ。見つからなければ findNext() は null、探した呼び出しは events に textfinder:<タブ>:<範囲> で残る（matchEntireCell と findNext が null を返すことも未確認）
 //   - TextFinder の、既定の大文字小文字の扱い、複数が合ったときの findNext() の順（偽物は上から下、左から右）、非表示の列を探せるか（偽物は探せる）、数式のセルを探すか（偽物は探さない）、書式で表示が変わるセルの表示の文字（偽物は書いた値の文字）。どれも未確認（資料の一覧にない）。実機確認 U-2 で確認する
 //   - メモのないセルの getNotes が空の文字であること、setNotes に空の文字を渡したときの動き（どちらも未確認。偽物は空の文字を返し、空の文字は null と同じにメモを消す）
@@ -42,6 +46,8 @@ export type Hooks = {
     getSheetByNameThrows(): boolean;
     throwOnTab(): string | null;
     manglesCodeWrites(): boolean;
+    /** この名前のタブの copyTo が例外になる（null は例外にしない） */
+    copyToThrowsOn(): string | null;
   };
   /** 書いた値の記録 */
   written(entry: { tab: string; row: number; col: number; values: unknown[][] }): void;
@@ -692,6 +698,23 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
     if (s) return s;
     s = {
       getName: () => sd.name,
+      setName(name: string) {
+        hooks.write('sheet.setName');
+        if (name !== sd.name && data(name))
+          throw gasException(`A sheet with the name "${name}" already exists.`);
+        sd.name = name;
+        return s;
+      },
+      /** 別のスプレッドシートに写す。写す先が偽物の別のスプレッドシート（acceptCopy を持つ）のときだけ動く */
+      copyTo(target: { acceptCopy?: (from: SheetData) => unknown }) {
+        hooks.touch('sheet.copyTo');
+        if (hooks.failures.copyToThrowsOn() === sd.name)
+          throw gasException('Service error: Spreadsheets');
+        if (typeof target?.acceptCopy !== 'function' || target.acceptCopy === acceptCopy) {
+          throw gasException('The target spreadsheet is invalid.');
+        }
+        return target.acceptCopy(sd);
+      },
       getIndex: () => sheets.indexOf(sd) + 1,
       getMaxRows: () => sd.maxRows,
       getMaxColumns: () => sd.maxCols,
@@ -942,8 +965,29 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
     return b;
   };
 
+  /** 別のスプレッドシートのタブを、「Copy of 元の名前」のタブとして写す（偽物だけの入口。copyTo が呼ぶ） */
+  const acceptCopy = (from: SheetData) => {
+    const name = `Copy of ${from.name}`;
+    hooks.write(`copySheet:${name}`);
+    hooks.event(`copySheet:${name}`);
+    if (data(name)) throw gasException(`A sheet with the name "${name}" already exists.`);
+    const sd = new SheetData(name);
+    sd.maxRows = from.maxRows;
+    sd.maxCols = from.maxCols;
+    for (const [k, v] of from.values.map) sd.values.map.set(k, v);
+    for (const [k, v] of from.formulas.map) sd.formulas.map.set(k, v);
+    for (const [k, v] of from.formats.map) sd.formats.map.set(k, v);
+    for (const [k, v] of from.backgrounds.map) sd.backgrounds.map.set(k, v);
+    for (const [k, v] of from.notes.map) sd.notes.map.set(k, v);
+    for (const [k, v] of from.validations.map) sd.validations.map.set(k, v);
+    sd.hiddenColumns = new Set(from.hiddenColumns);
+    sheets.push(sd);
+    return sheetObject(sd);
+  };
+
   const spreadsheetApi = (extra: Record<string, unknown>) => ({
     ...extra,
+    acceptCopy,
     getId: () => spreadsheetId,
     getSheetByName(name: string) {
       hooks.touch(`getSheetByName:${name}`);

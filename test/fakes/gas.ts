@@ -51,6 +51,7 @@
 //   writtenValues       setValue、setValues に渡した値
 //   fetchCalls、prompts、dialogs、newTriggerCalls、uuids、getUrlCalls
 //   tab(name)、tabNames()、snapshot(exclude)  タブの中身を読む偽物だけの取り出し口（記録に残らない）
+//   created()           SpreadsheetApp.create（T4-6。#31）で作ったスプレッドシートの一覧。{ name, id, url, tabNames(), tab(name), writes }。作ったものの書き込みは、元の記録（sheetWrites など）に入らない。新しい設定: createThrows（create が例外）、createdUrlSuffix（作ったものの URL の末尾）。rename（名前の変更。Spreadsheet.rename）を持つ。本物の例外や名前の長さの上限は未確認、copyToThrowsOn（そのタブの copyTo が例外）
 //   hook                モジュールのコードが書く記録（evals: 評価の回数、calls: モジュールの関数の呼び出し）
 //
 // モジュールのコードの作り方
@@ -122,6 +123,12 @@ type Config = {
   promptResult: { button: 'OK' | 'CANCEL' | 'CLOSE'; text: string };
   /** MailApp.sendEmail が例外になるときの、例外の文。null は送れる */
   mailThrows: string | null;
+  /** SpreadsheetApp.create が例外になるか */
+  createThrows: boolean;
+  /** 作ったスプレッドシートの URL の末尾に足す文字（URL の中の記号を、画面に出すときに HTML としてエスケープするかの確認用。偽物だけ） */
+  createdUrlSuffix: string;
+  /** この名前のタブの copyTo が例外になるか（null は例外にしない。コピーの途中の失敗を再現する） */
+  copyToThrowsOn: string | null;
 };
 
 export type GasOptions = Partial<Config> & {
@@ -173,6 +180,9 @@ export function installGas(options: GasOptions = {}) {
     fetchResponse: { code: 200, body: '' },
     promptResult: { button: 'CANCEL', text: '' },
     mailThrows: null,
+    createThrows: false,
+    createdUrlSuffix: '',
+    copyToThrowsOn: null,
     ...pickConfig(options),
   };
 
@@ -189,6 +199,13 @@ export function installGas(options: GasOptions = {}) {
   const lockCalls: string[] = [];
   const mails: { to: string; subject: string; body: string; options: unknown }[] = [];
   const sheetWrites: string[] = [];
+  const createdBooks: {
+    names: string[];
+    id: string;
+    book: ReturnType<typeof createBook>;
+    writes: string[];
+    spreadsheet: unknown;
+  }[] = [];
   const events: string[] = [];
   const writtenValues: { tab: string; row: number; col: number; values: unknown[][] }[] = [];
   const fetchCalls: { url: string; params: unknown }[] = [];
@@ -228,6 +245,7 @@ export function installGas(options: GasOptions = {}) {
         getSheetByNameThrows: () => config.getSheetByNameThrows,
         throwOnTab: () => config.throwOnTab,
         manglesCodeWrites: () => config.codeWriteMangles,
+        copyToThrowsOn: () => config.copyToThrowsOn,
       },
       written: (entry) => writtenValues.push(entry),
       read: (entry) => rangeReads.push(entry),
@@ -244,6 +262,7 @@ export function installGas(options: GasOptions = {}) {
         toasts.push(msg);
         events.push('toast');
       },
+      getUrl: () => `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
       getOwner() {
         if (config.getOwnerThrows) throw gasException('Service error: Spreadsheets');
         return config.owner === null ? null : { getEmail: () => config.owner as string };
@@ -282,6 +301,48 @@ export function installGas(options: GasOptions = {}) {
       counters.getActiveCalls++;
       if (config.getActiveThrows) throw gasException('Service error: Spreadsheets');
       return config.hasActive ? makeSpreadsheet('getActive') : null;
+    },
+    /**
+     * 新しいスプレッドシートを作る（T4-6。#31。資料 spreadsheetapp-create）。最初のタブは「シート1」の1枚。
+     * 作ったものは別の入れ物（createdBooks）で、元のスプレッドシートの記録（sheetTouches、sheetWrites、events）に入らない。
+     */
+    create(name: string) {
+      events.push(`create:${name}`);
+      if (config.createThrows) throw gasException('Service error: Spreadsheets');
+      const id = `created-${createdBooks.length + 1}`;
+      const writes: string[] = [];
+      const made = createBook(
+        {
+          touch() {},
+          write: (what) => writes.push(what),
+          event() {},
+          failures: {
+            rangeThrowsColumn: () => null,
+            getSheetByNameThrows: () => false,
+            throwOnTab: () => null,
+            manglesCodeWrites: () => false,
+            copyToThrowsOn: () => null,
+          },
+          written() {},
+          read() {},
+        },
+        id,
+      );
+      made.addTab('シート1');
+      const names = [name];
+      const spreadsheet = made.spreadsheetApi({
+        getName: () => names[names.length - 1],
+        /** 名前を変える（T4-6。#31）。名前の履歴を names に残し、書き込みの記録に spreadsheet.rename を残す */
+        rename(newName: string) {
+          writes.push('spreadsheet.rename');
+          names.push(newName);
+          return spreadsheet;
+        },
+        getUrl: () => `https://docs.google.com/spreadsheets/d/${id}/edit${config.createdUrlSuffix}`,
+        toast() {},
+      });
+      createdBooks.push({ names, id, book: made, writes, spreadsheet });
+      return spreadsheet;
     },
     /** 呼び出しの記録だけ（events の flush）。本物のように保留中の変更をまとめては持たない */
     flush() {
@@ -655,6 +716,22 @@ export function installGas(options: GasOptions = {}) {
     tabNames: () => book.sheetNames(),
     /** タブの中身を読む偽物だけの取り出し口（記録に残らない）。ないときは null */
     tab: (name: string) => book.view(name),
+    /**
+     * SpreadsheetApp.create で作ったスプレッドシート（偽物だけの取り出し口。記録に残らない）。
+     * name は create に渡した名前、url は getUrl の値、tabNames はタブの名前の並び、tab(name) は gas.tab と同じ中身の取り出し口。
+     */
+    created: () =>
+      createdBooks.map((c) => ({
+        /** 今の名前（create に渡した名前から、rename で変わる） */
+        name: c.names[c.names.length - 1] as string,
+        /** create に渡した名前から今の名前までの履歴 */
+        names: [...c.names],
+        id: c.id,
+        url: `https://docs.google.com/spreadsheets/d/${c.id}/edit${config.createdUrlSuffix}`,
+        tabNames: () => c.book.sheetNames(),
+        tab: (tabName: string) => c.book.view(tabName),
+        writes: c.writes,
+      })),
     /** タブごとの状態を、決まった形にしたもの（2回目で何も変わらないことの確認用。exclude のタブは除く） */
     snapshot: (exclude: readonly string[] = []) => ({
       tabs: book.snapshot(exclude),
