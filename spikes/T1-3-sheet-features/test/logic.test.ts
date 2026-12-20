@@ -155,7 +155,7 @@ describe('isRealSheetEvent_', () => {
   it('値だけのオブジェクトは false', () => {
     expect(t({ source: { id: 'ID1' }, range: { row: 1 }, value: 'x' }, 'edit')).toBe(false);
   });
-  it('source と range が Blob の偽物なら false', () => {
+  it('source と range が Blob のテストダブルなら false', () => {
     expect(t({ source: blobLike(), range: blobLike() }, 'edit')).toBe(false);
   });
   it('getId が別の ID を返すなら false', () => {

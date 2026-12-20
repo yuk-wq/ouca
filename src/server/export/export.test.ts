@@ -1,5 +1,5 @@
-// T4-6（#31）。調査用の書き出し（メニュー OUCA の menu(ctx, 'export')）。偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
-// 偽物（test/fakes/book.ts、gas.ts）の SpreadsheetApp.create、Sheet.copyTo、Sheet.setName、getUrl の、本物と同じにした点と違い得る点は、book.ts と gas.ts の先頭に書いた
+// T4-6（#31）。調査用の書き出し（メニュー OUCA の menu(ctx, 'export')）。テストダブルの GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
+// テストダブル（test/fakes/book.ts、gas.ts）の SpreadsheetApp.create、Sheet.copyTo、Sheet.setName、getUrl の、本物と同じにした点と違い得る点は、book.ts と gas.ts の先頭に書いた
 // （資料 spreadsheetapp-create、資料 sheet-copyto。コピーが写す範囲、「Copy of 」の名前、最初のタブの名前は未確認。U-4（#73）で確かめる）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AUTH_FAILURES, adminJson, parse, V } from '../../../test/fakes/loader-helpers';

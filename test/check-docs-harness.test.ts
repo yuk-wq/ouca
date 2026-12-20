@@ -363,7 +363,7 @@ describe('unsourced-limit', () => {
     expect(ul('MailApp の最小は 1 通')).toHaveLength(1);
   });
   it('プロジェクトが自分で決めた数（上限を言う言葉がないもの）は違反にしない', () => {
-    expect(ul('| PropertiesService の偽物 | どの値も 200 字に収まる |')).toEqual([]);
+    expect(ul('| PropertiesService のテストダブル | どの値も 200 字に収まる |')).toEqual([]);
     expect(ul('PropertiesService の値はどれも 200 字に収まる')).toEqual([]);
     expect(ul('CacheService に6時間置く')).toEqual([]);
     expect(ul('MailApp で 3 通送る')).toEqual([]);

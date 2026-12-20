@@ -709,11 +709,11 @@ export function checkDecisionDates(text) {
   return out;
 }
 
-// ---------- 偽物の表の根拠の列 ----------
+// ---------- テストダブルの表の根拠の列 ----------
 
 const FAKE_BASIS_COLUMN = '本物と同じにする点（根拠）';
 
-// 偽物の表（見出しのセルに根拠の列がある表）で、根拠の列のセルに「未確認」があれば違反にする
+// テストダブルの表（見出しのセルに根拠の列がある表）で、根拠の列のセルに「未確認」があれば違反にする
 export function checkFakeBasis(text) {
   const out = [];
   const lines = linesOutsideFences(text);

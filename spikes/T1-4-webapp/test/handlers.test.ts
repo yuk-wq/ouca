@@ -1,4 +1,4 @@
-// DESIGN.md §5.3 GAS を呼ぶ部分（gas/Code.js）のテスト。偽物は test/fakes.ts。
+// DESIGN.md §5.3 GAS を呼ぶ部分（gas/Code.js）のテスト。テストダブルは test/fakes.ts。
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { createWorld, plain, LOG, SUMMARY, type Opts } from './fakes';

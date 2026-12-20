@@ -23,8 +23,8 @@ Issue #58。メインのセッションが書く、検証コードの設計。�
 - 判定は純粋関数で計算し、`doGet` の引数 `t16=summary` が JSON で返す。メインのセッションが curl で読む（T1-7 と同じデプロイの URL を使う）
 - 画面が開かなかった開き方（Google のエラーの画面が出た場合）は、行が来ないので、コードでは判定できない。開発者がエラーの画面の文言をメインのセッションに伝え、メインのセッションが §2.3 の表で判定する
 - 純粋関数はサーバー側（`gas/T16Logic.js`）にまとめ、`node:vm` で読み込んで確認する。調べる画面（`gas/T16Page.html`）には判断を持たせず、DOM と呼び出しだけにする
-- GAS を呼ぶ部分は偽物を置いて確認する
-- レビューの区分は reviewer にする。所有アカウント認証とマニフェストの権限の範囲を確認する検証で、テスト用スクリプトに送る仕組み（`scripts/push-spike.mjs`）も変える。GAS の偽物も新しく作る（`DriveApp`、高度なサービスの `Drive`、`Session`、`ScriptApp`、`HtmlService`）。実行役はテストを書いて落ちることを確認したところで一度止まる（`.claude/agents/implementer.md`）
+- GAS を呼ぶ部分はテストダブルを置いて確認する
+- レビューの区分は reviewer にする。所有アカウント認証とマニフェストの権限の範囲を確認する検証で、テスト用スクリプトに送る仕組み（`scripts/push-spike.mjs`）も変える。GAS のテストダブルも新しく作る（`DriveApp`、高度なサービスの `Drive`、`Session`、`ScriptApp`、`HtmlService`）。実行役はテストを書いて落ちることを確認したところで一度止まる（`.claude/agents/implementer.md`）
 
 ## 2. 判定の表
 
@@ -187,7 +187,7 @@ D4 のまとめには、紐づいたスプレッドシート（対象 `container
 
 ## 5. テストの一覧
 
-置き場所は `spikes/T1-6-admin-drive/test/`（送る仕組みのテストは `test/push-spike.test.ts`）。Vitest と `tsconfig.tooling.json` の `include` に入る場所に置く。偽物は T1-7 の `test/fakes.ts` の作りを参考にし、T1-6 の `test/fakes.ts` に置く。
+置き場所は `spikes/T1-6-admin-drive/test/`（送る仕組みのテストは `test/push-spike.test.ts`）。Vitest と `tsconfig.tooling.json` の `include` に入る場所に置く。テストダブルは T1-7 の `test/fakes.ts` の作りを参考にし、T1-6 の `test/fakes.ts` に置く。
 
 ### 5.1 サーバーの純粋関数（`logic.test.ts`）
 
@@ -210,7 +210,7 @@ D4 のまとめには、紐づいたスプレッドシート（対象 `container
 - `t16AdminCall`: 所有アカウントのときだけ値を返す。active が空、active と effective が違う、所有アカウントと違う、所有アカウントが取れないときは `forbidden` を返し、応答にメールアドレスも区分も入らない。どの場合も `admincall` の行を1つ書く。文字列でない引数は行を書かずに拒否する
 - `t16Report`: 検証した行を書き、拒否したときは何も書かない。端末の種類をサーバーが決めて書く
 - `t16PhotoData`: 作れたファイルなら、公開できなくても `data:image/png;base64,` で返す。作れていないファイルは返さない
-- `t16Setup_`: ID を保存し、ログのタブと見出しを作り、列を書式なしテキストにする。2回押しても見出しが増えない。`DriveApp` が例外を出す偽物でも、高度なサービスの `Drive` の処理と D4 まで進み、`drive.create` の `error` の行を書く（逆も同じ）。公開できたファイルの ID だけをプロパティに保存する
+- `t16Setup_`: ID を保存し、ログのタブと見出しを作り、列を書式なしテキストにする。2回押しても見出しが増えない。`DriveApp` が例外を出すテストダブルでも、高度なサービスの `Drive` の処理と D4 まで進み、`drive.create` の `error` の行を書く（逆も同じ）。公開できたファイルの ID だけをプロパティに保存する
 - `t16ShowUrls_`: `getUrl()` が `/exec` なら、5つの URL をダイアログに出し、`geturl` の行にデプロイの印を書き、デプロイの ID を書かない。`/dev` か null なら、貼る欄を出す
 - `t16OpenOther_`: 権限の例外を `denied` として書く。ファイルの ID と名前を行に書かない
 - 行を書くときにロックを取り、flush の後に放す

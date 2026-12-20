@@ -1,6 +1,6 @@
 // T4-12（#163）。管理画面の公開とホームの操作（previewPublish、getDraftCatalog、publish、getHome）。
-// モジュールの admin(ctx, request) を、偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
-// 偽物の違い得る点: computeDigest の返すバイトの範囲（偽物は符号つき。本物は未確認）、先頭が ' の文字、チェックボックスの表示。
+// モジュールの admin(ctx, request) を、テストダブルの GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
+// テストダブルの違い得る点: computeDigest の返すバイトの範囲（テストダブルは符号つき。本物は未確認）、先頭が ' の文字、チェックボックスの表示。
 // DB の受付日時と `_記録` の日時は、本物のシートが日時の値に変えると表示の文字が ISO でなくなり、Date.parse が NaN になり得る（未確認）。
 // 本物の確認は U-4（#73）。
 import { createHash } from 'node:crypto';
@@ -91,7 +91,7 @@ type HomeBookOptions = BookOptions & {
   customerRows?: Record<string, unknown>[];
 };
 
-/** 公開の入力のタブに、DB とお客さんのタブを足した偽物のスプレッドシート。記録は空にして返す */
+/** 公開の入力のタブに、DB とお客さんのタブを足したテストダブルのスプレッドシート。記録は空にして返す */
 function book(sheets: MenuSheets = eightBeans(), options: HomeBookOptions = {}): Gas {
   const gas = bookWith(sheets, options);
   gas.addTab('DB', [headersOf('DB'), ...(options.dbRows ?? []).map((r) => rowOf('DB', r))]);

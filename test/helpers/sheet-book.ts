@@ -1,4 +1,4 @@
-// 初期設定と「定義に合わせる」処理のテストが共有する補助（偽物のシートの読み取りと、期待する値の作り方）。
+// 初期設定と「定義に合わせる」処理のテストが共有する補助（テストダブルのシートの読み取りと、期待する値の作り方）。
 import { vi } from 'vitest';
 import type { ModuleContext } from '../../src/loader/contract';
 import { TABS, type ColumnDef, type TabDef } from '../../src/server/sheets/schema';

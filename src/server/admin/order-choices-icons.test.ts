@@ -1,6 +1,6 @@
 // T4-13（#164）。注文時の選択肢と足したアイコンの操作（getOrderChoices、saveOrderChoice、listAddedIcons、saveAddedIcon、deleteAddedIcon、
-// reorderRows の tab が注文時の選択肢、アイコン）。モジュールの admin(ctx, request) を、偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
-// 偽物の違い得る点: 先頭が ' の文字を、偽物は ' を除いて残す（本物は未確認）。本物の確認は U-4（#73）。
+// reorderRows の tab が注文時の選択肢、アイコン）。モジュールの admin(ctx, request) を、テストダブルの GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
+// テストダブルの違い得る点: 先頭が ' の文字を、テストダブルは ' を除いて残す（本物は未確認）。本物の確認は U-4（#73）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Gas } from '../../../test/fakes/gas';
 import {

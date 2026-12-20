@@ -432,7 +432,7 @@ describe('シナリオ: 確認の後に下書きが変わっていたら、公�
     expect(toHex(bytes)).toBe(hex);
   });
 
-  it('偽物の computeDigest の結果（符号つき）と、0〜255 にそろえた結果が、同じ64字の16進になり、Node の SHA-256 と一致する', () => {
+  it('テストダブルの computeDigest の結果（符号つき）と、0〜255 にそろえた結果が、同じ64字の16進になり、Node の SHA-256 と一致する', () => {
     installGas();
     const text = draftHashInput(catalogOf(), SETTINGS);
     const signed = Utilities.computeDigest(

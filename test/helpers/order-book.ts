@@ -1,4 +1,4 @@
-// placeOrder のテストが共有する補助（T4-4。#29）。偽物のスプレッドシートに、DB、注文明細、`_記録`、`_公開データ` を置く。ダミーデータだけを使う。
+// placeOrder のテストが共有する補助（T4-4。#29）。テストダブルのスプレッドシートに、DB、注文明細、`_記録`、`_公開データ` を置く。ダミーデータだけを使う。
 import { installGas, type Gas } from '../fakes/gas';
 import { putCatalogCache } from '../../src/server/publish/cache';
 import { TABS, splitIntoCells } from '../../src/server/sheets/schema';
@@ -139,7 +139,7 @@ export function addOrderTabs(gas: Gas, options: OrderTabsOptions = {}): void {
   }
 }
 
-/** 偽物の GAS と、注文を受けるのに要るタブ。記録は空にして返す */
+/** テストダブルの GAS と、注文を受けるのに要るタブ。記録は空にして返す */
 export function orderBook(options: OrderTabsOptions = {}): Gas {
   const gas = installGas();
   gas.addTab('シート1');

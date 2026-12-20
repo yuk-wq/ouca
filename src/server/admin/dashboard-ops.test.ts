@@ -1,6 +1,6 @@
-// T4-6（#31）。管理画面の操作 getDashboard、refreshDashboard。モジュールの admin(ctx, request) を、偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
+// T4-6（#31）。管理画面の操作 getDashboard、refreshDashboard。モジュールの admin(ctx, request) を、テストダブルの GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
 // 集計と名寄せの計算（src/shared/dashboard/）は T3-4 のテストが確かめる。ここは、行の読み書きとシートへの出力を確かめる。
-// 偽物の違い得る点: 日付と日時のセルを、偽物は書いた文字のまま表示する（本物のシートは日付の値に変え得る。書式を文字にして書くかは実装が決め、U-4（#73）で確かめる）。
+// テストダブルの違い得る点: 日付と日時のセルを、テストダブルは書いた文字のまま表示する（本物のシートは日付の値に変え得る。書式を文字にして書くかは実装が決め、U-4（#73）で確かめる）。
 //   getValues は数式のセルに '#FORMULA' を返す。チェックボックスは TRUE、FALSE の表示。SpreadsheetApp.flush は呼んだ記録だけ。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {

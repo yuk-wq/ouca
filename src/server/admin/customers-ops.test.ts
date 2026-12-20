@@ -1,5 +1,5 @@
-// T4-6（#31）。管理画面の操作 listCustomers、confirmCustomer（名寄せ）。モジュールの admin(ctx, request) を、偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
-// 偽物の違い得る点: チェックボックスの値を、偽物は true、false で持ち、表示は TRUE、FALSE にする。日時のセルは書いた文字のまま表示する（本物は日付の値に変え得る。U-4（#73））。
+// T4-6（#31）。管理画面の操作 listCustomers、confirmCustomer（名寄せ）。モジュールの admin(ctx, request) を、テストダブルの GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
+// テストダブルの違い得る点: チェックボックスの値を、テストダブルは true、false で持ち、表示は TRUE、FALSE にする。日時のセルは書いた文字のまま表示する（本物は日付の値に変え得る。U-4（#73））。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   at,

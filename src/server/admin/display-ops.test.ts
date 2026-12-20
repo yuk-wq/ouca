@@ -1,6 +1,6 @@
 // T4-5（#30）。表示設定の操作（getDisplaySettings、saveItem、saveOptions、renameGroup、saveBand、deleteBand、saveFilter、saveSort、saveText、
-// reorderRows の tab が項目、区分け、絞り込み、並べ替え）。モジュールの admin(ctx, request) を、偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
-// 偽物の違い得る点: 先頭が ' の文字を、偽物は ' を除いて残す（本物は未確認）。偽物に insertColumnsAfter を足して使っている（選択肢タブの最後の列まで見出しが埋まっているとき、列を足す）。本物の確認は U-4（#73）で行う。
+// reorderRows の tab が項目、区分け、絞り込み、並べ替え）。モジュールの admin(ctx, request) を、テストダブルの GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
+// テストダブルの違い得る点: 先頭が ' の文字を、テストダブルは ' を除いて残す（本物は未確認）。テストダブルに insertColumnsAfter を足して使っている（選択肢タブの最後の列まで見出しが埋まっているとき、列を足す）。本物の確認は U-4（#73）で行う。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Gas } from '../../../test/fakes/gas';
 import {

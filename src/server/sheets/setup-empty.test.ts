@@ -1,5 +1,5 @@
 // 初期設定のうちモジュールに置く部分（モジュールの setup。docs/to-be/spec/loader.md §14.6）。空のスプレッドシートで、タブ、見出し、入力規則、保護、
-// 条件付き書式、グラフ、初期データがそろうことを、GAS の偽物でテストする。定義の値は写さず、定義との対応と、Issue のシナリオが決めた値を確かめる。
+// 条件付き書式、グラフ、初期データがそろうことを、GAS のテストダブルでテストする。定義の値は写さず、定義との対応と、Issue のシナリオが決めた値を確かめる。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   columnNumber,

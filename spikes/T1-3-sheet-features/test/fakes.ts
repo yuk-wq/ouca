@@ -1,4 +1,4 @@
-// T1-3 の検証コードのテスト用の偽物。GAS の API（SpreadsheetApp など）を、メモリの上で再現する。
+// T1-3 の検証コードのテスト用のテストダブル。GAS の API（SpreadsheetApp など）を、メモリの上で再現する。
 // 呼ばれた順を calls に記録する。ダミーのデータだけを使う。
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
