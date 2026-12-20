@@ -12,11 +12,11 @@ import {
 
 type V = { line: number; rule: string; message: string };
 
-const HEAD = '| 偽物 | 本物と同じにする点（根拠） | 違い得る点 |\n| --- | --- | --- |';
+const HEAD = '| テストダブル | 本物と同じにする点（根拠） | 違い得る点 |\n| --- | --- | --- |';
 const table = (...rows: string[]) => [HEAD, ...rows].join('\n');
 
-describe('偽物の表の根拠の列の「未確認」（checkFakeBasis）', () => {
-  describe('シナリオ: 偽物の表の根拠の列に「未確認」があると知らせる', () => {
+describe('テストダブルの表の根拠の列の「未確認」（checkFakeBasis）', () => {
+  describe('シナリオ: テストダブルの表の根拠の列に「未確認」があると知らせる', () => {
     it('根拠の列のセルに「未確認」があれば、その記述の行を知らせ、違い得る点の列に移すよう促す', () => {
       const text = ['# 見出し', '', table('| `A` | 動く（未確認） | 差 |')].join('\n');
       const v: V[] = checkFakeBasis(text);
@@ -48,9 +48,9 @@ describe('偽物の表の根拠の列の「未確認」（checkFakeBasis）', ()
   });
 
   describe('対象の表の決め方', () => {
-    it('区切りの記述（| --- |）のない表は、偽物の表として扱わない', () => {
+    it('区切りの記述（| --- |）のない表は、テストダブルの表として扱わない', () => {
       const text = [
-        '| 偽物 | 本物と同じにする点（根拠） | 違い得る点 |',
+        '| テストダブル | 本物と同じにする点（根拠） | 違い得る点 |',
         '| `A` | 未確認 | 差 |',
       ].join('\n');
       expect(checkFakeBasis(text)).toEqual([]);
@@ -77,7 +77,7 @@ describe('偽物の表の根拠の列の「未確認」（checkFakeBasis）', ()
   });
 
   describe('今の文書', () => {
-    it('loader.md の偽物の表は違反なし', () => {
+    it('loader.md のテストダブルの表は違反なし', () => {
       const text = readFileSync(resolve(__dirname, '../docs/to-be/spec/loader.md'), 'utf8');
       expect(checkFakeBasis(text)).toEqual([]);
     });
@@ -386,7 +386,7 @@ describe('U-2 へ送った確認の書き漏れ（checkU2Handoff）', () => {
 });
 
 describe('checkRoot への組み込み（規則 A）', () => {
-  it('根拠の列に「未確認」がある偽物の表を含む文書は、パスと行番号つきで違反になる', () => {
+  it('根拠の列に「未確認」があるテストダブルの表を含む文書は、パスと行番号つきで違反になる', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-fake-'));
     mkdirSync(join(root, 'docs/to-be/spec'), { recursive: true });
     writeFileSync(

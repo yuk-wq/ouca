@@ -1,4 +1,4 @@
-// DESIGN.md §5.3 GAS を呼ぶ部分（gas/T17Api.js）のテスト。偽物は test/fakes.ts。
+// DESIGN.md §5.3 GAS を呼ぶ部分（gas/T17Api.js）のテスト。テストダブルは test/fakes.ts。
 import { describe, expect, it } from 'vitest';
 import { createWorld, LOG, SPREADSHEET_ID } from './fakes';
 

@@ -1,5 +1,5 @@
-// T4-11（#162）。注文の操作（listOrders、setOrderStatus）。モジュールの admin(ctx, request) を、偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
-// 偽物の違い得る点: DB の受付日時を、偽物は書いた文字のまま表示の文字にする（本物のシートが日時の値に変えると表示の文字が ISO でなくなり、Date.parse が NaN になり得る。未確認）。
+// T4-11（#162）。注文の操作（listOrders、setOrderStatus）。モジュールの admin(ctx, request) を、テストダブルの GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
+// テストダブルの違い得る点: DB の受付日時を、テストダブルは書いた文字のまま表示の文字にする（本物のシートが日時の値に変えると表示の文字が ISO でなくなり、Date.parse が NaN になり得る。未確認）。
 // 本物の確認は U-4（#73）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Gas } from '../../../test/fakes/gas';
@@ -69,7 +69,7 @@ const line = (orderNo: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** DB と注文明細のタブがある偽物のスプレッドシート。記録は空にして返す */
+/** DB と注文明細のタブがあるテストダブルのスプレッドシート。記録は空にして返す */
 function book(orders: Record<string, unknown>[] = [], lines: Record<string, unknown>[] = []): Gas {
   const gas = emptySpreadsheet();
   gas.addTab('DB', [headersOf('DB'), ...orders.map((r) => rowOf('DB', r))]);

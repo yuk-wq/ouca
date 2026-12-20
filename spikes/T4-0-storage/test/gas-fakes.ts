@@ -1,11 +1,11 @@
-// main.ts を動かすための GAS の偽物（SpreadsheetApp、CacheService、Utilities）と、時間を進められる偽の Date.now。
+// main.ts を動かすための GAS のテストダブル（SpreadsheetApp、CacheService、Utilities）と、時間を進められる偽の Date.now。
 // 偽の Cache は test/fakes.ts の makeFakeCache を元にする。
 //
 // 本物と違い得る点
-// - Sheet: 新しいタブの行数は 1000 行（本物の既定）。範囲が行数を超えれば例外にする。セルの字数の上限は偽物に持たせない（本物が 50,000 字を超えて例外にするかは未確認。Drive の資料は Excel から変換するときの目安だけ）。
+// - Sheet: 新しいタブの行数は 1000 行（本物の既定）。範囲が行数を超えれば例外にする。セルの字数の上限はテストダブルに持たせない（本物が 50,000 字を超えて例外にするかは未確認。Drive の資料は Excel から変換するときの目安だけ）。
 //   行数の例外は本物の動作を写したもの。書く処理の例外が要るテストは failSetValues か failSetValuesAt で明示的に起こす
-// - Sheet: 書式が「書式なしテキスト」でないセルに数式や数値に見える文字列を書いても、偽物は文字列のまま保存する。
-//   本物は数式や数値に変えてしまう（これが V1b の確かめたいこと）。偽物でその壊れ方を再現するときは、tamper で書き込み後の値を差し替える
+// - Sheet: 書式が「書式なしテキスト」でないセルに数式や数値に見える文字列を書いても、テストダブルは文字列のまま保存する。
+//   本物は数式や数値に変えてしまう（これが V1b の確かめたいこと）。テストダブルでその壊れ方を再現するときは、tamper で書き込み後の値を差し替える
 // - Sheet: getNumberFormats の既定の値は 'General' とした。本物の自動の書式がどう返るかは未確認
 // - Sheet: setValues が時間を使う（遅い）ことは、onSetValues で Date.now を進めて表す。本物の時間とは関係がない
 // - Cache: 期限、1つの値の大きさの上限、全体の上限はない。本物は期限より先に項目が消え得る。
@@ -28,7 +28,7 @@ export function installClock(start = Date.now()): Clock {
 
 // ---- Sheet ----
 
-/** __T40_CODE_SOURCE__ の偽物。本物は dist/bundle/ouca-bundle.json の Code（末尾が return <名前>;）。 */
+/** __T40_CODE_SOURCE__ のテストダブル。本物は dist/bundle/ouca-bundle.json の Code（末尾が return <名前>;）。 */
 export const CODE_SOURCE = 'var t40Value = 1;\nreturn t40Value;';
 const SHEET_DEFAULT_ROWS = 1000;
 

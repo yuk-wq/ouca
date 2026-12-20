@@ -1,6 +1,6 @@
 // T4-10（#161）。カテゴリと受け取り方法の操作（saveCategory、saveDelivery、reorderRows の tab がカテゴリ、受け取り方法）。
-// モジュールの admin(ctx, request) を、偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
-// 偽物の違い得る点: 先頭が ' の文字を、偽物は ' を除いて残す（本物は未確認）。本物の確認は U-4（#73）。
+// モジュールの admin(ctx, request) を、テストダブルの GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
+// テストダブルの違い得る点: 先頭が ' の文字を、テストダブルは ' を除いて残す（本物は未確認）。本物の確認は U-4（#73）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Gas } from '../../../test/fakes/gas';
 import { CATEGORY, DELIVERY, patch } from '../../../test/helpers/menu-fixtures';

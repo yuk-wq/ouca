@@ -1,4 +1,4 @@
-// DESIGN.md §5.2 画面の純粋関数（page/probe.ts）のテスト。DOM の偽物は、必要な形だけを持つ。
+// DESIGN.md §5.2 画面の純粋関数（page/probe.ts）のテスト。DOM のテストダブルは、必要な形だけを持つ。
 // 事実を作る関数は、作った事実を t17CheckFacts_ と t17Summarize_（gas/T17Logic.js）に渡して、判定まで確認する。
 import { describe, expect, it } from 'vitest';
 import {

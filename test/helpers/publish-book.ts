@@ -1,4 +1,4 @@
-// 「メニューを公開」のテストが共有する補助（T4-2。#27）。検証の入力 MenuSheets を、偽物のスプレッドシートのタブに書く。ダミーデータだけを使う。
+// 「メニューを公開」のテストが共有する補助（T4-2。#27）。検証の入力 MenuSheets を、テストダブルのスプレッドシートのタブに書く。ダミーデータだけを使う。
 import { installGas, type Gas } from '../fakes/gas';
 import { MENU_TABS, historyHeaders, type TabName } from '../../src/server/sheets/schema';
 import type { MenuSheets } from '../../src/shared/menu/types';
@@ -36,7 +36,7 @@ export function eightBeans(): MenuSheets {
   return sheets;
 }
 
-/** 偽物の乱数（ID の採番用）。同じ種なら同じ並び。 */
+/** テストダブルの乱数（ID の採番用）。同じ種なら同じ並び。 */
 export function lcg(seed = 7): () => number {
   let state = seed;
   return () => {
@@ -72,7 +72,7 @@ export type BookOptions = {
   published?: unknown[][];
 };
 
-/** 検証する12のタブと、`_公開データ`、`_公開の履歴`、`_記録`、`_リスト` を置いた偽物のスプレッドシート。 */
+/** 検証する12のタブと、`_公開データ`、`_公開の履歴`、`_記録`、`_リスト` を置いたテストダブルのスプレッドシート。 */
 export function bookWith(sheets: MenuSheets, options: BookOptions = {}): Gas {
   const gas = installGas();
   const raw = toRaw(sheets);
@@ -93,7 +93,7 @@ export function bookWith(sheets: MenuSheets, options: BookOptions = {}): Gas {
   return gas;
 }
 
-/** セルの表示の文字（偽物の取り出し口）。 */
+/** セルの表示の文字（テストダブルの取り出し口）。 */
 export const cellOf = (gas: Gas, tab: string, row: number, col: number): string =>
   gas.tab(tab)?.display(row, col) ?? '';
 

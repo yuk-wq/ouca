@@ -33,9 +33,9 @@ Closes #29
   - 受付番号の連番の決め方（その日の最大に1を足す。100件目から桁を増やす）を書いた
   - ワークプランの「番号のない決めること」から、決めた行を消した
 - `docs/to-be/spec/loader.md` §11
-  - 偽物の `MailApp`、`createTextFinder`、`LockService` の行を足した
+  - テストダブルの `MailApp`、`createTextFinder`、`LockService` の行を足した
 - `test/fakes/`
-  - `MailApp` と `TextFinder` の偽物を足した
+  - `MailApp` と `TextFinder` のテストダブルを足した
   - ロックの結果を呼ぶ順に切り替える設定を足した
 - 書き込みの順
   - DB タブを先、注文明細を後にした
@@ -52,7 +52,7 @@ Closes #29
   - `src/server/order/place-order.test.ts`、`order-no.test.ts`、`rows.test.ts`、`notify.test.ts`
   - `src/loader/place-order-routes.test.ts`。doPost と予備の経路が同じ本文を受けることを確認する
   - `src/server/module.test.ts`
-  - `test/fakes/book.test.ts`。偽物の振る舞いを確認する
+  - `test/fakes/book.test.ts`。テストダブルの振る舞いを確認する
   - 既存の2件を、実装後の振る舞いに合わせて書き換えた。`placeOrder` が例外になっていた件で、場所は `get-catalog.test.ts` と `web-routes.test.ts`
 - テストを先に書き、実装の前に、新しく書いた振る舞いのテストが落ちることを確認した
   - 落ちたのは 155 件で、どれも実装がないことが原因だった

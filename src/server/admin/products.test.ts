@@ -1,6 +1,6 @@
 // T4-8（#60）。管理画面の保存の土台と、豆の操作（listProducts、saveProduct、setProductFlags、reorderRows）。
-// モジュールの admin(ctx, request) を、偽物の GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
-// 偽物の違い得る点: 先頭が ' の文字を、偽物は ' を除いて残す（本物は未確認）。本物の確認は U-4（#73）。
+// モジュールの admin(ctx, request) を、テストダブルの GAS とスプレッドシートの上で動かす。ダミーデータだけを使う。
+// テストダブルの違い得る点: 先頭が ' の文字を、テストダブルは ' を除いて残す（本物は未確認）。本物の確認は U-4（#73）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from '../../../test/fakes/loader-helpers';
 import type { Gas } from '../../../test/fakes/gas';
@@ -57,7 +57,7 @@ type Call = ReturnType<typeof mod.admin>;
 const call = (op: string, args: unknown, ctx: ModuleContext = ctxOf(V)): Call =>
   mod.admin(ctx, { op, systemVersion: V, args });
 
-/** 偽物のスプレッドシート。豆は 8 行（2〜9 行目）で、誤りがない。更新番号はすべて 0 */
+/** テストダブルのスプレッドシート。豆は 8 行（2〜9 行目）で、誤りがない。更新番号はすべて 0 */
 function setup(edit: (sheets: MenuSheets) => void = () => {}): Gas {
   seedRandom();
   const sheets = eightBeans();
@@ -612,7 +612,7 @@ describe('シナリオ: 保存先の豆の行が0行か2行以上なら、保存
   });
 
   it('ロックの中の確認でも見る: 検証の後でロックを取る前に別の処理が行を複写していたら、書かない', () => {
-    // 偽物で再現できるのは、ロックを取る呼び出しの直前に行を足すこと
+    // テストダブルで再現できるのは、ロックを取る呼び出しの直前に行を足すこと
     const gas = setup();
     const target = fieldsOf(beanId(1));
     const lock = LockService.getScriptLock();
@@ -736,7 +736,7 @@ describe('シナリオアウトライン: 管理画面から書く文字の欄�
       const gas = setup();
       const res = save(1, { name: input, tags: input, description: input });
       expect(res.ok).toBe(true);
-      // 偽物は先頭の ' を除いて残すので、シートに渡した値で確かめる
+      // テストダブルは先頭の ' を除いて残すので、シートに渡した値で確かめる
       const sent = gas.writtenValues.flatMap((w) => w.values.flat());
       expect(sent.filter((v) => v === `'${input}`)).toHaveLength(3);
       expect(sent).not.toContain(input);
@@ -1010,7 +1010,7 @@ describe('setProductFlags で変える欄が1つもないとき', () => {
 });
 
 describe('ロックを取る直前に、別の処理がシートを書き換えた場合', () => {
-  /** tryLock の直前に before を動かす（偽物は同時実行を再現しないので、ロックを取る呼び出しに割り込ませる） */
+  /** tryLock の直前に before を動かす（テストダブルは同時実行を再現しないので、ロックを取る呼び出しに割り込ませる） */
   const interruptLock = (before: () => void) => {
     const lock = LockService.getScriptLock();
     const real = lock.tryLock.bind(lock);

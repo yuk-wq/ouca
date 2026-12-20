@@ -1,5 +1,5 @@
-// main.ts（メニューの操作）を GAS の偽物の上で動かすテスト（DESIGN.md §2、§4、§5）。
-// 偽物は test/gas-fakes.ts。本物と違い得る点はそのファイルの先頭に書いてある。
+// main.ts（メニューの操作）を GAS のテストダブルの上で動かすテスト（DESIGN.md §2、§4、§5）。
+// テストダブルは test/gas-fakes.ts。本物と違い得る点はそのファイルの先頭に書いてある。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseSlotHeader } from '../../../src/loader/codec';
 import { makeVerifyBundle } from '../src/bundle';
@@ -432,7 +432,7 @@ describe('3c キャッシュ', () => {
   );
 
   it(
-    'キャッシュが空になる偽物では、cacheSheetTouched が true になる',
+    'キャッシュが空になるテストダブルでは、cacheSheetTouched が true になる',
     () => {
       setup('vanish');
       saveAll();

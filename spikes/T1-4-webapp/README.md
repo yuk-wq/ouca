@@ -320,7 +320,7 @@ W6、W8、W9 の確かめ。T1-2 で、複数のアカウントでログイン�
 | `gas/Logic.js`        | 純粋な関数（置き換えとエスケープ、伏せ方、受け取る値の確かめ、判定、まとめ）と、判定のデータ（`VERDICTS`、`ORIGINS`）                    |
 | `gas/Code.js`         | `doGet`、画面から呼ぶ関数、メニュー                                                                                                       |
 | `gas/appsscript.json` | 本番と同じ webapp の設定（`USER_DEPLOYING`、`ANYONE_ANONYMOUS`）と、権限の範囲                                                            |
-| `test/`               | Vitest のテスト。`fakes.ts` が GAS の偽物。`design-table.ts` が `DESIGN.md` の表を読む                                                    |
+| `test/`               | Vitest のテスト。`fakes.ts` が GAS のテストダブル。`design-table.ts` が `DESIGN.md` の表を読む                                                    |
 
 `gas/Page.html` は make-page.mjs が作る生成物で、コミットしない（`.gitignore` に入れてある）。
 
@@ -374,7 +374,7 @@ W6、W8、W9 の確かめ。T1-2 で、複数のアカウントでログイン�
 
 ### 手元で確かめられないこと
 
-- GAS の本物の `HtmlService`、`google.script.run`、`google.script.url.getLocation`、iframe の中での module の script の動き、`addMetaTag` で使える名前、`setFaviconUrl`。偽物では、呼ばれた順と、例外が出ても止まらないことだけを確かめた
+- GAS の本物の `HtmlService`、`google.script.run`、`google.script.url.getLocation`、iframe の中での module の script の動き、`addMetaTag` で使える名前、`setFaviconUrl`。テストダブルでは、呼ばれた順と、例外が出ても止まらないことだけを確かめた
 - スマホのブラウザと LINE の中のブラウザでの幅、保存、ホーム画面のアイコン
 - 複数のアカウントでログインしたブラウザで開けるか
 - `Page.html` の大きさと、`HtmlService` に渡せる大きさの上限

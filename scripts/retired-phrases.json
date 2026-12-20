@@ -91,5 +91,23 @@
       "issues": [143],
       "comments": [143]
     }
+  },
+  {
+    "pattern": "偽物",
+    "issue": 177,
+    "note": "テストで GAS の機能の代わりに置くものは、一般の IT 用語「テストダブル」と呼ぶ。許す場所の docs/to-be/ の文書、spikes/T4-7-lock/、#32 は、T4-7（#32）が同時に変えているための一時的なもので、#32 のマージの後に置き換えて外す",
+    "allow": {
+      "files": [
+        "docs/to-be/spec/loader.md",
+        "docs/to-be/spec/admin-api.md",
+        "docs/to-be/delivery-flow.md",
+        "docs/to-be/spec/sheets.md",
+        "docs/to-be/spec/validation.md",
+        "docs/to-be/design.md",
+        "spikes/T4-7-lock/"
+      ],
+      "issues": [177, 32],
+      "comments": [177, 32]
+    }
   }
 ]
