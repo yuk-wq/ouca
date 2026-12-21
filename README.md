@@ -22,6 +22,7 @@ OUCA/
   .github/    CI、Issue と PR のテンプレート
   CLAUDE.md   作業の決まり（役割とモデル、テスト駆動、Issue・ブランチ・PR）
   AGENTS.md   Codex でデザイン作業をするときの決まり（CLAUDE.md から絞ったもの）
+  GEMINI.md   Gemini（Antigravity）で開発作業をするときの決まり（CLAUDE.md を正本とする）
 ```
 
 実装を進めると `assets/` が増え、ビルドすると `dist/` ができる（`docs/to-be/design.md` §4.5）。

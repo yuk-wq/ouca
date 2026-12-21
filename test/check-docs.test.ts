@@ -345,6 +345,12 @@ describe('対象の集め方', () => {
     const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
     expect(files).toEqual(['AGENTS.md']);
   });
+  it('シナリオ: 点検の道具が GEMINI.md を対象にする', () => {
+    const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
+    writeFileSync(join(root, 'GEMINI.md'), '');
+    const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
+    expect(files).toEqual(['GEMINI.md']);
+  });
   it('spec の下のフォルダの文書も対象に含む', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
     mkdirSync(join(root, 'docs/to-be/spec/sub'), { recursive: true });
