@@ -20,7 +20,7 @@ Antigravity はリポジトリ直下の `AGENTS.md` も自動で読み込む。�
 4. 依存は `npm ci` で入れる。`npm install` は使わない
 5. 実装とテストは `CLAUDE.md` の「書く前と書くときの原則」「テスト駆動」と `.claude/agents/implementer.md` に従う。先に落ちるテストを書いてから最小の実装を行い、読み方が割れる点や設計不足は自分で決めずに論点として書く
 6. コミットの前に `npm run verify -- --issue <番号>` を通し、結果の行を報告に書く
-7. コミットのメッセージは `CLAUDE.md` の「Issue、ブランチ、プルリクエスト」の形式に従う。末尾の `Co-Authored-By` の行は暫定で付けない（Issue #179 で方針を確認中）
+7. コミットのメッセージは `CLAUDE.md` の「Issue、ブランチ、プルリクエスト」の形式に従い、末尾に `Co-Authored-By` の行を付ける（例 `Co-Authored-By: Gemini <noreply@google.com>`）
 8. `git push -u origin <ブランチ名>` で push し、`.github/pull_request_template.md` を使って **Draft PR** を作成する。本文の `Closes` には対象 Issue の番号だけを書く。作成前に本文を標準入力から `npm run check:issue` に通し、違反がないことを確認する
 9. PR の「レビューの区分」は空欄のまま残し、最終判断とマージは Claude（メインのセッション）に委ねる
 
