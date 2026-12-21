@@ -351,6 +351,15 @@ describe('対象の集め方', () => {
     const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
     expect(files).toEqual(['GEMINI.md']);
   });
+  it('checkRoot は CLAUDE.md と GEMINI.md に同じ決まりの文があれば duplicate-rule にする', () => {
+    const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
+    const dupLine =
+      'お客さんやオーナーが入力した値は、シートに書くとき数式にならないようにし、HTML として描画しない。';
+    writeFileSync(join(root, 'CLAUDE.md'), `${dupLine}\n`);
+    writeFileSync(join(root, 'GEMINI.md'), `${dupLine}\n`);
+    const vs: (V & { file: string })[] = checkRoot(root, []);
+    expect(vs.find((v) => v.rule === 'duplicate-rule')).toMatchObject({ file: 'GEMINI.md' });
+  });
   it('spec の下のフォルダの文書も対象に含む', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
     mkdirSync(join(root, 'docs/to-be/spec/sub'), { recursive: true });

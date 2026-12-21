@@ -17,7 +17,7 @@ description: >-
 
 ## 手順
 
-1. 親エージェントが次の情報を集める（サブエージェントはシェルコマンドを実行できないため）
+1. 親エージェントが次の情報を集める（レビューの文脈を小さく保ち、`git`・`gh` や検証コマンドの結果をそのまま渡すため）
    - 対象 Issue の番号と本文（`gh issue view <番号> --repo yuk-wq/ouca --json title,body`）
    - 差分（`git diff origin/main...HEAD`）と変更ファイル一覧（`git diff --stat origin/main...HEAD`）
    - 自己点検の結果（`npm run verify` と `npm run check:trace -- <番号> --markdown` の出力の要点）
