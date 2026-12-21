@@ -604,7 +604,30 @@ describe('シナリオ: 保存先の豆の行が0行か2行以上なら、保存
           ],
           column: 'ID',
           message:
-            '保存できませんでした。豆 2行目と6行目の ID が重なっています。複写して増えた方の行の ID を消してから、もう一度操作してください。',
+            '保存できませんでした。豆 2行目と6行目の ID が重なっています。増えた方の行の ID を消してから、もう一度操作してください。',
+        },
+      ],
+    });
+    expect(writes(gas)).toEqual([]);
+  });
+
+  it('シナリオ: 普段見えるタブでは、今の文言のまま', () => {
+    const gas = setup((s) => patch(s.products, 6, { id: beanId(1) }));
+    const res = call('saveProduct', { id: beanId(1), revision: 0, fields: fieldsOf(beanId(1)) });
+    expect(res).toEqual({
+      ok: false,
+      code: 'INVALID',
+      detail: 'validation failed',
+      errors: [
+        {
+          tab: '豆',
+          places: [
+            { row: 2, rowId: beanId(1) },
+            { row: 6, rowId: beanId(1) },
+          ],
+          column: 'ID',
+          message:
+            '保存できませんでした。豆 2行目と6行目の ID が重なっています。増えた方の行の ID を消してから、もう一度操作してください。',
         },
       ],
     });
@@ -989,7 +1012,7 @@ describe('並び替えで、今の豆タブに ID の重なった行があると
           ],
           column: 'ID',
           message:
-            '保存できませんでした。豆 2行目と6行目の ID が重なっています。複写して増えた方の行の ID を消してから、もう一度操作してください。',
+            '保存できませんでした。豆 2行目と6行目の ID が重なっています。増えた方の行の ID を消してから、もう一度操作してください。',
         },
       ],
     });
