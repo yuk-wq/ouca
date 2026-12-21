@@ -8,8 +8,8 @@ Antigravity はリポジトリ直下の `AGENTS.md` も自動で読み込む。�
 
 ## 役割
 
-- Claude（メインのセッション）がタスク設計、設計の変更、取捨の判断、レビュー、マージを担う
-- Gemini（Antigravity）は対象 Issue の実装、テスト、自己点検、ブランチ作成、コミット、push、Draft PR の作成までを担う
+- Claude（メインのセッション）がタスク設計、設計の変更、取捨の判断、`reviewer` 区分の最終レビュー、マージを担う
+- Gemini（Antigravity）は対象 Issue の実装、テスト、自己点検、ブランチ作成、コミット、push、Draft PR の作成、および `reviewer-lite` 区分のレビューを担う
 - 言葉と人の呼び方は `docs/to-be/glossary.md` に従う
 
 ## 作業の進め方
@@ -22,7 +22,12 @@ Antigravity はリポジトリ直下の `AGENTS.md` も自動で読み込む。�
 6. コミットの前に `npm run verify -- --issue <番号>` を通し、結果の行を報告に書く
 7. コミットのメッセージは `CLAUDE.md` の「Issue、ブランチ、プルリクエスト」の形式に従い、末尾に `Co-Authored-By` の行を付ける（例 `Co-Authored-By: Gemini <noreply@google.com>`）
 8. `git push -u origin <ブランチ名>` で push し、`.github/pull_request_template.md` を使って **Draft PR** を作成する。本文の `Closes` には対象 Issue の番号だけを書く。作成前に本文を標準入力から `npm run check:issue` に通し、違反がないことを確認する
-9. PR の「レビューの区分」は空欄のまま残し、最終判断とマージは Claude（メインのセッション）に委ねる
+9. `reviewer-lite` 区分のレビューが必要なときは、`.agents/skills/ouca-review/SKILL.md` の手順で `research` サブエージェント（`Model: "Gemini Neon (Medium)"`）を実行し、結果を PR に記録する。`reviewer` 区分に当たる変更（`CLAUDE.md` の「レビューの区分」）は、Gemini で事前確認してもよいが、最終の `reviewer` レビューとマージは Claude（メインのセッション）に委ねる
+10. PR の「レビューの区分」は空欄のまま残し、最終判断とマージは Claude（メインのセッション）に委ねる
+
+## レビューのサブエージェント運用
+
+`reviewer-lite` 区分のレビューは、Antigravity の `ouca-review` スキル（`.agents/skills/ouca-review/SKILL.md`）を使い、読み取り専用の `research` サブエージェント（`Model: "Gemini Neon (Medium)"`）で実行する。親エージェントが先に `git diff origin/main...HEAD` と `npm run verify`、`npm run check:trace` の結果を集めて渡す。結論が「reviewer へ回す」または `reviewer` 区分に当たる変更の場合は、Claude（メインのセッション）の `reviewer`（Opus）へ回す。
 
 ## 禁止事項
 

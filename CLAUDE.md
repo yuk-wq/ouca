@@ -40,7 +40,7 @@
 | 調査 | `scout`（Haiku） | ファイルと該当箇所の場所を探す。パスと1行の要約だけを返す。ファイルは変更しない |
 | 仕様の定義 | `spec-writer`（Sonnet） | データモデル、スプレッドシート構成、API、検証規則、モック、手順書の下書き |
 | 実装 | `implementer`（Sonnet） | コード、テスト、ビルド設定、技術検証のコード |
-| レビュー | `reviewer-lite`（Sonnet）、`reviewer`（Opus） | 成果物を依頼文、Issue、設計・仕様に照らして確認する。マージの前に、レビューの区分に応じてどちらかを必ず通す |
+| レビュー | `reviewer-lite`（Sonnet）、`reviewer`（Opus）、Gemini の `ouca-review`（`reviewer-lite` 区分のみ） | 成果物を依頼文、Issue、設計・仕様に照らして確認する。マージの前に、レビューの区分に応じて必ず通す |
 
 - エージェントの定義は `.claude/agents/` にある。定義には、その役だけの範囲と報告の形式を書き、共通の決まりはこの文書の節を指す
 - 実行役に渡す依頼文には、`docs/to-be/work-plan.md` の「依頼文の型」の項目をすべて書く
@@ -69,7 +69,7 @@
   - 個人情報、注文、金額の扱いを変える
   - 設計書（`docs/to-be/design.md`）か、作業の決まり（`CLAUDE.md`、`.claude/agents/`、点検の道具）を変える
   - reviewer-lite が「reviewer へ回す」と結論した
-- それ以外は reviewer-lite（Sonnet）を使う
+- それ以外は reviewer-lite（Sonnet）または Gemini の `ouca-review` スキル（`GEMINI.md`、`.agents/skills/ouca-review/SKILL.md`）を使う
 - 実装を少し壊してテストが落ちるかの試行は、reviewer のときだけ行う
 
 ### 文脈を小さく保つ
