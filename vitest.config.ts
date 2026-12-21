@@ -16,5 +16,6 @@ export default defineConfig({
   test: {
     include: TEST_INCLUDE,
     globalSetup: ['test/global-setup.ts'],
+    silent: 'passed-only',
   },
 });
