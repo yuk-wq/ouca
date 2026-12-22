@@ -163,7 +163,7 @@ describe('シナリオ: 同じコミットを2回レビューしない', () => {
     });
     const r = await run(d, { again: true });
     expect(r.exitCode).toBe(0);
-    const { prompt, tier } = d.runClaude.mock.calls[0][0];
+    const { prompt, tier } = callArg(d, 0);
     expect(tier).toBe('reviewer');
     expect(prompt).toContain('前回の報告');
     expect(prompt).toContain('PR の本文と Issue');
