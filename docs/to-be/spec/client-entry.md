@@ -52,7 +52,7 @@ export function mountApp(container: HTMLElement, props: AppMountProps): MountedA
 1. ビルド時に入れる環境変数 `VITE_API_URL`（GitHub Actions のリポジトリの変数から入れる。設計書 §4.4）
 2. 入口のページの `<html>` の `data-api-url` 属性（例 `<html lang="ja" data-api-url="https://script.google.com/macros/s/…/exec">`）
 
-- 本番のビルドで API の URL が空のときにビルドを失敗させる仕組みは、T6-1（リリースの仕組み、#36）のデプロイ手順と一緒に決める
+- 本番のビルドで API の URL が空のときにビルドを失敗させる仕組みは、T6-1（リリースの仕組み、#36）で対応する（#36 の受け入れ基準に、T5-1（#33、PR #218）から送られた作業として記載済み）
 - 手元の開発サーバー（`npm run dev`）で API の URL が未設定のときは、モックのメニューと `AppRoot` で動作する
 
 ## 2. バージョンが見つからないときの判定
