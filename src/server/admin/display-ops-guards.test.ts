@@ -387,7 +387,7 @@ describe('入力の形（admin(ctx, request) の args）', () => {
   });
 });
 
-describe('シナリオ: このタスクの操作は、T4-0 の枠組みに載り、操作の一覧にある', () => {
+describe('このタスクの操作は、T4-0 の枠組みに載り、操作の一覧にある', () => {
   const OPS = [
     'getDisplaySettings',
     'saveItem',

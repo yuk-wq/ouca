@@ -62,7 +62,7 @@ describe('足したアイコンの上限（data-model.md §2。1つの大きさ�
   });
 });
 
-describe('シナリオ: 足したアイコンの名前は、グループ「追加」を頭に付けて持つ: withAddedIconPrefix', () => {
+describe('足したアイコンの名前は、グループ「追加」を頭に付けて持つ: withAddedIconPrefix', () => {
   it('入力した名前に、頭の「追加_」を付ける', () => {
     expect(withAddedIconPrefix('ゲイシャ')).toBe('追加_ゲイシャ');
   });

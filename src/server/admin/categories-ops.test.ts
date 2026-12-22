@@ -399,7 +399,7 @@ describe('カテゴリの保存の検証と書き方', () => {
   });
 });
 
-describe('シナリオ: このタスクの操作は、T4-0 の枠組みに載り、操作の一覧にある', () => {
+describe('このタスクの操作は、T4-0 の枠組みに載り、操作の一覧にある', () => {
   it('adminOps に getSettings、saveSettings、saveCategory、saveDelivery が入り、どれも admin から呼べる', () => {
     setup();
     for (const op of ['getSettings', 'saveSettings', 'saveCategory', 'saveDelivery']) {

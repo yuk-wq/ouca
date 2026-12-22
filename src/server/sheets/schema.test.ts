@@ -247,7 +247,7 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     });
   });
 
-  describe('シナリオ: 豆タブの項目の値は、固定の列「項目の値」の1つのセルに JSON で持つ', () => {
+  describe('豆タブの項目の値は、固定の列「項目の値」の1つのセルに JSON で持つ', () => {
     it('豆タブに、欄名 values、JSON の列「項目の値」があり、ほかの固定の列の後にある', () => {
       const t = getTab('豆');
       const i = t.columns.findIndex((c) => c.field === 'values');

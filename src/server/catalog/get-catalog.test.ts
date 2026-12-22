@@ -75,7 +75,7 @@ describe('シナリオ: キャッシュが消えていてもシートから返�
   });
 });
 
-describe('シナリオ: ロックが取れないとき、公開の途中で切れた内容を返さない', () => {
+describe('ロックが取れないとき、公開の途中で切れた内容を返さない', () => {
   it('A 列の JSON が途中で切れているときは、誤った Catalog を返さず例外にし、キャッシュに置かない', () => {
     const json = sampleCatalogJson();
     const gas = installGas();

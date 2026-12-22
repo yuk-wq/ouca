@@ -374,7 +374,7 @@ describe('シナリオ: 設定は、行ごとの更新番号で保存する', ()
   });
 });
 
-describe('シナリオ: 保存先の設定の行が0行か2行以上なら、保存せずに知らせる', () => {
+describe('保存先の設定の行が0行か2行以上なら、保存せずに知らせる', () => {
   it('0行: places が空で column が null の INVALID。書かず、ロックも取らない', () => {
     const gas = setup((s) => {
       s.settings.rows.splice(rowOf('guide') - 2, 1);
