@@ -33,4 +33,32 @@ describe('D19 ローダーの固定文言', () => {
       expect(text).not.toContain('@');
     }
   });
+
+  // #61
+  it('復旧用のページの文言が validation.md §5（見出し・3つの案内・NOT_SET_UP・FAILED）と一致する', () => {
+    const validation = readFileSync(
+      resolve(__dirname, '../../docs/to-be/spec/validation.md'),
+      'utf8',
+    );
+    const vSection = validation.slice(
+      validation.indexOf('## 5. 管理画面に出す文言'),
+      validation.indexOf('## 6. 通知メール'),
+    );
+    const pick = (label: string) => {
+      const line = vSection.split('\n').find((l) => l.startsWith(`| ${label}`));
+      expect(line, label).toBeDefined();
+      return line!.split('|')[2]!.trim();
+    };
+    const values = Object.values(LOADER_TEXTS);
+    const heading = pick('所有アカウント認証が通らない（画面の見出し）').slice(1, -1);
+    const guides = [...pick('同じ画面の3つの案内（まとめて出す）').matchAll(/「([^」]+)」/g)].map(
+      (m) => m[1]!,
+    );
+    const notSetUp = pick('初期設定が済んでいない').slice(1, -1).split('`')[0]!;
+    const failed = pick('操作を実行できなかった').slice(1, -1);
+    expect(guides).toHaveLength(3);
+    for (const expected of [heading, ...guides, notSetUp, failed]) {
+      expect(values, expected).toContain(expected);
+    }
+  });
 });
