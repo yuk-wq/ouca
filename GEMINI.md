@@ -18,7 +18,7 @@ Antigravity はリポジトリ直下の `AGENTS.md` も自動で読み込む。�
 2. 作業を始める前に、触る予定のファイルと変更内容の一覧を示す
 3. メインの作業フォルダ（Claude のセッションと共有するリポジトリのルート）ではブランチの切り替えもファイルの変更もしない。`git fetch origin main` で最新を取り込み、最新の `origin/main` から専用の worktree と `CLAUDE.md` の規則に沿った名前のブランチを作る（例 `git worktree add -b <ブランチ名> <worktree のパス> origin/main`）。worktree はリポジトリの外（`~/.gemini/antigravity/worktrees/OUCA/` の下）に置く。同じ Issue の PR を直すときは、新しく作らずに、その PR のブランチの worktree を使う。以降の作業はすべてその worktree の中だけで行う
 4. 依存は `npm ci` で入れる。`npm install` は使わない
-5. 実装とテストは `CLAUDE.md` の「書く前と書くときの原則」「テスト駆動」と `.claude/agents/implementer.md` に従う。先に落ちるテストを書いてから最小の実装を行い、解釈が分かれる点や設計不足は自分で決めずに論点として書く。止まる条件は `CLAUDE.md` の「書く前と書くときの原則」の 1 と、「テスト駆動」の Gemini の作業の条件に従う。依頼文がないときも、「テスト駆動」のその条件に当たれば、テストが落ちることを確認したところで止まって報告する。当たらなければ、止まらずに PR の作成まで進める。作業中の確認は変更に関わるテストファイルだけを実行し、全体の実行は手順 6 の `npm run verify` のみとする（`CLAUDE.md` の「文脈を小さく保つ」）
+5. 実装とテストは `CLAUDE.md` の「書く前と書くときの原則」「テスト駆動」と `.claude/agents/implementer.md` に従う。先に落ちるテストを書いてから最小の実装を行い、解釈が分かれる点や設計不足は自分で決めずに論点として書く。止まる条件は `CLAUDE.md` の「書く前と書くときの原則」の 1 と、「テスト駆動」の Gemini の作業の条件に従う。依頼文がないときも、「テスト駆動」のその条件に当たれば、テストが落ちることを確認したところで止まって報告する。作業中の確認は変更に関わるテストファイルだけを実行し、全体の実行は手順 6 の `npm run verify` のみとする（`CLAUDE.md` の「文脈を小さく保つ」）
 6. コミットの前に `npm run verify -- --issue <番号>` を通し、結果の行を報告に書く
 7. コミットのメッセージは `CLAUDE.md` の「Issue、ブランチ、プルリクエスト」の形式に従い、末尾に `Co-Authored-By` の行を付ける（例 `Co-Authored-By: Gemini <noreply@google.com>`）
 8. `git push -u origin <ブランチ名>` で push し、`.github/pull_request_template.md` を使って PR を作成する（Draft にはしない）。本文の `Closes` には対象 Issue の番号だけを書く。作成前に本文を標準入力から `npm run check:issue` に通し、違反がないことを確認する
