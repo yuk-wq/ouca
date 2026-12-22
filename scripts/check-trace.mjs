@@ -178,11 +178,18 @@ function stripCodeAndComments(body) {
       const nl = src.indexOf('\n', i);
       const lineEnd = nl < 0 ? src.length : nl;
       const line = src.slice(i, lineEnd);
-      const fence = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line);
-      if (fence && !(fence[1][0] === '`' && fence[2].includes('`'))) {
-        const ch = fence[1][0];
-        const size = fence[1].length;
-        const closeRe = new RegExp(`^[ \\t]*${ch}{${size},}[ \\t]*$`);
+      // 箇条書きと引用の行で始まるコードブロックも読む
+      const fence = /^(?:[ \t>]|(?:[-*+]|\d+[.)])[ \t])*(`{3,}|~{3,})(.*)$/.exec(line);
+      const closeRe = fence && new RegExp(`^[ \\t>]*${fence[1][0]}{${fence[1].length},}[ \\t]*$`);
+      // 終わりの記号がなければコードブロックとして扱わない（後ろの Closes を読み落とさないため）
+      if (
+        fence &&
+        !(fence[1][0] === '`' && fence[2].includes('`')) &&
+        src
+          .slice(lineEnd + 1)
+          .split('\n')
+          .some((l) => closeRe.test(l))
+      ) {
         out += '\0';
         i = lineEnd;
         while (i < src.length) {

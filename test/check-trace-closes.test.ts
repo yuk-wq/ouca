@@ -102,6 +102,55 @@ describe('シナリオ: コードブロックの中の Closes は閉じる Issue
   });
 });
 
+describe('コードブロックの外にある Closes を読み落とさない（境界）', () => {
+  it('箇条書きの行で始まり中に空行があるコードブロックの、中は除き、後ろの Closes は読む', () => {
+    const block = ['- ```', '  Closes #30', '', '  Closes #31', '  ```', ''];
+    expect(parseClosedIssues(['Closes #1', '', ...block, 'Closes #5'].join('\n'))).toEqual([1, 5]);
+    expect(
+      parseClosedIssues(
+        ['Closes #1', '', ...block, 'Closes #5', '', ...block, 'Closes #6'].join('\n'),
+      ),
+    ).toEqual([1, 5, 6]);
+    expect(
+      parseClosedIssues(
+        ['1. ```', '   Closes #30', '', '   例', '   ```', '', 'Closes #5'].join('\n'),
+      ),
+    ).toEqual([5]);
+  });
+
+  it('終わりの記号がないコードブロックは、後ろの Closes を読む（調べる Issue が増える側に倒す）', () => {
+    expect(parseClosedIssues(['- ```', '  例', '', 'Closes #5'].join('\n'))).toEqual([5]);
+  });
+
+  it('引用の中のコードブロックは除き、後ろの Closes は読む', () => {
+    expect(
+      parseClosedIssues(
+        ['> ```', '> Closes #30', '>', '> 例', '> ```', '', 'Closes #5'].join('\n'),
+      ),
+    ).toEqual([5]);
+  });
+});
+
+describe('コード表記の終わりを、開始と同じ記号で決める（境界）', () => {
+  it('個数の違うバッククォートでは、インラインのコードを終えない', () => {
+    expect(parseClosedIssues('Closes #157\n\n``a ` Closes #30``')).toEqual([157]);
+  });
+
+  it('4つのバッククォートで始めたコードブロックは、3つのバッククォート1つでは終わらない', () => {
+    expect(
+      parseClosedIssues(['Closes #157', '', '````', '```', '', 'Closes #30', '````'].join('\n')),
+    ).toEqual([157]);
+  });
+
+  it('改行が CRLF で終わりの記号が開始より長いコードブロックも除く', () => {
+    expect(
+      parseClosedIssues(
+        ['Closes #157', '', '```', '例', '', 'Closes #30', '````', '', 'Closes #158'].join('\r\n'),
+      ),
+    ).toEqual([157, 158]);
+  });
+});
+
 describe('1行目の閉じる Issue の確認（checkClosesLine）もコード表記の中を除く', () => {
   it('1行目のインラインのコードの中にある番号は、閉じるキーワードのない番号として違反にしない', () => {
     expect(checkClosesLine('Closes #157（例: `#30`）\n')).toBeNull();
