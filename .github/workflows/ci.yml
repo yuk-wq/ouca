@@ -24,6 +24,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run format:check
       - run: npm test
+      - run: npm run test:spikes
       - run: npm run build
       - run: npm run check:docs
       - run: npm run check:todo

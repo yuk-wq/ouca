@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import spikesConfig from '../vitest.spikes.config';
 import { TEST_INCLUDE, SPIKE_TEST_INCLUDE, isTestFile } from '../scripts/test-files.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -19,7 +20,7 @@ describe('シナリオ: 完了済みの技術検証が通常のテストから�
     const spikesConfigPath = resolve(root, 'vitest.spikes.config.ts');
     expect(existsSync(spikesConfigPath)).toBe(true);
     const spikesCfg = readFileSync(spikesConfigPath, 'utf8');
-    expect(spikesCfg).toContain('SPIKE_TEST_INCLUDE');
+    expect(spikesConfig.test?.include).toEqual(SPIKE_TEST_INCLUDE);
     expect(spikesCfg).toContain("silent: 'passed-only'");
 
     const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
