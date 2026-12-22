@@ -22,6 +22,19 @@ describe('シナリオアウトライン: 差分のファイルからレビュ�
     expect(tierForFiles([file]).tier).toBe(tier);
   });
 
+  it.each([
+    'test/check-docs.test.ts',
+    'test/gas-globals.test.ts',
+    'test/fakes/gas.ts',
+    'src/server/admin/products.ts',
+    'docs/to-be/spec/loader.md',
+    'docs/to-be/spec/data-model.md',
+    'vitest.config.ts',
+    '.claude/settings.json',
+  ])('%s も reviewer に当てる', (file) => {
+    expect(tierForFiles([file]).tier).toBe('reviewer');
+  });
+
   it('1つでも当たるファイルがあれば reviewer で、当たったパスを返す', () => {
     const r = tierForFiles(['src/client/domain/filter.ts', 'CLAUDE.md']);
     expect(r.tier).toBe('reviewer');
@@ -49,6 +62,7 @@ describe('シナリオアウトライン: 差分のファイルからレビュ�
 });
 
 describe('シナリオ: 区分を決めるパスの一覧に、存在しないパスがない', () => {
+  // .claude/settings.json のように、まだないファイルは .claude/ の一覧で当てる
   const tracked: string[] = execFileSync('git', ['ls-files'], { encoding: 'utf8' })
     .split('\n')
     .filter(Boolean);

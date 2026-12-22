@@ -65,6 +65,8 @@ PR のレビューは `npm run review:pr -- <PR番号> [--dir <作業フォル�
 
 - コマンドは、差分のパスで区分を決め、CI が通るのを待ち、`origin/main` の定義でレビュー役を起動し、区分と結論と報告を PR のコメントに書く
   - 同じコミットがレビュー済みなら起動せず、前回の結論を出す（PR の本文か Issue だけを直したときは `--again` を付ける）。前のコミットの結果があれば、前回の指摘と前回からの差分だけを新しいレビュー役に渡す。reviewer-lite が「reviewer へ回す」と結論したら、続けて reviewer を起動する
+  - レビュー役には PR のフォルダの `CLAUDE.md` と設定を渡さず、`origin/main` の決まりを読ませる（PR の中で決まりを変えて、レビューの基準を変えられないようにするため）
+  - 結果のコメント（1行目に `ouca-review-pr` の印があるもの）は、コマンドだけが書く。手で書かない
   - 終了コードは、0 が「マージしてよい」、1 がそれ以外の結論、2 が実行の失敗
 - 区分はコマンドがパスで決める（一覧の正本は `scripts/review-tiers.mjs`）。パスで分からないものは、reviewer-lite が「reviewer へ回す」と結論する
   - reviewer（Opus）に当たるのは、次のどれかを変えるとき
@@ -72,7 +74,7 @@ PR のレビューは `npm run review:pr -- <PR番号> [--dir <作業フォル�
     - スプレッドシートの構成（タブ、列、入力規則、保護）
     - 個人情報、注文、金額の扱い
     - 設計書（`docs/to-be/design.md`）
-    - 作業の決まり（`CLAUDE.md`、`GEMINI.md`、`AGENTS.md`、`.claude/agents/`、`.agents/skills/`、チェックツール）
+    - 作業の決まり（`CLAUDE.md`、`GEMINI.md`、`AGENTS.md`、`.claude/`、`.agents/skills/`、`scripts/`、`test/`、テストの設定）
   - それ以外は reviewer-lite（Sonnet）。実装を少し壊してテストが落ちるかの試行は、reviewer のときだけ行う
 - Gemini は、PR を作った後に自分の worktree でコマンドを動かし、「直してからマージ」なら、指摘をまとめて直して push し、もう一度動かす（止まる条件は `GEMINI.md`）
 - 作業の決まりを変える PR は、Gemini ではなくメインのセッションが、`main` のフォルダから `--dir <その PR の worktree>` を付けて動かす（PR の中で変えたコマンドで、その PR をレビューしないため）

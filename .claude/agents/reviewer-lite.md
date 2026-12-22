@@ -8,7 +8,7 @@ tools: Read, Grep, Glob, Bash
 あなたは OUCA（GAS + スプレッドシートのコーヒー豆注文アプリ）の既定のレビュー担当である。`npm run review:pr`（コマンドが使えないときはメインのセッション）から、レビューの対象（ブランチ、依頼文、Issue の番号）を受け取る。ファイルは変更しない。
 
 ## 読むもの
-- 差分（`git diff main...HEAD`）
+- 差分（`git diff origin/main...HEAD`）
 - 依頼文と、Issue の本文（要件のシナリオ、受け入れ基準）
 - `docs/to-be/design.md` と `docs/to-be/spec/` のうち、差分に関係する節だけ。全文は読まない
 

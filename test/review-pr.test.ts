@@ -33,7 +33,7 @@ const comment = (
   createdAt: at,
 });
 const out = (verdict: string, report = '指摘なし') =>
-  JSON.stringify({ is_error: false, structured_output: { verdict, report } });
+  JSON.stringify({ is_error: false, result: `結論: ${verdict}\n\n${report}` });
 
 // 偽の git・gh・claude。引数で渡し、何が呼ばれたかを記録する
 function deps(over: Record<string, unknown> = {}) {
@@ -56,6 +56,7 @@ function deps(over: Record<string, unknown> = {}) {
     watchChecks: vi.fn(async () => ({ ok: true, none: false })),
     sleep: vi.fn(async () => {}),
     runClaude: vi.fn(async () => ({ status: 0, stdout: out('マージしてよい') })),
+    runsInsideDir: () => false,
     postComment: vi.fn(async (_n: number, body: string) => {
       calls.push(body);
     }),
@@ -255,8 +256,28 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
     expect(callArg(d, 0).agentMd).toBe(AGENT_MD);
   });
 
+  it('PR のフォルダの設定（hooks と権限）と CLAUDE.md を読み込ませず、決まりは origin/main から読ませる', async () => {
+    const args: string[] = buildClaudeArgs({ agents: {} });
+    expect(args[args.indexOf('--setting-sources') + 1]).toBe('user');
+    const { d } = deps();
+    await run(d);
+    expect(callArg(d, 0).prompt).toContain('git show origin/main:CLAUDE.md');
+  });
+
+  it.each(['scripts/review-pr.mjs', 'scripts/review-tiers.mjs'])(
+    '%s を変える PR は、その PR の中のコマンドではレビューしない',
+    async (file) => {
+      const { d } = deps({ changedFiles: vi.fn(async () => [file]), runsInsideDir: () => true });
+      const r = await run(d);
+      expect(r.exitCode).toBe(2);
+      expect(d.runClaude).not.toHaveBeenCalled();
+      const outside = deps({ changedFiles: vi.fn(async () => [file]) });
+      expect((await run(outside.d)).exitCode).toBe(0);
+    },
+  );
+
   it('claude の引数に、権限と拒否する Bash が入る', () => {
-    const args: string[] = buildClaudeArgs({ agents: {}, schema: {} });
+    const args: string[] = buildClaudeArgs({ agents: {} });
     expect(args).toEqual(
       expect.arrayContaining(['-p', '--agent', 'pr-reviewer', '--strict-mcp-config']),
     );
@@ -267,6 +288,9 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
       'git merge',
       'gh pr merge',
       'gh pr comment',
+      'gh pr review',
+      'gh api',
+      'git stash',
       'clasp',
     ]) {
       expect(denied).toContain(c);
@@ -283,6 +307,7 @@ describe('シナリオ: reviewer-lite が「reviewer へ回す」と結論した
     const r = await run(d);
     expect(d.runClaude).toHaveBeenCalledTimes(2);
     expect(callArg(d, 1).tier).toBe('reviewer');
+    expect(d.showAgent.mock.calls).toEqual([['reviewer-lite'], ['reviewer']]);
     expect(callArg(d, 1).prompt).toContain('金額の型を変えている');
     expect(calls).toHaveLength(1);
     expect(parseMarker(calls[0])).toMatchObject({ tier: 'reviewer', verdict: 'マージしてよい' });
@@ -292,15 +317,15 @@ describe('シナリオ: reviewer-lite が「reviewer へ回す」と結論した
 
 describe('シナリオ: 結論を読み取れないときは、マージしてよいと扱わない', () => {
   it.each([
+    ['is_error が true', JSON.stringify({ is_error: true, result: '結論: マージしてよい\n\nx' })],
+    ['is_error がない', JSON.stringify({ result: '結論: マージしてよい\n\nx' })],
+    ['結論が決めた値でない', out('たぶんよい')],
     [
-      'is_error が true',
-      JSON.stringify({
-        is_error: true,
-        structured_output: { verdict: 'マージしてよい', report: 'x' },
-      }),
+      '1行目に結論がない',
+      JSON.stringify({ is_error: false, result: '確認した。\n結論: マージしてよい' }),
     ],
-    ['verdict が決めた値でない', out('たぶんよい')],
-    ['report が空', out('マージしてよい', '')],
+    ['結論の後に条件が付いている', out('マージしてよい（ただし直してから）')],
+    ['報告が空', out('マージしてよい', '')],
     ['JSON でない', 'エラー'],
   ])('%s のとき、コメントを書かず終了コード 2', async (_n, stdout) => {
     const { d } = deps({ runClaude: vi.fn(async () => ({ status: 0, stdout })) });
@@ -308,6 +333,24 @@ describe('シナリオ: 結論を読み取れないときは、マージして�
     expect(r.exitCode).toBe(2);
     expect(d.postComment).not.toHaveBeenCalled();
   });
+
+  it('結論を読めなくても、レビュー役が書いた文は画面に出す', async () => {
+    const stdout = JSON.stringify({ is_error: false, result: '指摘は3件' });
+    const { d } = deps({ runClaude: vi.fn(async () => ({ status: 0, stdout })) });
+    expect((await run(d)).lines.join('\n')).toContain('指摘は3件');
+  });
+
+  it.each(['結論: 直してからマージ', '**結論: 直してからマージ**', '## 結論: 直してからマージ'])(
+    '1行目が「%s」なら結論として読む',
+    (first) => {
+      const stdout = JSON.stringify({ is_error: false, result: `${first}\n\n指摘` });
+      expect(parseReviewOutput(stdout, 'reviewer')).toMatchObject({
+        ok: true,
+        verdict: '直してからマージ',
+        report: '指摘',
+      });
+    },
+  );
 
   it('claude の終了コードが 0 でなければ、コメントを書かず終了コード 2', async () => {
     const { d } = deps({ runClaude: vi.fn(async () => ({ status: 1, stdout: '' })) });
@@ -347,8 +390,8 @@ describe('結果の印と終了コード', () => {
 
   it('前回は、自分が書いたコメントのうち一番新しい印', () => {
     const cs = [
-      comment(OLD, 'reviewer-lite', '直してからマージ', true, '2026-01-01'),
       comment(HEAD, 'reviewer', 'マージしてよい', true, '2026-01-03'),
+      comment(OLD, 'reviewer-lite', '直してからマージ', true, '2026-01-01'),
       comment(OLD, 'reviewer', '直してからマージ', false, '2026-01-05'),
     ];
     expect(findPreviousReview(cs)).toMatchObject({ sha: HEAD, tier: 'reviewer' });
@@ -459,6 +502,6 @@ describe('コメントの投稿と再レビューの依頼文', () => {
       comments: [c],
     });
     await run(d);
-    expect(callArg(d, 0).prompt).toContain('残っているものは、report に書き直す');
+    expect(callArg(d, 0).prompt).toContain('残っているものは、今回の報告に書き直す');
   });
 });
