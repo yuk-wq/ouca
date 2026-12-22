@@ -307,6 +307,22 @@ describe('recovery-state: 操作の流れと拒否の扱い（§16.3）', () => 
     expect(resultVm.message).toBeNull();
   });
 
+  // #209
+  it('拒否の文が別の操作や確認の失敗で消えた後は、更新の確認をキャンセルしても、古い拒否の文を戻さない', () => {
+    const click = (s: RecoveryState) => act(s, 'clickUpdate').state;
+    const busy = respond(click(readyState()), 'checkSystemUpdate', reject('BUSY')).state;
+    const afterRollbackCancel = act(act(busy, 'clickRollback').state, 'cancel').state;
+    const afterFetchFailed = respond(
+      click(busy),
+      'checkSystemUpdate',
+      ok({ result: 'failed', reason: 'fetch' }),
+    ).state;
+    for (const from of [afterRollbackCancel, afterFetchFailed]) {
+      const checked = respond(click(from), 'checkSystemUpdate', AVAILABLE).state;
+      expect(deriveViewModel(act(checked, 'cancel').state).message).toBeNull();
+    }
+  });
+
   it('更新の確認の結果が失敗（fetch）のときは、その文を出し、状態の表示を残す', () => {
     const state = respond(
       act(readyState(), 'clickUpdate').state,
