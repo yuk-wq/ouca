@@ -1,4 +1,4 @@
-// placeOrder（T4-4。#29）。偽物の GAS（SpreadsheetApp、LockService、CacheService、MailApp、TextFinder）で、注文を受けて記録する処理を確かめる。ダミーデータだけを使う。
+// placeOrder（T4-4。#29）。テストダブルの GAS（SpreadsheetApp、LockService、CacheService、MailApp、TextFinder）で、注文を受けて記録する処理を確かめる。ダミーデータだけを使う。
 // 金額と検証は src/shared/ の関数が決めるので、ここでは、結果とシートの記録に正しく通ることを確かめる（検証そのものの境界は order-validation.test.ts）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Gas } from '../../../test/fakes/gas';

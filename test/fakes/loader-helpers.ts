@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-// ローダーのテストが共有する補助。偽物の本体は test/fakes/gas.ts。
+// ローダーのテストが共有する補助。テストダブルの本体は test/fakes/gas.ts。
 import type { Gas } from './gas';
 import { ACTIVE_BUNDLE_PROPERTY, SPREADSHEET_ID_PROPERTY, makeBundle, moduleSource } from './gas';
 
@@ -33,7 +33,7 @@ export function parse(value: unknown): Record<string, any> {
   return JSON.parse(value as string) as Record<string, any>;
 }
 
-/** doPost の返り値（TextOutput の偽物）の中身を読む */
+/** doPost の返り値（TextOutput のテストダブル）の中身を読む */
 export function parseOutput(output: unknown): Record<string, any> {
   const o = output as { getContent(): string; getMimeType(): string };
   return JSON.parse(o.getContent()) as Record<string, any>;

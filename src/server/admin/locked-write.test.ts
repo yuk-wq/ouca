@@ -1,4 +1,4 @@
-// ロックの中でシートに書く手順（T4-8。#60。docs/to-be/spec/loader.md §9）。GAS の偽物で、呼び出しの順番を確かめる。
+// ロックの中でシートに書く手順（T4-8。#60。docs/to-be/spec/loader.md §9）。GAS のテストダブルで、呼び出しの順番を確かめる。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installGas } from '../../../test/fakes/gas';
 import { writeLocked } from './locked-write';

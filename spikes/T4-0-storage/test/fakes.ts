@@ -1,5 +1,5 @@
 // テスト用の偽の Cache と Sheet（メモリの上。GAS の API のうち、検証のコードが使うものだけ）。
-// 本物と違い得る点: 本物の Cache は期限で消え、値の大きさの上限があり、値は文字列に限る。偽物は期限も上限もなく、すべて置ける。
+// 本物と違い得る点: 本物の Cache は期限で消え、値の大きさの上限があり、値は文字列に限る。テストダブルは期限も上限もなく、すべて置ける。
 import type { CacheLike, SheetLike } from '../../../src/loader/storage';
 
 export type FakeCache = CacheLike & {

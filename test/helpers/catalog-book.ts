@@ -43,7 +43,7 @@ export function placePublished(gas: Gas, json: string): void {
   gas.addTab('_公開データ', rows);
 }
 
-/** 空の偽物のスプレッドシートに `_公開データ` を置く。 */
+/** 空のテストダブルのスプレッドシートに `_公開データ` を置く。 */
 export function gasWithPublished(json: string = sampleCatalogJson()): Gas {
   const gas = installGas();
   placePublished(gas, json);

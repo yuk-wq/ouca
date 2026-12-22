@@ -1,7 +1,7 @@
-// スプレッドシートの偽物（タブ、範囲、入力規則、保護、条件付き書式、グラフ）。test/fakes/gas.ts が使う。
+// スプレッドシートのテストダブル（タブ、範囲、入力規則、保護、条件付き書式、グラフ）。test/fakes/gas.ts が使う。
 // 本物と同じにした点と違い得る点は、docs/to-be/spec/loader.md §11 に書く（T4-1 の報告の一覧が元）。
 // 本物にない便利な振る舞いは足さない。テストが中身を見るための取り出し口は `view` と `snapshot` だけで、
-// 本物の API の名前を持たない（偽物だけの印）。
+// 本物の API の名前を持たない（テストダブルだけの印）。
 //
 // 本物と同じにした点
 //   - 新しいタブは 1000 行 × 26 列。範囲がそれを超えると例外（getRange、insertSheet の既定の大きさ）
@@ -18,20 +18,20 @@
 //   - setNotes の null の値はメモを消す（資料 range-setnotes-null）
 //   - deleteRows(行, 数) は、その行から数だけの行を消す（資料 sheet-deleterows）。insertRowsAfter(行, 数) は、その行の後ろに数だけの行を足す（資料 sheet-insertrowsafter）。getMaxRows は行数を返す（資料 sheet-getmaxrows）。タブごとに行数を持ち、範囲が行数を超えると例外
 //   - sheet.copyTo(spreadsheet)（T4-6。#31）は、別のスプレッドシートに、名前が「Copy of 元の名前」のタブを足して、そのタブを返す（資料 sheet-copyto）。スプレッドシートを作る SpreadsheetApp.create は test/fakes/gas.ts（資料 spreadsheetapp-create）
-// 違い得る点（偽物にはない）
-//   - copyTo（T4-6。#31）で写すのは、値、数式、数の書式、背景色、メモ、入力規則、列の非表示だけ。保護、グラフ、条件付き書式、タブの色、タブを隠す設定は写さない（本物が写すかは未確認）。「Copy of 元の名前」と同じ名前のタブが先にあるとき、偽物は例外にする（本物は別の名前にするか例外にするか未確認）。写す先が同じスプレッドシートのとき、偽物は例外にする（本物は写せる。資料 sheet-copyto の原文）
+// 違い得る点（テストダブルにはない）
+//   - copyTo（T4-6。#31）で写すのは、値、数式、数の書式、背景色、メモ、入力規則、列の非表示だけ。保護、グラフ、条件付き書式、タブの色、タブを隠す設定は写さない（本物が写すかは未確認）。「Copy of 元の名前」と同じ名前のタブが先にあるとき、テストダブルは例外にする（本物は別の名前にするか例外にするか未確認）。写す先が同じスプレッドシートのとき、テストダブルは例外にする（本物は写せる。資料 sheet-copyto の原文）
 //   - sheet.setName(name)（T4-6。#31）は、同じ名前のタブが先にあると例外にする（本物の例外の文は未確認）。名前の長さと使えない文字は検査しない
 //   - SpreadsheetApp.create で作ったスプレッドシートの最初のタブの名前は「シート1」にする（本物の名前は、アカウントの言語で決まり得て、未確認）
-//   - createTextFinder(text)（範囲とタブのどちらにもある）の全体。資料の一覧にないので、同じに振る舞うと言える点はない。偽物は、範囲の中のセルの表示の文字から探し、matchEntireCell(true)、matchCase(true)、findNext()、findAll() を持つ。見つからなければ findNext() は null、探した呼び出しは events に textfinder:<タブ>:<範囲> で残る（matchEntireCell と findNext が null を返すことも未確認）
-//   - TextFinder の、既定の大文字小文字の扱い、複数が合ったときの findNext() の順（偽物は上から下、左から右）、非表示の列を探せるか（偽物は探せる）、数式のセルを探すか（偽物は探さない）、書式で表示が変わるセルの表示の文字（偽物は書いた値の文字）。どれも未確認（資料の一覧にない）。実機確認 U-2 で確認する
-//   - メモのないセルの getNotes が空の文字であること、setNotes に空の文字を渡したときの動き（どちらも未確認。偽物は空の文字を返し、空の文字は null と同じにメモを消す）
-//   - deleteRows で下の行が詰まること、行数が減ること、メモが一緒に動くこと（どれも未確認。偽物は詰め、減らし、動かす。行数が減らなくても足りる作りかを確かめるため）、メモの文字数の上限、setNotes の大きさの不一致の例外の文（偽物は setValues と同じ文）
-//   - getFormulasR1C1、setFormulaR1C1、getBackgrounds、setBackgrounds（T4-8。#60）。資料の一覧にないので、同じに振る舞うと言える点はない。偽物は、A1 形式の数式の単純な参照（`C2`、`$A$1`、範囲の両端）だけを R1C1 形式（`RC[-1]`、`R[1]C`、`R1C1`）と相互に変換し、関数名、文字列の中、別のシートの参照は区別しない。getBackgrounds は背景色のないセルに '#ffffff' を返し、setBackgrounds の '#ffffff' と null は背景色を消す（本物が返す色の表記と、setBackgrounds に null を渡したときの動きは未確認。U-4 で確認）
+//   - createTextFinder(text)（範囲とタブのどちらにもある）の全体。資料の一覧にないので、同じに振る舞うと言える点はない。テストダブルは、範囲の中のセルの表示の文字から探し、matchEntireCell(true)、matchCase(true)、findNext()、findAll() を持つ。見つからなければ findNext() は null、探した呼び出しは events に textfinder:<タブ>:<範囲> で残る（matchEntireCell と findNext が null を返すことも未確認）
+//   - TextFinder の、既定の大文字小文字の扱い、複数が合ったときの findNext() の順（テストダブルは上から下、左から右）、非表示の列を探せるか（テストダブルは探せる）、数式のセルを探すか（テストダブルは探さない）、書式で表示が変わるセルの表示の文字（テストダブルは書いた値の文字）。どれも未確認（資料の一覧にない）。実機確認 U-2 で確認する
+//   - メモのないセルの getNotes が空の文字であること、setNotes に空の文字を渡したときの動き（どちらも未確認。テストダブルは空の文字を返し、空の文字は null と同じにメモを消す）
+//   - deleteRows で下の行が詰まること、行数が減ること、メモが一緒に動くこと（どれも未確認。テストダブルは詰め、減らし、動かす。行数が減らなくても足りる作りかを確かめるため）、メモの文字数の上限、setNotes の大きさの不一致の例外の文（テストダブルは setValues と同じ文）
+//   - getFormulasR1C1、setFormulaR1C1、getBackgrounds、setBackgrounds（T4-8。#60）。資料の一覧にないので、同じに振る舞うと言える点はない。テストダブルは、A1 形式の数式の単純な参照（`C2`、`$A$1`、範囲の両端）だけを R1C1 形式（`RC[-1]`、`R[1]C`、`R1C1`）と相互に変換し、関数名、文字列の中、別のシートの参照は区別しない。getBackgrounds は背景色のないセルに '#ffffff' を返し、setBackgrounds の '#ffffff' と null は背景色を消す（本物が返す色の表記と、setBackgrounds に null を渡したときの動きは未確認。U-4 で確認）
 //   - getDisplayValues の数の書式は、'#,##0'（3桁区切り）だけを表示に効かせる。ほかの書式は表示に効かない（本物は書式で表示が変わる。書式の細部は未確認）
 //   - 先頭が ' の文字を ' を除いた文字として残す動き、先頭が + の文字を数式にする動き（どちらも未確認。T4-1 の U-2 で確かめる）
 //   - getValues は数式のセルに '#FORMULA' を返す（本物は計算した値を返す）
 //   - deleteColumns(列, 数)（T4-7。#32）。資料の一覧にないので、同じに振る舞うと言える点はない。偽物は、その列から数だけの列を消し、右の列を左へ詰め、列数を減らし、最後の列より右の範囲は例外にする。すべての列を消すと例外にする（本物の例外の文と、列数が減ることは未確認。U-4 で確認）。deleteColumn(列)（1列。T4-1）は列数を減らさない
-//   - insertColumnsAfter(列, 数)、getMaxColumns（T4-5。#30）。資料の一覧にないので、同じに振る舞うと言える点はない。偽物は、その列の右に数だけの列を足して右のセルを動かし、列数を増やし、最後の列より右の範囲は例外にする。本物は足した列に左の列の書式や入力規則を写し得るが、偽物は写さない（どれも未確認。U-4 で確認）
+//   - insertColumnsAfter(列, 数)、getMaxColumns（T4-5。#30）。資料の一覧にないので、同じに振る舞うと言える点はない。テストダブルは、その列の右に数だけの列を足して右のセルを動かし、列数を増やし、最後の列より右の範囲は例外にする。本物は足した列に左の列の書式や入力規則を写し得るが、テストダブルは写さない（どれも未確認。U-4 で確認）
 //   - 数式の計算、数や日付への自動の変換（'5' を数にしない）、書式 @ の効き方
 //   - 隠した列と保護の編集者、グラフの見た目、setPosition の座標の意味（行と列の番号だけを記録する）
 export type Hooks = {
@@ -150,7 +150,7 @@ type Area = {
   col: number;
   numRows: number;
   numCols: number;
-  /** 列全体を A1 形式（E:E）で指した範囲。偽物だけの印 */
+  /** 列全体を A1 形式（E:E）で指した範囲。テストダブルだけの印 */
   wholeColumn?: boolean;
 };
 
@@ -296,7 +296,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
 
   const data = (name: string) => sheets.find((s) => s.name === name) ?? null;
 
-  /** 範囲の中のセルを、表示の文字で探す（偽物だけの素朴な作り。違い得る点は先頭の注釈） */
+  /** 範囲の中のセルを、表示の文字で探す（テストダブルだけの素朴な作り。違い得る点は先頭の注釈） */
   const textFinderOf = (sd: SheetData, area: Area, text: string): any => {
     let entire = false;
     let caseSensitive = false;
@@ -384,7 +384,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       getNumRows: () => nr,
       getNumColumns: () => nc,
       getSheet: () => sheetObject(sd),
-      /** 偽物だけの印（範囲の座標をテストが読む） */
+      /** テストダブルだけの印（範囲の座標をテストが読む） */
       area: { ...area, sheet: sd.name },
       getValues(): unknown[][] {
         hooks.touch('range.getValues');
@@ -706,7 +706,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
         sd.name = name;
         return s;
       },
-      /** 別のスプレッドシートに写す。写す先が偽物の別のスプレッドシート（acceptCopy を持つ）のときだけ動く */
+      /** 別のスプレッドシートに写す。写す先がテストダブルの別のスプレッドシート（acceptCopy を持つ）のときだけ動く */
       copyTo(target: { acceptCopy?: (from: SheetData) => unknown }) {
         hooks.touch('sheet.copyTo');
         if (hooks.failures.copyToThrowsOn() === sd.name)
@@ -989,7 +989,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
     return b;
   };
 
-  /** 別のスプレッドシートのタブを、「Copy of 元の名前」のタブとして写す（偽物だけの入口。copyTo が呼ぶ） */
+  /** 別のスプレッドシートのタブを、「Copy of 元の名前」のタブとして写す（テストダブルだけの入口。copyTo が呼ぶ） */
   const acceptCopy = (from: SheetData) => {
     const name = `Copy of ${from.name}`;
     hooks.write(`copySheet:${name}`);
@@ -1045,7 +1045,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
     },
   });
 
-  // ---- 準備の補助と、テストが見る取り出し口（偽物だけ。記録に残らない） ----
+  // ---- 準備の補助と、テストが見る取り出し口（テストダブルだけ。記録に残らない） ----
   const view = (name: string) => {
     const sd = data(name);
     if (!sd) return null;

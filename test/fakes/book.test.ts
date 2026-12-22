@@ -1,5 +1,5 @@
-// スプレッドシートの偽物（test/fakes/book.ts、gas.ts）の自己点検。偽物が、決めた本物の振る舞いのとおりに動くことだけを確かめる。
-// 本物との違いは book.ts の先頭に書いた。ここは、偽物の誤りでほかのテストが通ったり落ちたりしないための確認。
+// スプレッドシートのテストダブル（test/fakes/book.ts、gas.ts）の自己点検。テストダブルが、決めた本物の振る舞いのとおりに動くことだけを確かめる。
+// 本物との違いは book.ts の先頭に書いた。ここは、テストダブルの誤りでほかのテストが通ったり落ちたりしないための確認。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installGas } from './gas';
 
@@ -14,7 +14,7 @@ const setup = () => {
   return { gas, ss };
 };
 
-describe('偽物 タブ', () => {
+describe('テストダブル タブ', () => {
   it('insertSheet は一番後ろに足し、同じ名前は例外、deleteSheet は最後の1枚だと例外', () => {
     const { gas, ss } = setup();
     ss.insertSheet('豆', ss.getSheets().length);
@@ -44,7 +44,7 @@ describe('偽物 タブ', () => {
   });
 });
 
-describe('偽物 値', () => {
+describe('テストダブル 値', () => {
   it("先頭が = か + の文字は数式になり、先頭の ' の文字は ' を除いた文字として残る", () => {
     const { gas, ss } = setup();
     const sheet = ss.getSheets()[0]!;
@@ -105,7 +105,7 @@ describe('偽物 値', () => {
   });
 });
 
-describe('偽物 保護、条件付き書式、グラフ', () => {
+describe('テストダブル 保護、条件付き書式、グラフ', () => {
   it('保護は警告つきでない状態で作られ、setWarningOnly(true) で警告つきになる。範囲の保護は範囲の中だけを覆う', () => {
     const { gas, ss } = setup();
     const sheet = ss.getSheets()[0]!;
@@ -154,7 +154,7 @@ describe('偽物 保護、条件付き書式、グラフ', () => {
   });
 });
 
-describe('偽物 snapshot', () => {
+describe('テストダブル snapshot', () => {
   it('同じ操作を2回しても、値が同じなら snapshot は同じ。書く順にも左右されない', () => {
     const { gas, ss } = setup();
     const sheet = ss.getSheets()[0]!;
@@ -169,7 +169,7 @@ describe('偽物 snapshot', () => {
   });
 });
 
-describe('偽物 UrlFetchApp、ui、Utilities、ScriptApp', () => {
+describe('テストダブル UrlFetchApp、ui、Utilities、ScriptApp', () => {
   it('fetch は設定した応答を返して呼び出しを残し、throw の設定は例外', () => {
     const gas = installGas();
     gas.config.fetchResponse = { code: 404, body: 'x' };
@@ -204,7 +204,7 @@ describe('偽物 UrlFetchApp、ui、Utilities、ScriptApp', () => {
   });
 });
 
-describe('偽物 Utilities.computeDigest（T4-12）', () => {
+describe('テストダブル Utilities.computeDigest（T4-12）', () => {
   const hex = (bytes: number[]) =>
     bytes.map((b) => (b & 0xff).toString(16).padStart(2, '0')).join('');
 
@@ -232,7 +232,7 @@ describe('偽物 Utilities.computeDigest（T4-12）', () => {
   });
 });
 
-describe('偽物 メモ、行の削除、flush、toast（T4-2）', () => {
+describe('テストダブル メモ、行の削除、flush、toast（T4-2）', () => {
   it('setNotes で置いたメモを getNotes が同じ大きさの配列で返し、メモのないセルは空の文字', () => {
     const { ss } = setup();
     const sheet = ss.getSheetByName('シート1')!;
@@ -294,7 +294,7 @@ describe('偽物 メモ、行の削除、flush、toast（T4-2）', () => {
   });
 });
 
-describe('偽物 行数、setNotes の null（T4-2 の2回目）', () => {
+describe('テストダブル 行数、setNotes の null（T4-2 の2回目）', () => {
   it('getMaxRows は行数を返し、deleteRows で減り、insertRowsAfter で増える。行数を超える範囲は例外', () => {
     const { gas, ss } = setup();
     const sheet = ss.getSheetByName('シート1')!;
@@ -331,7 +331,7 @@ describe('偽物 行数、setNotes の null（T4-2 の2回目）', () => {
   });
 });
 
-describe('偽物 TextFinder', () => {
+describe('テストダブル TextFinder', () => {
   const seeded = () => {
     const { gas, ss } = setup();
     const sheet = ss.getSheetByName('シート1')!;
@@ -392,7 +392,7 @@ describe('偽物 TextFinder', () => {
     ]);
   });
 
-  it('数式のセルは探さず、非表示の列は探す（偽物の決め。どちらも本物は未確認）', () => {
+  it('数式のセルは探さず、非表示の列は探す（テストダブルの決め。どちらも本物は未確認）', () => {
     const { gas, sheet } = seeded();
     expect(sheet.createTextFinder('=1+1').findNext()).toBeNull();
     sheet.hideColumns(2);
@@ -408,7 +408,7 @@ describe('偽物 TextFinder', () => {
   });
 });
 
-describe('偽物 MailApp', () => {
+describe('テストダブル MailApp', () => {
   it('sendEmail(宛先、件名、本文) を mails に記録し、events に mail:send が残る。resetRecords で空になる', () => {
     const gas = installGas();
     MailApp.sendEmail('a@example.com', '件名', '本文');
@@ -440,7 +440,7 @@ describe('偽物 MailApp', () => {
   });
 });
 
-describe('偽物 LockService の lockQueue', () => {
+describe('テストダブル LockService の lockQueue', () => {
   it('tryLock の結果を、呼ぶ順に先頭から使い、空になったら lockAcquired を使う', () => {
     const gas = installGas();
     gas.config.lockQueue = [true, false];
@@ -449,7 +449,7 @@ describe('偽物 LockService の lockQueue', () => {
   });
 });
 
-describe('偽物の R1C1 の数式、背景色、数の書式の表示（T4-8。#60）', () => {
+describe('テストダブルの R1C1 の数式、背景色、数の書式の表示（T4-8。#60）', () => {
   it('setFormulaR1C1 は、そのセルから見た相対参照を A1 形式で持ち、getFormulasR1C1 で同じ R1C1 に戻る', () => {
     const sheet = setup().ss.getSheetByName('シート1')!;
     sheet.getRange(3, 2).setFormulaR1C1('=RC[1]+R[-1]C+R1C1');
@@ -479,7 +479,7 @@ describe('偽物の R1C1 の数式、背景色、数の書式の表示（T4-8。
   });
 });
 
-describe('偽物 SpreadsheetApp.create、Sheet.copyTo、Sheet.setName（T4-6。#31）', () => {
+describe('テストダブル SpreadsheetApp.create、Sheet.copyTo、Sheet.setName（T4-6。#31）', () => {
   const made = () => {
     const { gas, ss } = setup();
     gas.addTab('豆', [
@@ -527,7 +527,7 @@ describe('偽物 SpreadsheetApp.create、Sheet.copyTo、Sheet.setName（T4-6。#
     expect(gas.created()[0]!.tabNames()).toEqual(['シート1']);
   });
 
-  it('同じ名前の「Copy of」が先にあると、copyTo は例外。同じスプレッドシートへは写せない（偽物の決め）', () => {
+  it('同じ名前の「Copy of」が先にあると、copyTo は例外。同じスプレッドシートへは写せない（テストダブルの決め）', () => {
     const { ss, copy } = made();
     ss.getSheetByName('豆')!.copyTo(copy);
     expect(() => ss.getSheetByName('豆')!.copyTo(copy)).toThrow();

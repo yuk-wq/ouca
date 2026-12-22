@@ -1,5 +1,5 @@
-// T1-6 の検証コードのテスト用の偽物。GAS の API をメモリの上で再現する。ダミーのデータだけを使う。
-// 偽物の機能: SpreadsheetApp（シート、メニュー、ダイアログ）、PropertiesService、LockService、ContentService、
+// T1-6 の検証コードのテスト用のテストダブル。GAS の API をメモリの上で再現する。ダミーのデータだけを使う。
+// テストダブルの機能: SpreadsheetApp（シート、メニュー、ダイアログ）、PropertiesService、LockService、ContentService、
 // HtmlService（テンプレート）、Session、ScriptApp.getService().getUrl()、Utilities（SHA-256、base64、Blob）、
 // DriveApp（作る、公開、中身を読む、ID で開く）、高度なサービスの Drive（Files.create、Files.get、Permissions.create）。
 // 本物と違う可能性がある点は、テストの段階の報告に書いた。
@@ -65,7 +65,7 @@ function parseA1(a1: string): { row: number; col: number; nr: number; nc: number
   return { row: Number(m[2]), col: colToNum(m[1]!), nr: 1, nc: 1 };
 }
 
-// 偽物に書いていないメソッド（見た目の設定など）は、何もせず自分を返す
+// テストダブルに書いていないメソッド（見た目の設定など）は、何もせず自分を返す
 function lenient<T extends object>(target: T): T {
   const self: any = new Proxy(target, {
     get(t: any, p: string | symbol) {
@@ -362,7 +362,7 @@ export function createWorld(opts: Opts = {}) {
   const Utilities = {
     DigestAlgorithm: { SHA_256: 'SHA_256', MD5: 'MD5' },
     computeDigest: (alg: string, value: string | number[]) => {
-      if (alg !== 'SHA_256') throw new Error('偽物は SHA_256 だけ');
+      if (alg !== 'SHA_256') throw new Error('テストダブルは SHA_256 だけ');
       const input = typeof value === 'string' ? Buffer.from(value, 'utf8') : toUnsigned(value);
       return toSigned(createHash('sha256').update(input).digest());
     },

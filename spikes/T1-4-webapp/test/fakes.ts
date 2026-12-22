@@ -1,4 +1,4 @@
-// T1-4 の検証コードのテスト用の偽物。GAS の API（SpreadsheetApp、HtmlService など）をメモリの上で再現する。
+// T1-4 の検証コードのテスト用のテストダブル。GAS の API（SpreadsheetApp、HtmlService など）をメモリの上で再現する。
 // ダミーのデータだけを使う。
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -41,7 +41,7 @@ function parseA1(a1: string): { row: number; col: number; nr: number; nc: number
   return { row: Number(m[2]), col: colToNum(m[1]!), nr: 1, nc: 1 };
 }
 
-// 偽物に書いていないメソッド（見た目の設定など）は、何もせず自分を返す
+// テストダブルに書いていないメソッド（見た目の設定など）は、何もせず自分を返す
 function lenient<T extends object>(target: T): T {
   const self: any = new Proxy(target, {
     get(t: any, p: string | symbol) {
@@ -254,7 +254,7 @@ export function createWorld(opts: Opts = {}) {
     },
   };
 
-  // 書き込みの順番を確かめるための、ロックの偽物
+  // 書き込みの順番を確かめるための、ロックのテストダブル
   const LockService = {
     getScriptLock: () => ({
       waitLock: () => {

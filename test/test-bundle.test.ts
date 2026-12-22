@@ -90,7 +90,7 @@ describe('TestBundle.js の中身', () => {
   });
 });
 
-describe('installTestBundle（偽物の上で、TestBundle.js を動かす）', () => {
+describe('installTestBundle（テストダブルの上で、TestBundle.js を動かす）', () => {
   const NAME =
     'シナリオ: 空のスプレッドシートでは、稼働バンドルの指定が両方に書かれ、最新のリリースのバンドルが A に保存される';
   const NEW = makeBundle({ version: '9.9.9', code: moduleSource({ setup: '() => undefined' }) });

@@ -1,4 +1,4 @@
-// DESIGN.md §5.2 GAS を呼ぶ部分（gas/T16Main.js）のテスト。偽物は test/fakes.ts。
+// DESIGN.md §5.2 GAS を呼ぶ部分（gas/T16Main.js）のテスト。テストダブルは test/fakes.ts。
 // ログの行は9列（日時、送り元、ビルド、vid、開き方、URL の形、事実、値、詳細）。
 import { describe, expect, it } from 'vitest';
 import {
@@ -43,7 +43,7 @@ function setup(opts: Opts = {}, prepared = true) {
 }
 const isLogWrite = (c: string) => c.startsWith(`appendRow:${LOG}`) || c.startsWith(`write:${LOG}!`);
 const rowsText = (rows: string[][]) => rows.map((r) => r.join('\t')).join('\n');
-// 偽物のすべてのファイルの ID と名前
+// テストダブルのすべてのファイルの ID と名前
 const fileSecrets = (w: any): string[] => [...w.files.values()].flatMap((x: any) => [x.id, x.name]);
 
 // ---------------------------------------------------------------- doGet

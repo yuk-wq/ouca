@@ -1,4 +1,4 @@
-// DESIGN.md §5.2 GAS を呼ぶ部分のテスト（偽物は test/fakes.ts）。
+// DESIGN.md §5.2 GAS を呼ぶ部分のテスト（テストダブルは test/fakes.ts）。
 import { describe, expect, it } from 'vitest';
 import { createWorld, plain, ADMIN, BEANS, LOG, LIST, ITEMS, type Opts } from './fakes';
 
@@ -184,7 +184,7 @@ describe('偽のイベント（S13）', () => {
     expect(writes).toEqual([]);
     expect(byFact(w, 'fake')[0].value).toBe('値だけ:false');
   });
-  it('form の偽物（t、file）は form1、（value、source、range）は form2 として記録し、どちらも false', () => {
+  it('form のテストダブル（t、file）は form1、（value、source、range）は form2 として記録し、どちらも false', () => {
     const { w, g } = setup();
     const o1 = JSON.parse(g.onEdit({ t: 'x', file: blob() }));
     const o2 = JSON.parse(g.onEdit({ value: 'x', source: blob(), range: blob() }));

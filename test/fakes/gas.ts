@@ -1,4 +1,4 @@
-// GAS の偽物の一式。ローダー（src/loader/）と、モジュール（src/server/）のテストが使う。
+// GAS のテストダブルの一式。ローダー（src/loader/）と、モジュール（src/server/）のテストが使う。
 // 振る舞いは docs/to-be/spec/loader.md §11 の表に合わせる。本物にない便利な振る舞いは足さない。
 //
 // 使い方
@@ -13,7 +13,7 @@
 //
 // 置くもの: Session、SpreadsheetApp、PropertiesService、CacheService、ScriptApp、HtmlService、
 //   ContentService、LockService、UrlFetchApp、Utilities、Charts、MailApp。
-//   タブ、範囲、入力規則、保護、条件付き書式、グラフの偽物は test/fakes/book.ts（本物と同じにした点と違い得る点は、その先頭）。vm の中で動かすときは gas.globals を vm.createContext に渡す
+//   タブ、範囲、入力規則、保護、条件付き書式、グラフのテストダブルは test/fakes/book.ts（本物と同じにした点と違い得る点は、その先頭）。vm の中で動かすときは gas.globals を vm.createContext に渡す
 //   （dist/gas/Code.js のテスト）。
 //
 // 準備の補助（記録に残らない。テストの前提を置くだけ）
@@ -32,8 +32,8 @@
 //       alert の資料にある点: alert(文) と alert(題名, 文, ボタンの組) の2つの形（資料 ui-alert-buttons）。違い得る点（未確認。U-3（#72）で確認）: 閉じるボタンで返る値、ボタンの組に YES_NO を渡したときの見た目、偽物は押されるボタンを設定の1つに固定すること
 //       lock の違い得る点（未確認。U-3 と spikes/T4-7-lock/ で確認）: 偽物は、同じ実行の中の tryLock を、持っていれば偽にするだけで、別の実行を待たない。待つ時間（tryLock の引数）は記録するだけで、待たない
 //     MailApp: mailThrows（文字なら、その文を例外の文にして sendEmail が例外になる。null は送れる）
-//       資料で裏付けられる点: 1日にメールを送る相手の数は個人のアカウントで100まで（資料 quotas-email-recipients。偽物は数えない）
-//       違い得る点（偽物にはない。いずれも未確認。U-2（#71）で確認）: sendEmail(宛先、件名、本文) の引数の形、送信の失敗が例外になること、例外の文（偽物は mailThrows の文）、宛先と本文の検査（形式の誤りを例外にしない）、オブジェクト形式の引数とオプション（options は記録するだけ）、送信者と送信までの時間
+//       資料で裏付けられる点: 1日にメールを送る相手の数は個人のアカウントで100まで（資料 quotas-email-recipients。テストダブルは数えない）
+//       違い得る点（テストダブルにはない。いずれも未確認。U-2（#71）で確認）: sendEmail(宛先、件名、本文) の引数の形、送信の失敗が例外になること、例外の文（テストダブルは mailThrows の文）、宛先と本文の検査（形式の誤りを例外にしない）、オブジェクト形式の引数とオプション（options は記録するだけ）、送信者と送信までの時間
 //     例外にする呼び出し: activeUserThrows、effectiveUserThrows（Session の getEmail）、getOwnerThrows、getActiveThrows、getProjectTriggersThrows、getProperties、getSheetByName、範囲の特定の列（rangeThrowsColumn）、CacheService.getScriptCache、cache の get、getAll、put、putAll
 //
 // 記録（gas.resetRecords() で空にする）
@@ -54,7 +54,7 @@
 //   events              時系列の記録（fetch、prop:set:<鍵>、sheet:<タブ>:<呼び出し>:<範囲>、sheet:<タブ>:deleteRows:<行>:<数>、read:<タブ>（値かメモを読んだ呼び出し）、insertSheet:<タブ>、deleteSheet:<タブ>、lock:tryLock、lock:releaseLock、flush、cache:put:<鍵>、cache:remove:<鍵>、textfinder:<タブ>:<範囲>、mail:send、toast、alert、module:<関数>）
 //   writtenValues       setValue、setValues に渡した値
 //   fetchCalls、prompts、dialogs、newTriggerCalls、uuids、getUrlCalls
-//   tab(name)、tabNames()、snapshot(exclude)  タブの中身を読む偽物だけの取り出し口（記録に残らない）
+//   tab(name)、tabNames()、snapshot(exclude)  タブの中身を読むテストダブルだけの取り出し口（記録に残らない）
 //   created()           SpreadsheetApp.create（T4-6。#31）で作ったスプレッドシートの一覧。{ name, id, url, tabNames(), tab(name), writes }。作ったものの書き込みは、元の記録（sheetWrites など）に入らない。新しい設定: createThrows（create が例外）、createdUrlSuffix（作ったものの URL の末尾）。rename（名前の変更。Spreadsheet.rename）を持つ。本物の例外や名前の長さの上限は未確認、copyToThrowsOn（そのタブの copyTo が例外）
 //   hook                モジュールのコードが書く記録（evals: 評価の回数、calls: モジュールの関数の呼び出し）
 //
@@ -135,7 +135,7 @@ type Config = {
   mailThrows: string | null;
   /** SpreadsheetApp.create が例外になるか */
   createThrows: boolean;
-  /** 作ったスプレッドシートの URL の末尾に足す文字（URL の中の記号を、画面に出すときに HTML としてエスケープするかの確認用。偽物だけ） */
+  /** 作ったスプレッドシートの URL の末尾に足す文字（URL の中の記号を、画面に出すときに HTML としてエスケープするかの確認用。テストダブルだけ） */
   createdUrlSuffix: string;
   /** この名前のタブの copyTo が例外になるか（null は例外にしない。コピーの途中の失敗を再現する） */
   copyToThrowsOn: string | null;
@@ -598,7 +598,7 @@ export function installGas(options: GasOptions = {}) {
       },
     },
     Utilities: {
-      // 本物は列挙型の値を渡す。偽物は SHA_256 と UTF_8 だけを持ち、ほかを渡すと例外にする
+      // 本物は列挙型の値を渡す。テストダブルは SHA_256 と UTF_8 だけを持ち、ほかを渡すと例外にする
       DigestAlgorithm: { SHA_256: 'SHA_256' },
       Charset: { UTF_8: 'UTF_8' },
       getUuid() {
@@ -740,10 +740,10 @@ export function installGas(options: GasOptions = {}) {
     addTab: (name: string, rows: unknown[][] = []) => book.addTab(name, rows),
     removeTab: (name: string) => book.removeTab(name),
     tabNames: () => book.sheetNames(),
-    /** タブの中身を読む偽物だけの取り出し口（記録に残らない）。ないときは null */
+    /** タブの中身を読むテストダブルだけの取り出し口（記録に残らない）。ないときは null */
     tab: (name: string) => book.view(name),
     /**
-     * SpreadsheetApp.create で作ったスプレッドシート（偽物だけの取り出し口。記録に残らない）。
+     * SpreadsheetApp.create で作ったスプレッドシート（テストダブルだけの取り出し口。記録に残らない）。
      * name は create に渡した名前、url は getUrl の値、tabNames はタブの名前の並び、tab(name) は gas.tab と同じ中身の取り出し口。
      */
     created: () =>

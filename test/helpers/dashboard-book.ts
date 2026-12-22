@@ -1,4 +1,4 @@
-// ダッシュボード、名寄せ、調査用の書き出しのテスト（T4-6。#31）が共有する補助。偽物のスプレッドシートに、注文と明細、お客さん、豆、項目、設定を書く。ダミーデータだけを使う。
+// ダッシュボード、名寄せ、調査用の書き出しのテスト（T4-6。#31）が共有する補助。テストダブルのスプレッドシートに、注文と明細、お客さん、豆、項目、設定を書く。ダミーデータだけを使う。
 import { vi } from 'vitest';
 import type { Gas } from '../fakes/gas';
 import { emptySpreadsheet } from './sheet-book';
@@ -127,7 +127,7 @@ export const ITEMS = [
   choiceItem('i03', '味わい'),
 ];
 
-/** 偽物のスプレッドシート。記録は空にして返す */
+/** テストダブルのスプレッドシート。記録は空にして返す */
 export function dashboardBook(input: BookInput = {}): Gas {
   const gas = emptySpreadsheet();
   const settings: [string, string][] = [

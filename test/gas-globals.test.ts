@@ -38,7 +38,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** 偽物のすべての関数の呼び出しを log に残す。オブジェクトは再帰的に包む。 */
+/** テストダブルのすべての関数の呼び出しを log に残す。オブジェクトは再帰的に包む。 */
 function recordCalls<T extends object>(target: T, path: string[], log: string[]): T {
   return new Proxy(target, {
     get(t, key, receiver) {
@@ -104,7 +104,7 @@ describe('S3 シナリオ: モジュールを評価しても一番外側の名�
     validateBundle(JSON.parse(readFileSync(resolve(dist, 'bundle/ouca-bundle.json'), 'utf8')))!;
   const setUpBuiltBundle = (gas: ReturnType<typeof installGas>) => gas.setUp(builtBundle());
 
-  it('S3(a) Code.js を読み込むだけでは、GAS の偽物のどのメソッドも呼ばれない', () => {
+  it('S3(a) Code.js を読み込むだけでは、GAS のテストダブルのどのメソッドも呼ばれない', () => {
     const gas = installGas();
     const log: string[] = [];
     const context = vm.createContext({ ...recordCalls(gas.globals, [], log), console });
