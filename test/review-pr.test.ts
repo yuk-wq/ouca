@@ -148,6 +148,8 @@ describe('シナリオ: 再レビューでは、前回の指摘と前回から�
     const arg = callArg(d, 0);
     expect(arg.prompt).toContain(`git diff ${OLD}..HEAD`);
     expect(arg.prompt).toContain('報告');
+    expect(arg.prompt).toContain('PR の本文の「レビューの指摘への対応」');
+    expect(arg.prompt).toContain('同じ種類の漏れ');
   });
 
   it('祖先でなければ、初回と同じ範囲を渡す', async () => {
