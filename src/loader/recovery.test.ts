@@ -94,7 +94,7 @@ describe('シナリオ: 引数で変わるのは返す HTML だけで、操作�
   });
 });
 
-describe('シナリオ: ページの縮みを防ぐ viewport を addMetaTag で付ける', () => {
+describe('ページの縮みを防ぐ viewport を addMetaTag で付ける', () => {
   const VIEWPORT = { name: 'viewport', content: 'width=device-width, initial-scale=1' };
   it('復旧用のページと、固定の文のページは addMetaTag で viewport を付け、HTML の文字には meta viewport を書かない', () => {
     const gas = installGas();

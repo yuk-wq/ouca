@@ -308,7 +308,7 @@ describe('ローダーとモジュールの取り決め', () => {
   });
 });
 
-describe('シナリオ: 注文の一覧は、端末に結び付く値を返さない', () => {
+describe('注文の一覧は、端末に結び付く値を返さない', () => {
   it('モックの注文に、requestId、deviceId、favoriteIds がない', () => {
     const order = moduleData.listOrders.orders[0];
     expect(order).toBeDefined();
@@ -364,6 +364,7 @@ const collectOrderLines = (v: unknown): AdminOrder['lines'] =>
         ...Object.values(v).flatMap(collectOrderLines),
       ];
 
+// #110
 describe('シナリオ: 公開の前の変更点に、候補の料金と送料無料になる豆代の変更が出る', () => {
   it('価格の変更の種類に、注文時の選択肢の候補の料金（orderChoiceFee）と、送料無料になる豆代（freeShippingFrom）がある', () => {
     expectTypeOf<PriceChange['kind']>().toEqualTypeOf<
@@ -429,6 +430,7 @@ describe('シナリオ: 公開の前の変更点に、候補の料金と送料�
   });
 });
 
+// #110
 describe('シナリオ: 通知メールの明細と管理画面の注文の一覧の明細に、選んだ候補と料金が出る', () => {
   it('注文の一覧の明細は、豆の名前、量、100g価格、小計に加えて、choices と choicesFee を持つ', () => {
     type Line = AdminOrder['lines'][number];
@@ -461,6 +463,7 @@ describe('シナリオ: 通知メールの明細と管理画面の注文の一�
 });
 
 // T4-13（#164）注文時の選択肢と足したアイコンの操作。実装のテストは T4-13 の実装で書く。
+// #164
 describe('シナリオ: 注文時の選択肢とアイコンの操作が、操作の一覧にある', () => {
   const section = doc.slice(doc.indexOf('### 5.12'), doc.indexOf('## 6. 例'));
 

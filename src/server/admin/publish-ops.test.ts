@@ -161,7 +161,7 @@ const writesOf = (gas: Gas) => gas.sheetWrites;
 // 入口
 // ---------------------------------------------------------------------------
 
-describe('シナリオ: このタスクの操作は、モジュールの adminOps にあり、admin から呼べる', () => {
+describe('このタスクの操作は、モジュールの adminOps にあり、admin から呼べる', () => {
   const OPS = ['previewPublish', 'getDraftCatalog', 'publish', 'getHome'];
 
   it('モジュールの adminOps に4つの操作があり、どれも admin-api.md の操作の一覧 MODULE_OPS にある', () => {

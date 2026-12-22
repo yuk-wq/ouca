@@ -63,6 +63,17 @@ describe('結果のまとめ', () => {
     expect(s.lines).toContain('赤い出力');
     expect(s.lines).not.toContain('通った出力');
   });
+
+  it('通った手順の出力にある「注意:」の行だけは出し、終了コードは 0 のままにする', () => {
+    const out = '✔ ある → a.test.ts:1\n注意: 点検していない: a.test.ts\n';
+    const s = summarize([step('a', true), step('check:trace', true, 1000, out)]);
+    expect(s.exitCode).toBe(0);
+    expect(s.lines.slice(2)).toEqual([
+      '',
+      '--- check:trace の注意 ---',
+      '注意: 点検していない: a.test.ts',
+    ]);
+  });
 });
 
 describe('手順の並び', () => {

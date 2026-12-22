@@ -94,7 +94,7 @@ describe('F13 モジュール doGet', () => {
     });
   }
 
-  describe('シナリオ: ページの縮みを防ぐ viewport を addMetaTag で付ける', () => {
+  describe('ページの縮みを防ぐ viewport を addMetaTag で付ける', () => {
     const VIEWPORT = { name: 'viewport', content: 'width=device-width, initial-scale=1' };
     it('管理画面の経路は addMetaTag で viewport を付ける。HTML の文字には meta viewport を書かない', () => {
       installGas();

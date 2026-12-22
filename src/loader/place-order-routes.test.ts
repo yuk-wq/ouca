@@ -51,7 +51,7 @@ describe('シナリオ: 正しい注文が記録され、受付番号と金額�
   });
 });
 
-describe('シナリオ: 予備の経路の placeOrder も同じ本文を受ける', () => {
+describe('予備の経路の placeOrder も同じ本文を受ける', () => {
   it('google.script.run の placeOrder(本文) は、doPost と同じ応答の JSON の文字列を返し、同じ requestId なら新しく記録しない', () => {
     const gas = readyGas();
     const viaPost = post(body());
