@@ -104,7 +104,6 @@ export function findScenarioTests(scenario, files, { outline = false, others = [
   return found;
 }
 
-// results の kind: test（テストがある）、missing（テストがない）、device（実機）、document（文書）
 const ISSUE_REF = /(?<![0-9A-Za-z_])#(\d+)(?![0-9A-Za-z_])/g;
 const LEADING_ISSUE = /^\s*\/\/\s*#(\d+)(?![0-9A-Za-z_])/;
 const SCENARIO_REF = /シナリオ(?:アウトライン)?:\s+\S/;
@@ -174,12 +173,14 @@ function extractTestName(arg, src) {
   return null;
 }
 
+// 構文エラーで読み取れないファイルは null を返す（parseSync は例外を投げず、空の program を返す）
 function extractTestCalls(path, content) {
   const src = content.replace(/\r\n?/g, '\n');
   const lines = src.split('\n');
   const defaultIssue = parseFileDefaultIssue(lines);
   const starts = buildLineStarts(src);
   const parsed = parseSync(path, src);
+  if (parsed.errors.length > 0) return null;
   const calls = [];
   function walk(node, currentIssue) {
     if (!node || typeof node !== 'object') return;
@@ -213,7 +214,12 @@ function findUnknownScenarioTests(scenarios, files, issue) {
   const violations = [];
   for (const { path, content } of files) {
     if (!SCENARIO_REF.test(content)) continue;
-    for (const { line, name, issue: callIssue } of extractTestCalls(path, content)) {
+    const calls = extractTestCalls(path, content);
+    if (calls === null) {
+      violations.push(`構文エラーで読み取れないテストのファイルがある: ${path}`);
+      continue;
+    }
+    for (const { line, name, issue: callIssue } of calls) {
       if (callIssue !== issue) continue;
       if (!SCENARIO_REF.test(name)) continue;
       if (!scenarios.some((sc) => includesScenario(name, sc.name, sc.outline))) {
@@ -224,6 +230,8 @@ function findUnknownScenarioTests(scenarios, files, issue) {
   return violations;
 }
 
+// results の kind: test（テストがある）、missing（テストがない）、device（実機）、document（文書）
+// issue を渡すと、その Issue に結び付くテストにある、要件にないシナリオの名前も違反にする
 export function evaluateTrace(body, files, { issue } = {}) {
   const scenarios = parseScenarios(body);
   const violations = [];
