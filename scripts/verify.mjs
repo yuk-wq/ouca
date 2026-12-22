@@ -1,5 +1,5 @@
 // マージの前の確認を順に動かす（npm run verify、npm run verify -- --issue <番号>）。
-// 1つ落ちても最後まで動かし、手順ごとに1行と、落ちた手順の出力の末尾を出す。
+// 1つ落ちても最後まで動かし、手順ごとに1行と、通った手順の注意、落ちた手順の出力の末尾を出す。
 // --todo は、仮の実装の印の確認だけ（npm run check:todo）。
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -25,6 +25,10 @@ export function tailLines(text, n = TAIL) {
 export function summarize(results, { stepLines = true } = {}) {
   const lines = [];
   if (stepLines) for (const r of results) lines.push(formatStepLine(r));
+  for (const r of results.filter((x) => x.ok)) {
+    const notices = r.output.split('\n').filter((l) => l.startsWith('注意: '));
+    if (notices.length > 0) lines.push('', `--- ${r.name} の注意 ---`, ...notices);
+  }
   for (const r of results.filter((x) => !x.ok)) {
     lines.push('', `--- ${r.name} の出力の末尾 ---`, ...tailLines(r.output));
   }

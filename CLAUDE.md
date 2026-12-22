@@ -161,7 +161,7 @@ LLM がコードを書くときによくある誤り（黙った思い込み、�
 | 点検 | 見つけるもの | コマンド |
 |---|---|---|
 | まとめて | 型、書式、テスト、ビルド、文書、`TODO(論点)` の残り、Issue のシナリオとテストの対応 | `npm run verify -- --issue <番号>` |
-| シナリオとテスト | Issue の要件のシナリオのうち、テストも `@実機`、`@文書` のタグもないもの。Issue に結び付くテストにある、要件に存在しないシナリオの名前 | `npm run check:trace -- <番号>`（`--markdown` で PR に貼る形） |
+| シナリオとテスト | Issue の要件のシナリオのうち、テストも `@実機`、`@文書` のタグもないもの。Issue に結び付くテストにある、要件に存在しないシナリオの名前。Issue に結び付かず名前を点検していないテストのファイル（注意として知らせる） | `npm run check:trace -- <番号>`（`--markdown` で PR に貼る形） |
 | 文書 | 対象は、`docs/to-be/` の文書（`spikes.md` を除く）、作業決まり文書（`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`、`README.md`、`.claude/agents/`、Issue と PR のテンプレート）、検証の設計と手順（`spikes/*/DESIGN.md`、`README.md`）。見つけるのは、書き方と用語、表のセルの数、決定日付の記載（`docs/to-be/` の文書だけ。資料の一覧 `sources.md` を除く）、引いた検証の項目と資料が実在しないもの、§ と節の参照の切れ、一覧の外の資料の URL、作業の決まりの重複 | `npm run check:docs`、Issue と PR の本文は `npm run check:issue` |
 | 使わなくなった言い回し | 決め直した後に文書と Issue に残った古い言い回し（一覧は `scripts/retired-phrases.json`。正規表現、決め直した Issue、許す場所） | `npm run check:docs`、Issue の本文とコメントは `npm run check:issue -- <番号> --comments`（非表示にしたコメントは見ない。コメントは、自分が書いたコメントの違反だけを直す。前からあるコメントは経緯の記録なので直さない） |
 | タスクの Issue の節 | ラベル「タスク」の Issue の本文に、「前提条件一覧」「参照範囲」の節がないもの | `npm run check:issue -- <番号>` |

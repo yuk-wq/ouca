@@ -586,8 +586,8 @@ describe('シナリオ: 二重に押しても1回しか進まない', () => {
   });
 });
 
-describe('シナリオ: ロックの中でシートに書く操作は、finally で flush を呼ぶ', () => {
-  const NAME = 'シナリオ: ロックの中でシートに書く操作は、finally で flush を呼ぶ';
+describe('ロックの中でシートに書く操作は、finally で flush を呼ぶ', () => {
+  const NAME = 'ロックの中でシートに書く操作は、finally で flush を呼ぶ';
   const flushedBeforeRelease = (gas: ReturnType<typeof updateBook>) => {
     const tryLock = at(gas, /^lock:tryLock$/);
     const flush = lastAt(gas, /^flush$/);
