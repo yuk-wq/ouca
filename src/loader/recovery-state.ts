@@ -38,6 +38,8 @@ export type RecoveryState = {
   confirm: ConfirmState | null;
   /** 状態の表示を残したまま拒否の文を出すとき、今の状態を確認するも出す */
   offerRecheck: boolean;
+  /** 更新の確認をキャンセルしたときに戻す、押す前の拒否の文と取り直しの失敗の文 */
+  savedMessage: { message: string; offerRecheck: boolean } | null;
 };
 
 export type RecoveryAction =
@@ -88,6 +90,7 @@ export function initialRecoveryState(): RecoveryState {
     notice: null,
     confirm: null,
     offerRecheck: false,
+    savedMessage: null,
   };
 }
 
@@ -96,7 +99,14 @@ function handleRejection(
   op: LoaderOp,
   rejection: LoaderRejection,
 ): RecoveryTransition {
-  const settled = { ...state, busy: false, notice: null, confirm: null, offerRecheck: false };
+  const settled = {
+    ...state,
+    busy: false,
+    notice: null,
+    confirm: null,
+    offerRecheck: false,
+    savedMessage: null,
+  };
   if (rejection.code === 'NOT_OWNER') {
     return { state: { ...settled, screen: 'notOwner', status: null, message: null }, effect: null };
   }
@@ -113,11 +123,15 @@ function handleRejection(
   }
   const busy = rejection.code === 'BUSY';
   const refreshOfResult = op === 'getSystemVersion' && state.result !== null;
+  const guideOnStatusFailed =
+    op === 'getSystemVersion' && !refreshOfResult && rejection.code === 'FAILED';
   const message = refreshOfResult
     ? RECOVERY_TEXTS.recoveryRefreshFailed
     : busy
       ? UPDATE_TEXTS.busy
-      : RECOVERY_TEXTS.recoveryFailed;
+      : guideOnStatusFailed
+        ? `${RECOVERY_TEXTS.recoveryFailed}\n${RECOVERY_TEXTS.recoveryFailedUpdateGuide}`
+        : RECOVERY_TEXTS.recoveryFailed;
   // 何も変わっていない拒否は、状態の表示を残す
   const unchanged = op === 'checkSystemUpdate' || (busy && op !== 'getSystemVersion');
   const status = unchanged ? state.status : null;
@@ -128,6 +142,7 @@ function handleRejection(
       status,
       message,
       offerRecheck: !busy,
+      savedMessage: { message, offerRecheck: !busy },
     },
     effect: null,
   };
@@ -146,6 +161,7 @@ function refreshAfterResult(state: RecoveryState, result: string): RecoveryTrans
       notice: RECOVERY_TEXTS.recoveryCheckingStatus,
       confirm: null,
       offerRecheck: false,
+      savedMessage: null,
     },
     effect: REFRESH,
   };
@@ -161,6 +177,7 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
         notice: RECOVERY_TEXTS.recoveryCheckingStatus,
         confirm: null,
         offerRecheck: false,
+        savedMessage: null,
       },
       effect: REFRESH,
     };
@@ -184,7 +201,7 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
 
   if (action.type === 'clickRollback') {
     if (state.busy || state.status === null) return { state, effect: null };
-    const base = { ...state, result: null, message: null, offerRecheck: false };
+    const base = { ...state, result: null, message: null, offerRecheck: false, savedMessage: null };
     if (!state.status.canRollback || state.status.previousVersion === null) {
       return {
         state: { ...base, confirm: null, message: UPDATE_TEXTS.nothingToRollBack },
@@ -208,7 +225,14 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
 
   if (action.type === 'confirm') {
     if (state.busy || state.confirm === null) return { state, effect: null };
-    const next = { ...state, busy: true, message: null, confirm: null, offerRecheck: false };
+    const next = {
+      ...state,
+      busy: true,
+      message: null,
+      confirm: null,
+      offerRecheck: false,
+      savedMessage: null,
+    };
     if (state.confirm.kind === 'update') {
       return {
         state: { ...next, notice: RECOVERY_TEXTS.recoveryUpdating },
@@ -225,7 +249,15 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
   }
 
   if (action.type === 'cancel') {
-    return { state: { ...state, confirm: null }, effect: null };
+    if (state.busy || state.confirm === null) return { state, effect: null };
+    const restored =
+      state.confirm.kind === 'update' && state.savedMessage !== null
+        ? {
+            message: state.savedMessage.message,
+            offerRecheck: state.savedMessage.offerRecheck,
+          }
+        : {};
+    return { state: { ...state, ...restored, confirm: null }, effect: null };
   }
 
   if (action.type === 'transportError') {
@@ -242,6 +274,7 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
         notice: null,
         confirm: null,
         offerRecheck: false,
+        savedMessage: null,
       },
       effect: null,
     };
@@ -264,6 +297,7 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
         notice: null,
         confirm: null,
         offerRecheck: false,
+        savedMessage: null,
       },
       effect: null,
     };
@@ -274,7 +308,7 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
     const settled = { ...state, busy: false, notice: null };
     if (data.result === 'failed') {
       return {
-        state: { ...settled, message: updateResultText(data), confirm: null },
+        state: { ...settled, message: updateResultText(data), confirm: null, savedMessage: null },
         effect: null,
       };
     }

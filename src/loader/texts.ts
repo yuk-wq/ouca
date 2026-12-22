@@ -88,6 +88,8 @@ export const RECOVERY_TEXTS = {
   /** 復旧用のページで、操作を完了できなかった（`FAILED`、`BAD_REQUEST`、`UNKNOWN_OP`） */
   recoveryFailed:
     '操作を完了できませんでした。画面を再読み込みして、もう一度操作してください。解決しないときは、開発者に連絡してください。',
+  /** 復旧用のページで、今の状態を取得できなかった（`getSystemVersion` の `FAILED`。上の文の後に足す） */
+  recoveryFailedUpdateGuide: '直らないときは「システムを更新」を押してください。',
   /** 復旧用のページで、結果の後の状態の取り直しに失敗した */
   recoveryRefreshFailed:
     '今のシステムのバージョンを確認できませんでした。「今の状態を確認する」を押してください。',

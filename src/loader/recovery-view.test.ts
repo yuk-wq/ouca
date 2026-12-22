@@ -83,7 +83,13 @@ describe('recovery-view: 画面の状態ごとの要素', () => {
       expect(h.els.updateBtn.disabled).toBe(false);
       expect(h.els.recheckBtn.disabled).toBe(false);
       expect(h.els.statusBox.hidden).toBe(true);
-      expect(shownText(h.els)).toBe(code === 'BUSY' ? U.busy : R.recoveryFailed);
+      expect(shownText(h.els)).toBe(
+        code === 'BUSY'
+          ? U.busy
+          : code === 'FAILED'
+            ? `${R.recoveryFailed}\n${R.recoveryFailedUpdateGuide}`
+            : R.recoveryFailed,
+      );
       expect(shownText(h.els)).not.toContain('secret detail');
     },
   );
@@ -198,6 +204,19 @@ describe('recovery-view: 処理中とキャンセル', () => {
     expect(visibleButtons(h.els)).toEqual(['update', 'confirm', 'cancel', 'recheck']);
     h.els.confirmBtn.onclick?.();
     expect(h.request(2)).toEqual({ op: 'applySystemUpdate', args: { expectedVersion: '1.3.0' } });
+  });
+
+  // #209
+  it('状態を取得できなかった（FAILED）画面で更新の確認をキャンセルすると、確認が閉じて案内の文が戻る', () => {
+    const h = mountHarness();
+    h.answer(0, reject('FAILED'));
+    h.els.updateBtn.onclick?.();
+    h.answer(1, AVAILABLE);
+    h.els.cancelBtn.onclick?.();
+    expect(h.els.confirmBox.hidden).toBe(true);
+    expect(h.els.message.hidden).toBe(false);
+    expect(h.els.message.textContent).toBe(`${R.recoveryFailed}\n${R.recoveryFailedUpdateGuide}`);
+    expect(visibleButtons(h.els)).toEqual(['update', 'recheck']);
   });
 });
 
