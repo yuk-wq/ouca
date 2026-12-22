@@ -19,9 +19,11 @@ OUCA/
   spikes/     技術検証（フェーズ1）のコードと設計
   _work/      Claude の作業用（解析の証拠、レビューの記録）。読まなくてよい
   .claude/agents/   実行役（Sonnet）、レビュー役（Sonnet と Opus）、調査役（Haiku）のエージェント定義
+  .agents/skills/   Gemini（Antigravity）用のスキル（レビュー手順など）
   .github/    CI、Issue と PR のテンプレート
   CLAUDE.md   作業の決まり（役割とモデル、テスト駆動、Issue・ブランチ・PR）
   AGENTS.md   Codex でデザイン作業をするときの決まり（CLAUDE.md から絞ったもの）
+  GEMINI.md   Gemini（Antigravity）で開発作業をするときの決まり（CLAUDE.md を正本とする）
 ```
 
 実装を進めると `assets/` が増え、ビルドすると `dist/` ができる（`docs/to-be/design.md` §4.5）。
@@ -32,4 +34,4 @@ OUCA/
 
 ## 文書
 
-文書ごとの役割と、どれが何の正本かは `CLAUDE.md` の「文書の地図」にある。作業は `docs/to-be/work-plan.md` と GitHub の Issue から始める。
+文書ごとの役割と、どれが何の正本かは `CLAUDE.md` の「ドキュメント一覧」にある。作業は `docs/to-be/work-plan.md` と GitHub の Issue から始める。

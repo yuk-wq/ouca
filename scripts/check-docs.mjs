@@ -167,6 +167,7 @@ export function collectTargets(root) {
     ...named,
     ...listMd(join(toBe, 'spec'), true),
     join(root, 'AGENTS.md'),
+    join(root, 'GEMINI.md'),
     join(root, 'CLAUDE.md'),
     join(root, 'README.md'),
     ...listMd(join(root, '.claude/agents'), false),
@@ -233,6 +234,7 @@ function duplicateTargets(root) {
     join(root, 'docs/to-be/work-plan.md'),
     ...listMd(join(root, '.claude/agents'), false).sort(),
     join(root, 'AGENTS.md'),
+    join(root, 'GEMINI.md'),
     join(root, '.github/pull_request_template.md'),
     ...listMd(join(root, '.github/ISSUE_TEMPLATE'), false).sort(),
   ].filter((f) => existsSync(f));

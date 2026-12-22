@@ -12,6 +12,7 @@
     "src/**/*.test.ts",
     "vite.config.ts",
     "vitest.config.ts",
+    "vitest.spikes.config.ts",
     "src/shared/*.ts",
     "src/loader/*.ts",
     "mock/**/*.ts"
