@@ -53,7 +53,7 @@ PR の前の自己確認は、Antigravity の `ouca-review` スキル（`.agents
 ## 起動文の例
 
 ```text
-Issue #<番号> を実装してください。最初に最新の origin/main の GEMINI.md と CLAUDE.md を読んでください。
+Issue #<番号> を実装してください。最初に最新の origin/main の GEMINI.md、CLAUDE.md、docs/to-be/rules/ の3つの文書を読んでください。
 リポジトリ直下の AGENTS.md はデザイナーの Codex 作業向けなので、この開発タスクには適用しないでください。
 最新の origin/main から専用の worktree を作って作業し、メインの作業フォルダやほかの worktree とブランチは変更しないでください。
 作業の前に触る予定のファイルの一覧を出し、テスト駆動で実装と検証（npm run verify -- --issue <番号>）まで進めてください。GEMINI.md の手順 5 の止まる条件に当たるときは、そこで止まって報告してください。

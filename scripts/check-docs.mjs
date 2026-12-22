@@ -166,6 +166,7 @@ export function collectTargets(root) {
   const files = [
     ...named,
     ...listMd(join(toBe, 'spec'), true),
+    ...listMd(join(toBe, 'rules'), false),
     join(root, 'AGENTS.md'),
     join(root, 'GEMINI.md'),
     join(root, 'CLAUDE.md'),
@@ -231,6 +232,7 @@ function refContext(root) {
 function duplicateTargets(root) {
   return [
     join(root, 'CLAUDE.md'),
+    ...listMd(join(root, 'docs/to-be/rules'), false).sort(),
     join(root, 'docs/to-be/work-plan.md'),
     ...listMd(join(root, '.claude/agents'), false).sort(),
     join(root, 'AGENTS.md'),

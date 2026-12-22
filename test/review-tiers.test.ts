@@ -35,6 +35,11 @@ describe('シナリオアウトライン: 差分のファイルからレビュ�
     expect(tierForFiles([file]).tier).toBe('reviewer');
   });
 
+  // #214
+  it('シナリオ: 移した先の文書を変える PR は reviewer で見る', () => {
+    expect(tierForFiles(['docs/to-be/rules/testing.md']).tier).toBe('reviewer');
+  });
+
   it('1つでも当たるファイルがあれば reviewer で、当たったパスを返す', () => {
     const r = tierForFiles(['src/client/domain/filter.ts', 'CLAUDE.md']);
     expect(r.tier).toBe('reviewer');
