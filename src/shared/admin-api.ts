@@ -200,6 +200,8 @@ export type LoaderOpMap = {
       activeSlot: 'A' | 'B';
       /** 戻す先があるか。 */
       canRollback: boolean;
+      /** 戻す先のバージョン（v は付けない）。戻す先がない、または見出しが読めないときは null。 */
+      previousVersion: string | null;
       /** 最後に更新した日時。更新したことがなければ null。 */
       lastUpdatedAt: IsoDateTime | null;
       /** 止まった場所。止まっていなければ null。 */

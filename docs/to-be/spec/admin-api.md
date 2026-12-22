@@ -153,7 +153,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `getSystemVersion` | 今のシステムのバージョン。更新の画面と復旧用のページが出す。中身は T4-0 で作る（`docs/to-be/spec/loader.md` §7.4） | なし | `systemVersion`（稼働中のバンドルが読めないときは `null`。失敗にしない）、稼働バンドルの指定が指す保存場所、戻せるか、最後に更新した日時、止まった工程の名前（`stoppedAt`。名前は `docs/to-be/spec/loader.md` §15.2） | |
+| `getSystemVersion` | 今のシステムのバージョン。更新の画面と復旧用のページが出す。中身は T4-0 で作る（`docs/to-be/spec/loader.md` §7.4） | なし | `systemVersion`（稼働中のバンドルが読めないときは `null`。失敗にしない）、稼働バンドルの指定が指す保存場所、戻せるか、`previousVersion`（戻す先のバージョン。戻す先がないか、見出しが読めなければ `null`）、最後に更新した日時、止まった工程の名前（`stoppedAt`。名前は `docs/to-be/spec/loader.md` §15.2） | |
 | `checkSystemUpdate` | システムを更新の1回目。最新のリリースを取得し、形と、判定に含むタブが欠けていないかを確認する。何も保存せず、ロックを取らず、`OUCA_L_STOPPED_AT` を書かない | なし | `result` が `available`、`same`、`failed`（下の表） | |
 | `applySystemUpdate` | システムを更新の2回目。ロックの中で、取り直し、更新の照合、更新を行う | `expectedVersion`（文字列。確認したバージョン。文字列でなければ `BAD_REQUEST`） | `result` が `updated`、`same`、`mismatch`、`failed`（下の表） | `BUSY` |
 | `rollbackSystem` | 前のバージョンに戻す。GitHub につながない | なし | `result` が `rolledBack`、`nothingToRollBack`（下の表） | `BUSY` |

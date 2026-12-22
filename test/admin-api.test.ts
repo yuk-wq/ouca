@@ -339,6 +339,19 @@ describe('D23 拒否する理由に NOT_SET_UP を足した', () => {
     expect(loaderData.getSystemVersion.activeSlot).toBe('A');
   });
 
+  // #61
+  it('D23 getSystemVersion の previousVersion は string か null（型）', () => {
+    expectTypeOf<LoaderOpMap['getSystemVersion']['data']['previousVersion']>().toEqualTypeOf<
+      string | null
+    >();
+    expect(loaderData.getSystemVersion.previousVersion).toBeNull();
+  });
+
+  // #61
+  it('復旧用のページの URL の引数の名前に GAS の予約語 c と sid を使わない', () => {
+    expect(['c', 'sid']).not.toContain(DO_GET_PAGE.param);
+  });
+
   it('D23 NOT_SET_UP の拒否の例がある', () => {
     expect(rejections.NOT_SET_UP.length).toBeGreaterThan(0);
   });

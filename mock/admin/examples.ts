@@ -271,6 +271,7 @@ export const loaderData = {
     systemVersion: V,
     activeSlot: 'A',
     canRollback: false,
+    previousVersion: null,
     lastUpdatedAt: null,
     stoppedAt: null,
   },

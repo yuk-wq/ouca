@@ -462,46 +462,71 @@ describe('D14 getSystemVersion の返り値', () => {
     expect(data()).toMatchObject({ systemVersion: '2.0.0', activeSlot: 'B' });
   });
 
-  it('D14 data の欄は、仕様 §7.4 の5つ（systemVersion、activeSlot、canRollback、lastUpdatedAt、stoppedAt）とちょうど等しい', () => {
+  // #61
+  it('D14 data の欄は、仕様 §7.4 の6つ（systemVersion、activeSlot、canRollback、previousVersion、lastUpdatedAt、stoppedAt）とちょうど等しい', () => {
     const gas = installGas();
     gas.setUp(bundleOf('2.0.0'));
-    const fields = ['activeSlot', 'canRollback', 'lastUpdatedAt', 'stoppedAt', 'systemVersion'];
+    const fields = [
+      'activeSlot',
+      'canRollback',
+      'lastUpdatedAt',
+      'previousVersion',
+      'stoppedAt',
+      'systemVersion',
+    ];
     expect(Object.keys(data()).sort()).toEqual(fields);
     const broken = installGas();
     broken.setPointer({ slot: 'B', id: 'id-b', prev: null });
     expect(Object.keys(data()).sort()).toEqual(fields);
   });
 
-  it('D14 prev が null なら canRollback は偽', () => {
+  // #61
+  it('D14 prev が null なら canRollback は偽、previousVersion は null', () => {
     const gas = installGas();
     gas.putSlot('A', bundleOf('2.0.0'), 'id-a');
     gas.setPointer({ slot: 'A', id: 'id-a', prev: null });
-    expect(data().canRollback).toBe(false);
+    expect(data()).toMatchObject({ canRollback: false, previousVersion: null });
   });
 
-  it('D14 prev の保存場所の見出しが読めて id が同じなら canRollback は真', () => {
+  // #61
+  it('D14 prev の保存場所の見出しが読めて id が同じなら canRollback は真、previousVersion は戻す先のバージョン', () => {
     const gas = installGas();
     gas.putSlot('A', bundleOf('2.0.0'), 'id-a');
     gas.putSlot('B', bundleOf('1.0.0'), 'id-b');
     gas.setPointer({ slot: 'A', id: 'id-a', prev: { slot: 'B', id: 'id-b' } });
-    expect(data().canRollback).toBe(true);
+    expect(data()).toMatchObject({ canRollback: true, previousVersion: '1.0.0' });
   });
 
-  it('D14 prev の id が違えば canRollback は偽', () => {
+  // #61
+  it('D14 prev の id が違えば canRollback は偽、previousVersion は null', () => {
     const gas = installGas();
     gas.putSlot('A', bundleOf('2.0.0'), 'id-a');
     gas.putSlot('B', bundleOf('1.0.0'), 'id-other');
     gas.setPointer({ slot: 'A', id: 'id-a', prev: { slot: 'B', id: 'id-b' } });
-    expect(data().canRollback).toBe(false);
+    expect(data()).toMatchObject({ canRollback: false, previousVersion: null });
   });
 
-  it('D14 prev の保存場所が壊れていれば（見出しが読めない、空）canRollback は偽', () => {
+  // #61
+  it('D14 prev の保存場所が壊れていれば（見出しが読めない、空）canRollback は偽、previousVersion は null', () => {
     const gas = installGas();
     gas.putSlot('A', bundleOf('2.0.0'), 'id-a');
     gas.setPointer({ slot: 'A', id: 'id-a', prev: { slot: 'B', id: 'id-b' } });
-    expect(data().canRollback).toBe(false);
+    expect(data()).toMatchObject({ canRollback: false, previousVersion: null });
     gas.setColumn('B', ['|{broken']);
-    expect(data().canRollback).toBe(false);
+    expect(data()).toMatchObject({ canRollback: false, previousVersion: null });
+  });
+
+  // #61
+  it('D14 稼働中の保存場所が読めなくても、prev の見出しが読めれば previousVersion が返る', () => {
+    const gas = installGas();
+    gas.putSlot('B', bundleOf('1.0.0'), 'id-b');
+    gas.setPointer({ slot: 'A', id: 'id-a', prev: { slot: 'B', id: 'id-b' } });
+    expect(data()).toMatchObject({
+      systemVersion: null,
+      activeSlot: 'A',
+      canRollback: true,
+      previousVersion: '1.0.0',
+    });
   });
 
   it('D14 保存場所が読めないとき（CodeUnreadable）は、ok が真で、systemVersion は null、activeSlot は指定の保存場所', () => {

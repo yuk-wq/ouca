@@ -48,8 +48,8 @@ export type Run = {
   props: Props;
   /** 止まった所 bundle。タブがない、見出しが読めない、id が違うときは CodeUnreadableError。シートを読む処理の例外はそのまま */
   active(): Active;
-  /** pointer.prev の保存場所の見出しが読めるか（§7.4 の canRollback）。読む処理の例外は、読めない */
-  prevReadable(): boolean;
+  /** pointer.prev の保存場所の見出しが読めればそのバージョン（§7.4 の previousVersion）。読めない・例外は null */
+  prevVersion(): string | null;
   /** 止まった所 module.eval。欄がない、関数でないときもここ */
   method(name: ModuleField): (...args: unknown[]) => unknown;
   /** 止まった所 module.eval。配列でないときもここ */
@@ -127,12 +127,12 @@ export function createRun(props: Props, spreadsheet: Spreadsheet, pointer: Activ
     pointer,
     props,
     active: getActive,
-    prevReadable() {
-      if (pointer.prev === null) return false;
+    prevVersion() {
+      if (pointer.prev === null) return null;
       try {
-        return headerOf(pointer.prev.slot, pointer.prev.id) !== null;
+        return headerOf(pointer.prev.slot, pointer.prev.id)?.version ?? null;
       } catch {
-        return false;
+        return null;
       }
     },
     method(name) {

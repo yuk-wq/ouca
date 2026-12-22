@@ -342,7 +342,7 @@ describe('F14 シートを読む処理が例外のときは、CodeUnreadable に
     gas.config.rangeThrowsColumn = 2; // 保存場所 B の読み取りだけが例外
     expect(parse(loader.adminCall(adminJson('getSystemVersion', {}, null)))).toMatchObject({
       ok: true,
-      data: { systemVersion: V, canRollback: false, activeSlot: 'A' },
+      data: { systemVersion: V, canRollback: false, previousVersion: null, activeSlot: 'A' },
     });
     expect(parseOutput(loader.doPost(postEvent({ op: 'getCatalog' })))).toMatchObject({
       ok: true,

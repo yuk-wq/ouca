@@ -30,10 +30,12 @@ function activeVersion(run: Run): string | null {
 function getSystemVersion(run: Run): unknown {
   const lastUpdatedAt = run.props[LAST_UPDATED_AT_PROPERTY];
   const stoppedAt = run.props[STOPPED_AT_PROPERTY];
+  const previousVersion = run.prevVersion();
   return {
     systemVersion: activeVersion(run),
     activeSlot: run.pointer.slot,
-    canRollback: run.prevReadable(),
+    canRollback: previousVersion !== null,
+    previousVersion,
     lastUpdatedAt:
       typeof lastUpdatedAt === 'string' && LAST_UPDATED_AT_FORM.test(lastUpdatedAt)
         ? lastUpdatedAt
