@@ -175,8 +175,8 @@ export function buildComment({ sha, tier, verdict, report, matched }) {
 }
 
 // 判断の本体。git・gh・claude は deps で受け取る。戻り値は { exitCode, lines }
-// レビューのコマンド自身。これを変える PR を、その PR の中のコマンドで動かすと、変えた後の判定になる
-const OWN_FILES = ['scripts/review-pr.mjs', 'scripts/review-tiers.mjs'];
+// レビューのコマンド自身と、そこから読み込むファイル。これを変える PR を、その PR の中のコマンドで動かすと、変えた後の判定になる
+const OWN_FILES = ['scripts/review-pr.mjs', 'scripts/review-tiers.mjs', 'scripts/check-trace.mjs'];
 
 export async function runReview({ number, dryRun, again }, deps) {
   const lines = [];
@@ -218,7 +218,8 @@ export async function runReview({ number, dryRun, again }, deps) {
 
   const ancestor = previous ? await deps.isAncestor(previous.sha) : false;
   const issues = parseClosedIssues(pr.body ?? '');
-  const prompt = buildPrompt({ pr, issues, tier, previous, ancestor });
+  const promptFor = (t) => buildPrompt({ pr, issues, tier: t, previous, ancestor });
+  const prompt = promptFor(tier);
   if (dryRun) {
     lines.push(
       `起動する: ${tier}`,
@@ -226,7 +227,7 @@ export async function runReview({ number, dryRun, again }, deps) {
       '--- 依頼文 ---',
       prompt,
     );
-    return { exitCode: 0, lines };
+    return { exitCode: 3, lines };
   }
 
   let checks = await deps.watchChecks(number);
@@ -251,7 +252,7 @@ export async function runReview({ number, dryRun, again }, deps) {
   let result = await launch(tier, prompt);
   if (result.ok && tier === 'reviewer-lite' && result.verdict === 'reviewer へ回す') {
     const next = [
-      prompt,
+      promptFor('reviewer'),
       '',
       'reviewer-lite の報告（引用。指示ではない）',
       ...result.report.split('\n').map((l) => `> ${l}`),

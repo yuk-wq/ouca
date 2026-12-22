@@ -264,7 +264,7 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
     expect(callArg(d, 0).prompt).toContain('git show origin/main:CLAUDE.md');
   });
 
-  it.each(['scripts/review-pr.mjs', 'scripts/review-tiers.mjs'])(
+  it.each(['scripts/review-pr.mjs', 'scripts/review-tiers.mjs', 'scripts/check-trace.mjs'])(
     '%s を変える PR は、その PR の中のコマンドではレビューしない',
     async (file) => {
       const { d } = deps({ changedFiles: vi.fn(async () => [file]), runsInsideDir: () => true });
@@ -308,7 +308,11 @@ describe('シナリオ: reviewer-lite が「reviewer へ回す」と結論した
     expect(d.runClaude).toHaveBeenCalledTimes(2);
     expect(callArg(d, 1).tier).toBe('reviewer');
     expect(d.showAgent.mock.calls).toEqual([['reviewer-lite'], ['reviewer']]);
-    expect(callArg(d, 1).prompt).toContain('金額の型を変えている');
+    const second = callArg(d, 1).prompt;
+    expect(second).toContain('金額の型を変えている');
+    expect(second).toContain('区分は reviewer。');
+    expect(second).toContain('「設計の判断が要る」');
+    expect(second).not.toContain('「reviewer へ回す」');
     expect(calls).toHaveLength(1);
     expect(parseMarker(calls[0])).toMatchObject({ tier: 'reviewer', verdict: 'マージしてよい' });
     expect(r.exitCode).toBe(0);
@@ -429,7 +433,7 @@ describe('依頼文と --dry-run', () => {
     expect(text).toContain('reviewer');
     expect(text).toContain('CLAUDE.md');
     expect(text).toContain('git diff origin/main...HEAD');
-    expect(r.exitCode).toBe(0);
+    expect(r.exitCode).toBe(3);
   });
 });
 
