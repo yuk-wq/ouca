@@ -815,10 +815,7 @@ export async function checkU2Handoff(prBody, fetchBody) {
       message: `U-${id} の Issue の番号を、U-${id}（#番号）の形で書く`,
     });
   }
-  const outsideCode = linesOutsideFences(prBody)
-    .map((l) => (l ?? '').replace(/`[^`]*`/g, ''))
-    .join('\n');
-  const closes = parseClosedIssues(outsideCode);
+  const closes = parseClosedIssues(prBody);
   for (const m of numbered) {
     if (closes.includes(m)) continue;
     const body = await fetchBody(m);
