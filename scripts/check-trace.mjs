@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseSync } from 'vite';
 import { isTestFile } from './test-files.mjs';
 
 const REPO = 'yuk-wq/ouca';
@@ -104,7 +105,126 @@ export function findScenarioTests(scenario, files, { outline = false, others = [
 }
 
 // results の kind: test（テストがある）、missing（テストがない）、device（実機）、document（文書）
-export function evaluateTrace(body, files) {
+const ISSUE_REF = /(?<![0-9A-Za-z_])#(\d+)(?![0-9A-Za-z_])/g;
+const LEADING_ISSUE = /^\s*\/\/\s*#(\d+)(?![0-9A-Za-z_])/;
+const SCENARIO_REF = /シナリオ(?:アウトライン)?:\s+\S/;
+const TEST_ROOTS = new Set(['describe', 'it', 'test']);
+
+// 1 行目のコメントに #<番号> がちょうど 1 つあるときだけ、ファイル既定の Issue 番号にする
+function parseFileDefaultIssue(lines) {
+  const first = lines[0] ?? '';
+  if (!/^\s*\/\//.test(first)) return null;
+  const nums = [...new Set([...first.matchAll(ISSUE_REF)].map((m) => Number(m[1])))];
+  return nums.length === 1 ? nums[0] : null;
+}
+
+// describe、it、test の直前 1 行だけが // #<番号> で始まるとき、所属を切り替える
+function parseLeadingIssue(lines, callLine) {
+  if (callLine <= 2) return null;
+  const m = LEADING_ISSUE.exec(lines[callLine - 2] ?? '');
+  return m ? Number(m[1]) : null;
+}
+
+function buildLineStarts(src) {
+  const starts = [0];
+  for (let i = 0; i < src.length; i++) {
+    if (src[i] === '\n') starts.push(i + 1);
+  }
+  return starts;
+}
+
+function offsetToLine(starts, offset) {
+  let lo = 0;
+  let hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (starts[mid] <= offset) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo + 1;
+}
+
+function unwrapMemberChain(node) {
+  if (!node) return null;
+  if (node.type === 'Identifier') return { root: node.name, mods: [] };
+  if (node.type === 'MemberExpression' && !node.computed && node.property?.type === 'Identifier') {
+    const base = unwrapMemberChain(node.object);
+    if (!base) return null;
+    base.mods.push(node.property.name);
+    return base;
+  }
+  return null;
+}
+
+function classifyTestCallee(callee) {
+  if (!callee) return null;
+  const res =
+    callee.type === 'CallExpression'
+      ? callee.callee?.type === 'MemberExpression'
+        ? unwrapMemberChain(callee.callee)
+        : null
+      : unwrapMemberChain(callee);
+  return res && TEST_ROOTS.has(res.root) ? res : null;
+}
+
+function extractTestName(arg, src) {
+  if (!arg) return null;
+  if (arg.type === 'Literal' && typeof arg.value === 'string') return arg.value;
+  if (arg.type === 'TemplateLiteral') return src.slice(arg.start + 1, arg.end - 1);
+  return null;
+}
+
+function extractTestCalls(path, content) {
+  const src = content.replace(/\r\n?/g, '\n');
+  const lines = src.split('\n');
+  const defaultIssue = parseFileDefaultIssue(lines);
+  const starts = buildLineStarts(src);
+  const parsed = parseSync(path, src);
+  const calls = [];
+  function walk(node, currentIssue) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, currentIssue);
+      return;
+    }
+    if (node.type === 'CallExpression') {
+      const cls = classifyTestCallee(node.callee);
+      if (cls) {
+        if (cls.mods.some((m) => NOT_RUN.test(m))) return;
+        const line = offsetToLine(starts, node.start);
+        const nextIssue = parseLeadingIssue(lines, line) ?? currentIssue;
+        const name = extractTestName(node.arguments?.[0], src);
+        if (name !== null) calls.push({ line, name, issue: nextIssue });
+        walk(node.arguments, nextIssue);
+        return;
+      }
+    }
+    for (const [k, v] of Object.entries(node)) {
+      if (k !== 'type' && k !== 'start' && k !== 'end' && v && typeof v === 'object') {
+        walk(v, currentIssue);
+      }
+    }
+  }
+  walk(parsed.program, defaultIssue);
+  return calls;
+}
+
+function findUnknownScenarioTests(scenarios, files, issue) {
+  const violations = [];
+  for (const { path, content } of files) {
+    if (!SCENARIO_REF.test(content)) continue;
+    for (const { line, name, issue: callIssue } of extractTestCalls(path, content)) {
+      if (callIssue !== issue) continue;
+      if (!SCENARIO_REF.test(name)) continue;
+      if (!scenarios.some((sc) => includesScenario(name, sc.name, sc.outline))) {
+        violations.push(`Issue にないシナリオの名前がある: ${path}:${line} ${name}`);
+      }
+    }
+  }
+  return violations;
+}
+
+export function evaluateTrace(body, files, { issue } = {}) {
   const scenarios = parseScenarios(body);
   const violations = [];
   if (scenarios.length === 0)
@@ -118,6 +238,9 @@ export function evaluateTrace(body, files) {
     }
     return { name, kind: 'test', tests };
   });
+  if (issue !== undefined && issue !== null) {
+    violations.push(...findUnknownScenarioTests(scenarios, files, issue));
+  }
   return { results, violations };
 }
 
@@ -301,7 +424,7 @@ export function evaluatePr({ prBody, issues, files, templateText }) {
       violations.push(`PR の本文にテンプレートの見出し「${h}」がない`);
   }
   const perIssue = issues.map(({ number, body }) => {
-    const r = evaluateTrace(body, files);
+    const r = evaluateTrace(body, files, { issue: number });
     const v = r.violations.map((x) => `#${number}: ${x}`);
     for (const sc of parseScenarios(body)) {
       if (sc.tag && !prBody.includes(sc.name)) {
@@ -413,18 +536,19 @@ async function main() {
   if (!stdin && numbers.length === 0) fail('Issue の番号がない');
   const files = collectTestFiles(root);
   const targets = [];
-  if (stdin) targets.push({ label: '(標準入力)', body: readFileSync(0, 'utf8') });
+  if (stdin)
+    targets.push({ number: undefined, label: '(標準入力)', body: readFileSync(0, 'utf8') });
   for (const n of [...new Set(numbers)]) {
     try {
-      targets.push({ label: `#${n}`, body: await fetchIssueBody(n) });
+      targets.push({ number: n, label: `#${n}`, body: await fetchIssueBody(n) });
     } catch (e) {
       console.error(`Issue #${n} の本文を取得できない: ${e.message}`);
       process.exit(2);
     }
   }
   let failed = false;
-  for (const { label, body } of targets) {
-    const { results, violations } = evaluateTrace(body, files);
+  for (const { number, label, body } of targets) {
+    const { results, violations } = evaluateTrace(body, files, { issue: number });
     console.log(`## ${label}`);
     for (const l of markdown ? formatMarkdown(results) : formatTraceLines(results)) console.log(l);
     for (const v of violations) console.log(`違反: ${v}`);
