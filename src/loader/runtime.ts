@@ -43,6 +43,7 @@ export type Active = {
 type ModuleField = keyof OucaModule;
 
 export type Run = {
+  spreadsheet: Spreadsheet;
   pointer: ActivePointer;
   props: Props;
   /** 止まった所 bundle。タブがない、見出しが読めない、id が違うときは CodeUnreadableError。シートを読む処理の例外はそのまま */
@@ -122,6 +123,7 @@ export function createRun(props: Props, spreadsheet: Spreadsheet, pointer: Activ
 
   let context: ModuleContext | undefined;
   return {
+    spreadsheet,
     pointer,
     props,
     active: getActive,

@@ -552,3 +552,24 @@ describe('テストダブル SpreadsheetApp.create、Sheet.copyTo、Sheet.setNam
     expect(gas.created()[0]!.writes).toContain('spreadsheet.rename');
   });
 });
+
+describe('テストダブル deleteColumns（T4-7。#32）', () => {
+  it('その列から数だけの列を消して右を左へ詰め、列数を減らし、最後の列より右の範囲は例外', () => {
+    const { ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    sheet.getRange(1, 1, 1, 3).setValues([['A', 'B', 'C']]);
+    sheet.deleteColumns(2, 24);
+    expect(sheet.getMaxColumns()).toBe(2);
+    expect(sheet.getRange(1, 1, 1, 2).getValues()).toEqual([['A', '']]);
+    expect(() => sheet.getRange(1, 3)).toThrow();
+  });
+
+  it('すべての列を消す、範囲の外の列を消す、数が0以下のときは例外', () => {
+    const { ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    expect(() => sheet.deleteColumns(1, 26)).toThrow();
+    expect(() => sheet.deleteColumns(26, 2)).toThrow();
+    expect(() => sheet.deleteColumns(1, 0)).toThrow();
+    expect(sheet.getMaxColumns()).toBe(26);
+  });
+});

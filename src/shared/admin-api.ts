@@ -187,7 +187,7 @@ export type LoaderRejection = Extract<
 >;
 
 // ---------------------------------------------------------------------------
-// ローダーの処理（`result` の名前と細部は、T4-7（#32）と T4-9（#61）で決める）
+// ローダーの処理（`result` の名前と細部は docs/to-be/spec/loader.md §15 と admin-api.md §5.1）
 // ---------------------------------------------------------------------------
 
 export type LoaderOpMap = {
@@ -209,26 +209,63 @@ export type LoaderOpMap = {
   checkSystemUpdate: {
     args: Record<string, never>;
     data:
-      | { result: 'available'; latestVersion: string; notes: string }
+      | {
+          result: 'available';
+          /** 今のバージョン。今の保存場所が読めないとき null。 */
+          currentVersion: string | null;
+          /** 取ったバンドルのバージョン。 */
+          version: string;
+          /** 変更点の文。 */
+          notes: string;
+        }
       | { result: 'same'; version: string }
-      | { result: 'failed'; reason: 'FETCH_FAILED' | 'BAD_BUNDLE' };
+      | UpdateCheckFailed;
   };
   applySystemUpdate: {
     /** 確認したシステムのバージョン。取り直したバンドルのバージョンと違えば、何も変えずに拒否する（更新の照合）。 */
     args: { expectedVersion: string };
     data:
-      | { result: 'updated'; version: string }
-      /** 取り直したバンドルが稼働中と同じ。「既に vX.Y.Z です」。足りない分の列と行の追加は行う。 */
-      | { result: 'same'; version: string }
-      /** 更新の照合で違った。 */
-      | { result: 'mismatch'; expectedVersion: string; fetchedVersion: string }
-      | { result: 'failed'; reason: 'FETCH_FAILED' | 'BAD_BUNDLE'; stoppedAt: string };
+      | {
+          result: 'updated';
+          systemVersion: string;
+          /** 更新の前に読めたバージョン。読めなかったとき null。 */
+          previousVersion: string | null;
+          republish: RepublishResult;
+        }
+      /** 取り直したバンドルが稼働中と同じ。保存と切り替えはしないが、列と行の追加とメニューの公開のやり直しは行う。 */
+      | { result: 'same'; systemVersion: string; republish: RepublishResult }
+      /** 更新の照合で違った。version は取り直したバンドルのバージョン。 */
+      | { result: 'mismatch'; version: string }
+      | {
+          result: 'failed';
+          stoppedAt: UpdateStage;
+          /** 止まった後に動いているバージョン。読めなければ null。 */
+          systemVersion: string | null;
+          /** 取得と確認、列と行の追加が止めたときだけ。工程の中の例外では付けない。 */
+          reason?: UpdateFailReason;
+          /** reason が missingTabs のときだけ。 */
+          missing?: string[];
+        };
   };
   rollbackSystem: {
     args: Record<string, never>;
-    data: { result: 'rolledBack'; version: string } | { result: 'nothingToRollBack' };
+    data:
+      | { result: 'rolledBack'; systemVersion: string; republish: RepublishResult }
+      | { result: 'nothingToRollBack' };
   };
 };
+
+/** システムを更新の工程の名前（`OUCA_L_STOPPED_AT`、`stoppedAt` の値。docs/to-be/spec/loader.md §15.2）。 */
+export type UpdateStage = 'fetch' | 'save' | 'switch' | 'align' | 'republish';
+/** 取得と確認で止まった理由（docs/to-be/spec/loader.md §15.3）。 */
+export type UpdateFailReason = 'fetch' | 'shape' | 'missingTabs';
+export type UpdateCheckFailed = {
+  result: 'failed';
+  reason: UpdateFailReason;
+  missing?: string[];
+};
+/** メニューの公開のやり直しの結果（docs/to-be/spec/loader.md §15.5）。 */
+export type RepublishResult = 'done' | 'notPublished' | 'needsRepublish';
 
 // ---------------------------------------------------------------------------
 // モジュールの操作の補助の型
@@ -300,6 +337,7 @@ export type PublishChanges = {
 
 export type HomeData = {
   systemVersion: string;
+  needsRepublish: boolean;
   /** 下書きの受付中。 */
   draftAccepting: boolean;
   /** 公開中の受付中。公開したことがなければ null。 */

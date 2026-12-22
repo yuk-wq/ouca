@@ -34,10 +34,20 @@ describe('シナリオ: 使わなくなった用語を点検が知らせる', ()
   it('「テストダブル」は知らせない', () => {
     expect(run({ 'docs/to-be/spec/data-model.md': 'GAS のテストダブルを置く\n' })).toEqual([]);
   });
-  it('#32 が同時に変えている文書は、一時的に許す', () => {
-    expect(run({ 'docs/to-be/spec/loader.md': 'GAS の偽物を置く\n' })).toEqual([]);
+  it('T4-7（#32）が変えていた文書も許さず、知らせる', () => {
+    for (const path of [
+      'docs/to-be/spec/loader.md',
+      'docs/to-be/spec/admin-api.md',
+      'docs/to-be/delivery-flow.md',
+      'docs/to-be/spec/sheets.md',
+      'docs/to-be/spec/validation.md',
+      'docs/to-be/design.md',
+      'spikes/T4-7-lock/DESIGN.md',
+    ]) {
+      expect(run({ [path]: 'GAS の偽物を置く\n' })).toHaveLength(1);
+    }
   });
-  it('Issue の本文でも知らせ、#32 の本文は一時的に許す', () => {
+  it('Issue の本文でも知らせ、#32 の本文も許さない。#177 の本文は許す', () => {
     const at = (issue: number) =>
       (
         checkStdin('GAS の偽物を置く\n', REAL_ROOT, rules, undefined, {
@@ -46,6 +56,7 @@ describe('シナリオ: 使わなくなった用語を点検が知らせる', ()
         }) as V[]
       ).filter((v) => v.rule === 'retired');
     expect(at(71)).toHaveLength(1);
-    expect(at(32)).toEqual([]);
+    expect(at(32)).toHaveLength(1);
+    expect(at(177)).toEqual([]);
   });
 });

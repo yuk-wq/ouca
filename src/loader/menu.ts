@@ -16,6 +16,20 @@ import {
   setupPartialText,
 } from './setup';
 import { LOADER_TEXTS } from './texts';
+import {
+  applySystemUpdate,
+  fetchAndCheck,
+  prevInfo,
+  rollbackSystem,
+  currentVersion,
+} from './update-run';
+import { isSameVersion } from './update';
+import {
+  rollbackConfirmText,
+  rollbackResultText,
+  updateConfirmText,
+  updateResultText,
+} from './update-texts';
 import { isCodeUnreadable, recordFailure, stage } from './failure';
 import {
   ACTIVE_BUNDLE_PROPERTY,
@@ -97,22 +111,80 @@ function callMenu(action: 'publish' | 'export'): (run: Run) => void {
   };
 }
 
-/** 更新と戻しの中身は T4-7（#32）が作る。それまでは例外として扱い、「操作を完了できなかった」になる。 */
-const notAvailableYet = (name: string) => (): void =>
-  stage(`loader.${name}`, () => {
-    throw new Error(`${name} is not available yet`);
-  });
+function menuUpdateBody(run: Run): void {
+  const ui = SpreadsheetApp.getUi();
+  const fetched = stage('loader.update', () => fetchAndCheck(run.spreadsheet));
+  if (!fetched.ok) {
+    showAlert(
+      updateResultText({
+        result: 'failed',
+        reason: fetched.reason,
+        ...(fetched.missing ? { missing: fetched.missing } : {}),
+      }),
+    );
+    return;
+  }
+  const current = currentVersion(run.spreadsheet, run.pointer);
+  const same = isSameVersion(fetched.bundle.version, current);
+  const answer = ui.alert(
+    LOADER_TEXTS.updateTitle,
+    updateConfirmText({
+      version: fetched.bundle.version,
+      currentVersion: current,
+      notes: fetched.bundle.notes,
+      same,
+    }),
+    ui.ButtonSet.YES_NO,
+  );
+  if (answer !== ui.Button.YES) return;
+  const result = stage('loader.update', () =>
+    applySystemUpdate(run.spreadsheet, {
+      entry: 'menuUpdate_',
+      expectedVersion: null,
+      menuBundle: fetched.bundle,
+    }),
+  );
+  if ('rejection' in result) {
+    showAlert(result.rejection === 'BUSY' ? LOADER_TEXTS.busy : LOADER_TEXTS.menuNotSetUp);
+    return;
+  }
+  ui.alert(LOADER_TEXTS.updateTitle, updateResultText(result), ui.ButtonSet.OK);
+}
+
+function menuRollbackBody(run: Run): void {
+  const ui = SpreadsheetApp.getUi();
+  const info = prevInfo(run.spreadsheet, run.pointer);
+  if (run.pointer.prev === null || info === null || info.id !== run.pointer.prev.id) {
+    showAlert(rollbackResultText({ result: 'nothingToRollBack' }));
+    return;
+  }
+  const answer = ui.alert(
+    LOADER_TEXTS.rollbackTitle,
+    rollbackConfirmText({
+      previousVersion: info.version,
+      currentVersion: currentVersion(run.spreadsheet, run.pointer),
+    }),
+    ui.ButtonSet.YES_NO,
+  );
+  if (answer !== ui.Button.YES) return;
+  const result = stage('loader.rollback', () => rollbackSystem(run.spreadsheet, 'menuRollback_'));
+  if ('rejection' in result) {
+    showAlert(result.rejection === 'BUSY' ? LOADER_TEXTS.busy : LOADER_TEXTS.menuNotSetUp);
+    return;
+  }
+  ui.alert(LOADER_TEXTS.rollbackTitle, rollbackResultText(result), ui.ButtonSet.OK);
+}
 
 export function menuPublish_(): void {
   menuAction('menuPublish_', whenSetUp(callMenu('publish')));
 }
 
 export function menuUpdate_(): void {
-  menuAction('menuUpdate_', whenSetUp(notAvailableYet('update')));
+  menuAction('menuUpdate_', whenSetUp(menuUpdateBody));
 }
 
 export function menuRollback_(): void {
-  menuAction('menuRollback_', whenSetUp(notAvailableYet('rollback')));
+  menuAction('menuRollback_', whenSetUp(menuRollbackBody));
 }
 
 export function menuExport_(): void {

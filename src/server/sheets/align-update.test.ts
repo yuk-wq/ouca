@@ -1,5 +1,5 @@
 // 「定義に合わせる」処理（alignSheets）を、できあがったスプレッドシートに行う（docs/to-be/spec/loader.md §14.6、設計書 §2.14「列と行の追加の中身」）。
-// 初期設定のモジュールの部分（setup）と「システムを更新」（T4-7）が、同じ処理を使う。GAS の偽物でテストする。
+// 初期設定のモジュールの部分（setup）と「システムを更新」（T4-7）が、同じ処理を使う。GAS のテストダブルでテストする。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   columnNumber,

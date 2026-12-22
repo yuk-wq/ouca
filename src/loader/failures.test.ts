@@ -154,7 +154,9 @@ describe('F11 入口の失敗は console.error にちょうど1行 <入口の名
     ['menuSetup_', () => loader.menuSetup_()],
     ['onTimer_', () => loader.onTimer_({ triggerUid: TRIGGER })],
   ];
-  for (const [name, run] of runs) {
+  // 「システムを更新」「前のバージョンに戻す」は、確認の前にモジュールを評価しない（T4-7。#32）。ログの形は F19 と update-menu.test.ts が確かめる
+  const evaluating = runs.filter(([n]) => n !== 'menuUpdate_' && n !== 'menuRollback_');
+  for (const [name, run] of evaluating) {
     it(`F11 ${name}: モジュールの評価が例外のとき、1行だけで、メールアドレスと例外の文を含まない`, () => {
       const spy = errorSpy();
       const gas = gasWith(THROWING_CODE);
@@ -492,15 +494,33 @@ describe('F19 止まった所の表（§8.1）', () => {
   it('F19 メニューの「システムを更新」「前のバージョンに戻す」は loader.update、loader.rollback。「初期設定」は、setup 欄がないモジュールなので module.eval', () => {
     const spy = errorSpy();
     const gas = gasWith(FULL_MODULE);
+    // 更新: 最新のリリースが取れ、判定に含むタブを読む処理が例外
+    gas.config.fetchResponse = {
+      code: 200,
+      body: JSON.stringify(makeBundle({ version: '2.0.0' })),
+    };
+    const real = SpreadsheetApp.getActive.bind(SpreadsheetApp);
+    const getActive = vi.spyOn(SpreadsheetApp, 'getActive').mockImplementation(() => {
+      const spreadsheet = real()!;
+      spreadsheet.getSheets = () => {
+        throw new Error('boom secret@example.com');
+      };
+      return spreadsheet;
+    });
     loader.menuUpdate_();
+    getActive.mockRestore();
+    // 戻し: 戻す先があり、ロックを取る処理が例外
+    gas.putSlot('B', makeBundle({ version: '0.9.0' }), 'id-b');
+    gas.setPointer({ slot: 'A', id: 'bundle-id-1', prev: { slot: 'B', id: 'id-b' } });
+    vi.stubGlobal('LockService', {
+      getScriptLock: () => {
+        throw new Error('boom secret@example.com');
+      },
+    });
     loader.menuRollback_();
     loader.menuSetup_();
-    expect(gas.alerts).toEqual([
-      LOADER_TEXTS.menuFailed,
-      LOADER_TEXTS.menuFailed,
-      LOADER_TEXTS.menuFailed,
-    ]);
-    expect(logged(spy)).toEqual([
+    expect(gas.alerts.filter((text) => text === LOADER_TEXTS.menuFailed)).toHaveLength(3);
+    expect(spy.mock.calls.map((c) => c.join(' '))).toEqual([
       'menuUpdate_: failed: loader.update Error',
       'menuRollback_: failed: loader.rollback Error',
       'menuSetup_: failed: module.eval Error',
@@ -509,17 +529,37 @@ describe('F19 止まった所の表（§8.1）', () => {
 
   it('F19 adminCall のローダーの操作が例外のときは failed: loader.<op> Error', () => {
     const spy = errorSpy();
-    gasWith(FULL_MODULE);
-    for (const op of ['checkSystemUpdate', 'applySystemUpdate', 'rollbackSystem']) {
-      expect(parse(loader.adminCall(adminJson(op, {}, null)))).toEqual({
-        ok: false,
-        code: 'FAILED',
-        detail: `failed: loader.${op} Error`,
-      });
-    }
+    const gas = gasWith(FULL_MODULE);
+    // 更新の確認: 最新のリリースが取れ、判定に含むタブを読む処理が例外
+    gas.config.fetchResponse = {
+      code: 200,
+      body: JSON.stringify(makeBundle({ version: '2.0.0' })),
+    };
+    const real = SpreadsheetApp.openById.bind(SpreadsheetApp);
+    const openById = vi.spyOn(SpreadsheetApp, 'openById').mockImplementation((id: string) => {
+      const spreadsheet = real(id);
+      spreadsheet.getSheets = () => {
+        throw new Error('boom');
+      };
+      return spreadsheet;
+    });
+    expect(parse(loader.adminCall(adminJson('checkSystemUpdate', {}, null)))).toEqual({
+      ok: false,
+      code: 'FAILED',
+      detail: 'failed: loader.checkSystemUpdate Error',
+    });
+    openById.mockRestore();
+    // 戻し: ロックの中の flush が例外
+    vi.spyOn(SpreadsheetApp, 'flush').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    expect(parse(loader.adminCall(adminJson('rollbackSystem', {}, null)))).toEqual({
+      ok: false,
+      code: 'FAILED',
+      detail: 'failed: loader.rollbackSystem Error',
+    });
     expect(logged(spy)).toEqual([
       'adminCall: failed: loader.checkSystemUpdate Error',
-      'adminCall: failed: loader.applySystemUpdate Error',
       'adminCall: failed: loader.rollbackSystem Error',
     ]);
   });

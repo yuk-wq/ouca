@@ -29,6 +29,7 @@ import {
   historyHeaders,
   splitIntoCells,
 } from '../sheets/schema';
+import { NEEDS_REPUBLISH_PROPERTY } from './needs-republish';
 import { CATALOG_CACHE, putCatalogCache } from './cache';
 import { collectRawMenuSheets } from './collect';
 import { historyRow } from './history';
@@ -147,7 +148,19 @@ function writeAssignedIds(
   return true;
 }
 
-/** `_公開データ` を書く。前回より少ない数のセルになったときは、余った下のセルを空にする。 */
+/**
+ * `_公開データ` の A 列（公開した内容）を書く。前回と今回の多い方の行まで、余りを空の文字で埋めて1回で書く
+ * （前回より少ない数のセルになったときは、余った下のセルが空になる）。公開と、システムを更新の republish が使う。
+ */
+export function writePublishedJson(sheet: GoogleAppsScript.Spreadsheet.Sheet, json: string): void {
+  const parts = splitIntoCells(json);
+  const rows = Math.max(parts.length, sheet.getLastRow());
+  ensureRows(sheet, rows);
+  sheet.getRange(1, 1, rows, 4).setNumberFormat(TEXT_FORMAT);
+  sheet.getRange(1, 1, rows, 1).setValues(Array.from({ length: rows }, (_, i) => [parts[i] ?? '']));
+}
+
+/** `_公開データ` を書く。 */
 function writePublishedData(
   spreadsheet: Spreadsheet,
   prepared: ReadyPublish,
@@ -155,13 +168,8 @@ function writePublishedData(
   serverJson: string,
 ): void {
   const sheet = getSheet(spreadsheet, PUBLISHED_DATA);
-  const parts = splitIntoCells(json);
   const { catalog } = prepared;
-  // A 列は、前回と今回の多い方まで、余りを空の文字で埋めて1回で書く
-  const rows = Math.max(parts.length, sheet.getLastRow());
-  ensureRows(sheet, rows);
-  sheet.getRange(1, 1, rows, 4).setNumberFormat(TEXT_FORMAT);
-  sheet.getRange(1, 1, rows, 1).setValues(Array.from({ length: rows }, (_, i) => [parts[i] ?? '']));
+  writePublishedJson(sheet, json);
   sheet.getRange(1, 2, 1, 3).setValues([[catalog.version, catalog.publishedAt, serverJson]]);
 }
 
@@ -226,6 +234,11 @@ export function commitPublish(
     } finally {
       // 書く途中で例外になっても、ロックを外す前に確定させる（docs/to-be/spec/loader.md §9）
       SpreadsheetApp.flush();
+    }
+    try {
+      PropertiesService.getScriptProperties().deleteProperty(NEEDS_REPUBLISH_PROPERTY);
+    } catch {
+      // 消せなくても、公開は成功として扱う
     }
     try {
       putCatalogCache(CacheService.getScriptCache()!, json, catalog.version);

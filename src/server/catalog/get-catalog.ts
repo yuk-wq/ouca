@@ -1,6 +1,7 @@
 // getCatalog: 公開済みのメニュー（Catalog）を返す（docs/to-be/spec/loader.md §3.6）。
 import type { Catalog } from '../../shared/types';
 import { withLock } from '../../shared/lock';
+import { upgradeCatalog } from '../../shared/catalog-upgrade';
 import { putCatalogCache, readCatalogCache } from '../publish/cache';
 import { PUBLISHED_DATA_TAB } from '../sheets/schema';
 
@@ -27,30 +28,36 @@ function readCache(): string | null {
   }
 }
 
+/** JSON を読んで、今の形式にする（§15.5）。変換できないときは、読んだ内容をそのまま返す。 */
+export function upgradedCatalog(json: string): Catalog {
+  const value = JSON.parse(json) as unknown;
+  const result = upgradeCatalog(value);
+  return (result.type === 'unsupported' ? value : result.catalog) as Catalog;
+}
 /** シートの JSON を Catalog にする。空は null（公開前） */
 function parseCatalog(json: string): Catalog | null {
-  return json === '' ? null : (JSON.parse(json) as Catalog);
+  return json === '' ? null : upgradedCatalog(json);
 }
 
 /** ロックを取らずに読む（キャッシュ、なければシート。キャッシュには置かない）。呼ぶ側がロックを持っていても入れ子にならない。公開前は null。 */
 export function readCatalogWithoutLock(spreadsheet: Spreadsheet): Catalog | null {
   const cached = readCache();
-  if (cached !== null) return JSON.parse(cached) as Catalog;
+  if (cached !== null) return upgradedCatalog(cached);
   return parseCatalog(readPublishedJson(spreadsheet));
 }
 
 /** 公開前（メニューのセルが空）は null。 */
 export function getCatalog(spreadsheet: Spreadsheet): Catalog | null {
   const cached = readCache();
-  if (cached !== null) return JSON.parse(cached) as Catalog;
+  if (cached !== null) return upgradedCatalog(cached);
 
   // 取れなければ、古い内容でキャッシュを上書きしないよう、置かずに読む
   const locked = withLock(LockService.getScriptLock(), 0, () => {
     const json = readPublishedJson(spreadsheet);
     if (json === '') return null;
-    const catalog = JSON.parse(json) as Catalog;
+    const catalog = upgradedCatalog(json);
     try {
-      putCatalogCache(CacheService.getScriptCache()!, json, catalog.version);
+      putCatalogCache(CacheService.getScriptCache()!, JSON.stringify(catalog), catalog.version);
     } catch {
       // 置けなくても、読んだ内容を返す
     }

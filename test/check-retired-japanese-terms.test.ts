@@ -65,9 +65,9 @@ describe('使わなくなった独自和語（#181）の点検', () => {
     expect(run({ 'docs/to-be/spec/data-model.md': `${text}\n` })).toEqual([]);
   });
 
-  it('T4-7 で変更中の文書（design.md、spec/loader.md）と #32 の Issue 本文は一時的に許す', () => {
-    expect(run({ 'docs/to-be/design.md': '隠すタブ\n' })).toEqual([]);
-    expect(run({ 'docs/to-be/spec/loader.md': '止まった所\n' })).toEqual([]);
+  it('design.md と spec/loader.md、#32 の Issue 本文は許さず、知らせる', () => {
+    expect(run({ 'docs/to-be/design.md': '隠すタブ\n' })).toHaveLength(1);
+    expect(run({ 'docs/to-be/spec/loader.md': '止まった所\n' })).toHaveLength(1);
     const at = (issue: number) =>
       (
         checkStdin('隠すタブに保存する\n', REAL_ROOT, rules, undefined, {
@@ -76,7 +76,11 @@ describe('使わなくなった独自和語（#181）の点検', () => {
         }) as V[]
       ).filter((v) => v.rule === 'retired');
     expect(at(71)).toHaveLength(1);
-    expect(at(32)).toEqual([]);
+    expect(at(32)).toHaveLength(1);
     expect(at(181)).toEqual([]);
+  });
+
+  it('spikes/ は、既存の検証の記録なので許す', () => {
+    expect(run({ 'spikes/T4-7-lock/DESIGN.md': '止まった所\n' })).toEqual([]);
   });
 });

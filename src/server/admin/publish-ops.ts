@@ -7,7 +7,8 @@ import { assignMissingIds } from '../../shared/menu/ids';
 import { readMenuSheets } from '../../shared/menu/read';
 import type { Catalog, PublishedServerSettings } from '../../shared/types';
 import { collectRawMenuSheets } from '../publish/collect';
-import { readPublishedJson } from '../catalog/get-catalog';
+import { NEEDS_REPUBLISH_PROPERTY } from '../publish/needs-republish';
+import { readPublishedJson, upgradedCatalog } from '../catalog/get-catalog';
 import { commitPublish, preparePublish, type PublishClock } from '../publish/publish';
 import { formatPublishedAt, randomSuffix } from '../publish/version';
 import { readTable } from '../sheets/io';
@@ -69,7 +70,7 @@ function readPublished(
 ): { catalog: Catalog; serverSettings: PublishedServerSettings | null } | null {
   const json = readPublishedJson(spreadsheet);
   if (json === '') return null;
-  const catalog = JSON.parse(json) as Catalog;
+  const catalog = upgradedCatalog(json);
   const cell = spreadsheet
     .getSheetByName(PUBLISHED_DATA_TAB)!
     .getRange(PUBLISHED_DATA_CELLS.serverSettings)
@@ -197,6 +198,8 @@ export function getHome(ctx: ModuleContext, now: Date = new Date()): OpResult<Da
     ok: true,
     data: {
       systemVersion: ctx.systemVersion,
+      needsRepublish:
+        PropertiesService.getScriptProperties().getProperty(NEEDS_REPUBLISH_PROPERTY) !== null,
       draftAccepting,
       publishedAccepting: published?.catalog.settings.accepting ?? null,
       publishedAt: published?.catalog.publishedAt ?? null,

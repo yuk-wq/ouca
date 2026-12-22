@@ -1,6 +1,6 @@
 // ローダーとモジュールの取り決めの型（docs/to-be/spec/loader.md §6）。
 // モジュール（src/server/）は import type だけで参照し、ローダーのコードを取り込まない。
-import type { AdminRejection } from '../shared/admin-api';
+import type { AdminRejection, RepublishResult } from '../shared/admin-api';
 
 /** ローダーがモジュールの関数の第1引数に渡す。凍結されている。 */
 export type ModuleContext = Readonly<{
@@ -26,4 +26,11 @@ export type OucaModule = {
   timer?: (ctx: ModuleContext, e: unknown) => void;
   /** 初期設定の、定義に合わせる処理（docs/to-be/spec/loader.md §14.6）。 */
   setup?: (ctx: ModuleContext) => void;
+  /** システムを更新の「列と行の追加」（docs/to-be/spec/loader.md §15.5）。 */
+  align?: (ctx: ModuleContext) => AlignOutcome;
+  /** システムを更新の「メニューの公開のやり直し」と、前のバージョンに戻した後（§15.5）。 */
+  republish?: (ctx: ModuleContext) => RepublishOutcome;
 };
+
+export type AlignOutcome = { type: 'done' } | { type: 'stopped'; missing: string[] };
+export type RepublishOutcome = RepublishResult;

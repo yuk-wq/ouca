@@ -1,13 +1,13 @@
-// 固定の文（docs/to-be/spec/loader.md §8.2）。D19。
+// ローダーの固定文言（docs/to-be/spec/loader.md §8.2）。D19。
 // オーナーとお客さんに見える決定なので、文書の表の文と1か所で比べる（CLAUDE.md「テスト駆動」の例外）。
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LOADER_TEXTS } from './texts';
 
-describe('D19 固定の文', () => {
+describe('D19 ローダーの固定文言', () => {
   const doc = readFileSync(resolve(__dirname, '../../docs/to-be/spec/loader.md'), 'utf8');
-  const section = doc.slice(doc.indexOf('### 8.2 固定の文'), doc.indexOf('## 9.'));
+  const section = doc.slice(doc.indexOf('### 8.2 ローダーの固定文言'), doc.indexOf('## 9.'));
   // 表の行の、最後の列にある `...` の文を、表の順に読む
   const documented = [...section.matchAll(/^\|[^|]+\| `([^`]+)` \|$/gm)].map((m) => m[1]);
 
@@ -19,7 +19,7 @@ describe('D19 固定の文', () => {
     expect(Object.values(LOADER_TEXTS)).toEqual(documented);
   });
 
-  it('シナリオ: `_コード` が読めないときは、「システムを更新」を押すよう案内する（2つの固定の文は、システムを更新を押すよう案内する）', () => {
+  it('シナリオ: `_コード` が読めないときは、「システムを更新」を押すよう案内する（2つの固定文言は、システムを更新を押すよう案内する）', () => {
     for (const text of [LOADER_TEXTS.pageCodeUnreadable, LOADER_TEXTS.menuCodeUnreadable]) {
       expect(text).toContain('システムを更新');
     }

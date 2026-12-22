@@ -34,6 +34,8 @@ import { placeOrder } from './order/place-order';
 import { publishMenu } from './publish/publish';
 import { alignSheets } from './sheets/align';
 
+export { align, republish } from './system-update';
+
 // HTML の中の meta は効かないので、addMetaTag で付ける（docs/to-be/design.md §4.2）
 const VIEWPORT = ['viewport', 'width=device-width, initial-scale=1'] as const;
 

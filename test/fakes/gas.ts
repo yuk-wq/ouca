@@ -28,6 +28,9 @@
 //   gas.setProperty(key, value) / gas.deleteProperty(key)
 //   gas.config.*                     呼ぶたびに読む設定（active、effective、所有アカウント、getActive、openById（openable: true は開ける、false は例外、'null' は null を返す）、例外にする呼び出し、ロック、トリガーの ID）
 //     新しい設定: throwOnTab（そのタブの getRange、deleteRows、insertRowsAfter が例外）、codeWriteMangles（_コード への書き込みが欠けて残る）、fetchResponse（UrlFetchApp.fetch の結果。'throw' は例外）、promptResult（ui.prompt の結果）
+//     T4-7（#32）の設定: alertAnswer（ui.alert(題名, 文, ボタンの組) で押されるボタン。YES、NO、CLOSE。既定は YES）、onAlert（alert(題名, 文, ボタンの組) を返す前に呼ぶ関数。ダイアログを出している間にほかの操作が進んだ状態を再現する）、lockExclusive（真のとき、ロックを持つ間の tryLock は偽。同じ実行の中の入れ子の呼び出しで「ほかの実行がロックを持っている」を再現する）
+//       alert の資料にある点: alert(文) と alert(題名, 文, ボタンの組) の2つの形（資料 ui-alert-buttons）。違い得る点（未確認。U-3（#72）で確認）: 閉じるボタンで返る値、ボタンの組に YES_NO を渡したときの見た目、テストダブルは押されるボタンを設定の1つに固定すること
+//       lock の違い得る点（未確認。U-3 と spikes/T4-7-lock/ で確認）: テストダブルは、同じ実行の中の tryLock を、持っていれば偽にするだけで、別の実行を待たない。待つ時間（tryLock の引数）は記録するだけで、待たない
 //     MailApp: mailThrows（文字なら、その文を例外の文にして sendEmail が例外になる。null は送れる）
 //       資料で裏付けられる点: 1日にメールを送る相手の数は個人のアカウントで100まで（資料 quotas-email-recipients。テストダブルは数えない）
 //       違い得る点（テストダブルにはない。いずれも未確認。U-2（#71）で確認）: sendEmail(宛先、件名、本文) の引数の形、送信の失敗が例外になること、例外の文（テストダブルは mailThrows の文）、宛先と本文の検査（形式の誤りを例外にしない）、オブジェクト形式の引数とオプション（options は記録するだけ）、送信者と送信までの時間
@@ -43,6 +46,7 @@
 //   cacheGets           get、getAll で読んだ鍵
 //   menus               createMenu で作ったメニュー { caption, items, added }
 //   alerts              ui.alert の文
+//   alertCalls          ui.alert の呼び出し { title, text, buttons }。題名とボタンの組は alert(題名, 文, ボタンの組) の形のときだけ
 //   toasts              spreadsheet.toast の文
 //   lockCalls           tryLock(ms)、releaseLock
 //   mails               MailApp.sendEmail で送れた { to, subject, body, options }（例外になった呼び出しは入らない。events に mail:send が残る）
@@ -121,6 +125,12 @@ type Config = {
   fetchResponse: { code: number; body: string } | 'throw';
   /** ui.prompt の結果。button は OK、CANCEL、CLOSE */
   promptResult: { button: 'OK' | 'CANCEL' | 'CLOSE'; text: string };
+  /** ui.alert(題名, 文, ボタンの組) で押されるボタン（T4-7。#32）。1つの引数だけの alert は常に OK */
+  alertAnswer: 'YES' | 'NO' | 'CLOSE';
+  /** alert(題名, 文, ボタンの組) が呼ばれたとき、押されるボタンを返す前に呼ぶ（ダイアログを出している間に、ほかの操作が進んだ状態を再現する。null は呼ばない） */
+  onAlert: (() => void) | null;
+  /** true のとき、ロックを持っている間の tryLock は偽を返す（T4-7。#32。ほかの実行がロックを持っている状態を、同じ実行の中の入れ子の呼び出しで再現する） */
+  lockExclusive: boolean;
   /** MailApp.sendEmail が例外になるときの、例外の文。null は送れる */
   mailThrows: string | null;
   /** SpreadsheetApp.create が例外になるか */
@@ -179,6 +189,9 @@ export function installGas(options: GasOptions = {}) {
     codeWriteMangles: false,
     fetchResponse: { code: 200, body: '' },
     promptResult: { button: 'CANCEL', text: '' },
+    alertAnswer: 'YES',
+    onAlert: null,
+    lockExclusive: false,
     mailThrows: null,
     createThrows: false,
     createdUrlSuffix: '',
@@ -195,6 +208,7 @@ export function installGas(options: GasOptions = {}) {
   const cacheGets: string[] = [];
   const menus: FakeMenu[] = [];
   const alerts: string[] = [];
+  const alertCalls: { title: string | null; text: string; buttons: unknown }[] = [];
   const toasts: string[] = [];
   const lockCalls: string[] = [];
   const mails: { to: string; subject: string; body: string; options: unknown }[] = [];
@@ -384,10 +398,16 @@ export function installGas(options: GasOptions = {}) {
           };
           return api;
         },
-        alert(text: string) {
+        /** alert(文) は OK を返す。alert(題名, 文, ボタンの組) は config.alertAnswer のボタンを返す（T4-7。#32） */
+        alert(...args: unknown[]) {
+          const [first, second, third] = args as [string, string | undefined, unknown];
+          const three = args.length >= 3;
+          const text = three ? (second as string) : first;
           alerts.push(text);
+          alertCalls.push({ title: three ? first : null, text, buttons: three ? third : null });
           events.push('alert');
-          return 'OK';
+          if (three) config.onAlert?.();
+          return three ? config.alertAnswer : 'OK';
         },
       };
     },
@@ -513,8 +533,9 @@ export function installGas(options: GasOptions = {}) {
     tryLock(ms: number) {
       lockCalls.push(`tryLock:${ms}`);
       events.push('lock:tryLock');
-      const got = config.lockQueue.length > 0 ? config.lockQueue.shift()! : config.lockAcquired;
-      held = got;
+      const queued = config.lockQueue.length > 0 ? config.lockQueue.shift()! : config.lockAcquired;
+      const got = config.lockExclusive && held ? false : queued;
+      if (got) held = true;
       return got;
     },
     releaseLock() {
@@ -620,6 +641,8 @@ export function installGas(options: GasOptions = {}) {
     cacheGets,
     menus,
     alerts,
+    /** ui.alert の呼び出し。題名とボタンの組は、alert(題名, 文, ボタンの組) の形のときだけ（それ以外は null） */
+    alertCalls,
     /** ownerのシートに出たトースト（spreadsheet.toast の文） */
     toasts,
     lockCalls,
@@ -673,6 +696,7 @@ export function installGas(options: GasOptions = {}) {
       cacheGets.length = 0;
       menus.length = 0;
       alerts.length = 0;
+      alertCalls.length = 0;
       toasts.length = 0;
       lockCalls.length = 0;
       mails.length = 0;
@@ -786,7 +810,17 @@ function pickConfig(o: GasOptions): Partial<Config> {
 // モジュールのコードとバンドルの作り方
 // ---------------------------------------------------------------------------
 
-const FUNCTION_FIELDS = ['doGet', 'api', 'admin', 'upload', 'menu', 'timer', 'setup'];
+const FUNCTION_FIELDS = [
+  'doGet',
+  'api',
+  'admin',
+  'upload',
+  'menu',
+  'timer',
+  'setup',
+  'align',
+  'republish',
+];
 const PRELUDE = `'use strict';\nconst hook = globalThis.__OUCA_HOOK__;\nhook.evals++;\n`;
 
 /** 評価すると、評価の回数を数えて、指定した欄を持つオブジェクトを返すコード。値は式の文字列。 */

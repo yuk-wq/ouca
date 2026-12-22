@@ -142,20 +142,21 @@ describe('S6 シナリオ: ローダーの処理はモジュールを読み込�
     expect(gas.hook.evals).toBe(0);
   });
 
+  // T4-7（#32）で中身ができた。取得先に何も置いていないテストなので、取得で止まった結果が返る（FAILED でなく ok: true）
   const stillToDo: [string, unknown][] = [
     ['checkSystemUpdate', {}],
     ['applySystemUpdate', { expectedVersion: '1.0.1' }],
     ['rollbackSystem', {}],
   ];
   for (const [op, args] of stillToDo) {
-    it(`S6 ${op} は T4-7 の前なので FAILED になるが、モジュールを評価せず、評価の例外の種類を detail に出さない`, () => {
+    it(`S6 ${op} は、モジュールを評価せず、評価の例外の種類を応答に出さない`, () => {
       const gas = installGas();
       setUpWith(gas, THROWING_CODE);
       gas.resetRecords();
       const result = adminCall(adminJson(op, args, null));
-      expect(result).toMatchObject({ ok: false, code: 'FAILED' });
-      expect(result.detail).not.toContain('TypeError');
-      expect(result.detail).not.toContain('@');
+      expect(result.ok).toBe(true);
+      expect(JSON.stringify(result)).not.toContain('TypeError');
+      expect(JSON.stringify(result)).not.toContain('@');
       expect(gas.hook.evals).toBe(0);
     });
   }
