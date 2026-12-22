@@ -209,6 +209,9 @@ describe('ビルドした復旧用のページの動作', () => {
 
     // 状態を取得できず、システムを更新と今の状態を確認するだけが見える
     expect(page.visible()).toEqual(['update-btn', 'recheck-btn']);
+    expect(page.el('message').textContent).toBe(
+      `${R.recoveryFailed}\n${R.recoveryFailedUpdateGuide}`,
+    );
     page.el('update-btn').onclick?.();
     expect(page.el('confirm-box').hidden).toBe(false);
     expect(page.visible()).toContain('confirm-btn');
@@ -225,5 +228,22 @@ describe('ビルドした復旧用のページの動作', () => {
       'applySystemUpdate',
       'getSystemVersion',
     ]);
+  });
+
+  // #209
+  it('_コード の列を消した状態で更新の確認をキャンセルしても、案内の文が残る', () => {
+    const html = builtHtml();
+    const gas = updateBook();
+    gas.setPointer({ slot: 'B', id: 'b1', prev: null });
+    SpreadsheetApp.getActive()!.getSheetByName('_コード')!.deleteColumns(2, 25);
+    const page = runPage(html, (json) => loader.adminCall(json));
+
+    page.el('update-btn').onclick?.();
+    expect(page.el('confirm-box').hidden).toBe(false);
+    page.el('cancel-btn').onclick?.();
+    expect(page.el('confirm-box').hidden).toBe(true);
+    expect(page.el('message').textContent).toBe(
+      `${R.recoveryFailed}\n${R.recoveryFailedUpdateGuide}`,
+    );
   });
 });
