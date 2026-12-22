@@ -76,8 +76,8 @@ function render(els: RecoveryElements, state: RecoveryState): void {
   els.confirmBox.hidden = !vm.showConfirm;
   setText(els.confirmText, vm.showConfirm ? vm.confirmText : null);
   els.confirmBtn.textContent = vm.confirmLabel ?? '';
-  els.updateBtn.hidden = !vm.showActions;
-  els.rollbackBtn.hidden = !vm.showActions;
+  els.updateBtn.hidden = !vm.showUpdate;
+  els.rollbackBtn.hidden = !vm.showRollback;
   els.confirmBtn.hidden = !vm.showConfirm;
   els.cancelBtn.hidden = !vm.showConfirm;
   els.recheckBtn.hidden = !vm.showRecheck;

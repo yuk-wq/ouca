@@ -6,7 +6,7 @@ import {
   type UpdateCheckData,
 } from './update';
 
-const fill = (t: string, v: Record<string, string>) =>
+export const fill = (t: string, v: Record<string, string>) =>
   Object.entries(v).reduce((s, [k, x]) => s.split(`{${k}}`).join(x), t);
 
 export function updateConfirmText(i: {

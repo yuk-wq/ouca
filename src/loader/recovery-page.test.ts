@@ -5,16 +5,14 @@ import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installGas, makeBundle, type Gas } from '../../test/fakes/gas';
 import { FULL_MODULE, setUpWith } from '../../test/fakes/loader-helpers';
-import { flags, resetFlags, updatableModule } from '../../test/fakes/update-helpers';
+import { makeElements } from '../../test/fakes/recovery-elements';
+import { fill, flags, resetFlags, updatableModule } from '../../test/fakes/update-helpers';
 import { DO_GET_PAGE } from '../shared/admin-api';
 import * as loader from './main';
-import {
-  mountRecoveryView,
-  type RecoveryButtonEl,
-  type RecoveryElements,
-  type RecoveryTextEl,
-} from './recovery-view';
+import { mountRecoveryView } from './recovery-view';
 import { SETUP_CHECK_TABS } from './setup-tabs';
+import { RECOVERY_TEXTS as R, UPDATE_TEXTS as U } from './texts';
+import { stageLabel } from './update';
 
 type Page = {
   getContent(): string;
@@ -23,45 +21,8 @@ type Page = {
   metaTags: unknown[];
 };
 
-const VALIDATION_NOT_OWNER_GUIDES = [
-  'このページは、お店のスプレッドシートを持っている Google アカウントでログインしたときだけ使えます',
-  'Google アカウントを複数使っている場合は、お店のスプレッドシートを持っているアカウントだけでログインしたブラウザ（PC なら管理画面用の Chrome のプロフィール）で開いてください',
-  'LINE の中で開いた場合は、Safari か Chrome で開き直してください',
-];
-const VALIDATION_NOT_SET_UP =
-  '初期設定が済んでいないため、使えません。お店のスプレッドシートを開いて、「OUCA ▸ 初期設定」を押してください。';
-
 const callRecovery = (extra: Record<string, string> = {}) =>
   loader.doGet({ parameter: { [DO_GET_PAGE.param]: DO_GET_PAGE.recovery, ...extra } }) as Page;
-
-const makeTextEl = (): RecoveryTextEl => ({ textContent: null, hidden: false });
-const makeButtonEl = (): RecoveryButtonEl => ({
-  textContent: null,
-  hidden: false,
-  disabled: false,
-  onclick: null,
-});
-
-function makeElements(): RecoveryElements {
-  return {
-    heading: makeTextEl(),
-    guides: [makeTextEl(), makeTextEl(), makeTextEl()],
-    statusBox: makeTextEl(),
-    version: makeTextEl(),
-    slot: makeTextEl(),
-    stopped: makeTextEl(),
-    lastUpdated: makeTextEl(),
-    message: makeTextEl(),
-    notice: makeTextEl(),
-    confirmBox: makeTextEl(),
-    confirmText: makeTextEl(),
-    updateBtn: makeButtonEl(),
-    rollbackBtn: makeButtonEl(),
-    confirmBtn: makeButtonEl(),
-    cancelBtn: makeButtonEl(),
-    recheckBtn: makeButtonEl(),
-  };
-}
 
 /** 実際の loader.adminCall と recovery-view を同期的に結ぶテスト用ハーネス。 */
 function mountWithLoader() {
@@ -99,8 +60,8 @@ describe('復旧用のページの全シナリオ（#61）', () => {
     setUpWith(gas, 'throw new Error("module broken");');
     gas.resetRecords();
     const page = callRecovery();
-    expect(page.getContent()).toContain('システムを更新');
-    expect(page.getContent()).toContain('前のバージョンに戻す');
+    expect(page.getContent()).toContain(R.recoveryButtonUpdate);
+    expect(page.getContent()).toContain(R.recoveryButtonRollback);
     expect(gas.hook.evals).toBe(0);
   });
 
@@ -122,17 +83,25 @@ describe('復旧用のページの全シナリオ（#61）', () => {
     gas.setProperty('OUCA_L_STOPPED_AT', 'save');
     gas.setProperty('OUCA_L_LAST_UPDATED_AT', '2026-12-21T09:00:00+09:00');
     const { els } = mountWithLoader();
-    expect(els.version.textContent).toContain('1.2.0');
-    expect(els.slot.textContent).toContain('B');
-    expect(els.stopped.textContent).toContain('新しいシステムの保存');
-    expect(els.lastUpdated.textContent).toContain('2026-12-21T09:00:00+09:00');
+    expect(els.version.textContent).toBe(fill(R.recoveryLabelVersion, { 今のバージョン: '1.2.0' }));
+    expect(els.slot.textContent).toBe(fill(R.recoveryLabelSlot, { 保存場所: 'B' }));
+    expect(els.stopped.textContent).toBe(
+      fill(R.recoveryLabelStopped, { 工程の名前: stageLabel('save') }),
+    );
+    expect(els.lastUpdated.textContent).toBe(
+      fill(R.recoveryLabelLastUpdated, { 日時: '2026/12/21 09:00' }),
+    );
   });
 
   it('シナリオ: 所有アカウント認証が通らないとき、復旧用のページが3つの案内を出す', () => {
     const gas = installGas({ activeEmail: 'other@example.com' });
     setUpWith(gas);
     const { els } = mountWithLoader();
-    expect(els.guides.map((g) => g.textContent)).toEqual(VALIDATION_NOT_OWNER_GUIDES);
+    expect(els.guides.map((g) => g.textContent)).toEqual([
+      R.recoveryNotOwnerGuide1,
+      R.recoveryNotOwnerGuide2,
+      R.recoveryNotOwnerGuide3,
+    ]);
     for (const g of els.guides) {
       expect(g.textContent ?? '').not.toContain('所有アカウント');
       expect(g.textContent ?? '').not.toContain('@');
@@ -165,7 +134,7 @@ describe('復旧用のページの全シナリオ（#61）', () => {
       op: 'applySystemUpdate',
       args: { expectedVersion: '1.3.0' },
     });
-    expect(els.message.textContent).toContain('v1.3.0 に更新しました。');
+    expect(els.message.textContent).toContain(fill(U.updated, { 新しいバージョン: '1.3.0' }));
   });
 
   it('シナリオ: 更新の照合で拒否されたとき、何も変わらず、その理由が出る', () => {
@@ -186,8 +155,7 @@ describe('復旧用のページの全シナリオ（#61）', () => {
     );
     els.confirmBtn.onclick?.();
 
-    expect(els.message.textContent).toContain('確認したものと違います');
-    expect(els.message.textContent).toContain('確認し直してください');
+    expect(els.message.textContent).toContain(U.updateMismatch);
     expect(els.version.textContent).toContain('1.2.0');
   });
 
@@ -201,7 +169,9 @@ describe('復旧用のページの全シナリオ（#61）', () => {
 
     els.updateBtn.onclick?.();
     els.confirmBtn.onclick?.();
-    expect(els.message.textContent).toContain('既に v1.3.0 です');
+    expect(els.message.textContent).toContain(
+      fill(U.updateSameNotPublished, { 新しいバージョン: '1.3.0' }),
+    );
   });
 
   it('シナリオ: 前のバージョンに戻せる', () => {
@@ -214,7 +184,7 @@ describe('復旧用のページの全シナリオ（#61）', () => {
     els.rollbackBtn.onclick?.();
     expect(els.confirmText.textContent).toContain('v1.2.0');
     els.confirmBtn.onclick?.();
-    expect(els.message.textContent).toContain('v1.2.0 に戻しました。');
+    expect(els.message.textContent).toContain(fill(U.rolledBack, { 前のバージョン: '1.2.0' }));
     expect(els.slot.textContent).toContain('B');
     expect(els.version.textContent).toContain('1.2.0');
   });
@@ -230,7 +200,7 @@ describe('復旧用のページの全シナリオ（#61）', () => {
     els.rollbackBtn.onclick?.();
     expect(calls.length).toBe(before);
     expect(els.confirmBox.hidden).toBe(true);
-    expect(els.message.textContent).toContain('戻す先のバージョンがありません');
+    expect(els.message.textContent).toContain(U.nothingToRollBack);
   });
 
   it('シナリオ: 画面のシステムのバージョンが違っても、ローダーの処理は拒否されない', () => {
@@ -278,7 +248,7 @@ describe('復旧用のページの全シナリオ（#61）', () => {
     const gas = installGas();
     gas.deleteProperty('OUCA_L_SPREADSHEET_ID');
     const { els } = mountWithLoader();
-    expect(els.message.textContent).toBe(VALIDATION_NOT_SET_UP);
+    expect(els.message.textContent).toBe(R.recoveryNotSetUp);
     expect(els.updateBtn.hidden).toBe(true);
     expect(els.rollbackBtn.hidden).toBe(true);
   });
@@ -292,8 +262,7 @@ describe('復旧用のページの全シナリオ（#61）', () => {
     expect(raw.ok).toBe(true);
     expect(raw.data.systemVersion).toBeNull();
     const { els } = mountWithLoader();
-    expect(els.message.textContent).toContain('システムを読み込めませんでした');
-    expect(els.message.textContent).toContain('システムを更新');
+    expect(els.message.textContent).toBe(R.recoveryCodeUnreadable);
   });
 });
 

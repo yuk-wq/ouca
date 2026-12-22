@@ -88,6 +88,31 @@ export const RECOVERY_TEXTS = {
   /** 復旧用のページで、操作を完了できなかった（`FAILED`、`BAD_REQUEST`、`UNKNOWN_OP`） */
   recoveryFailed:
     '操作を完了できませんでした。画面を再読み込みして、もう一度操作してください。解決しないときは、開発者に連絡してください。',
+  /** 復旧用のページで、結果の後の状態の取り直しに失敗した */
+  recoveryRefreshFailed:
+    '今のシステムのバージョンを確認できませんでした。「今の状態を確認する」を押してください。',
+  /** 復旧用のページの、状態の表示のラベル（今のバージョン。{今のバージョン} を入れる） */
+  recoveryLabelVersion: '今のシステムのバージョン: v{今のバージョン}',
+  /** 復旧用のページの、状態の表示のラベル（今のバージョンが読めない） */
+  recoveryLabelVersionUnreadable: '今のシステムのバージョン: 読めません',
+  /** 復旧用のページの、状態の表示のラベル（保存場所。{保存場所} を入れる） */
+  recoveryLabelSlot: '稼働中の保存場所: {保存場所}',
+  /** 復旧用のページの、状態の表示のラベル（止まった場所。{工程の名前} を入れる） */
+  recoveryLabelStopped: '前回の更新が止まった場所: {工程の名前}',
+  /** 復旧用のページの、状態の表示のラベル（日時。{日時} を入れる） */
+  recoveryLabelLastUpdated: '最後に更新した日時: {日時}',
+  /** 復旧用のページの、ボタン */
+  recoveryButtonUpdate: 'システムを更新',
+  /** 復旧用のページの、ボタン */
+  recoveryButtonRollback: '前のバージョンに戻す',
+  /** 復旧用のページの、ボタン */
+  recoveryButtonRecheck: '今の状態を確認する',
+  /** 復旧用のページの、ボタン */
+  recoveryButtonConfirmUpdate: '更新する',
+  /** 復旧用のページの、ボタン */
+  recoveryButtonConfirmRollback: '戻す',
+  /** 復旧用のページの、ボタン */
+  recoveryButtonCancel: 'キャンセル',
 } as const;
 
 export const LOADER_TEXTS = {

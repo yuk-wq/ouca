@@ -9,6 +9,7 @@ import type {
 import { RECOVERY_TEXTS, UPDATE_TEXTS } from './texts';
 import { UPDATE_STAGES, stageLabel, type UpdateStage } from './update';
 import {
+  fill,
   rollbackConfirmText,
   rollbackResultText,
   updateConfirmText,
@@ -26,11 +27,17 @@ export type RecoveryScreen =
 export type RecoveryState = {
   screen: RecoveryScreen;
   busy: boolean;
+  /** 状態の表示に出す、最後に取得できた状態。取得できていない間は null */
   status: SystemStatus | null;
+  /** 更新と戻しの結果の文。次にシステムを更新か前のバージョンに戻すを押すまで残す */
+  result: string | null;
+  /** 拒否、通信切れ、取り直しの失敗などの文 */
   message: string | null;
+  /** 処理中の文 */
   notice: string | null;
   confirm: ConfirmState | null;
-  pendingRefresh: boolean;
+  /** 状態の表示を残したまま拒否の文を出すとき、今の状態を確認するも出す */
+  offerRecheck: boolean;
 };
 
 export type RecoveryAction =
@@ -62,7 +69,8 @@ export type RecoveryViewModel = {
   notice: string | null;
   confirmText: string | null;
   confirmLabel: string | null;
-  showActions: boolean;
+  showUpdate: boolean;
+  showRollback: boolean;
   showConfirm: boolean;
   showRecheck: boolean;
   disabled: boolean;
@@ -75,54 +83,71 @@ export function initialRecoveryState(): RecoveryState {
     screen: 'loading',
     busy: false,
     status: null,
+    result: null,
     message: null,
     notice: null,
     confirm: null,
-    pendingRefresh: false,
+    offerRecheck: false,
   };
 }
 
-function handleRejection(state: RecoveryState, rejection: LoaderRejection): RecoveryTransition {
+function handleRejection(
+  state: RecoveryState,
+  op: LoaderOp,
+  rejection: LoaderRejection,
+): RecoveryTransition {
+  const settled = { ...state, busy: false, notice: null, confirm: null, offerRecheck: false };
   if (rejection.code === 'NOT_OWNER') {
-    return {
-      state: {
-        ...state,
-        screen: 'notOwner',
-        busy: false,
-        notice: null,
-        message: null,
-        confirm: null,
-        pendingRefresh: false,
-      },
-      effect: null,
-    };
+    return { state: { ...settled, screen: 'notOwner', status: null, message: null }, effect: null };
   }
   if (rejection.code === 'NOT_SET_UP') {
     return {
       state: {
-        ...state,
+        ...settled,
         screen: 'notSetUp',
-        busy: false,
-        notice: null,
+        status: null,
         message: RECOVERY_TEXTS.recoveryNotSetUp,
-        confirm: null,
-        pendingRefresh: false,
       },
       effect: null,
     };
   }
-  const message = rejection.code === 'BUSY' ? UPDATE_TEXTS.busy : RECOVERY_TEXTS.recoveryFailed;
+  const busy = rejection.code === 'BUSY';
+  const refreshOfResult = op === 'getSystemVersion' && state.result !== null;
+  const message = refreshOfResult
+    ? RECOVERY_TEXTS.recoveryRefreshFailed
+    : busy
+      ? UPDATE_TEXTS.busy
+      : RECOVERY_TEXTS.recoveryFailed;
+  // 何も変わっていない拒否は、状態の表示を残す
+  const unchanged = op === 'checkSystemUpdate' || (busy && op !== 'getSystemVersion');
+  const status = unchanged ? state.status : null;
+  return {
+    state: {
+      ...settled,
+      screen: status !== null ? 'ready' : 'error',
+      status,
+      message,
+      offerRecheck: !busy,
+    },
+    effect: null,
+  };
+}
+
+/** 操作の結果が返った後。結果の文を残したまま、状態の表示を消して取り直す */
+function refreshAfterResult(state: RecoveryState, result: string): RecoveryTransition {
   return {
     state: {
       ...state,
-      screen: state.status !== null ? 'ready' : 'error',
-      busy: false,
-      notice: null,
-      message,
+      screen: 'loading',
+      busy: true,
+      status: null,
+      result,
+      message: null,
+      notice: RECOVERY_TEXTS.recoveryCheckingStatus,
       confirm: null,
-      pendingRefresh: false,
+      offerRecheck: false,
     },
-    effect: null,
+    effect: REFRESH,
   };
 }
 
@@ -132,10 +157,10 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
       state: {
         ...state,
         busy: true,
+        message: null,
         notice: RECOVERY_TEXTS.recoveryCheckingStatus,
-        message: action.type === 'clickRecheck' ? null : state.message,
         confirm: null,
-        pendingRefresh: false,
+        offerRecheck: false,
       },
       effect: REFRESH,
     };
@@ -147,31 +172,28 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
       state: {
         ...state,
         busy: true,
-        notice: RECOVERY_TEXTS.recoveryCheckingUpdate,
+        result: null,
         message: null,
+        notice: RECOVERY_TEXTS.recoveryCheckingUpdate,
         confirm: null,
-        pendingRefresh: false,
+        offerRecheck: false,
       },
       effect: { op: 'checkSystemUpdate', args: {} },
     };
   }
 
   if (action.type === 'clickRollback') {
-    if (state.busy) return { state, effect: null };
-    if (!state.status || !state.status.canRollback || state.status.previousVersion === null) {
+    if (state.busy || state.status === null) return { state, effect: null };
+    const base = { ...state, result: null, message: null, offerRecheck: false };
+    if (!state.status.canRollback || state.status.previousVersion === null) {
       return {
-        state: {
-          ...state,
-          confirm: null,
-          message: UPDATE_TEXTS.nothingToRollBack,
-        },
+        state: { ...base, confirm: null, message: UPDATE_TEXTS.nothingToRollBack },
         effect: null,
       };
     }
     return {
       state: {
-        ...state,
-        message: null,
+        ...base,
         confirm: {
           kind: 'rollback',
           text: rollbackConfirmText({
@@ -186,15 +208,10 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
 
   if (action.type === 'confirm') {
     if (state.busy || state.confirm === null) return { state, effect: null };
+    const next = { ...state, busy: true, message: null, confirm: null, offerRecheck: false };
     if (state.confirm.kind === 'update') {
       return {
-        state: {
-          ...state,
-          busy: true,
-          notice: RECOVERY_TEXTS.recoveryUpdating,
-          message: null,
-          confirm: null,
-        },
+        state: { ...next, notice: RECOVERY_TEXTS.recoveryUpdating },
         effect: {
           op: 'applySystemUpdate',
           args: { expectedVersion: state.confirm.expectedVersion },
@@ -202,13 +219,7 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
       };
     }
     return {
-      state: {
-        ...state,
-        busy: true,
-        notice: RECOVERY_TEXTS.recoveryRollingBack,
-        message: null,
-        confirm: null,
-      },
+      state: { ...next, notice: RECOVERY_TEXTS.recoveryRollingBack },
       effect: { op: 'rollbackSystem', args: {} },
     };
   }
@@ -223,34 +234,36 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
         ...state,
         screen: 'disconnected',
         busy: false,
+        status: null,
+        message:
+          state.result !== null
+            ? RECOVERY_TEXTS.recoveryRefreshFailed
+            : RECOVERY_TEXTS.recoveryDisconnected,
         notice: null,
-        message: RECOVERY_TEXTS.recoveryDisconnected,
         confirm: null,
-        pendingRefresh: false,
+        offerRecheck: false,
       },
       effect: null,
     };
   }
 
-  if (!action.response.ok) return handleRejection(state, action.response);
+  if (!action.response.ok) return handleRejection(state, action.op, action.response);
 
   if (action.op === 'getSystemVersion') {
     const data = action.response.data as LoaderOpMap['getSystemVersion']['data'];
-    const message = state.pendingRefresh
-      ? state.message
-      : data.systemVersion === null
-        ? RECOVERY_TEXTS.recoveryCodeUnreadable
-        : null;
     return {
       state: {
         ...state,
         screen: 'ready',
         busy: false,
         status: data,
+        message:
+          state.result === null && data.systemVersion === null
+            ? RECOVERY_TEXTS.recoveryCodeUnreadable
+            : null,
         notice: null,
-        message,
         confirm: null,
-        pendingRefresh: false,
+        offerRecheck: false,
       },
       effect: null,
     };
@@ -258,70 +271,37 @@ export function reduceRecovery(state: RecoveryState, action: RecoveryAction): Re
 
   if (action.op === 'checkSystemUpdate') {
     const data = action.response.data as LoaderOpMap['checkSystemUpdate']['data'];
+    const settled = { ...state, busy: false, notice: null };
     if (data.result === 'failed') {
       return {
-        state: {
-          ...state,
-          busy: false,
-          notice: null,
-          message: updateResultText(data),
-          confirm: null,
-        },
+        state: { ...settled, message: updateResultText(data), confirm: null },
         effect: null,
       };
     }
-    const text =
-      data.result === 'available'
-        ? updateConfirmText({
+    const same = data.result === 'same';
+    const text = updateConfirmText(
+      same
+        ? { version: data.version, currentVersion: data.version, notes: '', same: true }
+        : {
             version: data.version,
             currentVersion: data.currentVersion,
             notes: data.notes,
             same: false,
-          })
-        : updateConfirmText({
-            version: data.version,
-            currentVersion: data.version,
-            notes: '',
-            same: true,
-          });
+          },
+    );
     return {
-      state: {
-        ...state,
-        busy: false,
-        notice: null,
-        confirm: { kind: 'update', expectedVersion: data.version, text },
-      },
+      state: { ...settled, confirm: { kind: 'update', expectedVersion: data.version, text } },
       effect: null,
     };
   }
 
   if (action.op === 'applySystemUpdate') {
     const data = action.response.data as LoaderOpMap['applySystemUpdate']['data'];
-    return {
-      state: {
-        ...state,
-        busy: true,
-        notice: RECOVERY_TEXTS.recoveryCheckingStatus,
-        message: updateResultText(data),
-        confirm: null,
-        pendingRefresh: true,
-      },
-      effect: REFRESH,
-    };
+    return refreshAfterResult(state, updateResultText(data));
   }
 
   const data = action.response.data as LoaderOpMap['rollbackSystem']['data'];
-  return {
-    state: {
-      ...state,
-      busy: true,
-      notice: RECOVERY_TEXTS.recoveryCheckingStatus,
-      message: rollbackResultText(data),
-      confirm: null,
-      pendingRefresh: true,
-    },
-    effect: REFRESH,
-  };
+  return refreshAfterResult(state, rollbackResultText(data));
 }
 
 function stoppedLabel(stoppedAt: string): string {
@@ -330,23 +310,14 @@ function stoppedLabel(stoppedAt: string): string {
     : stoppedAt;
 }
 
+/** `2026-12-22T17:01:00+09:00` を `2026/12/22 17:01` にする */
+function formatUpdatedAt(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso);
+  return m === null ? iso : `${m[1]}/${m[2]}/${m[3]} ${m[4]}:${m[5]}`;
+}
+
 export function deriveViewModel(state: RecoveryState): RecoveryViewModel {
   const status = state.status;
-  const versionText =
-    status === null
-      ? null
-      : status.systemVersion === null
-        ? '現在のバージョン: 読めません'
-        : `現在のバージョン: v${status.systemVersion}`;
-  const slotText = status === null ? null : `稼働中の保存場所: ${status.activeSlot}`;
-  const stoppedText =
-    status === null || status.stoppedAt === null
-      ? null
-      : `前回の更新が止まった場所: ${stoppedLabel(status.stoppedAt)}`;
-  const lastUpdatedText =
-    status === null || status.lastUpdatedAt === null
-      ? null
-      : `最後に更新した日時: ${status.lastUpdatedAt}`;
 
   if (state.screen === 'notOwner') {
     return {
@@ -365,39 +336,52 @@ export function deriveViewModel(state: RecoveryState): RecoveryViewModel {
       notice: null,
       confirmText: null,
       confirmLabel: null,
-      showActions: false,
+      showUpdate: false,
+      showRollback: false,
       showConfirm: false,
       showRecheck: false,
       disabled: false,
     };
   }
 
-  const showActions =
-    state.screen === 'ready' ||
-    ((state.screen === 'loading' || state.screen === 'error') && status !== null);
-  const showConfirm = state.screen === 'ready' && state.confirm !== null;
-  const showRecheck = state.screen === 'disconnected' || state.screen === 'error';
-
+  const message = [state.result, state.message].filter((t) => t !== null).join('\n');
   return {
     screen: state.screen,
     heading: null,
     guides: [],
-    versionText,
-    slotText,
-    stoppedText,
-    lastUpdatedText,
-    message: state.message,
+    versionText:
+      status === null
+        ? null
+        : status.systemVersion === null
+          ? RECOVERY_TEXTS.recoveryLabelVersionUnreadable
+          : fill(RECOVERY_TEXTS.recoveryLabelVersion, { 今のバージョン: status.systemVersion }),
+    slotText:
+      status === null
+        ? null
+        : fill(RECOVERY_TEXTS.recoveryLabelSlot, { 保存場所: status.activeSlot }),
+    stoppedText:
+      status === null || status.stoppedAt === null
+        ? null
+        : fill(RECOVERY_TEXTS.recoveryLabelStopped, { 工程の名前: stoppedLabel(status.stoppedAt) }),
+    lastUpdatedText:
+      status === null || status.lastUpdatedAt === null
+        ? null
+        : fill(RECOVERY_TEXTS.recoveryLabelLastUpdated, {
+            日時: formatUpdatedAt(status.lastUpdatedAt),
+          }),
+    message: message === '' ? null : message,
     notice: state.notice,
     confirmText: state.confirm?.text ?? null,
     confirmLabel:
-      state.confirm?.kind === 'update'
-        ? '更新する'
-        : state.confirm?.kind === 'rollback'
-          ? '戻す'
-          : null,
-    showActions,
-    showConfirm,
-    showRecheck,
+      state.confirm === null
+        ? null
+        : state.confirm.kind === 'update'
+          ? RECOVERY_TEXTS.recoveryButtonConfirmUpdate
+          : RECOVERY_TEXTS.recoveryButtonConfirmRollback,
+    showUpdate: state.screen === 'ready' || state.screen === 'error',
+    showRollback: state.screen === 'ready',
+    showConfirm: state.confirm !== null,
+    showRecheck: state.screen === 'disconnected' || state.screen === 'error' || state.offerRecheck,
     disabled: state.busy,
   };
 }

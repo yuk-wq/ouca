@@ -1,5 +1,7 @@
 // ローダーの中の復旧用のページ（docs/to-be/spec/loader.md §7.1、§16）。スプレッドシートもモジュールも使わない。
 // HTML と CSS には @（@media など）と meta viewport を書かない（viewport は addMetaTag で付ける）。
+import { RECOVERY_TEXTS } from './texts';
+
 declare const __RECOVERY_SCRIPT__: string | undefined;
 
 const RECOVERY_STYLE = [
@@ -44,13 +46,13 @@ function buildRecoveryHtml(): string {
     '<p id="confirm-text" class="pre"></p>',
     '<div class="actions">',
     '<button id="confirm-btn" class="primary" type="button" hidden></button>',
-    '<button id="cancel-btn" type="button" hidden>キャンセル</button>',
+    `<button id="cancel-btn" type="button" hidden>${RECOVERY_TEXTS.recoveryButtonCancel}</button>`,
     '</div>',
     '</section>',
     '<div class="actions">',
-    '<button id="update-btn" class="primary" type="button" hidden>システムを更新</button>',
-    '<button id="rollback-btn" type="button" hidden>前のバージョンに戻す</button>',
-    '<button id="recheck-btn" type="button" hidden>今の状態を確認する</button>',
+    `<button id="update-btn" class="primary" type="button" hidden>${RECOVERY_TEXTS.recoveryButtonUpdate}</button>`,
+    `<button id="rollback-btn" type="button" hidden>${RECOVERY_TEXTS.recoveryButtonRollback}</button>`,
+    `<button id="recheck-btn" type="button" hidden>${RECOVERY_TEXTS.recoveryButtonRecheck}</button>`,
     '</div>',
     '</main>',
     `<script>${script}</script>`,
