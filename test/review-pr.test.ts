@@ -1,6 +1,9 @@
 // #211 PR の番号を渡すだけでレビュー役を起動し、結果を PR に残す（scripts/review-pr.mjs）
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  OWN_FILES,
   agentDefinitionRef,
   buildClaudeArgs,
   buildMarker,
@@ -10,64 +13,10 @@ import {
   findPreviousReview,
   parseMarker,
   parseReviewOutput,
-  runReview,
+  reviewScriptChanged,
   // @ts-expect-error .mjs には型がない
 } from '../scripts/review-pr.mjs';
-
-const HEAD = 'a'.repeat(40);
-const OLD = 'b'.repeat(40);
-const AGENT_MD =
-  '---\nname: reviewer\ndescription: 説明\nmodel: opus\ntools: Read, Grep, Bash\n---\n本文';
-
-type Comment = { body: string; viewerDidAuthor: boolean; url: string; createdAt: string };
-const comment = (
-  sha: string,
-  tier: string,
-  verdict: string,
-  mine = true,
-  at = '2026-01-01',
-): Comment => ({
-  body: `${buildMarker({ sha, tier, verdict })}\n報告`,
-  viewerDidAuthor: mine,
-  url: `https://example.test/c/${sha.slice(0, 3)}${at}`,
-  createdAt: at,
-});
-const out = (verdict: string, report = '指摘なし') =>
-  JSON.stringify({ is_error: false, result: `結論: ${verdict}\n\n${report}` });
-
-// 偽の git・gh・claude。引数で渡し、何が呼ばれたかを記録する
-function deps(over: Record<string, unknown> = {}) {
-  const calls: string[] = [];
-  const d = {
-    viewPr: vi.fn(async () => ({
-      number: 7,
-      title: 't',
-      body: 'Closes #211\n本文',
-      state: 'OPEN',
-      headRefOid: HEAD,
-      comments: [] as Comment[],
-    })),
-    headSha: vi.fn(async () => HEAD),
-    status: vi.fn(async () => ''),
-    fetchMain: vi.fn(async () => {}),
-    changedFiles: vi.fn(async () => ['src/client/domain/filter.ts']),
-    showAgent: vi.fn(async () => AGENT_MD),
-    isAncestor: vi.fn(async () => true),
-    watchChecks: vi.fn(async () => ({ ok: true, none: false })),
-    sleep: vi.fn(async () => {}),
-    runClaude: vi.fn(async () => ({ status: 0, stdout: out('マージしてよい') })),
-    runsInsideDir: () => false,
-    postComment: vi.fn(async (_n: number, body: string) => {
-      calls.push(body);
-    }),
-    ...over,
-  };
-  return { d, calls };
-}
-type ClaudeArg = { tier: string; agentMd: string; prompt: string };
-const callArg = (d: { runClaude: { mock: { calls: unknown[][] } } }, i: number) =>
-  d.runClaude.mock.calls[i]?.[0] as ClaudeArg;
-const run = (d: unknown, opts = {}) => runReview({ number: 7, dryRun: false, ...opts }, d);
+import { AGENT_MD, HEAD, OLD, callArg, comment, deps, out, run } from './helpers/review-pr';
 
 describe('シナリオ: PR の先頭と違うフォルダではレビューを始めない', () => {
   it('HEAD が PR の先頭と違えば、起動せず終了コード 2', async () => {
@@ -202,6 +151,8 @@ describe('シナリオ: 再レビューでは、前回の指摘と前回から�
     const arg = callArg(d, 0);
     expect(arg.prompt).toContain(`git diff ${OLD}..HEAD`);
     expect(arg.prompt).toContain('報告');
+    expect(arg.prompt).toContain('PR の本文の「レビューの指摘への対応」');
+    expect(arg.prompt).toContain('同じ種類の漏れ');
   });
 
   it('祖先でなければ、初回と同じ範囲を渡す', async () => {
@@ -269,6 +220,7 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
     'scripts/review-tiers.mjs',
     'scripts/check-trace.mjs',
     'scripts/test-files.mjs',
+    '.npmrc',
   ])('%s を変える PR は、その PR の中のコマンドではレビューしない', async (file) => {
     const { d } = deps({ changedFiles: vi.fn(async () => [file]), runsInsideDir: () => true });
     const r = await run(d);
@@ -285,6 +237,33 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
     for (const f of ['review.md', 'testing.md']) {
       expect(callArg(d, 0).prompt).toContain(`git show origin/main:docs/to-be/rules/${f}`);
     }
+  });
+
+  it('コマンドが読み込むリポジトリの中のファイルは、すべて止める対象に入っている', () => {
+    const seen = new Set<string>();
+    const visit = (file: string): void => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/from '(\.[^']+)'/g))
+        visit(join(dirname(file), m[1] as string));
+    };
+    visit('scripts/review-pr.mjs');
+    expect([...seen].filter((f) => !(OWN_FILES as string[]).includes(f))).toEqual([]);
+  });
+
+  it('package.json の review:pr の行を変える PR も、その PR の中のコマンドではレビューしない', async () => {
+    const json = (cmd: string, dep = '1') =>
+      JSON.stringify({ scripts: { 'review:pr': cmd }, devDependencies: { a: dep } });
+    expect(reviewScriptChanged(json('node a.mjs'), json('node b.mjs'))).toBe(true);
+    expect(reviewScriptChanged(json('node a.mjs'), json('node a.mjs', '2'))).toBe(false);
+    const hook = (name: string) =>
+      JSON.stringify({ scripts: { [name]: 'x', 'review:pr': 'node a.mjs' } });
+    expect(reviewScriptChanged(json('node a.mjs'), hook('prereview:pr'))).toBe(true);
+    expect(reviewScriptChanged(json('node a.mjs'), hook('postreview:pr'))).toBe(true);
+    const { d } = deps({ runsInsideDir: () => true, reviewScriptChanged: vi.fn(async () => true) });
+    expect((await run(d)).exitCode).toBe(2);
+    expect(d.runClaude).not.toHaveBeenCalled();
   });
 
   it('claude の引数に、権限と拒否する Bash が入る', () => {
