@@ -12,15 +12,15 @@ description: >-
 
 ## 前提
 
-- `reviewer-lite` 区分（`CLAUDE.md` の「レビューの区分」で `reviewer` に当たらない変更）は、このレビューで完了してよい
-- `reviewer` 区分に当たる変更（GAS の入口、スプレッドシート構成、個人情報・注文・金額、設計書、作業の決まり、点検の道具）は、このレビューを事前の確認として使ってよいが、最終の `reviewer` レビューは Claude（メインのセッション）に残す
+- メインのセッションが `reviewer-lite` 区分と決めた変更は、このレビューで完了してよい。Gemini が見込んだ区分は、見込みとして PR に書く
+- `reviewer` 区分に当たる変更（`CLAUDE.md` の「レビューの区分」）は、このレビューを事前の確認として使ってよいが、最終の `reviewer` レビューは Claude（メインのセッション）に残す
 
 ## 手順
 
 1. 親エージェントが次の情報を集める（レビューの文脈を小さく保ち、`git`・`gh` や検証コマンドの結果をそのまま渡すため）
    - 対象 Issue の番号と本文（`gh issue view <番号> --repo yuk-wq/ouca --json title,body`）
    - 差分（`git diff origin/main...HEAD`）と変更ファイル一覧（`git diff --stat origin/main...HEAD`）
-   - 自己点検の結果（`npm run verify` と `npm run check:trace -- <番号> --markdown` の出力の要点）
+   - 自己点検の結果（`npm run verify -- --issue <番号>` と `npm run check:trace -- <番号> --markdown` の出力の要点）
 2. `invoke_subagent` で次の指定を使ってサブエージェントを起動する
    - `TypeName`: `"research"`
    - `Model`: `"Gemini Neon (Medium)"`
