@@ -198,3 +198,14 @@ describe('シナリオ: 戻す先がないときは何もしない（ダイア�
     );
   });
 });
+
+describe('シナリオ: 更新の照合で、取り直したバンドルのバージョンが違えば、何も変えずに拒否する（画面の文）', () => {
+  const NAME =
+    'シナリオ: 更新の照合で、取り直したバンドルのバージョンが違えば、何も変えずに拒否する';
+
+  it(`${NAME}（mismatch のときは、照合で違ったときの固定文言を返す。空の文字列にしない）`, () => {
+    const text = updateResultText({ result: 'mismatch', version: '1.2.9' });
+    expect(text).toBe(LOADER_TEXTS.updateMismatch);
+    expect(text).not.toBe('');
+  });
+});

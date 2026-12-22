@@ -46,7 +46,7 @@ export function updateResultText(
       ? fill(LOADER_TEXTS.updateStoppedUnreadable, { 工程の名前: label })
       : fill(LOADER_TEXTS.updateStopped, { 工程の名前: label, 今のバージョン: d.systemVersion });
   }
-  if (data.result === 'mismatch') return '';
+  if (data.result === 'mismatch') return LOADER_TEXTS.updateMismatch;
   let text: string;
   if (data.result === 'updated')
     text = fill(LOADER_TEXTS.updated, { 新しいバージョン: data.systemVersion });

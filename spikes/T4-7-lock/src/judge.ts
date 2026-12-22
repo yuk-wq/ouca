@@ -39,8 +39,10 @@ export function judgeLockPairs(rows: readonly LockLogRow[]): Record<LockPair, Lo
       for (const t of rows) {
         if (t.from !== tryer || t.action !== 'try') continue;
         if (t.at <= acquired.at || t.at >= released.at) continue;
-        if (t.result === true) verdict = 'not-waited';
-        else if (verdict !== 'not-waited' && t.result === false && (t.ms ?? 0) >= WAITED_MS) {
+        // 持つ側が持っている間に取れたときだけ「待たなかった」。外した後に取れた行は未確定のまま
+        if (t.result === true) {
+          if (t.at + (t.ms ?? 0) < released.at) verdict = 'not-waited';
+        } else if (verdict !== 'not-waited' && t.result === false && (t.ms ?? 0) >= WAITED_MS) {
           verdict = 'waited';
         }
       }

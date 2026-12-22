@@ -40,7 +40,7 @@ describe('待った: 取りに行く側の行が、持つ側の取ったと外�
   });
 });
 
-describe('待たなかった: 取りに行く側の行が、持つ側の取ったと外すの間にあり、結果が真', () => {
+describe('待たなかった: 取りに行く側の行が、持つ側の取ったと外すの間に始まり、結果が真で、持つ側が外す前に終わっている', () => {
   it('待たずに取れたら、ミリ秒が長くても待たなかった', () => {
     const rows = [...held('menu', 0, 60000), tried('web', 5000, true, 120)];
     expect(judgeLockPairs(rows).L2).toBe('not-waited');
@@ -56,6 +56,23 @@ describe('待たなかった: 取りに行く側の行が、持つ側の取っ�
       tried('menu', 20000, true, 5),
     ];
     expect(judgeLockPairs(rows).L1).toBe('not-waited');
+  });
+});
+
+describe('待たなかったの境界: 取れた時刻（始めた時刻 + ミリ秒）が、持つ側が外した時刻より前のときだけ', () => {
+  it('外した時刻の1ミリ秒前に取れたら、待たなかった。外した時刻ちょうどは未確定', () => {
+    expect(judgeLockPairs([...held('menu', 0, 60000), tried('menu', 50000, true, 9999)]).L1).toBe(
+      'not-waited',
+    );
+    expect(judgeLockPairs([...held('menu', 0, 60000), tried('menu', 50000, true, 10000)]).L1).toBe(
+      'undetermined',
+    );
+  });
+
+  it('持つ側が持っている間に始めて、外した後に取れた行は、待ったとも待たなかったともしない（未確定）', () => {
+    expect(judgeLockPairs([...held('menu', 0, 60000), tried('web', 55000, true, 8000)]).L2).toBe(
+      'undetermined',
+    );
   });
 });
 
