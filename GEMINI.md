@@ -8,8 +8,8 @@ Antigravity はリポジトリ直下の `AGENTS.md` も自動で読み込む。�
 
 ## 役割
 
-- Claude（メインのセッション）がタスク設計、設計の変更、取捨の判断、`reviewer` 区分の最終レビュー、マージを担う
-- Gemini（Antigravity）は対象 Issue の実装、テスト、自己点検、ブランチ作成、コミット、push、PR の作成、および `reviewer-lite` 区分のレビューを担う
+- Claude（メインのセッション）がタスク設計、設計の変更、取捨の判断、マージを担う。レビューは `npm run review:pr` が Claude のレビュー役を起動して行う
+- Gemini（Antigravity）は対象 Issue の実装、テスト、自己点検、ブランチ作成、コミット、push、PR の作成、PR の前の自己確認（`ouca-review`）、PR のレビューの起動と指摘の修正を担う
 - 言葉と人の呼び方は `docs/to-be/glossary.md` に従う
 
 ## 作業の進め方
@@ -22,12 +22,15 @@ Antigravity はリポジトリ直下の `AGENTS.md` も自動で読み込む。�
 6. コミットの前に `npm run verify -- --issue <番号>` を通し、結果の行を報告に書く
 7. コミットのメッセージは `CLAUDE.md` の「Issue、ブランチ、プルリクエスト」の形式に従い、末尾に `Co-Authored-By` の行を付ける（例 `Co-Authored-By: Gemini <noreply@google.com>`）
 8. `git push -u origin <ブランチ名>` で push し、`.github/pull_request_template.md` を使って PR を作成する（Draft にはしない）。本文の `Closes` には対象 Issue の番号だけを書く。作成前に本文を標準入力から `npm run check:issue` に通し、違反がないことを確認する
-9. `reviewer-lite` 区分のレビューが必要なときは、`.agents/skills/ouca-review/SKILL.md` の手順で `research` サブエージェント（`Model: "Gemini Neon (Medium)"`）を実行し、結果を PR に記録する。`reviewer` 区分に当たる変更（`CLAUDE.md` の「レビューの区分」）は、Gemini で事前確認してもよいが、最終の `reviewer` レビューとマージは Claude（メインのセッション）に委ねる
-10. PR の「レビューの区分」は空欄のまま残し、最終判断とマージは Claude（メインのセッション）に委ねる
+9. PR を作る前に `.agents/skills/ouca-review/SKILL.md` の手順で自己確認し、PR を作ったら結果を PR のコメントに書く
+10. PR を作った後に、自分の worktree で `npm run review:pr -- <PR番号>` を動かす（`CLAUDE.md` の「レビューの区分」）。区分はコマンドが決めて PR のコメントに書くので、PR の「レビューの区分」は空欄のまま残す
+    - 「直してからマージ」なら、指摘をまとめて直して push し、もう一度動かす
+    - 3回目でも「マージしてよい」にならないとき、「設計の判断が要る」のとき、指摘に従えないとき、終了コード 2 が続くときは止まり、PR のコメントに論点を書く
+    - 作業の決まりとチェックツールを変える PR は、コマンドを動かさない（メインのセッションが動かす）。マージは Claude に委ねる
 
-## レビューのサブエージェント運用
+## 自己確認のサブエージェント運用
 
-`reviewer-lite` 区分のレビューは、Antigravity の `ouca-review` スキル（`.agents/skills/ouca-review/SKILL.md`）を使い、読み取り専用の `research` サブエージェント（`Model: "Gemini Neon (Medium)"`）で実行する。親エージェントが先に `git diff origin/main...HEAD` と `npm run verify`、`npm run check:trace` の結果を集めて渡す。結論が「reviewer へ回す」または `reviewer` 区分に当たる変更の場合は、Claude（メインのセッション）の `reviewer`（Opus）へ回す。
+PR の前の自己確認は、Antigravity の `ouca-review` スキル（`.agents/skills/ouca-review/SKILL.md`）を使い、読み取り専用の `research` サブエージェント（`Model: "Gemini Neon (Medium)"`）で実行する。親エージェントが先に `git diff origin/main...HEAD` と `npm run verify`、`npm run check:trace` の結果を集めて渡す。PR のレビューはこの自己確認とは別に、手順 10 のコマンドで行う。
 
 ## 禁止事項
 
@@ -54,6 +57,6 @@ Issue #<番号> を実装してください。最初に最新の origin/main の
 リポジトリ直下の AGENTS.md はデザイナーの Codex 作業向けなので、この開発タスクには適用しないでください。
 最新の origin/main から専用の worktree を作って作業し、メインの作業フォルダやほかの worktree とブランチは変更しないでください。
 作業の前に触る予定のファイルの一覧を出し、テスト駆動で実装と検証（npm run verify -- --issue <番号>）まで進めてください。GEMINI.md の手順 5 の止まる条件に当たるときは、そこで止まって報告してください。
-コミット、push、既存の PR テンプレートを使った PR の作成まで行い、マージはしないでください。
+コミット、push、既存の PR テンプレートを使った PR の作成と、PR ができた後の npm run review:pr -- <PR番号> によるレビュー（GEMINI.md の手順 10）まで行い、マージはしないでください。
 判断に迷う点や設計の不足は自分で決めずに止まり、PR があれば PR に、なければ対象 Issue のコメントに論点として書いたうえで、チャットでも1つずつ確認してください。
 ```
