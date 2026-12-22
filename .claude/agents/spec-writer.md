@@ -28,5 +28,5 @@ tools: Read, Grep, Glob, Write, Edit, Bash
 
 1. 作った・変えたファイルの一覧
 2. 依頼の完了条件と Issue の受け入れ基準ごとに、満たしたかどうか
-3. 置いた前提、論点、仮に置いた案
+3. 補完した前提、論点、仮に置いた案
 4. `npm run verify -- --issue <番号>` の結果の行
