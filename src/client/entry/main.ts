@@ -1,8 +1,7 @@
 // アプリの入口のページの起動スクリプト（docs/to-be/spec/client-entry.md）。
-import { createGasApi } from '../api/gas';
-import type { AppApiClient } from '../api/types';
-import { buildVersionAssetUrls } from '../entry-contract';
-import { createBrowserClientStorage } from '../state/storage';
+// 注文を送る処理（placeOrder）と端末の保存（お気に入り、前回の名前、端末ID）はここには置かない。
+import { fetchCatalog } from '../api/catalog';
+import { buildVersionAssetUrls, resolveEntryApiUrl } from '../entry-contract';
 import { createEntryController, type EntryElements, type VersionModule } from './entry-controller';
 
 function ensureStylesheet(href: string): void {
@@ -26,6 +25,32 @@ async function loadVersionFromPath(systemVersion: string): Promise<VersionModule
   return loaded as VersionModule;
 }
 
+async function loadDevMockModule(): Promise<VersionModule> {
+  const [{ h, render }, { createMockApi }, { AppRoot }] = await Promise.all([
+    import('preact'),
+    import('../api/mock'),
+    import('../view/AppRoot'),
+    import('../view/app.css'),
+  ]);
+  return {
+    mountApp(container, props) {
+      render(
+        h(AppRoot, {
+          catalog: props.catalog,
+          systemVersion: props.systemVersion,
+          api: createMockApi({ catalog: props.catalog, systemVersion: props.systemVersion }),
+        }),
+        container,
+      );
+      return {
+        unmount() {
+          render(null, container);
+        },
+      };
+    },
+  };
+}
+
 function getElements(): EntryElements {
   const splash = document.getElementById('splash');
   const loading = document.getElementById('splash-loading');
@@ -46,28 +71,24 @@ function getElements(): EntryElements {
   };
 }
 
-const apiUrl =
-  (import.meta.env.VITE_API_URL as string | undefined) ??
-  document.documentElement.dataset.apiUrl ??
-  '';
+const apiUrl = resolveEntryApiUrl(
+  import.meta.env.VITE_API_URL,
+  document.documentElement.dataset.apiUrl,
+);
 
 async function bootstrap(): Promise<void> {
-  const useDevMock = import.meta.env.DEV && apiUrl.trim() === '';
-  // 本番の入口バンドルに mock/catalog.json を混ぜないため、開発時だけモックを動的読み込みする
-  const api: AppApiClient = useDevMock
-    ? (await import('../api/mock')).createMockApi()
-    : createGasApi(apiUrl);
-  const storage = createBrowserClientStorage();
+  const useDevMock = import.meta.env.DEV && apiUrl === '';
+  // 本番の入口バンドルに mock/catalog.json や注文・端末保存を含めないため、開発時だけモックを動的読み込みする
+  const loadCatalog = useDevMock
+    ? async () => (await import('../api/mock')).createMockApi().getCatalog()
+    : (reqOptions?: { signal?: AbortSignal }) => fetchCatalog(apiUrl, { reqOptions });
 
   const controller = createEntryController({
     elements: getElements(),
-    api,
+    fetchCatalog: loadCatalog,
     apiUrl,
-    storage,
     loadVersion: (systemVersion) =>
-      useDevMock
-        ? (import('../app-mount') as Promise<VersionModule>)
-        : loadVersionFromPath(systemVersion),
+      useDevMock ? loadDevMockModule() : loadVersionFromPath(systemVersion),
   });
 
   await controller.start();

@@ -49,7 +49,7 @@
 | `dist/gas/Code.js` | ローダー。esbuild の IIFE で1つの名前 `OUCA_` にまとめ、入口の一覧から一番外側の関数を足す（今と同じ形） | `npm run push:test` でテスト用スクリプトへ。テンプレートのスクリプト |
 | `dist/gas/appsscript.json` | マニフェスト（権限の範囲と高度なサービスは §14.9） | 同上 |
 | `dist/bundle/ouca-bundle.json` | バンドル（`docs/to-be/delivery-flow.md` §6.2 の形）。`notes` は空の文字列 | リリースのファイルの元（T6-1、#36。これに変更点を入れて作る）と、テスト用スクリプトで手元のバンドルを動かすときの元（T4-1、#26）。ローダーには埋めない |
-| `dist/client/index.html` | 画面（Vite の出力） | バンドルの `index` の元 |
+| `dist/client/index.html` | アプリの入口のページの HTML（Vite の出力。`vite-plugin-singlefile` を外したので `/assets/*.js` を参照する。GAS からそのまま出しても動かない） | 現在はバンドルの `index` に仮で入れている（`doGet` の引数なしはリンクだけのページを返すので使っていない）。予備の経路で動く単一ファイルの HTML は必要になったときに T6-1（#36）または別のタスクで作る |
 
 - バンドルの `files` は、今は `Code`（`SERVER_JS`）と `index`（`HTML`）の2つ。`admin`（管理画面の HTML）は T5-4（#62）が足す
 - モジュール（`Code`）の形

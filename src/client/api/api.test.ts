@@ -1,8 +1,11 @@
-// #33 API 層（モックと GAS）の振る舞いテスト。
+// #33 API 層（モック、GAS、入口専用 getCatalog）の振る舞いテスト。
 import { describe, expect, it, vi } from 'vitest';
 import type { AppApiResponse } from '../../shared/app-api';
 import type { Catalog, OrderRequest } from '../../shared/types';
-import { ApiTransportError, createAppApi, createGasApi, createMockApi } from './index';
+import { fetchCatalog } from './catalog';
+import { createGasApi } from './gas';
+import { createMockApi } from './mock';
+import { ApiTransportError } from './types';
 import catalogJson from '../../../mock/catalog.json';
 
 const sampleCatalog = catalogJson as Catalog;
@@ -92,7 +95,7 @@ describe('API 層', () => {
     expect(placeInit?.body).toBe(JSON.stringify({ op: 'placeOrder', order }));
   });
 
-  it('HTTP 異常、ネットワーク例外、JSON でない応答、不正な応答形は ApiTransportError を投げる', async () => {
+  it('HTTP 異常、ネットワーク例外、JSON でない応答、不正な応答形、空 URL は ApiTransportError を投げる', async () => {
     const cases: Array<() => Promise<Response>> = [
       async () => new Response('server error', { status: 500 }),
       async () => {
@@ -101,6 +104,8 @@ describe('API 層', () => {
       async () => new Response('not json', { status: 200 }),
       async () => makeJsonResponse({ unexpected: true }),
       async () => makeJsonResponse({ ok: false, systemVersion: 123, code: 'BAD_REQUEST' }),
+      async () => makeJsonResponse({ ok: true, systemVersion: 123, data: sampleCatalog }),
+      async () => makeJsonResponse({ ok: true, systemVersion: null, data: sampleCatalog }),
     ];
 
     for (const impl of cases) {
@@ -112,20 +117,32 @@ describe('API 層', () => {
     await expect(emptyUrlApi.getCatalog()).rejects.toBeInstanceOf(ApiTransportError);
   });
 
-  it('createAppApi は apiUrl の有無で GAS とモックを切り替える', async () => {
-    const mock = createAppApi({ apiUrl: '', catalog: sampleCatalog });
-    const mockRes = await mock.getCatalog();
-    expect(mockRes.ok).toBe(true);
+  it('signal を fetch に渡し、中断されると ApiTransportError を投げる', async () => {
+    const makeAbortAwareFetch = () =>
+      vi.fn<typeof fetch>((_input, init) => {
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('aborted', 'AbortError'));
+          });
+        });
+      });
 
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      makeJsonResponse({ ok: true, systemVersion: '1.3.0', data: sampleCatalog }),
-    );
-    const gas = createAppApi({
-      apiUrl: 'https://example.com/exec',
-      fetchImpl: fetchMock,
+    const gasController = new AbortController();
+    const gasFetch = makeAbortAwareFetch();
+    const gasApi = createGasApi('https://example.com/exec', { fetchImpl: gasFetch });
+    const gasPromise = gasApi.getCatalog({ signal: gasController.signal });
+    expect(gasFetch.mock.calls[0]?.[1]?.signal).toBe(gasController.signal);
+    gasController.abort();
+    await expect(gasPromise).rejects.toBeInstanceOf(ApiTransportError);
+
+    const entryController = new AbortController();
+    const entryFetch = makeAbortAwareFetch();
+    const entryPromise = fetchCatalog('https://example.com/exec', {
+      fetchImpl: entryFetch,
+      reqOptions: { signal: entryController.signal },
     });
-    const gasRes = await gas.getCatalog();
-    expect(gasRes.ok).toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(entryFetch.mock.calls[0]?.[1]?.signal).toBe(entryController.signal);
+    entryController.abort();
+    await expect(entryPromise).rejects.toBeInstanceOf(ApiTransportError);
   });
 });

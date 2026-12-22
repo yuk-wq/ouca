@@ -67,12 +67,18 @@ describe('ビルド結果（お客さんの画面）', () => {
     expect(readdirSync(resolve(dist, 'client', versionDir)).sort()).toContain('app.js');
     expect(readdirSync(resolve(dist, 'client', versionDir)).sort()).toContain('app.css');
 
-    // 本番の入口バンドルにモックのメニューデータが混入していないこと
+    // 本番の入口バンドルにモックのメニューデータ、注文送信、端末保存のキーが混入していないこと
     const assetsDir = resolve(dist, 'client/assets');
     for (const file of readdirSync(assetsDir)) {
       if (!file.endsWith('.js')) continue;
       const content = readFileSync(resolve(assetsDir, file), 'utf8');
       expect(content.includes('エチオピア イルガチェフェ'), file).toBe(false);
+      for (const forbidden of ['placeOrder', 'ouca:lastName', 'ouca:deviceId', 'ouca:favorites']) {
+        expect(content.includes(forbidden), `${file}: ${forbidden}`).toBe(false);
+      }
+    }
+    for (const forbidden of ['placeOrder', 'ouca:lastName', 'ouca:deviceId', 'ouca:favorites']) {
+      expect(entryHtml.includes(forbidden), `index.html: ${forbidden}`).toBe(false);
     }
   });
 });

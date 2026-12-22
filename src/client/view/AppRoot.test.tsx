@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { cleanup, render, screen } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Catalog } from '../../shared/types';
-import { createMockApi } from '../api';
+import { createMockApi } from '../api/mock';
 import { createMemoryClientStorage } from '../state/storage';
 import { AppRoot } from './AppRoot';
 import { DEFAULT_CLOSED_MESSAGE, DEFAULT_TEXTS } from './texts';
@@ -79,13 +79,15 @@ describe('AppRoot', () => {
     expect(screen.queryByText(catalog.texts['注文フォームの見出し']!)).toBeNull();
     expect(screen.queryByText(catalog.texts['注文ボタン']!)).toBeNull();
 
-    // 受付停止の文言が空なら既定の文言が出る
-    cleanup();
-    const emptyClosed = makeCatalog({
-      settings: { ...baseCatalog.settings, accepting: false, closedMessage: '' },
-    });
-    render(<AppRoot catalog={emptyClosed} systemVersion="1.3.0" api={api} />);
-    expect(screen.getByText(DEFAULT_CLOSED_MESSAGE)).toBeTruthy();
+    // 受付停止の文言が空文字・半角空白・全角空白なら既定の文言が出る
+    for (const emptyValue of ['', ' ', '　']) {
+      cleanup();
+      const emptyClosed = makeCatalog({
+        settings: { ...baseCatalog.settings, accepting: false, closedMessage: emptyValue },
+      });
+      render(<AppRoot catalog={emptyClosed} systemVersion="1.3.0" api={api} />);
+      expect(screen.getByText(DEFAULT_CLOSED_MESSAGE)).toBeTruthy();
+    }
   });
 
   it('シナリオ: 文言タブの文言が差し込まれる', () => {
@@ -100,14 +102,28 @@ describe('AppRoot', () => {
   });
 
   it('シナリオ: 文言が空なら既定の文言が使われる', () => {
-    const texts = { ...baseCatalog.texts };
-    delete texts['見出し'];
-    const catalog = makeCatalog({ texts });
-    const api = createMockApi({ catalog, systemVersion: '1.3.0' });
+    const api = createMockApi({ catalog: makeCatalog(), systemVersion: '1.3.0' });
 
-    render(<AppRoot catalog={catalog} systemVersion="1.3.0" api={api} />);
-
+    // 行がない場合
+    const missingTexts = { ...baseCatalog.texts };
+    delete missingTexts['見出し'];
+    render(
+      <AppRoot catalog={makeCatalog({ texts: missingTexts })} systemVersion="1.3.0" api={api} />,
+    );
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(DEFAULT_TEXTS['見出し']);
+
+    // 空文字・半角空白・全角空白の場合
+    for (const emptyValue of ['', ' ', '　']) {
+      cleanup();
+      render(
+        <AppRoot
+          catalog={makeCatalog({ texts: { ...baseCatalog.texts, 見出し: emptyValue } })}
+          systemVersion="1.3.0"
+          api={api}
+        />,
+      );
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(DEFAULT_TEXTS['見出し']);
+    }
   });
 
   it('シナリオ: 文言に HTML の記号が含まれても、文字のまま出る', () => {

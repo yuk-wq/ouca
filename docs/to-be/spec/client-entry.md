@@ -41,10 +41,19 @@ export function mountApp(container: HTMLElement, props: AppMountProps): MountedA
   - `catalog: Catalog`: `getCatalog` の応答の `data`（`src/shared/types.ts`）
   - `systemVersion: string`: 稼働中のシステムのバージョン（`getCatalog` の応答の `systemVersion`）
   - `apiUrl: string`: `doPost` を呼ぶ API の URL
-  - `api?: AppApiClient`: 任意の差し替え用 API 層。省略時は `apiUrl` で GAS の API 層を作る
-  - `storage?: ClientStorage`: 任意の差し替え用端末保存。省略時はブラウザの保存（`try/catch` で保護したもの）を使う
+  - 入口のページが渡してはならないもの（注文を送る処理、端末の保存の読み書き）は取り決めに含めない。公開前のプレビューは `mountApp` ではなく `AppRoot`（§4）を直接描画する
 - `MountedApp`
   - `unmount(): void`: 画面を破棄して `container` を空にする
+
+### 1.3 API の URL の受け取り方
+
+入口のページは、次の優先順で API の URL を受け取る。空白だけの文字列や空の文字列は未設定として次を見る。
+
+1. ビルド時に入れる環境変数 `VITE_API_URL`（GitHub Actions のリポジトリの変数から入れる。設計書 §4.4）
+2. 入口のページの `<html>` の `data-api-url` 属性（例 `<html lang="ja" data-api-url="https://script.google.com/macros/s/…/exec">`）
+
+- 本番のビルドで API の URL が空のときにビルドを失敗させる仕組みは、T6-1（リリースの仕組み、#36）のデプロイ手順と一緒に決める
+- 手元の開発サーバー（`npm run dev`）で API の URL が未設定のときは、モックのメニューと `AppRoot` で動作する
 
 ## 2. バージョンが見つからないときの判定
 
@@ -67,14 +76,14 @@ Cloudflare Pages は、存在しないバージョンのパスにも status 200 
    - 1.5秒（1,500ms）を過ぎても完了していなければ、スプラッシュに読み込み中であることを出す
    - 15秒（15,000ms）を過ぎても応答が返らなければ、通信を中断（`AbortController`）し、読み込み失敗の画面を出す
 4. 応答と画面の読み込み
-   - `ok: true` かつ `systemVersion` が有効な形式のときだけ、`/v<X.Y.Z>/app.css` と `/v<X.Y.Z>/app.js` を読み込む
+   - `ok: true` かつ `systemVersion` が有効な形式のときだけ、`/v<X.Y.Z>/app.js` を読み込み、`mountApp` の存在を確認した後に `/v<X.Y.Z>/app.css` を読み込む
    - 次のいずれかに当たるときは、バージョンの画面を読み込まずに、入口のページが読み込み失敗の画面と「もう一度読み込む」ボタンを出す
      - 通信の失敗（`fetch` の失敗、HTTP の異常、JSON として読めない、応答の形が不正）、または時間切れ
      - `ok: false`（`systemVersion` が入っていてもバージョンの画面を読み込まない。設計書 §1、§4）
      - `systemVersion` が `null` または形式外
-     - バージョンの画面の `import()` 失敗、または `mountApp` がない
+     - バージョンの画面の `import()` 失敗、`mountApp` がない、または `mountApp` の呼び出しが例外を投げた（どれも `docs/to-be/spec/validation.md` §7.1 のバージョン未検出と同じ案内「画面を読み込めませんでした。しばらくしてから、もう一度お試しください。」を出す）
 5. 最低表示時間が過ぎ（続けて開き直したときは待たない）、かつ `mountApp` の呼び出しが済んだ時点で、スプラッシュを消して画面を出す
-6. 「もう一度読み込む」ボタンを押したときは、読み込み失敗の画面を隠してスプラッシュを出し直し、3 からやり直す
+6. 「もう一度読み込む」ボタンを押したときは、読み込み失敗の画面を隠し、読み込み中の表示も消してスプラッシュを出し直し、3 からやり直す
 
 - 入口のページも画面も、メニュー（`Catalog`）を端末（`localStorage`、`sessionStorage`）に保存しない
 - 読み込み失敗の画面とスプラッシュの読み込み中の表示は、メニューを取得できていないため文言タブを使えない。固定文言は `docs/to-be/spec/validation.md` §7.1 に書く

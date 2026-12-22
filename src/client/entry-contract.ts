@@ -1,8 +1,6 @@
 // アプリの入口のページとバージョンごとの画面の間の取り決め（docs/to-be/spec/client-entry.md §1）。
 import type { Catalog } from '../shared/types';
 import { formatVersionLabel } from '../shared/version';
-import type { AppApiClient } from './api/types';
-import type { ClientStorage } from './state/storage';
 
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
@@ -10,8 +8,6 @@ export type AppMountProps = {
   catalog: Catalog;
   systemVersion: string;
   apiUrl: string;
-  api?: AppApiClient;
-  storage?: ClientStorage;
 };
 
 export type MountedApp = {
@@ -39,4 +35,14 @@ export function buildVersionAssetUrls(
     jsUrl: `${dir}/app.js`,
     cssUrl: `${dir}/app.css`,
   };
+}
+
+/** VITE_API_URL（空文字・空白のみは未設定扱い）と data-api-url 属性から API の URL を決める。 */
+export function resolveEntryApiUrl(
+  envApiUrl: string | undefined,
+  dataApiUrl: string | undefined,
+): string {
+  const env = envApiUrl?.trim() ?? '';
+  if (env !== '') return env;
+  return dataApiUrl?.trim() ?? '';
 }

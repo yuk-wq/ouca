@@ -1,8 +1,9 @@
 // アプリの入口のページの制御（起動、スプラッシュ、失敗画面、再試行）。
 // 仕様は docs/to-be/spec/client-entry.md §3。
-import type { AppApiClient } from '../api';
+import type { AppApiResponse } from '../../shared/app-api';
+import type { Catalog } from '../../shared/types';
+import type { RequestOptions } from '../api/types';
 import { isValidSystemVersion, type AppMountFn, type MountedApp } from '../entry-contract';
-import type { ClientStorage } from '../state/storage';
 import { ENTRY_MESSAGES, messageForApiRejection } from './messages';
 import {
   SPLASH_LOADING_DELAY_MS,
@@ -28,10 +29,9 @@ export type VersionModule = {
 
 export type EntryControllerOptions = {
   elements: EntryElements;
-  api: AppApiClient;
+  fetchCatalog: (options?: RequestOptions) => Promise<AppApiResponse<Catalog>>;
   apiUrl: string;
   loadVersion: (systemVersion: string) => Promise<VersionModule>;
-  storage?: ClientStorage;
   now?: () => number;
 };
 
@@ -41,7 +41,7 @@ export type EntryController = {
 };
 
 export function createEntryController(options: EntryControllerOptions): EntryController {
-  const { elements, api, apiUrl, loadVersion, storage } = options;
+  const { elements, fetchCatalog, apiUrl, loadVersion } = options;
   const now = options.now ?? (() => Date.now());
 
   let mounted: MountedApp | null = null;
@@ -119,7 +119,7 @@ export function createEntryController(options: EntryControllerOptions): EntryCon
     }, SPLASH_TIMEOUT_MS);
 
     try {
-      const response = await api.getCatalog({ signal: abortController.signal });
+      const response = await fetchCatalog({ signal: abortController.signal });
       clearTimeout(timeoutId);
       if (isStale()) return;
 
@@ -154,13 +154,17 @@ export function createEntryController(options: EntryControllerOptions): EntryCon
 
       clearTimers();
       mounted?.unmount();
-      mounted = mod.mountApp(elements.appContainer, {
-        catalog: response.data,
-        systemVersion: response.systemVersion,
-        apiUrl,
-        api,
-        storage,
-      });
+      try {
+        mounted = mod.mountApp(elements.appContainer, {
+          catalog: response.data,
+          systemVersion: response.systemVersion,
+          apiUrl,
+        });
+      } catch {
+        mounted = null;
+        if (!isStale()) showError(ENTRY_MESSAGES.versionMissing);
+        return;
+      }
       elements.splash.hidden = true;
     } catch {
       clearTimeout(timeoutId);

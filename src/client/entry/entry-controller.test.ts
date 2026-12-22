@@ -3,8 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppApiResponse } from '../../shared/app-api';
 import type { Catalog } from '../../shared/types';
-import { ApiTransportError, type AppApiClient } from '../api';
-import { buildVersionAssetUrls, isValidSystemVersion, type AppMountProps } from '../entry-contract';
+import { ApiTransportError, type RequestOptions } from '../api/types';
+import {
+  buildVersionAssetUrls,
+  isValidSystemVersion,
+  resolveEntryApiUrl,
+  type AppMountProps,
+} from '../entry-contract';
 import { ENTRY_MESSAGES } from './messages';
 import {
   SPLASH_LAST_SEEN_KEY,
@@ -16,6 +21,8 @@ import { createEntryController, type EntryElements } from './entry-controller';
 import catalogJson from '../../../mock/catalog.json';
 
 const sampleCatalog = catalogJson as Catalog;
+
+type CatalogFetcher = (options?: RequestOptions) => Promise<AppApiResponse<Catalog>>;
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
@@ -48,13 +55,6 @@ function setupDom(): EntryElements {
   };
 }
 
-function makeMockApiClient(getCatalog: AppApiClient['getCatalog']): AppApiClient {
-  return {
-    getCatalog,
-    placeOrder: vi.fn(),
-  };
-}
-
 async function flushMicrotasks(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
@@ -73,7 +73,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('入口のページのバージョン検証', () => {
+describe('入口のページのバージョン検証と API URL 解決', () => {
   it('有効な semver だけを許可し、不正なパス文字列を拒否する', () => {
     expect(isValidSystemVersion('1.3.0')).toBe(true);
     expect(isValidSystemVersion('v1.3.0')).toBe(true);
@@ -86,12 +86,23 @@ describe('入口のページのバージョン検証', () => {
       cssUrl: '/v1.3.0/app.css',
     });
   });
+
+  it('VITE_API_URL が空文字や空白のみのときは data-api-url 属性を使う', () => {
+    expect(resolveEntryApiUrl('https://env.example/exec', 'https://data.example/exec')).toBe(
+      'https://env.example/exec',
+    );
+    expect(resolveEntryApiUrl('', 'https://data.example/exec')).toBe('https://data.example/exec');
+    expect(resolveEntryApiUrl('   ', ' https://data.example/exec ')).toBe(
+      'https://data.example/exec',
+    );
+    expect(resolveEntryApiUrl('', undefined)).toBe('');
+  });
 });
 
 describe('入口のページの制御', () => {
   it('シナリオ: 入口のページが getCatalog を呼び、そのバージョンの画面を読み込む', async () => {
     const elements = setupDom();
-    const getCatalog = vi.fn<AppApiClient['getCatalog']>(async () => ({
+    const fetchCatalog = vi.fn<CatalogFetcher>(async () => ({
       ok: true,
       systemVersion: '1.3.0',
       data: sampleCatalog,
@@ -114,7 +125,7 @@ describe('入口のページの制御', () => {
 
     const controller = createEntryController({
       elements,
-      api: makeMockApiClient(getCatalog),
+      fetchCatalog,
       apiUrl: 'https://example.com/exec',
       loadVersion,
     });
@@ -123,10 +134,11 @@ describe('入口のページの制御', () => {
     await vi.advanceTimersByTimeAsync(SPLASH_MIN_DURATION_MS);
     await run;
 
-    expect(getCatalog).toHaveBeenCalledTimes(1);
+    expect(fetchCatalog).toHaveBeenCalledTimes(1);
     expect(loadVersion).toHaveBeenCalledWith('1.3.0');
     expect(mountCalls).toHaveLength(1);
-    expect(mountCalls[0]).toMatchObject({
+    expect(Object.keys(mountCalls[0]!).sort()).toEqual(['apiUrl', 'catalog', 'systemVersion']);
+    expect(mountCalls[0]).toEqual({
       catalog: sampleCatalog,
       systemVersion: '1.3.0',
       apiUrl: 'https://example.com/exec',
@@ -141,7 +153,7 @@ describe('入口のページの制御', () => {
     const loadVersion = vi.fn();
     const controller = createEntryController({
       elements,
-      api: makeMockApiClient(() => deferred.promise),
+      fetchCatalog: () => deferred.promise,
       apiUrl: 'https://example.com/exec',
       loadVersion,
     });
@@ -160,14 +172,13 @@ describe('入口のページの制御', () => {
 
   it('シナリオ: 前に開いたことがあっても、前回のメニューは出ない', async () => {
     const elements = setupDom();
-    // 1回目を開いて完了する
     const first = createEntryController({
       elements,
-      api: makeMockApiClient(async () => ({
+      fetchCatalog: async () => ({
         ok: true,
         systemVersion: '1.3.0',
         data: sampleCatalog,
-      })),
+      }),
       apiUrl: 'https://example.com/exec',
       loadVersion: async () => ({
         mountApp: (container) => {
@@ -180,7 +191,6 @@ describe('入口のページの制御', () => {
     await vi.advanceTimersByTimeAsync(SPLASH_MIN_DURATION_MS);
     await firstRun;
 
-    // 端末にメニューが保存されていないこと
     const allStored = [
       ...Array.from({ length: window.localStorage.length }, (_, i) => {
         const k = window.localStorage.key(i)!;
@@ -194,12 +204,11 @@ describe('入口のページの制御', () => {
     expect(allStored).not.toContain(sampleCatalog.products[0]!.name);
     expect(allStored).not.toContain(sampleCatalog.version);
 
-    // 2回目を開き、応答待ちの間はスプラッシュのまま
     const elements2 = setupDom();
     const deferred = createDeferred<AppApiResponse<Catalog>>();
     const second = createEntryController({
       elements: elements2,
-      api: makeMockApiClient(() => deferred.promise),
+      fetchCatalog: () => deferred.promise,
       apiUrl: 'https://example.com/exec',
       loadVersion: vi.fn(),
     });
@@ -218,12 +227,12 @@ describe('入口のページの制御', () => {
     const loadVersion = vi.fn();
     const controller = createEntryController({
       elements,
-      api: makeMockApiClient(async () => ({
+      fetchCatalog: async () => ({
         ok: false,
         systemVersion: null,
         code: 'NOT_SET_UP',
         detail: 'not set up',
-      })),
+      }),
       apiUrl: 'https://example.com/exec',
       loadVersion,
     });
@@ -238,7 +247,7 @@ describe('入口のページの制御', () => {
   });
 
   it('シナリオ: メニューを読み込めなければ読み込み失敗の画面が出る', async () => {
-    const cases: Array<{ run: AppApiClient['getCatalog']; expectedMessage: string }> = [
+    const cases: Array<{ run: CatalogFetcher; expectedMessage: string }> = [
       {
         run: async () => {
           throw new ApiTransportError('network');
@@ -288,7 +297,7 @@ describe('入口のページの制御', () => {
       const loadVersion = vi.fn();
       const controller = createEntryController({
         elements,
-        api: makeMockApiClient(c.run),
+        fetchCatalog: c.run,
         apiUrl: 'https://example.com/exec',
         loadVersion,
       });
@@ -305,15 +314,16 @@ describe('入口のページの制御', () => {
 
   it('シナリオ: もう一度読み込むボタンを押すと、メニューを取り直す', async () => {
     const elements = setupDom();
+    const firstDeferred = createDeferred<AppApiResponse<Catalog>>();
     const retryDeferred = createDeferred<AppApiResponse<Catalog>>();
-    const getCatalog = vi
-      .fn<AppApiClient['getCatalog']>()
-      .mockRejectedValueOnce(new ApiTransportError('network'))
+    const fetchCatalog = vi
+      .fn<CatalogFetcher>()
+      .mockImplementationOnce(() => firstDeferred.promise)
       .mockImplementationOnce(() => retryDeferred.promise);
 
     const controller = createEntryController({
       elements,
-      api: makeMockApiClient(getCatalog),
+      fetchCatalog,
       apiUrl: 'https://example.com/exec',
       loadVersion: async () => ({
         mountApp: (container) => {
@@ -323,17 +333,26 @@ describe('入口のページの制御', () => {
       }),
     });
 
-    await controller.start();
+    const firstRun = controller.start();
+    // 1回目で読み込み中表示が出た後に失敗させる
+    await vi.advanceTimersByTimeAsync(SPLASH_LOADING_DELAY_MS);
+    expect(elements.loading.hidden).toBe(false);
+    expect(elements.loading.textContent).toBe(ENTRY_MESSAGES.loading);
+
+    firstDeferred.reject(new ApiTransportError('network'));
+    await firstRun;
     expect(elements.error.hidden).toBe(false);
-    expect(getCatalog).toHaveBeenCalledTimes(1);
+    expect(fetchCatalog).toHaveBeenCalledTimes(1);
 
     elements.retryButton.click();
     await flushMicrotasks();
 
-    // 応答待ちの間はスプラッシュに戻り、エラー画面が隠れていること
+    // 再試行時はエラー画面と読み込み中の文言を消し、スプラッシュに戻ること
     expect(elements.splash.hidden).toBe(false);
     expect(elements.error.hidden).toBe(true);
-    expect(getCatalog).toHaveBeenCalledTimes(2);
+    expect(elements.loading.hidden).toBe(true);
+    expect(elements.loading.textContent).toBe('');
+    expect(fetchCatalog).toHaveBeenCalledTimes(2);
 
     retryDeferred.resolve({ ok: true, systemVersion: '1.3.0', data: sampleCatalog });
     await flushMicrotasks();
@@ -348,14 +367,14 @@ describe('入口のページの制御', () => {
     let aborted = false;
     const controller = createEntryController({
       elements,
-      api: makeMockApiClient((options) => {
+      fetchCatalog: (options) => {
         return new Promise((_resolve, reject) => {
           options?.signal?.addEventListener('abort', () => {
             aborted = true;
             reject(new DOMException('aborted', 'AbortError'));
           });
         });
-      }),
+      },
       apiUrl: 'https://example.com/exec',
       loadVersion: vi.fn(),
     });
@@ -375,11 +394,11 @@ describe('入口のページの制御', () => {
     const elements = setupDom();
     const controller = createEntryController({
       elements,
-      api: makeMockApiClient(async () => ({
+      fetchCatalog: async () => ({
         ok: true,
         systemVersion: '1.3.0',
         data: sampleCatalog,
-      })),
+      }),
       apiUrl: 'https://example.com/exec',
       loadVersion: async () => ({
         mountApp: (container) => {
@@ -408,7 +427,7 @@ describe('入口のページの制御', () => {
     const deferred = createDeferred<AppApiResponse<Catalog>>();
     const controller = createEntryController({
       elements,
-      api: makeMockApiClient(() => deferred.promise),
+      fetchCatalog: () => deferred.promise,
       apiUrl: 'https://example.com/exec',
       loadVersion: async () => ({
         mountApp: (container) => {
@@ -443,11 +462,11 @@ describe('入口のページの制御', () => {
       const elements = setupDom();
       const controller = createEntryController({
         elements,
-        api: makeMockApiClient(async () => ({
+        fetchCatalog: async () => ({
           ok: true,
           systemVersion: '1.3.0',
           data: sampleCatalog,
-        })),
+        }),
         apiUrl: 'https://example.com/exec',
         loadVersion: async () => ({
           mountApp: (container) => {
@@ -479,7 +498,7 @@ describe('入口のページの制御', () => {
     const deferred = createDeferred<AppApiResponse<Catalog>>();
     const controller = createEntryController({
       elements,
-      api: makeMockApiClient(() => deferred.promise),
+      fetchCatalog: () => deferred.promise,
       apiUrl: 'https://example.com/exec',
       loadVersion: async () => ({
         mountApp: () => ({ unmount: () => undefined }),
@@ -502,11 +521,11 @@ describe('入口のページの制御', () => {
     const elements = setupDom();
     const controller = createEntryController({
       elements,
-      api: makeMockApiClient(async () => ({
+      fetchCatalog: async () => ({
         ok: true,
         systemVersion: '1.3.0',
         data: sampleCatalog,
-      })),
+      }),
       apiUrl: 'https://example.com/exec',
       loadVersion: async () => ({
         mountApp: (container) => {
@@ -525,15 +544,15 @@ describe('入口のページの制御', () => {
     expect(elements.splash.hidden).toBe(true);
   });
 
-  it('バージョンの画面の読み込みに失敗したとき、または不正なバージョン文字列のときはバージョン未検出の案内が出る', async () => {
+  it('バージョンの画面の読み込み失敗・不正なバージョン文字列・mountApp の例外ではバージョン未検出の案内が出る', async () => {
     const elements1 = setupDom();
     const c1 = createEntryController({
       elements: elements1,
-      api: makeMockApiClient(async () => ({
+      fetchCatalog: async () => ({
         ok: true,
         systemVersion: '9.9.9',
         data: sampleCatalog,
-      })),
+      }),
       apiUrl: 'https://example.com/exec',
       loadVersion: async () => {
         throw new TypeError('Failed to fetch dynamically imported module');
@@ -548,16 +567,39 @@ describe('入口のページの制御', () => {
     const loadVersion = vi.fn();
     const c2 = createEntryController({
       elements: elements2,
-      api: makeMockApiClient(async () => ({
+      fetchCatalog: async () => ({
         ok: true,
         systemVersion: '../bad',
         data: sampleCatalog,
-      })),
+      }),
       apiUrl: 'https://example.com/exec',
       loadVersion,
     });
     await c2.start();
     expect(loadVersion).not.toHaveBeenCalled();
     expect(elements2.errorMessage.textContent).toBe(ENTRY_MESSAGES.versionMissing);
+
+    const elements3 = setupDom();
+    const c3 = createEntryController({
+      elements: elements3,
+      fetchCatalog: async () => ({
+        ok: true,
+        systemVersion: '1.3.0',
+        data: sampleCatalog,
+      }),
+      apiUrl: 'https://example.com/exec',
+      loadVersion: async () => ({
+        mountApp: () => {
+          throw new Error('render boom');
+        },
+      }),
+    });
+    const run3 = c3.start();
+    await vi.advanceTimersByTimeAsync(SPLASH_MIN_DURATION_MS);
+    await run3;
+    expect(elements3.splash.hidden).toBe(true);
+    expect(elements3.error.hidden).toBe(false);
+    expect(elements3.errorMessage.textContent).toBe(ENTRY_MESSAGES.versionMissing);
+    expect(elements3.retryButton.textContent).toBe(ENTRY_MESSAGES.retry);
   });
 });
