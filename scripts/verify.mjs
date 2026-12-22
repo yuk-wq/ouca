@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 // 仮の実装に残す印（このファイルとテストに書く文字列は除くので、組み立てて持つ）
 const TODO_MARK = 'TODO' + '(論点)';
 const TODO_DIRS = ['src', 'scripts', 'test', 'spikes'];
-const TODO_EXT = /\.(ts|mjs|js)$/;
+const TODO_EXT = /\.(ts|tsx|mjs|js)$/;
 const TODO_EXCLUDE = ['scripts/verify.mjs', 'test/verify.test.ts'];
 const TAIL = 30;
 

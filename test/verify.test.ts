@@ -114,13 +114,14 @@ describe('残った印の確認', () => {
     expect(findTodoMarks(files)).toEqual([]);
   });
 
-  it('src、scripts、test、spikes の .ts .mjs .js だけを集める', () => {
+  it('src、scripts、test、spikes の .ts .tsx .mjs .js だけを集める', () => {
     const root = mkdtempSync(join(tmpdir(), 'verify-'));
     const put = (p: string) => {
       mkdirSync(join(root, p, '..'), { recursive: true });
       writeFileSync(join(root, p), MARK);
     };
     put('src/a.ts');
+    put('src/client/view/g.tsx');
     put('scripts/b.mjs');
     put('spikes/s/gas/c.js');
     put('test/d.ts');
@@ -128,16 +129,22 @@ describe('残った印の確認', () => {
     put('src/f.md');
     put('node_modules/g/h.js');
     const paths = collectTodoFiles(root).map((f: { path: string }) => f.path);
-    expect(paths.sort()).toEqual(['scripts/b.mjs', 'spikes/s/gas/c.js', 'src/a.ts', 'test/d.ts']);
+    expect(paths.sort()).toEqual([
+      'scripts/b.mjs',
+      'spikes/s/gas/c.js',
+      'src/a.ts',
+      'src/client/view/g.tsx',
+      'test/d.ts',
+    ]);
   });
 });
 
 describe('コマンド check:todo', () => {
   const script = resolve(import.meta.dirname, '../scripts/verify.mjs');
-  const rootWith = (content: string) => {
+  const rootWith = (content: string, file = 'src/a.ts') => {
     const root = mkdtempSync(join(tmpdir(), 'verify-'));
-    mkdirSync(join(root, 'src'));
-    writeFileSync(join(root, 'src/a.ts'), content);
+    mkdirSync(join(root, file, '..'), { recursive: true });
+    writeFileSync(join(root, file), content);
     return root;
   };
 
@@ -147,6 +154,14 @@ describe('コマンド check:todo', () => {
     });
     expect(r.status).toBe(1);
     expect(r.stdout).toContain('src/a.ts:1');
+  });
+
+  // #219
+  it('シナリオ: 画面の部品に残った仮の実装の印を見つける', () => {
+    const root = rootWith(`<p>\n  {/* ${MARK} */}\n</p>`, 'src/client/view/A.tsx');
+    const r = spawnSync('node', [script, '--todo', '--root', root], { encoding: 'utf8' });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('src/client/view/A.tsx:2');
   });
 
   it('なければ終了コード 0', () => {
