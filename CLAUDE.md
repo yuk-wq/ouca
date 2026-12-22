@@ -267,7 +267,10 @@ LLM がコードを書くときによくある誤り（黙った思い込み、�
   - 順番は「ブランチを push して PR を作る → レビュー → 直したら push し、PR の本文を更新 → CI が通ったことを確認する → ローカルで `git merge --no-ff` → `main` を push」
   - PR を作らない Issue（決定事項、操作と記録だけのタスク）は、受け入れ基準を満たしたことを Issue のコメントに書き、メインのセッションが閉じる
   - レビュー役が「マージしてよい」と判断したら、PR のブランチを `git merge --no-ff` で `main` に入れ、GitHub の `main` に push する。マージコミットのメッセージにも `Closes #<Issue番号>` を書き、Issue が閉じたことを確認する
-  - マージの後に、マージしたメインのセッションが、その PR のブランチの worktree を `git worktree remove` で削除する（ブランチは残す。`--force` は使わない）。先に、未コミットの変更がなく、ブランチが `main` に入っていることを確認する。どちらかを満たさなければ、削除せずに開発者に確認する
+  - マージの後に、マージしたメインのセッションが、Gemini の worktree（`~/.gemini/antigravity/worktrees/OUCA/` の下）のうち、その PR のブランチのものを `git worktree remove` で削除する（ブランチは残す。`--force` は使わない）。先に、次の3つを確認する。1つでも満たさなければ、削除せずに開発者に確認する
+    - 未コミットの変更がない
+    - ブランチが `main` に入っている
+    - `git status --short --ignored` に、作り直せるもの（`node_modules/`、`dist/`、`coverage/`）のほかの、git に入れないファイル（`.clasp*.json`、`.env`、検証の出力など）がない。これらは警告なしに消え、元に戻せないため
 - コミット
   - `main` は常に `npm run verify` が通る状態に保つ
   - メッセージは「種類: 日本語の要約」の1行目と、必要なら理由を本文に書く。末尾に `Co-Authored-By` の行を付ける（Codex のコミットには付けない。`AGENTS.md`。Gemini のコミットは `GEMINI.md`）
