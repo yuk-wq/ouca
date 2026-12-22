@@ -210,8 +210,11 @@ function extractTestCalls(path, content) {
   return calls;
 }
 
-function findUnknownScenarioTests(scenarios, files, issue) {
+// violations: issue に結び付くテストにある、要件にないシナリオの名前
+// notices: 要件のシナリオの名前を書いたのに、どの Issue にも結び付かないテストのファイル
+function checkScenarioNames(scenarios, files, issue) {
   const violations = [];
+  const unlinked = new Set();
   for (const { path, content } of files) {
     if (!SCENARIO_REF.test(content)) continue;
     const calls = extractTestCalls(path, content);
@@ -220,18 +223,22 @@ function findUnknownScenarioTests(scenarios, files, issue) {
       continue;
     }
     for (const { line, name, issue: callIssue } of calls) {
-      if (callIssue !== issue) continue;
+      if (callIssue !== issue && callIssue !== null) continue;
       if (!SCENARIO_REF.test(name)) continue;
-      if (!scenarios.some((sc) => includesScenario(name, sc.name, sc.outline))) {
+      const known = scenarios.some((sc) => includesScenario(name, sc.name, sc.outline));
+      if (callIssue === null) {
+        if (known) unlinked.add(path);
+      } else if (!known) {
         violations.push(`Issue にないシナリオの名前がある: ${path}:${line} ${name}`);
       }
     }
   }
-  return violations;
+  const notices = [...unlinked].map((p) => `結び付けがないので名前を点検していない: ${p}`);
+  return { violations, notices };
 }
 
 // results の kind: test（テストがある）、missing（テストがない）、device（実機）、document（文書）
-// issue を渡すと、その Issue に結び付くテストにある、要件にないシナリオの名前も違反にする
+// issue を渡すと、シナリオの名前と Issue の結び付きも確認する（違反と注意は checkScenarioNames）
 export function evaluateTrace(body, files, { issue } = {}) {
   const scenarios = parseScenarios(body);
   const violations = [];
@@ -246,10 +253,13 @@ export function evaluateTrace(body, files, { issue } = {}) {
     }
     return { name, kind: 'test', tests };
   });
+  const notices = [];
   if (issue !== undefined && issue !== null) {
-    violations.push(...findUnknownScenarioTests(scenarios, files, issue));
+    const names = checkScenarioNames(scenarios, files, issue);
+    violations.push(...names.violations);
+    notices.push(...names.notices);
   }
-  return { results, violations };
+  return { results, violations, notices };
 }
 
 export function formatTraceLines(results) {
@@ -442,7 +452,7 @@ export function evaluatePr({ prBody, issues, files, templateText }) {
       }
     }
     violations.push(...v);
-    return { number, results: r.results, violations: v };
+    return { number, results: r.results, violations: v, notices: r.notices };
   });
   return { violations, issues: perIssue };
 }
@@ -511,6 +521,7 @@ async function prMode(prBodyFile, extra, root, markdown) {
     console.log(`## #${i.number}`);
     for (const l of markdown ? formatMarkdown(i.results) : formatTraceLines(i.results))
       console.log(l);
+    for (const n of i.notices) console.log(`注意: ${n}`);
   }
   for (const v of r.violations) console.log(`違反: ${v}`);
   if (r.violations.length > 0) process.exit(1);
@@ -556,9 +567,10 @@ async function main() {
   }
   let failed = false;
   for (const { number, label, body } of targets) {
-    const { results, violations } = evaluateTrace(body, files, { issue: number });
+    const { results, violations, notices } = evaluateTrace(body, files, { issue: number });
     console.log(`## ${label}`);
     for (const l of markdown ? formatMarkdown(results) : formatTraceLines(results)) console.log(l);
+    for (const n of notices) console.log(`注意: ${n}`);
     for (const v of violations) console.log(`違反: ${v}`);
     if (violations.length > 0) failed = true;
   }
