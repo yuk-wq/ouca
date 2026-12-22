@@ -24,7 +24,7 @@ Antigravity はリポジトリ直下の `AGENTS.md` も自動で読み込む。�
 7. コミットのメッセージの末尾に `Co-Authored-By` の行を付ける（例 `Co-Authored-By: Gemini <noreply@google.com>`）
 8. `.agents/skills/ouca-review/SKILL.md` の手順で自己確認し、見つけた誤りを直す
 9. push して、`.github/pull_request_template.md` を使って PR を作成する（Draft にはしない）。作成前に本文を標準入力から `npm run check:issue` に通す。自己確認の結果は PR のコメントに書く
-10. メインの作業フォルダから `npm run review:pr -- <PR番号> --dir <自分の worktree>` を動かす（`CLAUDE.md` の「レビューの区分」）。数分から20分ほどかかるので、終わるまで待つ。指摘の直し方と止まる条件も同じ節に従う
+10. 自分の worktree で `npm run review:pr -- <PR番号>` を動かす（`CLAUDE.md` の「レビューの区分」）。コマンド自身を変える PR だと出て止まったら、PR の番号を開発者に伝えて終わる。数分から20分ほどかかるので、終わるまで待つ。指摘の直し方と止まる条件も同じ節に従う
 11. 「マージしてよい」になったら、コマンドが出す「マージする人」に従う
     - 実装者なら、`CLAUDE.md` の「Issue、ブランチ、プルリクエスト」の手順でマージし、自分の worktree を片付け、開発者に報告して終わる
     - Claude のメインのセッションなら、マージせずに、PR の番号を開発者に伝えて終わる
@@ -33,7 +33,7 @@ Antigravity はリポジトリ直下の `AGENTS.md` も自動で読み込む。�
 
 - `main` への直接 push、force push、rebase、reset
 - 区分 reviewer の PR のマージと、`gh pr merge` の `--admin`（保護ルールの迂回）。マージが拒否されたら、開発者に知らせる
-- メインの作業フォルダでのブランチの切り替えとファイルの変更（手順 10 のコマンドを動かすのはよい）
+- メインの作業フォルダでのブランチの切り替えとファイルの変更
 - ほかの worktree とブランチの削除と変更
 - `docs/as-is/` と `_work/` の変更
 - `clasp push` および Google アカウントが要る操作（開発者に依頼する）

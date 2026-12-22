@@ -1,6 +1,12 @@
 // #216 レビュワーの選択と、マージする人の表示（scripts/review-pr.mjs）
 import { describe, expect, it, vi } from 'vitest';
 import {
+  DENIED_BASH,
+  buildClaudeArgs,
+  buildGeminiPrompt,
+  geminiArgs,
+  geminiCopySteps,
+  geminiEnv,
   geminiOutput,
   parseReviewOutput,
   // @ts-expect-error .mjs には型がない
@@ -23,6 +29,50 @@ describe('シナリオ: 区分 reviewer-lite の PR は、Gemini をレビュワ
     await run(d);
     expect(d.runGemini).not.toHaveBeenCalled();
     expect(calls[0]).toContain('レビュワー: Claude');
+  });
+
+  it('写しは、PR の先頭を取り出し、push できない状態で作る', () => {
+    const steps: string[][] = geminiCopySteps({ dir: '/pr', copy: '/tmp/x/ouca', sha: HEAD });
+    expect(steps[0]).toEqual(['clone', '--quiet', '--no-checkout', '/pr', '/tmp/x/ouca']);
+    expect(steps).toContainEqual(['checkout', '--quiet', '--detach', HEAD]);
+    expect(steps).toContainEqual(['remote', 'set-url', '--push', 'origin', 'no-push']);
+  });
+
+  it('GitHub の認証を渡さず、サンドボックスの中で動かす', () => {
+    const env = geminiEnv({ PATH: '/bin', GH_TOKEN: 'secret', GITHUB_TOKEN: 'secret' });
+    expect(env.PATH).toBe('/bin');
+    expect(JSON.stringify(env)).not.toContain('secret');
+    expect(env.GH_TOKEN).toBeTruthy();
+    expect(env).toMatchObject({ GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' });
+    expect(geminiArgs('依頼')).toContain('--sandbox');
+  });
+
+  it('禁止するコマンドの一覧は、Claude と Gemini の両方に渡る', () => {
+    const claude = buildClaudeArgs({ agents: {} }).join(' ');
+    const gemini: string = buildGeminiPrompt({
+      role: '役',
+      prompt: '依頼',
+      pr: { body: '' },
+      issues: [],
+    });
+    expect(DENIED_BASH.length).toBeGreaterThan(0);
+    for (const c of DENIED_BASH as string[]) {
+      expect(claude).toContain(c);
+      expect(gemini).toContain(c);
+    }
+  });
+
+  it('PR と Issue の本文は、引用として依頼文に入れる', () => {
+    const p: string = buildGeminiPrompt({
+      role: '役の定義',
+      prompt: '依頼',
+      pr: { body: 'PRの本文\n2行目' },
+      issues: [{ number: 5, body: 'Issueの本文' }],
+    });
+    expect(p).toContain('役の定義');
+    expect(p).toContain('> 2行目');
+    expect(p).toContain('Issue #5');
+    expect(p).toContain('> Issueの本文');
   });
 
   it('Gemini の出力を、結論を読む形に直す', () => {
