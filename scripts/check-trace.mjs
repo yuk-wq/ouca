@@ -144,9 +144,98 @@ export function formatMarkdown(results) {
 const KW = '(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)';
 const CLOSES = new RegExp(`\\b${KW}:?[ \\t]+#(\\d+)`, 'gi');
 
-// PR の本文の「Closes #N」（GitHub の閉じるキーワード。番号ごとにキーワードが要る。「Closes #3, #4」は 3 だけ）
-export function parseClosedIssues(body) {
-  const text = body.replace(/<!--[\s\S]*?-->/g, '');
+// from 以降で、空行をまたがずに、ちょうど ticks 個の極大なバッククォート列を探す
+function findClosingBackticks(src, from, ticks) {
+  let j = from;
+  while (j < src.length) {
+    if (src[j] === '\n') {
+      let k = j + 1;
+      while (k < src.length && (src[k] === ' ' || src[k] === '\t')) k++;
+      if (src[k] === '\n') return -1;
+      j++;
+      continue;
+    }
+    if (src[j] === '`') {
+      let end = j;
+      while (end < src.length && src[end] === '`') end++;
+      if (end - j === ticks) return j;
+      j = end;
+      continue;
+    }
+    j++;
+  }
+  return -1;
+}
+
+// HTML コメントとコード表記を除いた文字列を返す（改行は保ち、コード表記は空白以外の文字 \0 に置き換える）
+function stripCodeAndComments(body) {
+  const src = body.replace(/\r\n?/g, '\n');
+  let out = '';
+  let i = 0;
+  let atLineStart = true;
+  while (i < src.length) {
+    if (atLineStart) {
+      const nl = src.indexOf('\n', i);
+      const lineEnd = nl < 0 ? src.length : nl;
+      const line = src.slice(i, lineEnd);
+      const fence = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence && !(fence[1][0] === '`' && fence[2].includes('`'))) {
+        const ch = fence[1][0];
+        const size = fence[1].length;
+        const closeRe = new RegExp(`^[ \\t]*${ch}{${size},}[ \\t]*$`);
+        out += '\0';
+        i = lineEnd;
+        while (i < src.length) {
+          out += '\n';
+          i++;
+          const nextNl = src.indexOf('\n', i);
+          const nextEnd = nextNl < 0 ? src.length : nextNl;
+          const nextLine = src.slice(i, nextEnd);
+          out += '\0';
+          i = nextEnd;
+          if (closeRe.test(nextLine)) break;
+        }
+        atLineStart = false;
+        continue;
+      }
+    }
+    if (src.startsWith('<!--', i)) {
+      const close = src.indexOf('-->', i + 4);
+      if (close >= 0) {
+        out += src.slice(i, close + 3).replace(/[^\n]/g, '');
+        i = close + 3;
+        atLineStart = false;
+        continue;
+      }
+    }
+    const c = src[i];
+    if (c === '`') {
+      let openEnd = i;
+      while (openEnd < src.length && src[openEnd] === '`') openEnd++;
+      const ticks = openEnd - i;
+      const close = findClosingBackticks(src, openEnd, ticks);
+      if (close >= 0) {
+        out += src
+          .slice(i, close + ticks)
+          .split('\n')
+          .map(() => '\0')
+          .join('\n');
+        i = close + ticks;
+      } else {
+        out += src.slice(i, openEnd);
+        i = openEnd;
+      }
+      atLineStart = false;
+      continue;
+    }
+    out += c;
+    atLineStart = c === '\n';
+    i++;
+  }
+  return out;
+}
+
+function extractClosedIssues(text) {
   const numbers = [];
   for (const m of text.matchAll(CLOSES)) {
     numbers.push(Number(m[1]));
@@ -154,17 +243,24 @@ export function parseClosedIssues(body) {
   return [...new Set(numbers)];
 }
 
+// PR の本文の「Closes #N」（GitHub の閉じるキーワード。番号ごとにキーワードが要る。「Closes #3, #4」は 3 だけ）
+export function parseClosedIssues(body) {
+  return extractClosedIssues(stripCodeAndComments(body));
+}
+
 // 閉じるキーワードで始まるのに番号を読めない1行目なら、違反の文を返す
 export function checkClosesLine(body) {
-  const first = (body.replace(/\r\n/g, '\n').split('\n')[0] ?? '').replace(/<!--[\s\S]*?-->/g, '');
+  const first = stripCodeAndComments(body).split('\n')[0] ?? '';
   const starts = new RegExp(`^\\s*${KW}\\b:?\\s*(?:#|issue|\\d|https?:)`, 'i');
-  if (starts.test(first) && parseClosedIssues(first).length === 0) {
-    return `1行目「${first.trim()}」から閉じる Issue の番号を読めない（「Closes #<番号>」の形にする）`;
+  const read = extractClosedIssues(first);
+  if (starts.test(first) && read.length === 0) {
+    const label = first.replace(/\0/g, '').trim();
+    return `1行目「${label}」から閉じる Issue の番号を読めない（「Closes #<番号>」の形にする）`;
   }
-  const read = new Set(parseClosedIssues(first));
+  const readSet = new Set(read);
   const unread = [...first.matchAll(/#(\d+)/g)]
     .map((m) => Number(m[1]))
-    .filter((n) => !read.has(n));
+    .filter((n) => !readSet.has(n));
   if (unread.length > 0) {
     return `1行目の ${unread.map((n) => `#${n}`).join('、')} は閉じるキーワードがないので閉じない（${unread.map((n) => `closes #${n}`).join('、')} と書く）`;
   }
