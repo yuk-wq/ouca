@@ -138,27 +138,31 @@ describe('シナリオ: 項目の名前を変えると、関係するタブの�
     expect(writes(gas)).toEqual([]);
   });
 
-  it('名前を変えない保存や未使用項目の変更は項目タブだけ書き、前後の空白は無視して照らす', () => {
+  it('名前を変えない保存は、ほかのタブに書かず、rewrittenTabs は空', () => {
     const gas = setup(acidUsedEverywhere);
     expect(saveItem(ITEM.acid, { onCard: false })).toMatchObject({
       ok: true,
       data: { rewrittenTabs: [] },
     });
     expect(writtenTabs(gas)).toEqual(['項目']);
+  });
 
-    const gas2 = setup();
+  it('旧い名前を使う行が1つもない項目の名前の変更は、項目の行だけを書く', () => {
+    const gas = setup();
     expect(saveItem(ITEM.organic, { name: '有機' })).toMatchObject({
       ok: true,
       data: { rewrittenTabs: [] },
     });
-    expect(writtenTabs(gas2)).toEqual(['項目']);
+    expect(writtenTabs(gas)).toEqual(['項目']);
+  });
 
-    const gas3 = setup((s) => {
+  it('名前の前後の空白は、読み取りと同じに無視して、使っている行を探す', () => {
+    const gas = setup((s) => {
       acidUsedEverywhere(s);
       patch(s.bands, 5, { item: ' 酸味　' });
     });
     saveItem(ITEM.acid, { name: '酸の強さ' });
-    expect(shown(gas3, BAND_TAB, 5, 'item')).toBe('酸の強さ');
+    expect(shown(gas, BAND_TAB, 5, 'item')).toBe('酸の強さ');
   });
 });
 
@@ -197,18 +201,25 @@ describe('項目の名前の変更の例外（元の名前が空、同じ名前�
 });
 
 describe('シナリオ: 選択式の項目の名前を変えると、選択肢タブの列名も変わる', () => {
-  it('選択肢タブの1行目と列の更新番号・絞り込みの対象が変わり、候補は残り豆の行は変わらない', () => {
+  it('選択肢タブの1行目が「風味」になり、候補はそのまま残る。豆の行は書き換わらない', () => {
     const gas = setup(tasteOptions);
     const res = saveItem(ITEM.taste, { name: '風味' });
     expect(res).toMatchObject({ ok: true, data: { id: ITEM.taste, revision: 1 } });
-    expect((res as { data: SaveRowData }).data.rewrittenTabs).toEqual(['選択肢', '絞り込み']);
+    expect((res as { data: SaveRowData }).data.rewrittenTabs).toContain('選択肢');
+    expect((res as { data: SaveRowData }).data.rewrittenTabs).not.toContain('豆');
     expect(optionCol(gas, '味わい')).toBe(0);
     expect(optionCol(gas, '風味')).toBe(1);
     expect(optionValues(gas, '風味')).toEqual(['ナッツ', 'フルーティ', 'ビター']);
+    expect(writtenTabs(gas)).not.toContain(BEAN_TAB);
+  });
+
+  it('選択肢タブの列の更新番号も 1 上がり、ほかの列は変わらない。絞り込みの対象「味わい」も書き換わる', () => {
+    const gas = setup(tasteOptions);
+    const res = saveItem(ITEM.taste, { name: '風味' });
     expect(optionRevision(gas, '風味')).toBe('1');
     expect(optionRevision(gas, '産地')).toBe('0');
     expect(shown(gas, FILTER_TAB, 2, 'target')).toBe('風味');
-    expect(writtenTabs(gas)).not.toContain(BEAN_TAB);
+    expect((res as { data: SaveRowData }).data.rewrittenTabs).toEqual(['選択肢', '絞り込み']);
   });
 });
 
@@ -229,7 +240,7 @@ describe('シナリオ: すでにある名前には変えられない', () => {
 });
 
 describe('シナリオ: 項目の名前を変えた後の公開が通る', () => {
-  it('「酸味」や選択式の項目名、グループ名を変えた後も検証の誤りは出ず、公開される', () => {
+  it('「酸味」を「酸の強さ」に変えた後のシートに、公開の検証の誤りは出ず、公開される', () => {
     const gas = setup(acidUsedEverywhere);
     const sheets = () => readMenuSheets(collectRawMenuSheets(SpreadsheetApp.getActive()!));
     expect(validateMenu(sheets())).toEqual([]);
@@ -239,11 +250,14 @@ describe('シナリオ: 項目の名前を変えた後の公開が通る', () =>
     expect(gas.alerts).toEqual([]);
     expect(gas.toasts).toEqual(['8種類を公開しました']);
     expect(publishedMenuJson(gas)).toContain('酸の強さ');
+  });
 
+  it('選択式の項目の名前を変えた後も、グループの名前を変えた後も、誤りは出ない', () => {
     setup((s) => {
       balanceGroup(s);
       tasteOptions(s);
     });
+    const sheets = () => readMenuSheets(collectRawMenuSheets(SpreadsheetApp.getActive()!));
     expect(saveItem(ITEM.taste, { name: '風味' }).ok).toBe(true);
     expect(validateMenu(sheets())).toEqual([]);
     const items = display().items.filter((i) => balanceIds.includes(i.id));
@@ -277,45 +291,47 @@ describe('シナリオ: 項目の名前を変えても豆の行は書き換わ�
   });
 });
 
-describe('項目名を、項目のない選択肢タブの列と同じ名前に変える', () => {
+describe('項目名を、項目のない選択肢タブの列と同じ名前に変える（自分の列を持たない項目は、その列を使い回す。自分の列を持つ項目は、列が重なるので INVALID）', () => {
   const orphan = (s: MenuSheets) => removeRow(s.items, 5);
 
-  it('列のない項目や追加時は既存列を使い回し、列ありの選択式からのリネームは INVALID で止める', () => {
+  it('列のない項目（有無）の名前を、項目のない列「産地」と同じ名前に変える保存は、その列を使い回して通る。列は1つのままで、書き換えない', () => {
     const gas = setup(orphan);
     const before = gas.tab(OPTION_TAB)!.displayRow(1, 30);
-    expect(saveItem(ITEM.organic, { name: '産地' })).toMatchObject({
-      ok: true,
-      data: { revision: 1, rewrittenTabs: [] },
-    });
+    const res = saveItem(ITEM.organic, { name: '産地' });
+    expect(res).toMatchObject({ ok: true, data: { revision: 1, rewrittenTabs: [] } });
     expect(shown(gas, ITEM_TAB, 6, 'name')).toBe('産地');
     expect(gas.tab(OPTION_TAB)!.displayRow(1, 30)).toEqual(before);
     expect(optionValues(gas, '産地')).toEqual(['ブラジル']);
     expect(writtenTabs(gas)).toEqual(['項目']);
+  });
 
-    const gas2 = setup((s) => {
+  it('列のない選択式の項目の名前を、項目のない列と同じ名前に変える保存も、その列を使い、列を足さない', () => {
+    const gas = setup((s) => {
       orphan(s);
       s.options = s.options.filter((c) => c.item !== '味わい');
     });
-    expect(saveItem(ITEM.taste, { name: '産地' })).toMatchObject({
-      ok: true,
-      data: { rewrittenTabs: ['絞り込み'] },
-    });
-    expect(optionValues(gas2, '産地')).toEqual(['ブラジル']);
+    const before = gas.tab(OPTION_TAB)!.displayRow(1, 30);
+    const res = saveItem(ITEM.taste, { name: '産地' });
+    // 絞り込みの対象「味わい」は書き換わるが、選択肢タブは書かない
+    expect(res).toMatchObject({ ok: true, data: { rewrittenTabs: ['絞り込み'] } });
+    expect(gas.tab(OPTION_TAB)!.displayRow(1, 30)).toEqual(before);
+    expect(optionValues(gas, '産地')).toEqual(['ブラジル']);
+  });
 
-    const gas3 = setup(orphan);
-    expect(saveItem(ITEM.taste, { name: '産地' })).toMatchObject({
-      ok: false,
-      code: 'INVALID',
-      errors: [{ tab: '選択肢' }],
-    });
-    noChange(gas3);
-    expect(optionCol(gas3, '味わい')).toBe(1);
+  it('選択式の項目（列あり）の名前を、項目のない列と同じ名前に変える保存も止め、列の名前も書き換えない', () => {
+    const gas = setup(orphan);
+    const res = saveItem(ITEM.taste, { name: '産地' });
+    expect(res).toMatchObject({ ok: false, code: 'INVALID', errors: [{ tab: '選択肢' }] });
+    noChange(gas);
+    expect(optionCol(gas, '味わい')).toBe(1);
+  });
 
-    const gas4 = setup(orphan);
-    expect(newItem({ name: '産地', kind: '選択式（単一選択）' })).toMatchObject({
-      ok: true,
-      data: { rewrittenTabs: [] },
-    });
-    expect(optionValues(gas4, '産地')).toEqual(['ブラジル']);
+  it('項目を足すときは、同じ名前の列が既にあれば、列を足さずに使い回す。候補は残り、rewrittenTabs は空', () => {
+    const gas = setup(orphan);
+    const before = gas.tab(OPTION_TAB)!.displayRow(1, 30);
+    const res = newItem({ name: '産地', kind: '選択式（単一選択）' });
+    expect(res).toMatchObject({ ok: true, data: { rewrittenTabs: [] } });
+    expect(gas.tab(OPTION_TAB)!.displayRow(1, 30)).toEqual(before);
+    expect(optionValues(gas, '産地')).toEqual(['ブラジル']);
   });
 });

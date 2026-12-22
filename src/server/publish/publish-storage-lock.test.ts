@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CLOCK,
+  CLOCK_PUBLISHED_AT,
   CLOCK_VERSION,
   ERROR_LOG_TAB,
   HISTORY,
@@ -201,6 +202,7 @@ describe('シナリオ: 公開データが1セルの上限を超えるときは�
     expect(joined).toHaveLength(CELL_LIMITS.maxChars + 1);
     expect((JSON.parse(joined) as Catalog).version).toBe(CLOCK_VERSION);
     expect(cellOf(gas, PUBLISHED_DATA, 1, 2)).toBe(CLOCK_VERSION);
+    expect(cellOf(gas, PUBLISHED_DATA, 1, 3)).toBe(CLOCK_PUBLISHED_AT);
   });
 
   it('JSON が10万字のとき、A1、A2、A3 の3つのセルに分かれる', () => {

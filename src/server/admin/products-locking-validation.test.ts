@@ -140,7 +140,9 @@ describe('シナリオ: 保存は、ロックを取り、更新番号を読み�
       call('reorderRows', { tab: '豆', before: [], after: ['x'] }),
     ];
     for (const r of results) {
-      expect(JSON.parse(JSON.stringify(r))).toEqual(r);
+      const json = JSON.stringify(r);
+      expect(typeof json).toBe('string');
+      expect(JSON.parse(json)).toEqual(r);
     }
   });
 });
@@ -272,8 +274,8 @@ describe('シナリオ: シートで直接足した行の空欄の更新番号�
   });
 });
 
-describe('入力の形（admin(ctx, request) の args）と setProductFlags の空変更', () => {
-  it('更新番号と ID の形が違う保存や変える欄のない setProductFlags は BAD_REQUEST で書かない', () => {
+describe('入力の形（admin(ctx, request) の args）', () => {
+  it('更新番号と ID の形が違う保存は、書かずに BAD_REQUEST を返す', () => {
     const gas = setup();
     const fields = fieldsOf(beanId(1));
     for (const args of [
@@ -285,11 +287,24 @@ describe('入力の形（admin(ctx, request) の args）と setProductFlags の�
     ]) {
       expect(call('saveProduct', args)).toMatchObject({ ok: false, code: 'BAD_REQUEST' });
     }
-    for (const flagsArg of [{ soldOut: 'yes' }, {}, { unknown: true }]) {
-      expect(
-        call('setProductFlags', { id: beanId(1), revision: 0, flags: flagsArg }),
-      ).toMatchObject({ ok: false, code: 'BAD_REQUEST' });
-    }
+    expect(
+      call('setProductFlags', { id: beanId(1), revision: 0, flags: { soldOut: 'yes' } }),
+    ).toMatchObject({
+      ok: false,
+      code: 'BAD_REQUEST',
+    });
+    expect(writes(gas)).toEqual([]);
+    expect(gas.lockCalls).toEqual([]);
+  });
+});
+
+describe('setProductFlags で変える欄が1つもないとき', () => {
+  it.each([{}, { unknown: true }])('flags が %o なら BAD_REQUEST で、書かない', (flagsArg) => {
+    const gas = setup();
+    expect(call('setProductFlags', { id: beanId(1), revision: 0, flags: flagsArg })).toMatchObject({
+      ok: false,
+      code: 'BAD_REQUEST',
+    });
     expect(writes(gas)).toEqual([]);
     expect(gas.lockCalls).toEqual([]);
   });

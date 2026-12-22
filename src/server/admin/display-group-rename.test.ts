@@ -64,14 +64,16 @@ describe('シナリオ: グループの名前を変えると、該当の項目�
     expect(writtenTabs(gas)).toEqual(['絞り込み', '項目']);
   });
 
-  it('絞り込みの行がなければ項目だけ、既にあるグループ名なら統合を許す', () => {
+  it('対象が古いグループの名前の絞り込みの行がなければ、rewrittenTabs は項目だけ', () => {
     setup((s) => {
       balanceGroup(s);
       s.filters.rows = s.filters.rows.filter((r) => r.id !== FILTER_X.balance);
       s.filters.rowNumbers = s.filters.rows.map((_, i) => [2, 4][i]!);
     });
     expect(rename()).toMatchObject({ ok: true, data: { rewrittenTabs: ['項目'] } });
+  });
 
+  it('to が既にあるグループの名前なら、まとまるのを許す', () => {
     const gas = setup((s) => {
       balanceGroup(s);
       patch(s.items, 2, { group: '別グループ' });
@@ -81,37 +83,42 @@ describe('シナリオ: グループの名前を変えると、該当の項目�
     expect(shown(gas, ITEM_TAB, 2, 'group')).toBe('別グループ');
   });
 
-  it('to が空は BAD_REQUEST、項目名や組み込み候補と同じなら INVALID で何も書かない', () => {
+  it('to が空（全角の空白だけを含む）は BAD_REQUEST。何も書かない', () => {
     for (const to of ['', '　', ' 　 ']) {
       const gas = setup(balanceGroup);
       expect(rename(to)).toMatchObject({ ok: false, code: 'BAD_REQUEST' });
       noChange(gas);
     }
-    const gas2 = setup(balanceGroup);
-    const res1 = rename('焙煎度');
-    expect(res1).toMatchObject({ ok: false, code: 'INVALID' });
+  });
+
+  it('to が項目名と同じなら INVALID（グループの欄が項目名と同じです）。どのタブも変えない', () => {
+    const gas = setup(balanceGroup);
+    const res = rename('焙煎度');
+    expect(res).toMatchObject({ ok: false, code: 'INVALID' });
+    const errors = (res as { errors: { tab: string; column: string; message: string }[] }).errors;
     expect(
-      (res1 as { errors: { tab: string; column: string; message: string }[] }).errors.some(
+      errors.some(
         (e) =>
           e.tab === '項目' &&
           e.column === 'グループ' &&
           e.message.includes('グループ『焙煎度』が、項目名と同じです'),
       ),
     ).toBe(true);
-    noChange(gas2);
-
-    const gas3 = setup(balanceGroup);
-    const res2 = rename('お気に入り');
-    expect(res2).toMatchObject({ ok: false, code: 'INVALID' });
-    expect(
-      (res2 as { errors: { message: string }[] }).errors.some((e) =>
-        e.message.includes('グループ『お気に入り』が、組み込みの候補と同じです'),
-      ),
-    ).toBe(true);
-    noChange(gas3);
+    noChange(gas);
   });
 
-  it('更新番号の不一致・項目の追加・グループからの離脱があれば CONFLICT で何も書かない', () => {
+  it('to が組み込みの候補（お気に入り）と同じなら INVALID。どのタブも変えない', () => {
+    const gas = setup(balanceGroup);
+    const res = rename('お気に入り');
+    expect(res).toMatchObject({ ok: false, code: 'INVALID' });
+    const errors = (res as { errors: { message: string }[] }).errors;
+    expect(
+      errors.some((e) => e.message.includes('グループ『お気に入り』が、組み込みの候補と同じです')),
+    ).toBe(true);
+    noChange(gas);
+  });
+
+  it('読んだときの更新番号が今と違えば、CONFLICT。currentRevisions の鍵は行の ID。何も書かない', () => {
     const gas = setup((s) => {
       balanceGroup(s);
       patch(s.items, 7, { revision: 3 });
@@ -125,20 +132,23 @@ describe('シナリオ: グループの名前を変えると、該当の項目�
       (res as { currentRevisions: Record<string, number> }).currentRevisions[ITEM_X.sweet],
     ).toBe(3);
     expect(writes(gas)).toEqual([]);
+  });
 
-    const gas2 = setup(balanceGroup);
-    const partial = targetsOf(display().items.filter((i) => balanceIds.includes(i.id))).slice(0, 3);
-    expect(rename('味の傾向', { items: partial })).toMatchObject({ ok: false, code: 'CONFLICT' });
-    expect(writes(gas2)).toEqual([]);
+  it('読んだ後にほかの画面が同じグループに項目を足していたら、CONFLICT。何も書かない', () => {
+    const gas = setup(balanceGroup);
+    const items = targetsOf(display().items.filter((i) => balanceIds.includes(i.id))).slice(0, 3);
+    expect(rename('味の傾向', { items })).toMatchObject({ ok: false, code: 'CONFLICT' });
+    expect(writes(gas)).toEqual([]);
+  });
 
-    const gas3 = setup((s) => {
+  it('読んだ後にグループから外れた項目があっても、CONFLICT', () => {
+    const gas = setup((s) => {
       balanceGroup(s);
       patch(s.items, 9, { group: '' });
     });
-    expect(
-      rename('味の傾向', { items: [...balanceIds].map((id) => ({ id, revision: 0 })) }),
-    ).toMatchObject({ ok: false, code: 'CONFLICT' });
-    expect(writes(gas3)).toEqual([]);
+    const items = [...balanceIds].map((id) => ({ id, revision: 0 }));
+    expect(rename('味の傾向', { items })).toMatchObject({ ok: false, code: 'CONFLICT' });
+    expect(writes(gas)).toEqual([]);
   });
 });
 

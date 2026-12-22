@@ -1,4 +1,5 @@
 // products 系のテスト（src/server/admin/products.test.ts ほか）で共有するヘルパー。
+// テストダブルの違い得る点: 先頭が ' の文字を、テストダブルは ' を除いて残す（本物は未確認）。本物の確認は U-4（#73）。
 import type { Gas } from '../fakes/gas';
 import { bookWith, cellOf, columnOfHeader, eightBeans } from './publish-book';
 import { ctxOf, seedRandom } from './sheet-book';
@@ -74,3 +75,52 @@ export const flags = (n: number, f: Record<string, boolean>, revision = 0) =>
 export const targetsOf = (): RowTarget[] =>
   productsOf().map((p) => ({ id: p.id, revision: p.revision }));
 export const writes = (gas: Gas) => gas.events.filter((e) => /^sheet:[^:]+:set/.test(e));
+
+/** getRange の呼び出しを記録する ctx（並び替えの書き込み呼び出しの確認用） */
+export function recordingCtx() {
+  type Rec = {
+    method: string;
+    row: number;
+    col: number;
+    numRows: number;
+    numCols: number;
+    args: unknown[];
+  };
+  const calls: Rec[] = [];
+  const real = ctxOf(V);
+  const ctx = {
+    ...real,
+    spreadsheet: new Proxy(real.spreadsheet, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        if (prop !== 'getSheetByName')
+          return typeof value === 'function' ? value.bind(target) : value;
+        return (name: string) => {
+          const sheet = target.getSheetByName(name);
+          if (!sheet) return sheet;
+          return new Proxy(sheet, {
+            get(s, p) {
+              const v = Reflect.get(s, p, s);
+              if (p !== 'getRange') return typeof v === 'function' ? v.bind(s) : v;
+              return (...a: number[]) => {
+                const range = (v as (...x: unknown[]) => object).apply(s, a);
+                const [row = 1, col = 1, numRows = 1, numCols = 1] = a;
+                return new Proxy(range, {
+                  get(r, q) {
+                    const rv = Reflect.get(r, q, r);
+                    if (typeof rv !== 'function') return rv;
+                    return (...args: unknown[]) => {
+                      calls.push({ method: String(q), row, col, numRows, numCols, args });
+                      return rv.apply(r, args);
+                    };
+                  },
+                });
+              };
+            },
+          });
+        };
+      },
+    }),
+  } as ModuleContext;
+  return { ctx, calls };
+}

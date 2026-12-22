@@ -179,9 +179,11 @@ describe('T2-2 プルダウン・保護・書式・初期の行・T3-3 検証タ
           notEqualTo: ['段階評価'],
         });
       const kinds = dropdownValues('項目', '種類');
+      expect(getCol('項目', 'グループ').unusedWhen?.field).toBe('kind');
       expect(
         kinds.filter((k) => getCol('項目', 'グループ').unusedWhen?.notEqualTo.includes(k)),
       ).toEqual(['段階評価']);
+      expect(getCol('項目', '表示のしかた').unusedWhen?.field).toBe('kind');
       expect(
         sorted(
           kinds.filter((k) => getCol('項目', '表示のしかた').unusedWhen?.notEqualTo.includes(k)),

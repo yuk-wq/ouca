@@ -95,11 +95,17 @@ describe('シナリオ: キャッシュが消えていても requestId の重複
     expect(gas.mails).toHaveLength(0);
   });
 
-  it('リクエストID の列を TextFinder で探し、見つけた後は連番を進めずシートに書かない', () => {
+  it('リクエストID の列を TextFinder で探す', () => {
     const gas = orderBook();
     afterCacheLost(gas);
     run(orderOf());
     expect(gas.events.some((e) => e.startsWith('textfinder:DB:'))).toBe(true);
+  });
+
+  it('見つけた後は、受付番号の連番を進めず、シートに書かない', () => {
+    const gas = orderBook();
+    afterCacheLost(gas);
+    run(orderOf());
     expect(gas.sheetWrites).toEqual([]);
   });
 
@@ -196,62 +202,97 @@ describe('シナリオ: 前回の結果があれば、システムのバージ�
 });
 
 describe('requestId の書き方と探し方', () => {
-  it("DB タブには ' なしで書き、2行目から探し、大文字小文字を区別し、失敗結果はキャッシュに置かない", () => {
+  it("DB タブには、requestId を先頭の ' なしで書く（UUID は数式にならない）", () => {
     const gas = orderBook();
     run(orderOf());
     const written = gas.writtenValues.filter((w) => w.tab === 'DB').flatMap((w) => w.values.flat());
     expect(written).toContain(uuidOf(1));
     expect(written).not.toContain(`'${uuidOf(1)}`);
+  });
 
-    const gas2 = orderBook({
+  it('リクエストID の列は、見出しの行を除いて、2行目から探す', () => {
+    const gas = orderBook({
       dbRows: [dbRowOf({ 受付番号: '261121-01', リクエストID: uuidOf(90) })],
     });
     run(orderOf({ requestId: uuidOf(2) }));
-    expect(gas2.events.find((e) => e.startsWith('textfinder:DB:'))).toMatch(
-      /^textfinder:DB:[A-Z]+2(:|$)/,
-    );
+    const finder = gas.events.find((e) => e.startsWith('textfinder:DB:'))!;
+    expect(finder).toMatch(/^textfinder:DB:[A-Z]+2(:|$)/);
+  });
 
-    const gas3 = orderBook();
+  it('大文字と小文字だけが違う requestId は、別の注文として記録する（キャッシュが消えていても）', () => {
+    const gas = orderBook();
     run(orderOf());
-    for (const key of gas3.cacheKeys()) gas3.cacheRemove(key);
-    expect(succeeded(run(orderOf({ requestId: uuidOf(1).toUpperCase() }))).orderNo).toBe(
-      '261121-02',
-    );
-    expect(dbRows(gas3)).toHaveLength(2);
+    for (const key of gas.cacheKeys()) gas.cacheRemove(key);
+    const upper = succeeded(run(orderOf({ requestId: uuidOf(1).toUpperCase() })));
+    expect(upper.orderNo).toBe('261121-02');
+    expect(dbRows(gas)).toHaveLength(2);
+  });
 
-    const gas4 = orderBook();
+  it('失敗の結果はキャッシュに置かない。直した注文を同じ requestId で送ると記録される', () => {
+    const gas = orderBook();
     expect(run(orderOf({ name: '' })).ok).toBe(false);
-    expect(gas4.cachePuts.filter((p) => !p.key.startsWith('OUCA_M_CATALOG'))).toEqual([]);
+    expect(gas.cachePuts.filter((p) => !p.key.startsWith('OUCA_M_CATALOG'))).toEqual([]);
     expect(run(orderOf()).ok).toBe(true);
+    expect(dbRows(gas)).toHaveLength(1);
   });
 });
 
-describe('書き込みの途中で止まった注文の再送とロック・flush', () => {
-  it('注文明細の書き込みで例外になった後、再送で前回の受付番号が返り、ロック・flush の順序と非入れ子が保たれる', () => {
+describe('書き込みの途中で止まった注文の再送', () => {
+  it('注文明細の書き込みで例外になった後、同じ requestId で送ると、DB タブの行のまま前回の受付番号が返り、次の別の注文は連番が進む', () => {
+    const gas = orderBook();
+    gas.config.throwOnTab = '注文明細';
+    expect(() => run(orderOf())).toThrow();
+    gas.config.throwOnTab = null;
+    const again = succeeded(run(orderOf()));
+    expect(again.orderNo).toBe('261121-01');
+    expect(dbRows(gas)).toHaveLength(1);
+    expect(gas.mails).toEqual([]);
+    expect(succeeded(run(orderOf({ requestId: uuidOf(2) }))).orderNo).toBe('261121-02');
+  });
+});
+
+describe('ロックと flush', () => {
+  it('書き込みの後、ロックを外す前に flush を1回呼ぶ（ロックは1回取り、1回外す）', () => {
+    const gas = orderBook();
+    run(orderOf());
+    const { release, count } = lockSpan(gas);
+    expect(count).toEqual({ lock: 1, release: 1 });
+    expect(gas.events.filter((e) => e === 'flush')).toHaveLength(1);
+    expect(gas.events.indexOf('flush')).toBeLessThan(release);
+  });
+
+  it('書く途中で例外になったときも、ロックを外す前に flush を呼び、例外はそのまま伝える。結果もメールもキャッシュに残さない', () => {
     const gas = orderBook();
     gas.config.throwOnTab = '注文明細';
     expect(() => run(orderOf())).toThrow();
     const { release, count } = lockSpan(gas);
     expect(count).toEqual({ lock: 1, release: 1 });
-    expect(gas.events.indexOf('flush')).toBeGreaterThanOrEqual(0);
-    expect(gas.events.indexOf('flush')).toBeLessThan(release);
+    const flush = gas.events.indexOf('flush');
+    expect(flush).toBeGreaterThanOrEqual(0);
+    expect(flush).toBeLessThan(release);
     expect(gas.mails).toEqual([]);
     expect(gas.cachePuts.filter((p) => !p.key.startsWith('OUCA_M_CATALOG'))).toEqual([]);
-
-    gas.config.throwOnTab = null;
-    expect(succeeded(run(orderOf())).orderNo).toBe('261121-01');
-    expect(dbRows(gas)).toHaveLength(1);
-    expect(succeeded(run(orderOf({ requestId: uuidOf(2) }))).orderNo).toBe('261121-02');
   });
 
-  it('キャッシュが空でもロックを入れ子にせず、DB を注文明細より先に書き、メールはロック解放後に送る', () => {
+  it('メニューのキャッシュが空のときも、注文のロックの中で、別のロックを取らない（入れ子にしない）', () => {
     const gas = orderBook({ warmCache: false });
     expect(run(orderOf()).ok).toBe(true);
     expect(maxLockDepth(gas)).toBe(1);
+    expect(dbRows(gas)).toHaveLength(1);
+  });
+
+  it('DB タブの書き込みは、注文明細タブの書き込みより先に行う', () => {
+    const gas = orderBook();
+    run(orderOf());
     const db = gas.events.findIndex((e) => e.startsWith('sheet:DB:setValues'));
     const lines = gas.events.findIndex((e) => e.startsWith('sheet:注文明細:setValues'));
     expect(db).toBeGreaterThanOrEqual(0);
     expect(db).toBeLessThan(lines);
+  });
+
+  it('メールの送信は、ロックを外した後（flush の後）に行う', () => {
+    const gas = orderBook();
+    run(orderOf());
     expect(gas.events.indexOf('mail:send')).toBeGreaterThan(
       gas.events.lastIndexOf('lock:releaseLock'),
     );

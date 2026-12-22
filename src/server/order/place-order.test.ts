@@ -1,5 +1,5 @@
 // placeOrder（T4-4。#29）。正常注文・価格・送料・受付番号・選択候補・お気に入り・端末ID・注文読み取りのテスト。
-// 検証・境界値は place-order-validation.test.ts、再送・ロック・メール通知は place-order-idempotency-mail.test.ts に分けている。
+// 検証・境界値は place-order-validation.test.ts、再送・ロックは place-order-idempotency.test.ts、メール通知と失敗記録は place-order-mail.test.ts に分けている。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEVICE_ID,

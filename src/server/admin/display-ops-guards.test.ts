@@ -96,21 +96,24 @@ describe('シナリオ: 保存先の行が見つからない、または2行以�
 });
 
 describe('シナリオ: 読んだ後に別の保存があれば、保存せずに知らせる', () => {
-  it('項目・区分け・絞り込み・並べ替え・文言・選択肢で更新番号が違えば CONFLICT で何も書かない', () => {
+  it('読んだときの更新番号が3で、項目の行の更新番号が4。更新番号3つきで項目の名前を変える操作は、CONFLICT（鍵は行の ID）で、何も変えない', () => {
+    const gas = setup((s) => patch(s.items, 3, { revision: 4 }));
+    const res = saveItem(ITEM.acid, { name: '酸の強さ' }, 3);
+    expect(res).toMatchObject({ ok: false, code: 'CONFLICT' });
+    expect((res as { currentRevisions: unknown }).currentRevisions).toEqual({ [ITEM.acid]: 4 });
+    expect(writes(gas)).toEqual([]);
+    expect(shown(gas, ITEM_TAB, 3, 'name')).toBe('酸味');
+  });
+
+  it('区分け、絞り込み、並べ替えの保存と、区分けの削除も、更新番号が違えば CONFLICT。文言は鍵が場所、選択肢は鍵が項目名', () => {
     const gas = setup((s) => {
-      patch(s.items, 3, { revision: 4 });
       patch(s.bands, 3, { revision: 2 });
       patch(s.filters, 2, { revision: 2 });
       patch(s.sorts, 3, { revision: 2 });
       patch(s.texts, 2, { revision: 2 });
       s.options[0]!.revision = 2;
     });
-    expect(saveItem(ITEM.acid, { name: '酸の強さ' }, 3)).toMatchObject({
-      ok: false,
-      code: 'CONFLICT',
-      currentRevisions: { [ITEM.acid]: 4 },
-    });
-    for (const [op, args, revisions] of [
+    const cases: [string, unknown, Record<string, number>][] = [
       [
         'saveBand',
         { id: BAND.light, revision: 0, fields: { item: '焙煎度', name: 'x', from: 1, to: 2 } },
@@ -137,13 +140,13 @@ describe('シナリオ: 読んだ後に別の保存があれば、保存せず�
         { item: '味わい', revision: 0, options: keep('ナッツ', 'ベリー') },
         { 味わい: 2 },
       ],
-    ] as [string, unknown, Record<string, number>][]) {
+    ];
+    for (const [op, args, revisions] of cases) {
       const res = call(op, args);
       expect(res, op).toMatchObject({ ok: false, code: 'CONFLICT' });
       expect((res as { currentRevisions: unknown }).currentRevisions, op).toEqual(revisions);
     }
     expect(writes(gas)).toEqual([]);
-    expect(shown(gas, ITEM_TAB, 3, 'name')).toBe('酸味');
   });
 });
 

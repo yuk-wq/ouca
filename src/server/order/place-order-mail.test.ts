@@ -7,6 +7,7 @@ import {
   columnOf,
   dbRows,
   errorRows,
+  lineRows,
   orderBook,
   orderCatalog,
   orderOf,
@@ -77,12 +78,18 @@ describe('シナリオ: 通知先メールが空なら送らない', () => {
 describe('シナリオ: メールの送信に失敗しても注文は成功として扱い、失敗が `_記録` タブに記録される', () => {
   const LIMIT_MESSAGE = 'Service invoked too many times for one day: email.';
 
-  it('結果は成功で、`_記録` タブに日時・種類・受付番号・短い理由が足される', () => {
+  it('結果は成功で、DB タブに記録されている', () => {
     const gas = orderBook();
     gas.config.mailThrows = LIMIT_MESSAGE;
     const result = run(orderOf());
     expect(result).toMatchObject({ ok: true, orderNo: '261121-01' });
     expect(dbRows(gas)).toHaveLength(1);
+  });
+
+  it('`_記録` タブに、日時、種類「通知メール」、受付番号、内容（プログラムが決めた短い理由の文）の1行が足される', () => {
+    const gas = orderBook();
+    gas.config.mailThrows = LIMIT_MESSAGE;
+    run(orderOf());
     expect(errorRows(gas)).toEqual([
       {
         日時: NOW_JST_1121_ISO,
@@ -221,41 +228,49 @@ describe('`_記録`、DB、注文明細の行数', () => {
     return sheet;
   }
 
-  it('`_記録`、DB、注文明細の行数が足りないときは先に行を足してから書く。余裕があれば足さない', () => {
+  it('`_記録` に追記する行が getMaxRows() を超えるなら、先に insertRowsAfter で行を足してから書く', () => {
     const gas = orderBook({
       errorLog: [
         ['2026-11-20T00:00:00+09:00', '通知メール', '261120-01', '1日の送信数の上限に達した'],
         ['2026-11-20T00:01:00+09:00', '通知メール', '261120-02', '1日の送信数の上限に達した'],
       ],
     });
-    expect(shrinkToData(gas, '_記録').getMaxRows()).toBe(3);
+    const sheet = shrinkToData(gas, '_記録');
+    expect(sheet.getMaxRows()).toBe(3);
     gas.config.mailThrows = 'Service invoked too many times for one day: email.';
     run(orderOf());
     const insert = gas.events.findIndex((e) => e.startsWith('sheet:_記録:insertRowsAfter:3:'));
+    const append = gas.events.findIndex((e) => e.startsWith('sheet:_記録:setValues'));
     expect(insert).toBeGreaterThanOrEqual(0);
-    expect(insert).toBeLessThan(gas.events.findIndex((e) => e.startsWith('sheet:_記録:setValues')));
+    expect(insert).toBeLessThan(append);
     expect(errorRows(gas)).toHaveLength(3);
+    expect(errorRows(gas)[2]).toMatchObject({ 受付番号: '261121-01', 種類: '通知メール' });
+  });
 
-    const gas2 = orderBook();
-    gas2.resetRecords();
-    gas2.config.mailThrows = 'x';
+  it('行数に余裕があるときは、行を足さない', () => {
+    const gas = orderBook();
+    gas.resetRecords();
+    gas.config.mailThrows = 'x';
     run(orderOf());
-    expect(gas2.events.filter((e) => e.includes('insertRowsAfter'))).toEqual([]);
+    expect(gas.events.filter((e) => e.includes('insertRowsAfter'))).toEqual([]);
+  });
 
-    const gas3 = orderBook();
-    shrinkToData(gas3, 'DB');
-    shrinkToData(gas3, '注文明細');
-    expect(
-      run(
-        orderOf({
-          lines: [
-            { productId: A, grams: 100 },
-            { productId: B, grams: 100 },
-          ],
-        }),
-      ).ok,
-    ).toBe(true);
-    expect(gas3.events.some((e) => e.startsWith('sheet:DB:insertRowsAfter:'))).toBe(true);
-    expect(gas3.events.some((e) => e.startsWith('sheet:注文明細:insertRowsAfter:'))).toBe(true);
+  it('DB タブと注文明細タブも、行数が足りないときは、先に行を足してから書く', () => {
+    const gas = orderBook();
+    shrinkToData(gas, 'DB');
+    shrinkToData(gas, '注文明細');
+    const result = run(
+      orderOf({
+        lines: [
+          { productId: A, grams: 100 },
+          { productId: B, grams: 100 },
+        ],
+      }),
+    );
+    expect(result.ok).toBe(true);
+    expect(dbRows(gas)).toHaveLength(1);
+    expect(lineRows(gas)).toHaveLength(2);
+    expect(gas.events.some((e) => e.startsWith('sheet:DB:insertRowsAfter:'))).toBe(true);
+    expect(gas.events.some((e) => e.startsWith('sheet:注文明細:insertRowsAfter:'))).toBe(true);
   });
 });

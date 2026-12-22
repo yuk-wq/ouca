@@ -282,6 +282,8 @@ describe('T2-2 スプレッドシート構成の定義', () => {
   });
 
   describe('シナリオ: 初期設定と公開時の検証が同じ定義を使う', () => {
+    // src/server と src/shared の、schema.ts と テスト以外のファイルに、タブの名前の文字列がない。
+    // 調査用の書き出しの文言のファイル（server/export/texts.ts）は、タブを指さず、別名の頭に付ける語（お客さん）をタブの名前と同じ文字で持つので除く
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((f) => {
         const p = join(dir, f);

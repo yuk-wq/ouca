@@ -1,4 +1,5 @@
 // display-ops 系のテスト（src/server/admin/display-ops.test.ts ほか）で共有するヘルパー。
+// テストダブルの違い得る点: 先頭が ' の文字を、テストダブルは ' を除いて残す（本物は未確認）。テストダブルに insertColumnsAfter を足して使っている（選択肢タブの最後の列まで見出しが埋まっているとき、列を足す）。本物の確認は U-4（#73）で行う。
 import { expect, vi } from 'vitest';
 import type { Gas } from '../fakes/gas';
 import { ITEM, addRow, patch } from './menu-fixtures';

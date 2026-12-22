@@ -1,5 +1,6 @@
 // T4-5（#30）。項目の追加・重複/空欄拒否・豆タブ列不変・選択肢列の自動作成。
-// ほかのテストは display-items-rename / display-group-rename / display-options / display-settings-save / display-ops-guards に分けている。
+// ほかのテストは display-items-rename / display-group-rename / display-options / display-settings-save / display-targets-read / display-ops-guards に分けている。
+// テストダブルの違い得る点: 先頭が ' の文字を、テストダブルは ' を除いて残す（本物は未確認）。テストダブルに insertColumnsAfter を足して使っている（選択肢タブの最後の列まで見出しが埋まっているとき、列を足す）。本物の確認は U-4（#73）で行う。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BEAN_TAB,
@@ -176,17 +177,17 @@ describe('シナリオ: すでにある項目名では追加できない', () =>
     noChange(gas);
   });
 
-  it('前後の空白を取り除いた同じ文字も重複として拒否し、選択式でも列を作らない', () => {
+  it('前後の空白を取り除いた同じ文字も重複として拒否する', () => {
     const gas = setup();
-    expect(newItem({ name: '　焙煎度 ', kind: '有無', display: '' })).toMatchObject({
-      ok: false,
-      code: 'INVALID',
-    });
-    expect(newItem({ name: '味わい', kind: '選択式（複数選択）' })).toMatchObject({
-      ok: false,
-      code: 'INVALID',
-    });
+    const res = newItem({ name: '　焙煎度 ', kind: '有無', display: '' });
+    expect(res).toMatchObject({ ok: false, code: 'INVALID' });
     noChange(gas);
+  });
+
+  it('選択式の項目が重複で拒否されたときは、選択肢タブにも列を作らない', () => {
+    const gas = setup();
+    newItem({ name: '味わい', kind: '選択式（複数選択）' });
+    expect(gas.sheetWrites).toEqual([]);
   });
 });
 
@@ -242,36 +243,38 @@ describe('既にある項目の種類が選択式のとき、その項目名の�
     expect(writtenTabs(gas)).not.toContain(BEAN_TAB);
   });
 
-  it('列がない選択式の項目の保存や名前変更で列を作り、既存列や非選択式では作らない', () => {
+  it('シートで直接足した選択式の項目（列がない）を保存すると、列ができる', () => {
     const gas = setup(origin);
-    expect(saveItem(ITEM.origin, { onCard: true })).toMatchObject({
-      ok: true,
-      data: { rewrittenTabs: ['選択肢'] },
-    });
+    expect(optionCol(gas, '産地')).toBe(0);
+    const res = saveItem(ITEM.origin, { onCard: true });
+    expect(res).toMatchObject({ ok: true, data: { rewrittenTabs: ['選択肢'] } });
     expect(optionCol(gas, '産地')).toBeGreaterThan(0);
     expect(optionValues(gas, '産地')).toEqual([]);
+  });
 
-    const gas2 = setup(origin);
-    expect(saveItem(ITEM.origin, { name: '生産地' })).toMatchObject({
-      ok: true,
-      data: { rewrittenTabs: ['選択肢'] },
-    });
-    expect(optionCol(gas2, '生産地')).toBeGreaterThan(0);
-    expect(optionCol(gas2, '産地')).toBe(0);
+  it('列がない選択式の項目の名前を変える保存は、新しい名前の列を作る', () => {
+    const gas = setup(origin);
+    const res = saveItem(ITEM.origin, { name: '生産地' });
+    expect(res).toMatchObject({ ok: true, data: { rewrittenTabs: ['選択肢'] } });
+    expect(optionCol(gas, '生産地')).toBeGreaterThan(0);
+    expect(optionCol(gas, '産地')).toBe(0);
+  });
 
-    const gas3 = setup();
-    const before = gas3.tab(OPTION_TAB)!.displayRow(1, 30);
+  it('列が既にある選択式の項目を保存しても、列は増えず、rewrittenTabs は空', () => {
+    const gas = setup();
+    const before = gas.tab(OPTION_TAB)!.displayRow(1, 30);
     expect(saveItem(ITEM.taste, { onCard: true })).toMatchObject({
       ok: true,
       data: { rewrittenTabs: [] },
     });
-    expect(saveItem(ITEM.organic, { onCard: true })).toMatchObject({
-      data: { rewrittenTabs: [] },
-    });
-    expect(saveItem(ITEM.roast, { onCard: false })).toMatchObject({
-      data: { rewrittenTabs: [] },
-    });
-    expect(gas3.tab(OPTION_TAB)!.displayRow(1, 30)).toEqual(before);
-    expect(writtenTabs(gas3)).toEqual(['項目']);
+    expect(gas.tab(OPTION_TAB)!.displayRow(1, 30)).toEqual(before);
+    expect(writtenTabs(gas)).toEqual(['項目']);
+  });
+
+  it('有無や段階評価のままの項目を保存しても、列は作らない', () => {
+    const gas = setup();
+    expect(saveItem(ITEM.organic, { onCard: true })).toMatchObject({ data: { rewrittenTabs: [] } });
+    expect(saveItem(ITEM.roast, { onCard: false })).toMatchObject({ data: { rewrittenTabs: [] } });
+    expect(writtenTabs(gas)).toEqual(['項目']);
   });
 });
