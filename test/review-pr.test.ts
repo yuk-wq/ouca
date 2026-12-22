@@ -1,6 +1,9 @@
 // #211 PR の番号を渡すだけでレビュー役を起動し、結果を PR に残す（scripts/review-pr.mjs）
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  OWN_FILES,
   agentDefinitionRef,
   buildClaudeArgs,
   buildMarker,
@@ -217,6 +220,7 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
     'scripts/review-tiers.mjs',
     'scripts/check-trace.mjs',
     'scripts/test-files.mjs',
+    '.npmrc',
   ])('%s を変える PR は、その PR の中のコマンドではレビューしない', async (file) => {
     const { d } = deps({ changedFiles: vi.fn(async () => [file]), runsInsideDir: () => true });
     const r = await run(d);
@@ -233,6 +237,19 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
     for (const f of ['review.md', 'testing.md']) {
       expect(callArg(d, 0).prompt).toContain(`git show origin/main:docs/to-be/rules/${f}`);
     }
+  });
+
+  it('コマンドが読み込むリポジトリの中のファイルは、すべて止める対象に入っている', () => {
+    const seen = new Set<string>();
+    const visit = (file: string): void => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/from '(\.[^']+)'/g))
+        visit(join(dirname(file), m[1] as string));
+    };
+    visit('scripts/review-pr.mjs');
+    expect([...seen].filter((f) => !(OWN_FILES as string[]).includes(f))).toEqual([]);
   });
 
   it('package.json の review:pr の行を変える PR も、その PR の中のコマンドではレビューしない', async () => {

@@ -253,12 +253,13 @@ export function buildComment({ sha, tier, verdict, report, matched, reviewer }) 
 }
 
 // 判断の本体。git・gh・claude は deps で受け取る。戻り値は { exitCode, lines }
-// レビューのコマンド自身と、そこから読み込むファイル。これを変える PR を、その PR の中のコマンドで動かすと、変えた後の判定になる
-const OWN_FILES = [
+// レビューのコマンド自身と、そこから読み込むファイルと、npm の動きを変える設定。これを変える PR を、その PR の中のコマンドで動かすと、変えた後の判定になる
+export const OWN_FILES = [
   'scripts/review-pr.mjs',
   'scripts/review-tiers.mjs',
   'scripts/check-trace.mjs',
   'scripts/test-files.mjs',
+  '.npmrc',
 ];
 
 // 「マージしてよい」のときにマージする人（docs/to-be/rules/review.md の「レビューの区分」）
