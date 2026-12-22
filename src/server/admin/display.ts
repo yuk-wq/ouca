@@ -42,7 +42,7 @@ import {
 } from './base';
 import { writeFields } from './categories';
 import { writeLocked } from './locked-write';
-import { locateRow, locateRowByName, notFoundError } from './rows';
+import { duplicateResolution, locateRow, locateRowByName, notFoundError } from './rows';
 
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
 type Data<Op extends keyof ModuleOpMap> = ModuleOpMap[Op]['data'];
@@ -581,7 +581,7 @@ function duplicatedColumnError(item: string, columns: number): ValidationError {
     tab: MENU_TABS.options,
     places: Array.from({ length: columns }, () => ({ row: 1, rowId: null })),
     column: '項目名',
-    message: `保存できませんでした。選択肢 1行目の項目名『${item}』が重なっています。複写して増えた方の列を消してから、もう一度操作してください。`,
+    message: `保存できませんでした。${MENU_TABS.options} 1行目の項目名『${item}』が重なっています。${duplicateResolution(MENU_TABS.options, '列')}`,
   };
 }
 

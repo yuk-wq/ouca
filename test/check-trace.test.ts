@@ -234,7 +234,7 @@ describe('テストのファイルの範囲は vitest の設定と同じ一覧',
   it('一覧の各パターンに合うパスだけを、テストのファイルと読む', () => {
     expect(TEST_INCLUDE.length).toBeGreaterThan(0);
     expect(isTestFile('src/a/b.test.ts')).toBe(true);
-    expect(isTestFile('spikes/s/test/x/y.test.ts')).toBe(true);
+    expect(isTestFile('spikes/s/test/x/y.test.ts')).toBe(false);
     expect(isTestFile('spikes/s/y.test.ts')).toBe(false);
     expect(isTestFile('docs/y.test.ts')).toBe(false);
     expect(isTestFile('src/a.ts')).toBe(false);
@@ -242,7 +242,7 @@ describe('テストのファイルの範囲は vitest の設定と同じ一覧',
 });
 
 describe('テストのファイルの集め方', () => {
-  it('src、test、spikes の *.test.ts を集め、ほかは集めない', () => {
+  it('src と test の *.test.ts を集め、spikes とほかは集めない', () => {
     const root = mkdtempSync(join(tmpdir(), 'trace-'));
     const put = (p: string) => {
       mkdirSync(join(root, p, '..'), { recursive: true });
@@ -257,7 +257,6 @@ describe('テストのファイルの集め方', () => {
     put('docs/f.test.ts');
     const paths = collectTestFiles(root).map((f: { path: string }) => f.path);
     expect(paths.sort()).toEqual([
-      'spikes/s1/test/d.test.ts',
       'src/shared/a.test.ts',
       'test/b.test.ts',
       'test/helpers/c.test.ts',

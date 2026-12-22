@@ -1,6 +1,18 @@
 // 管理画面の保存の土台のうち、行の配列を受け取る純粋関数（docs/to-be/spec/admin-api.md §2、validation.md §3）。
 import type { RowTarget } from '../../shared/admin-api';
 import type { ItemValue, ValidatedTab, ValidationError } from '../../shared/types';
+import { TABS } from '../sheets/schema';
+
+const HIDDEN_TABS = new Set(TABS.filter((t) => t.hidden).map((t) => t.name));
+
+/** 重複エラーの解消手順を作る。非表示タブは、PC でタブを開く操作を前に足す（validation.md §3）。 */
+export function duplicateResolution(tab: ValidatedTab, target: '行の ID' | '行' | '列'): string {
+  const open = HIDDEN_TABS.has(tab)
+    ? `PC でスプレッドシートの「非表示のシートを表示」から${tab}タブを開き、`
+    : '';
+  const what = target === '行の ID' ? '行の ID ' : target;
+  return `${open}増えた方の${what}を消してから、もう一度操作してください。`;
+}
 
 export type RowLookup =
   { type: 'found'; index: number; row: number } | { type: 'invalid'; errors: ValidationError[] };
@@ -43,7 +55,7 @@ export function locateRow(
         tab,
         places: rows.map((row) => ({ row, rowId: id })),
         column: 'ID',
-        message: `保存できませんでした。${tab} ${rowsText(rows)}の ID が重なっています。複写して増えた方の行の ID を消してから、もう一度操作してください。`,
+        message: `保存できませんでした。${tab} ${rowsText(rows)}の ID が重なっています。${duplicateResolution(tab, '行の ID')}`,
       },
     ],
   };
@@ -71,7 +83,7 @@ export function locateRowByName(
         tab,
         places: rows.map((row) => ({ row, rowId: null })),
         column,
-        message: `保存できませんでした。${tab} ${rowsText(rows)}の${column}『${name}』が重なっています。複写して増えた方の行を消してから、もう一度操作してください。`,
+        message: `保存できませんでした。${tab} ${rowsText(rows)}の${column}『${name}』が重なっています。${duplicateResolution(tab, '行')}`,
       },
     ],
   };

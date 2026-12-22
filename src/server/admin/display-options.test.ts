@@ -208,7 +208,15 @@ describe('選択肢の保存の検証と書き方', () => {
     expect(saveOptions('味わい', keep('ナッツ'))).toMatchObject({
       ok: false,
       code: 'INVALID',
-      errors: [{ tab: '選択肢', column: '項目名', places: [{ row: 1 }, { row: 1 }] }],
+      errors: [
+        {
+          tab: '選択肢',
+          column: '項目名',
+          places: [{ row: 1 }, { row: 1 }],
+          message:
+            '保存できませんでした。選択肢 1行目の項目名『味わい』が重なっています。PC でスプレッドシートの「非表示のシートを表示」から選択肢タブを開き、増えた方の列を消してから、もう一度操作してください。',
+        },
+      ],
     });
     expect(gas3.sheetWrites).toEqual([]);
   });

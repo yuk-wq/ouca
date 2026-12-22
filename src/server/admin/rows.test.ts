@@ -1,6 +1,13 @@
 // 管理画面の保存の土台の純粋関数（T4-8。#60）。行の配列だけを渡す。ダミーデータだけを使う。
 import { describe, expect, it } from 'vitest';
-import { checkReorder, locateRow, locateRowByName, mergeItemValues } from './rows';
+import {
+  checkReorder,
+  duplicateResolution,
+  locateRow,
+  locateRowByName,
+  mergeItemValues,
+} from './rows';
+import { TABS, VALIDATED_TABS } from '../sheets/schema';
 
 const rev = (id: string, revision = 0) => ({ id, revision });
 
@@ -41,7 +48,26 @@ describe('locateRow: 保存先の行を ID で探す', () => {
           ],
           column: 'ID',
           message:
-            '保存できませんでした。豆 2行目、4行目と7行目の ID が重なっています。複写して増えた方の行の ID を消してから、もう一度操作してください。',
+            '保存できませんでした。豆 2行目、4行目と7行目の ID が重なっています。増えた方の行の ID を消してから、もう一度操作してください。',
+        },
+      ],
+    });
+  });
+
+  it('非表示タブで2行以上なら、PC でスプレッドシートからそのタブを開く操作も案内する', () => {
+    const result = locateRow('カテゴリ', ['c1', 'c2', 'c1'], [2, 3, 5], 'c1');
+    expect(result).toEqual({
+      type: 'invalid',
+      errors: [
+        {
+          tab: 'カテゴリ',
+          places: [
+            { row: 2, rowId: 'c1' },
+            { row: 5, rowId: 'c1' },
+          ],
+          column: 'ID',
+          message:
+            '保存できませんでした。カテゴリ 2行目と5行目の ID が重なっています。PC でスプレッドシートの「非表示のシートを表示」からカテゴリタブを開き、増えた方の行の ID を消してから、もう一度操作してください。',
         },
       ],
     });
@@ -190,7 +216,7 @@ describe('locateRowByName: 保存先の行を名前で探す（設定は設定�
           ],
           column: '設定名',
           message:
-            '保存できませんでした。設定 3行目と5行目の設定名『案内文』が重なっています。複写して増えた方の行を消してから、もう一度操作してください。',
+            '保存できませんでした。設定 3行目と5行目の設定名『案内文』が重なっています。PC でスプレッドシートの「非表示のシートを表示」から設定タブを開き、増えた方の行を消してから、もう一度操作してください。',
         },
       ],
     });
@@ -206,5 +232,28 @@ describe('locateRowByName: 保存先の行を名前で探す（設定は設定�
       type: 'invalid',
       errors: [{ places: [], column: null }],
     });
+  });
+});
+
+describe('duplicateResolution: タブの hidden に応じて解消手順を返す（validation.md §3）', () => {
+  it('VALIDATED_TABS の全13タブで、hidden と「非表示のシートを表示」の有無が一致し、「複写」を含まない', () => {
+    for (const tab of VALIDATED_TABS) {
+      const def = TABS.find((t) => t.name === tab);
+      expect(def, tab).toBeDefined();
+      for (const target of ['行の ID', '行', '列'] as const) {
+        const msg = duplicateResolution(tab, target);
+        const what = target === '行の ID' ? '行の ID ' : target;
+        expect(msg, `${tab}/${target}`).not.toContain('複写');
+        if (def!.hidden) {
+          expect(msg, `${tab}/${target}`).toBe(
+            `PC でスプレッドシートの「非表示のシートを表示」から${tab}タブを開き、増えた方の${what}を消してから、もう一度操作してください。`,
+          );
+        } else {
+          expect(msg, `${tab}/${target}`).toBe(
+            `増えた方の${what}を消してから、もう一度操作してください。`,
+          );
+        }
+      }
+    }
   });
 });
