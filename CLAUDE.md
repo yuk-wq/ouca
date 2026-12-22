@@ -2,7 +2,7 @@
 
 コーヒー豆注文アプリを GAS + スプレッドシートで作り直すプロジェクト。全体像は `README.md`、作業の順番は `docs/to-be/work-plan.md`、タスクの中身と状態は GitHub の Issue。
 
-この文書が、作業の決まり（セッションと実行役を動かす決まりの全体。ハーネスとも呼ぶ）の正本である。エージェントの定義（`.claude/agents/`）、依頼文の型（`docs/to-be/work-plan.md` §1.3）、`AGENTS.md`、PR と Issue のテンプレートは、この文書の節を名前で指し、同じ文を重複して書かない。重複は `npm run check:docs` が違反にする（「点検のループ」）。決まりを変えるときは、この文書の1か所を直す。
+この文書が、作業の決まり（セッションと実行役を動かす決まりの全体。ハーネスとも呼ぶ）の正本である。エージェントの定義（`.claude/agents/`）、依頼文の型（`docs/to-be/work-plan.md` §1.3）、`AGENTS.md`、`GEMINI.md`、PR と Issue のテンプレートは、この文書の節を名前で指し、同じ文を重複して書かない。重複は `npm run check:docs` が違反にする（「点検のループ」）。決まりを変えるときは、この文書の1か所を直す。
 
 ## ドキュメント一覧
 
@@ -15,6 +15,7 @@
 - `docs/to-be/spikes.md`: 技術検証の結果。「検証済み」の根拠の元
 - `docs/to-be/sources.md`: 公式資料の根拠一覧（URL、節、取得日、原文の一文）。「資料にある」の根拠の元
 - `AGENTS.md`: Codex でデザイン作業をするときの決まり。この文書から絞ったもの。この文書の決まりを変えたら `AGENTS.md` も合わせる
+- `GEMINI.md`: Gemini（Antigravity）で開発作業をするときの決まり。この文書を正本として差分と範囲を示す。この文書の決まりを変えたら `GEMINI.md` も合わせる
 - `docs/as-is/`: 作り直す前のサイトの解析。読むだけで更新しない
 - `_work/`: 解析の証拠とレビューの記録。読むだけ
 
@@ -39,7 +40,7 @@
 | 調査 | `scout`（Haiku） | ファイルと該当箇所の場所を探す。パスと1行の要約だけを返す。ファイルは変更しない |
 | 仕様の定義 | `spec-writer`（Sonnet） | データモデル、スプレッドシート構成、API、検証規則、モック、手順書の下書き |
 | 実装 | `implementer`（Sonnet） | コード、テスト、ビルド設定、技術検証のコード |
-| レビュー | `reviewer-lite`（Sonnet）、`reviewer`（Opus） | 成果物を依頼文、Issue、設計・仕様に照らして確認する。マージの前に、レビューの区分に応じてどちらかを必ず通す |
+| レビュー | `reviewer-lite`（Sonnet）、`reviewer`（Opus）、Gemini の `ouca-review`（`reviewer-lite` 区分のみ） | 成果物を依頼文、Issue、設計・仕様に照らして確認する。マージの前に、レビューの区分に応じて必ず通す |
 
 - エージェントの定義は `.claude/agents/` にある。定義には、その役だけの範囲と報告の形式を書き、共通の決まりはこの文書の節を指す
 - 実行役に渡す依頼文には、`docs/to-be/work-plan.md` の「依頼文の型」の項目をすべて書く
@@ -54,7 +55,7 @@
 - `docs/as-is/` と `_work/` は変更しない。`docs/to-be/design.md` はメインのセッションだけが変える
 - 本番のデータと個人情報を扱わない。テストとモックはダミーデータだけを使う
 - お客さんやオーナーが入力した値は、シートに書くとき数式にならないようにし、シートの値は HTML として描画しない
-- git の commit、ブランチの作成、push、`clasp push` は、メインのセッションか開発者が行う
+- git の commit、ブランチの作成、push、`clasp push` は、メインのセッションか開発者が行う（Gemini による PR 作成までの作業は `GEMINI.md` に従う）
 - 報告の前に「点検のループ」の自己点検を通し、結果の行を報告に書く
 - 報告は短くする。長いログやコードと文書の本文は貼らず、コマンドと成否を1行ずつ、失敗したテストは名前と要点だけを書く
 
@@ -66,9 +67,9 @@
   - GAS の入口（`scripts/gas-globals.mjs` の一覧、`src/loader/main.ts` の export）、入口のセキュリティ対策、ローダー、自己更新の経路を変える
   - スプレッドシートの構成（タブ、列、入力規則、保護）を変える
   - 個人情報、注文、金額の扱いを変える
-  - 設計書（`docs/to-be/design.md`）か、作業の決まり（`CLAUDE.md`、`.claude/agents/`、チェックツール）を変える
+  - 設計書（`docs/to-be/design.md`）か、作業の決まり（`CLAUDE.md`、`GEMINI.md`、`AGENTS.md`、`.claude/agents/`、`.agents/skills/`、チェックツール）を変える
   - reviewer-lite が「reviewer へ回す」と結論した
-- それ以外は reviewer-lite（Sonnet）を使う
+- それ以外は reviewer-lite（Sonnet）または Gemini の `ouca-review` スキル（`GEMINI.md`、`.agents/skills/ouca-review/SKILL.md`）を使う
 - 実装を少し壊してテストが落ちるかの試行は、reviewer のときだけ行う
 
 ### 文脈を小さく保つ
@@ -119,6 +120,7 @@
 
 - 開発者への報告（チャット、Issue のコメント、PR の「なぜこの変更が必要か」と「使う人から見て変わること」）は、業務の言葉で書く。誰（オーナー、お客さん、開発者）の、どんな困りごとが、どう変わるかを先に書き、コードの細部は PR の「何を変えたか」とレビューに任せる
 - 開発者に決めてもらうことは、選ぶものと、選んだ結果で業務の何が変わるかを並べ、おすすめを1つ書く
+- チャットの途中報告は短くし、最終の作業報告には「何をやったか」「業務や使う人から見て何が達成されたか」「残課題があるか」「次のアクションのおすすめ」を書く
 
 ## 書く前と書くときの原則
 
@@ -160,7 +162,7 @@ LLM がコードを書くときによくある誤り（黙った思い込み、�
 |---|---|---|
 | まとめて | 型、書式、テスト、ビルド、文書、`TODO(論点)` の残り、Issue のシナリオとテストの対応 | `npm run verify -- --issue <番号>` |
 | シナリオとテスト | Issue の要件のシナリオのうち、テストも `@実機`、`@文書` のタグもないもの | `npm run check:trace -- <番号>`（`--markdown` で PR に貼る形） |
-| 文書 | 対象は、`docs/to-be/` の文書（`spikes.md` を除く）、作業決まり文書（`CLAUDE.md`、`AGENTS.md`、`README.md`、`.claude/agents/`、Issue と PR のテンプレート）、検証の設計と手順（`spikes/*/DESIGN.md`、`README.md`）。見つけるのは、書き方と用語、表のセルの数、決定日付の記載（`docs/to-be/` の文書だけ。資料の一覧 `sources.md` を除く）、引いた検証の項目と資料が実在しないもの、§ と節の参照の切れ、一覧の外の資料の URL、作業の決まりの重複 | `npm run check:docs`、Issue と PR の本文は `npm run check:issue` |
+| 文書 | 対象は、`docs/to-be/` の文書（`spikes.md` を除く）、作業決まり文書（`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`、`README.md`、`.claude/agents/`、Issue と PR のテンプレート）、検証の設計と手順（`spikes/*/DESIGN.md`、`README.md`）。見つけるのは、書き方と用語、表のセルの数、決定日付の記載（`docs/to-be/` の文書だけ。資料の一覧 `sources.md` を除く）、引いた検証の項目と資料が実在しないもの、§ と節の参照の切れ、一覧の外の資料の URL、作業の決まりの重複 | `npm run check:docs`、Issue と PR の本文は `npm run check:issue` |
 | 使わなくなった言い回し | 決め直した後に文書と Issue に残った古い言い回し（一覧は `scripts/retired-phrases.json`。正規表現、決め直した Issue、許す場所） | `npm run check:docs`、Issue の本文とコメントは `npm run check:issue -- <番号> --comments`（非表示にしたコメントは見ない。コメントは、自分が書いたコメントの違反だけを直す。前からあるコメントは経緯の記録なので直さない） |
 | タスクの Issue の節 | ラベル「タスク」の Issue の本文に、「前提条件一覧」「参照範囲」の節がないもの | `npm run check:issue -- <番号>` |
 | テストダブルの表の根拠 | 仕様のテストダブルの表で、「本物と同じにする点（根拠）」の列に「未確認」と書いたテストダブルの記述 | `npm run check:docs` |
@@ -263,7 +265,7 @@ LLM がコードを書くときによくある誤り（黙った思い込み、�
   - レビュー役が「マージしてよい」と判断したら、PR のブランチを `git merge --no-ff` で `main` に入れ、GitHub の `main` に push する。マージコミットのメッセージにも `Closes #<Issue番号>` を書き、Issue が閉じたことを確認する
 - コミット
   - `main` は常に `npm run verify` が通る状態に保つ
-  - メッセージは「種類: 日本語の要約」の1行目と、必要なら理由を本文に書く。末尾に `Co-Authored-By` の行を付ける（Codex のコミットには付けない。`AGENTS.md`）
+  - メッセージは「種類: 日本語の要約」の1行目と、必要なら理由を本文に書く。末尾に `Co-Authored-By` の行を付ける（Codex のコミットには付けない。`AGENTS.md`。Gemini のコミットは `GEMINI.md`）
   - タグ（`vX.Y.Z`）はリリースのときだけ付ける（フェーズ6）
   - コミットしないもの: `node_modules/`、`dist/`、clasp の設定（`.clasp*.json`。例のファイル `.clasp.*.example.json` だけを置く）、資格情報
 
