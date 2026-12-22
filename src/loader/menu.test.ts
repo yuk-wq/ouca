@@ -65,8 +65,8 @@ describe('S9 シナリオ: シンプルトリガーは本物のシートのオ�
     ['e が null', () => null],
     ['値だけのオブジェクト { source: { getId: "x" } }', () => ({ source: { getId: 'x' } })],
     ['source がない', () => ({})],
-    ['Blob の偽物', () => blob],
-    ['Blob の偽物を source に持つ', () => ({ source: blob })],
+    ['Blob のテストダブル', () => blob],
+    ['Blob のテストダブルを source に持つ', () => ({ source: blob })],
     ['getId() が別の ID のオブジェクト', () => ({ source: { getId: () => 'other-id' } })],
     [
       'getId が例外を投げる',

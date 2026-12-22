@@ -1,4 +1,4 @@
-// 「公開を押し直してください」の記録 OUCA_M_NEEDS_REPUBLISH を、公開が成功したときに消す（docs/to-be/spec/loader.md §15.5）。GAS の偽物でテストする。
+// 「公開を押し直してください」の記録 OUCA_M_NEEDS_REPUBLISH を、公開が成功したときに消す（docs/to-be/spec/loader.md §15.5）。GAS のテストダブルでテストする。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ITEM, setValues } from '../../../test/helpers/menu-fixtures';
 import { CLOCK, PUBLISHED_DATA, bookWith, eightBeans } from '../../../test/helpers/publish-book';

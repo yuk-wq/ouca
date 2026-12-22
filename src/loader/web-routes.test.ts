@@ -36,7 +36,7 @@ const post = (body: unknown) => parseOutput(loader.doPost(postEvent(body)));
 const GET_CATALOG = { op: 'getCatalog' };
 const sheetReads = (gas: Gas) => gas.events.filter((e) => e === 'read:_公開データ');
 
-/** 初期設定が済み、メニューが公開されている状態。json は installGas の前に作る（作るとき、偽物を入れ替えるので） */
+/** 初期設定が済み、メニューが公開されている状態。json は installGas の前に作る（作るとき、テストダブルを入れ替えるので） */
 function publishedGas(json: string = sampleCatalogJson()): Gas {
   const gas = installGas();
   setUpWithRealModule(gas, VERSION);

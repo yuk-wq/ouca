@@ -1,4 +1,4 @@
-// システムを更新の「列と行の追加」（モジュールの align。docs/to-be/spec/loader.md §15.5、設計書 §2.14）。GAS の偽物でテストする。
+// システムを更新の「列と行の追加」（モジュールの align。docs/to-be/spec/loader.md §15.5、設計書 §2.14）。GAS のテストダブルでテストする。
 // 定義に合わせる処理そのもの（alignSheets）のテストは src/server/sheets/align*.test.ts にある。ここでは、システムを更新から呼ぶ入口（align）としての振る舞いを確かめる。
 // 「新しい定義」は、できあがったシートから、定義にある列や行を消して、足りない状態にして作る。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

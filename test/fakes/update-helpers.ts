@@ -1,4 +1,4 @@
-// システムを更新と前のバージョンに戻す（T4-7。#32）のテストが共有する補助。偽物の本体は test/fakes/gas.ts。
+// システムを更新と前のバージョンに戻す（T4-7。#32）のテストが共有する補助。テストダブルの本体は test/fakes/gas.ts。
 import {
   encodePointer,
   parseSlotHeader,

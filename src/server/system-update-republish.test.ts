@@ -1,4 +1,4 @@
-// システムを更新の「メニューの公開のやり直し」（モジュールの republish。docs/to-be/spec/loader.md §15.5、§15.9）。GAS の偽物でテストする。
+// システムを更新の「メニューの公開のやり直し」（モジュールの republish。docs/to-be/spec/loader.md §15.5、§15.9）。GAS のテストダブルでテストする。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Gas } from '../../test/fakes/gas';
 import {

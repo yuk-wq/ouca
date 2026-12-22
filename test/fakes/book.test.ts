@@ -553,7 +553,7 @@ describe('テストダブル SpreadsheetApp.create、Sheet.copyTo、Sheet.setNam
   });
 });
 
-describe('偽物 deleteColumns（T4-7。#32）', () => {
+describe('テストダブル deleteColumns（T4-7。#32）', () => {
   it('その列から数だけの列を消して右を左へ詰め、列数を減らし、最後の列より右の範囲は例外', () => {
     const { ss } = setup();
     const sheet = ss.getSheets()[0]!;

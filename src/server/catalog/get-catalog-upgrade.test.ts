@@ -1,4 +1,4 @@
-// 公開データ（Catalog）を読む処理が、古い形式を今の形式にして返す（docs/to-be/spec/loader.md §15.5、§15.6）。GAS の偽物でテストする。
+// 公開データ（Catalog）を読む処理が、古い形式を今の形式にして返す（docs/to-be/spec/loader.md §15.5、§15.6）。GAS のテストダブルでテストする。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installGas } from '../../../test/fakes/gas';
 import { catalogOf, gasWithPublished, sampleCatalogJson } from '../../../test/helpers/catalog-book';

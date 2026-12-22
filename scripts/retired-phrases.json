@@ -95,29 +95,20 @@
   {
     "pattern": "偽物",
     "issue": 177,
-    "note": "テストで GAS の機能の代わりに置くものは「テストダブル」と呼ぶ。docs/to-be/ の一部、spikes/T4-7-lock/、#32 を許すのは、T4-7（#32）のマージまでの一時的なもの",
+    "note": "テストで GAS の機能の代わりに置くものは「テストダブル」と呼ぶ",
     "allow": {
-      "files": [
-        "docs/to-be/spec/loader.md",
-        "docs/to-be/spec/admin-api.md",
-        "docs/to-be/delivery-flow.md",
-        "docs/to-be/spec/sheets.md",
-        "docs/to-be/spec/validation.md",
-        "docs/to-be/design.md",
-        "spikes/T4-7-lock/"
-      ],
-      "issues": [177, 32],
-      "comments": [177, 32]
+      "issues": [177],
+      "comments": [177]
     }
   },
   {
     "pattern": "点検の道具|点検を育てる|文書の地図|置いた前提|読み方の割れ|読み方が割れ|読み方の割れる|開発の道具|テストの道具|隠すタブ|止まった所|固定の文(?!(?:言|字))|伏せ方|伏せ漏れ|写し方",
     "issue": 181,
-    "note": "独自和語や対象が抜けた表現を、対象が分かる一般の表現（チェックツール、自動チェックを追加・改善する、ドキュメント一覧、補完した前提、解釈が分かれる、開発ツール、テストツール、スプレッドシートの非表示タブ、例外の発生箇所、ローダーの固定文言、個人情報のマスク方法、変換方法）に統一した。design.md、spec/loader.md、spikes/、#32 は T4-7 衝突回避および既存記録のため一時的に許す",
+    "note": "独自和語や対象が抜けた表現を、対象が分かる一般の表現（チェックツール、自動チェックを追加・改善する、ドキュメント一覧、補完した前提、解釈が分かれる、開発ツール、テストツール、スプレッドシートの非表示タブ、例外の発生箇所、ローダーの固定文言、個人情報のマスク方法、変換方法）に統一した。spikes/ は既存の検証の記録なので許す",
     "allow": {
-      "files": ["docs/to-be/design.md", "docs/to-be/spec/loader.md", "spikes/"],
-      "issues": [181, 32],
-      "comments": [181, 32]
+      "files": ["spikes/"],
+      "issues": [181],
+      "comments": [181]
     }
   }
 ]

@@ -1,5 +1,5 @@
 // システムを更新（checkSystemUpdate、applySystemUpdate）。管理画面と復旧用のページの呼び出し（docs/to-be/spec/loader.md §15.2〜§15.4、§15.8、§15.9）。
-// 偽物の GAS（test/fakes/gas.ts）でテストする。偽物の本物との違いは、偽物の先頭の表にある。
+// テストダブルの GAS（test/fakes/gas.ts）でテストする。本物との違いは、`test/fakes/gas.ts` の先頭の表にある。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installGas, makeBundle, postEvent } from '../../test/fakes/gas';
 import { AUTH_FAILURES, adminJson, parse, parseOutput } from '../../test/fakes/loader-helpers';

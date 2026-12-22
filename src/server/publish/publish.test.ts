@@ -1,4 +1,4 @@
-// 「メニューを公開」（T4-2。#27）。偽物の GAS で、公開の中心の処理とメニュー OUCA の出し方を確かめる。ダミーデータだけを使う。
+// 「メニューを公開」（T4-2。#27）。テストダブルの GAS で、公開の中心の処理とメニュー OUCA の出し方を確かめる。ダミーデータだけを使う。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CLOCK,

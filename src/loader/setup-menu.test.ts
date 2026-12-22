@@ -1,4 +1,4 @@
-// 「OUCA ▸ 初期設定」（menuSetup_）の、ローダーに置く部分（docs/to-be/spec/loader.md §14.2〜§14.7）。GAS の偽物でテストする。
+// 「OUCA ▸ 初期設定」（menuSetup_）の、ローダーに置く部分（docs/to-be/spec/loader.md §14.2〜§14.7）。GAS のテストダブルでテストする。
 // モジュールの setup は、呼ばれたことを記録するだけの偽のコードにする（定義に合わせる処理の中身は src/server/ のテスト）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {

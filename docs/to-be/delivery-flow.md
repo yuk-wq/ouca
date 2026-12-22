@@ -249,7 +249,7 @@ sequenceDiagram
 | コマンド | 内容 |
 |---|---|
 | `npm run dev` | モックのメニューで画面を手元に出す（スマホでも LAN 経由で見られる） |
-| `npm test` | 共通ロジック、サーバー（GAS の API は偽物）、画面の部品のテストと、外から呼べる関数の一覧のテスト |
+| `npm test` | 共通ロジック、サーバー（GAS の API はテストダブル）、画面の部品のテストと、外から呼べる関数の一覧のテスト |
 | `npm run test:spikes` | 技術検証（`spikes/`）のコードのテスト。`npm test` には含めず、CI では毎回動かす |
 | `npm run build` | ローダー（`dist/gas/`）と、バンドル（サーバーのモジュールと、GAS から出す画面の HTML。`dist/bundle/`）と、お客さんの画面（Cloudflare Pages に出すファイル。`dist/client/`）を作り、`dist/` に出す（`docs/to-be/design.md` §4.4、`docs/to-be/spec/loader.md` §2） |
 | `npm run push:test` | ビルドして、ローダー（`dist/gas/`）を開発者のテスト用スクリプトに送る |
