@@ -9,10 +9,17 @@ const read = (path: string): string => readFileSync(resolve(root, path), 'utf8')
 
 describe('シナリオ: 完了済みの技術検証が通常のテストから外れ、専用コマンドで実行できる', () => {
   it('通常のテスト範囲に spikes/ を含めず、技術検証専用の一覧に分ける', () => {
-    expect(TEST_INCLUDE).toEqual(['src/**/*.test.ts', 'test/**/*.test.ts']);
+    expect(TEST_INCLUDE).toEqual([
+      'src/**/*.test.ts',
+      'src/**/*.test.tsx',
+      'test/**/*.test.ts',
+      'test/**/*.test.tsx',
+    ]);
     expect(SPIKE_TEST_INCLUDE).toEqual(['spikes/*/test/**/*.test.ts']);
     expect(isTestFile('src/a/b.test.ts')).toBe(true);
+    expect(isTestFile('src/a/b.test.tsx')).toBe(true);
     expect(isTestFile('test/a/b.test.ts')).toBe(true);
+    expect(isTestFile('test/a/b.test.tsx')).toBe(true);
     expect(isTestFile('spikes/s/test/x.test.ts')).toBe(false);
   });
 

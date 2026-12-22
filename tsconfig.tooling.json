@@ -16,5 +16,6 @@
     "src/shared/*.ts",
     "src/loader/*.ts",
     "mock/**/*.ts"
-  ]
+  ],
+  "exclude": ["src/client/**/*.test.ts", "src/client/**/*.test.tsx"]
 }

@@ -7,5 +7,5 @@
     "jsxImportSource": "preact"
   },
   "include": ["**/*.ts", "**/*.tsx", "../shared/**/*.ts"],
-  "exclude": ["**/*.test.ts", "../shared/**/*.test.ts"]
+  "exclude": ["**/*.test.ts", "**/*.test.tsx", "../shared/**/*.test.ts"]
 }
