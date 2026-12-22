@@ -10,6 +10,7 @@ import {
   findPreviousReview,
   parseMarker,
   parseReviewOutput,
+  reviewScriptChanged,
   // @ts-expect-error .mjs には型がない
 } from '../scripts/review-pr.mjs';
 import { AGENT_MD, HEAD, OLD, callArg, comment, deps, out, run } from './helpers/review-pr';
@@ -230,6 +231,16 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
     for (const f of ['review.md', 'testing.md']) {
       expect(callArg(d, 0).prompt).toContain(`git show origin/main:docs/to-be/rules/${f}`);
     }
+  });
+
+  it('package.json の review:pr の行を変える PR も、その PR の中のコマンドではレビューしない', async () => {
+    const json = (cmd: string, dep = '1') =>
+      JSON.stringify({ scripts: { 'review:pr': cmd }, devDependencies: { a: dep } });
+    expect(reviewScriptChanged(json('node a.mjs'), json('node b.mjs'))).toBe(true);
+    expect(reviewScriptChanged(json('node a.mjs'), json('node a.mjs', '2'))).toBe(false);
+    const { d } = deps({ runsInsideDir: () => true, reviewScriptChanged: vi.fn(async () => true) });
+    expect((await run(d)).exitCode).toBe(2);
+    expect(d.runClaude).not.toHaveBeenCalled();
   });
 
   it('claude の引数に、権限と拒否する Bash が入る', () => {

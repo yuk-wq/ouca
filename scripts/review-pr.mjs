@@ -1,7 +1,7 @@
 // PR の番号を渡すだけで、レビュー役を直接起動し、結果を PR のコメントに残す（npm run review:pr -- <番号>）。
 // 判断は純粋関数と runReview（git・gh・claude の呼び出しを deps で受け取る）。実際の呼び出しは下の薄い層。
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -145,16 +145,24 @@ export const geminiArgs = (text) => [
   '30m',
 ];
 
-// GitHub に書き込めないように、無効な認証を渡し、git の認証の保存先も外す
-export const geminiEnv = (env) => ({
-  ...env,
-  GH_TOKEN: 'no-access',
-  GITHUB_TOKEN: 'no-access',
-  GIT_TERMINAL_PROMPT: '0',
-  GIT_CONFIG_COUNT: '1',
-  GIT_CONFIG_KEY_0: 'credential.helper',
-  GIT_CONFIG_VALUE_0: '',
-});
+// GitHub の認証を渡さない。gh は無効なトークンと空の設定のフォルダ、git は保存先と SSH を外す。
+// 同じ利用者で動くので、キーチェーンや SSH の鍵を直接読むことまでは、ここでは止められない
+export function geminiEnv(env, ghConfigDir) {
+  const out = {
+    ...env,
+    GH_TOKEN: 'no-access',
+    GITHUB_TOKEN: 'no-access',
+    GH_CONFIG_DIR: ghConfigDir,
+    GIT_SSH_COMMAND: 'false',
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'credential.helper',
+    GIT_CONFIG_VALUE_0: '',
+  };
+  for (const k of ['GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'SSH_AUTH_SOCK'])
+    delete out[k];
+  return out;
+}
 
 export function buildGeminiPrompt({ role, prompt, pr, issues }) {
   const quote = (text) => (text ?? '').split('\n').map((l) => `> ${l}`);
@@ -164,7 +172,7 @@ export function buildGeminiPrompt({ role, prompt, pr, issues }) {
     prompt,
     '',
     'この環境の決まり',
-    '- GitHub にはつながらない。PR と Issue の本文は下の引用を使い、gh は使わない',
+    '- GitHub の認証は渡していない。PR と Issue の本文は下の引用を使い、gh は使わない',
     `- 次のコマンドは使わない: ${DENIED_BASH.join('、')}`,
     '- 今いるフォルダは使い捨ての写しである。このフォルダの外のファイルを変えない',
     '',
@@ -257,6 +265,10 @@ const mergerLines = (tier, verdict) =>
     ? [`マージする人: ${tier === 'reviewer' ? 'Claude のメインのセッション' : '実装者'}`]
     : [];
 
+// package.json は、依存を足す PR まで止めないように、review:pr の行だけを比べる
+export const reviewScriptChanged = (mainJson, headJson) =>
+  JSON.parse(mainJson).scripts?.['review:pr'] !== JSON.parse(headJson).scripts?.['review:pr'];
+
 export async function runReview({ number, dryRun, again, by = 'claude' }, deps) {
   const lines = [];
   const stop = (msg) => ({ exitCode: 2, lines: [...lines, msg] });
@@ -274,7 +286,10 @@ export async function runReview({ number, dryRun, again, by = 'claude' }, deps) 
 
   await deps.fetchMain();
   const files = await deps.changedFiles();
-  if (deps.runsInsideDir() && files.some((f) => OWN_FILES.includes(f)))
+  if (
+    deps.runsInsideDir() &&
+    (files.some((f) => OWN_FILES.includes(f)) || (await deps.reviewScriptChanged()))
+  )
     return stop(
       'この PR はレビューのコマンドを変えている。Claude のメインのセッションが、main のフォルダから --dir を付けて動かす',
     );
@@ -404,6 +419,11 @@ function realDeps(dir) {
     status: async () => git('status', '--porcelain'),
     runsInsideDir: () =>
       !relative(realpathSync(dir), realpathSync(fileURLToPath(import.meta.url))).startsWith('..'),
+    reviewScriptChanged: async () =>
+      reviewScriptChanged(
+        git('show', 'origin/main:package.json'),
+        git('show', 'HEAD:package.json'),
+      ),
     fetchMain: async () => void git('fetch', 'origin', 'main'),
     changedFiles: async () =>
       git('diff', '--name-only', '--no-renames', 'origin/main...HEAD').split('\n').filter(Boolean),
@@ -433,6 +453,8 @@ function realDeps(dir) {
     runGemini: async ({ agentMd, prompt, pr, issues }) => {
       const tmp = mkdtempSync(join(tmpdir(), 'ouca-review-'));
       const copy = join(tmp, 'ouca');
+      const ghConfigDir = join(tmp, 'gh');
+      mkdirSync(ghConfigDir);
       try {
         const sha = git('rev-parse', 'HEAD').trim();
         for (const [i, a] of geminiCopySteps({ dir, copy, sha }).entries())
@@ -449,7 +471,7 @@ function realDeps(dir) {
         const r = run('agy', geminiArgs(buildGeminiPrompt({ role, prompt, pr, issues: bodies })), {
           cwd: copy,
           allowFail: true,
-          env: geminiEnv(process.env),
+          env: geminiEnv(process.env, ghConfigDir),
           stdio: ['ignore', 'pipe', 'pipe'],
         });
         return { status: r.status, stdout: geminiOutput(r.stdout ?? '') };

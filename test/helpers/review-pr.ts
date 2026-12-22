@@ -50,6 +50,7 @@ export function deps(over: Record<string, unknown> = {}) {
     runClaude: vi.fn(async () => ({ status: 0, stdout: out('マージしてよい') })),
     runGemini: vi.fn(async () => ({ status: 0, stdout: out('マージしてよい') })),
     runsInsideDir: () => false,
+    reviewScriptChanged: vi.fn(async () => false),
     postComment: vi.fn(async (_n: number, body: string) => {
       calls.push(body);
     }),

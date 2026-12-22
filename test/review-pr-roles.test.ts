@@ -38,12 +38,26 @@ describe('シナリオ: 区分 reviewer-lite の PR は、Gemini をレビュワ
     expect(steps).toContainEqual(['remote', 'set-url', '--push', 'origin', 'no-push']);
   });
 
-  it('GitHub の認証を渡さず、サンドボックスの中で動かす', () => {
-    const env = geminiEnv({ PATH: '/bin', GH_TOKEN: 'secret', GITHUB_TOKEN: 'secret' });
+  it('GitHub の認証に関わる環境変数をすべて外すか無効にし、サンドボックスの中で動かす', () => {
+    const before = {
+      PATH: '/bin',
+      GH_TOKEN: 'secret',
+      GITHUB_TOKEN: 'secret',
+      GH_ENTERPRISE_TOKEN: 'secret',
+      GH_CONFIG_DIR: 'secret',
+      SSH_AUTH_SOCK: 'secret',
+      GIT_SSH_COMMAND: 'secret',
+    };
+    const env = geminiEnv(before, '/tmp/x/gh');
     expect(env.PATH).toBe('/bin');
     expect(JSON.stringify(env)).not.toContain('secret');
-    expect(env.GH_TOKEN).toBeTruthy();
-    expect(env).toMatchObject({ GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' });
+    expect(env).toMatchObject({
+      GH_TOKEN: 'no-access',
+      GH_CONFIG_DIR: '/tmp/x/gh',
+      GIT_SSH_COMMAND: 'false',
+      GIT_CONFIG_KEY_0: 'credential.helper',
+      GIT_CONFIG_VALUE_0: '',
+    });
     expect(geminiArgs('依頼')).toContain('--sandbox');
   });
 
