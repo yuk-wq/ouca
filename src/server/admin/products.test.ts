@@ -611,7 +611,7 @@ describe('シナリオ: 保存先の豆の行が0行か2行以上なら、保存
     expect(writes(gas)).toEqual([]);
   });
 
-  it('シナリオ: 普段見えるタブでは、今の文言のまま', () => {
+  it('シナリオ: 普段見えるタブでは、タブを開く案内を足さない', () => {
     const gas = setup((s) => patch(s.products, 6, { id: beanId(1) }));
     const res = call('saveProduct', { id: beanId(1), revision: 0, fields: fieldsOf(beanId(1)) });
     expect(res).toEqual({
