@@ -3,7 +3,7 @@ name: ouca-review
 description: >-
   Run an OUCA pull request or branch review using a read-only Gemini Neon (Medium)
   subagent. Use when the user asks to review changes, an Issue branch, or a PR
-  before asking Claude (main session) to merge or perform an Opus review.
+  as a self-check before opening the PR.
 ---
 
 # OUCA レビュー手順（Gemini Neon Medium）
@@ -12,8 +12,7 @@ description: >-
 
 ## 前提
 
-- メインのセッションが `reviewer-lite` 区分と決めた変更は、このレビューで完了してよい。Gemini が見込んだ区分は、見込みとして PR に書く
-- `reviewer` 区分に当たる変更（`CLAUDE.md` の「レビューの区分」）は、このレビューを事前の確認として使ってよいが、最終の `reviewer` レビューは Claude（メインのセッション）に残す
+- このレビューは PR の前の自己確認である。PR のレビューと区分の決定は `npm run review:pr`（`CLAUDE.md` の「レビューの区分」）が行う。このレビューだけでマージしてよいかは #212 で決める
 
 ## 手順
 
@@ -32,6 +31,6 @@ description: >-
      - 報告の形式（`.claude/agents/reviewer-lite.md` のとおり。結論は「マージしてよい」「直してからマージ」「reviewer へ回す」のどれか、指摘は重大 / 中 / 軽微で場所・観点番号・問題・直し方を 1〜2 文、確認したこと）
 3. サブエージェントの報告を受けたら、差分と実コマンドの結果に照らして妥当性を確認する
 4. 結論に応じた対応を取る
-   - 「マージしてよい」かつ `reviewer-lite` 区分: レビュー結果を PR 本文または報告に記録し、Claude（メインのセッション）へマージ依頼できる状態にする
+   - 「マージしてよい」: PR を作り、結果を PR のコメントに書く
    - 「直してからマージ」: 指摘を直して `npm run verify` を再実行し、再度手順 1〜3 を通す
-   - 「reviewer へ回す」: 該当理由を PR 本文またはコメントに書き、Claude（メインのセッション）の `reviewer`（Opus）に回す
+   - 「reviewer へ回す」: 該当理由を PR のコメントに書く。レビューは `npm run review:pr` で続ける
