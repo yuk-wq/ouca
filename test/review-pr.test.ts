@@ -238,6 +238,10 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
       JSON.stringify({ scripts: { 'review:pr': cmd }, devDependencies: { a: dep } });
     expect(reviewScriptChanged(json('node a.mjs'), json('node b.mjs'))).toBe(true);
     expect(reviewScriptChanged(json('node a.mjs'), json('node a.mjs', '2'))).toBe(false);
+    const hook = (name: string) =>
+      JSON.stringify({ scripts: { [name]: 'x', 'review:pr': 'node a.mjs' } });
+    expect(reviewScriptChanged(json('node a.mjs'), hook('prereview:pr'))).toBe(true);
+    expect(reviewScriptChanged(json('node a.mjs'), hook('postreview:pr'))).toBe(true);
     const { d } = deps({ runsInsideDir: () => true, reviewScriptChanged: vi.fn(async () => true) });
     expect((await run(d)).exitCode).toBe(2);
     expect(d.runClaude).not.toHaveBeenCalled();

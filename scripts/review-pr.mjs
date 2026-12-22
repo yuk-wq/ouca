@@ -265,9 +265,12 @@ const mergerLines = (tier, verdict) =>
     ? [`マージする人: ${tier === 'reviewer' ? 'Claude のメインのセッション' : '実装者'}`]
     : [];
 
-// package.json は、依存を足す PR まで止めないように、review:pr の行だけを比べる
-export const reviewScriptChanged = (mainJson, headJson) =>
-  JSON.parse(mainJson).scripts?.['review:pr'] !== JSON.parse(headJson).scripts?.['review:pr'];
+// package.json は、依存を足す PR まで止めないように、コマンドの行だけを比べる。npm は pre と post の行も動かす
+const REVIEW_SCRIPTS = ['prereview:pr', 'review:pr', 'postreview:pr'];
+export function reviewScriptChanged(mainJson, headJson) {
+  const [a, b] = [mainJson, headJson].map((t) => JSON.parse(t).scripts ?? {});
+  return REVIEW_SCRIPTS.some((k) => a[k] !== b[k]);
+}
 
 export async function runReview({ number, dryRun, again, by = 'claude' }, deps) {
   const lines = [];
