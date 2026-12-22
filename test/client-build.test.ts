@@ -33,8 +33,19 @@ describe('ビルド結果（お客さんの画面）', () => {
       vm.runInContext('doGet({})', context) as { getContent(): string }
     ).getContent();
 
+    const entryAssets = readdirSync(resolve(dist, 'client/assets'))
+      .filter((file) => file.endsWith('.js'))
+      .map(
+        (file) =>
+          [
+            `Cloudflare Pages の入口 JS (${file})`,
+            readFileSync(resolve(dist, 'client/assets', file), 'utf8'),
+          ] as const,
+      );
+
     for (const [label, content] of [
       ['Cloudflare Pages の入口 HTML', entryHtml],
+      ...entryAssets,
       ['バージョンごとの app.js', appJs],
       ['GAS 予備の経路の HTML', fallbackHtml],
     ] as const) {
