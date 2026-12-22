@@ -29,6 +29,7 @@ export const REVIEWER_PATHS = [
   '.github/',
   'package.json',
   'docs/to-be/design.md',
+  'docs/to-be/rules/',
   'docs/to-be/spec/sheets.md',
   'docs/to-be/spec/loader.md',
   'docs/to-be/spec/data-model.md',

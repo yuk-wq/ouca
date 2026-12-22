@@ -264,17 +264,28 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
     expect(callArg(d, 0).prompt).toContain('git show origin/main:CLAUDE.md');
   });
 
-  it.each(['scripts/review-pr.mjs', 'scripts/review-tiers.mjs', 'scripts/check-trace.mjs'])(
-    '%s を変える PR は、その PR の中のコマンドではレビューしない',
-    async (file) => {
-      const { d } = deps({ changedFiles: vi.fn(async () => [file]), runsInsideDir: () => true });
-      const r = await run(d);
-      expect(r.exitCode).toBe(2);
-      expect(d.runClaude).not.toHaveBeenCalled();
-      const outside = deps({ changedFiles: vi.fn(async () => [file]) });
-      expect((await run(outside.d)).exitCode).toBe(0);
-    },
-  );
+  it.each([
+    'scripts/review-pr.mjs',
+    'scripts/review-tiers.mjs',
+    'scripts/check-trace.mjs',
+    'scripts/test-files.mjs',
+  ])('%s を変える PR は、その PR の中のコマンドではレビューしない', async (file) => {
+    const { d } = deps({ changedFiles: vi.fn(async () => [file]), runsInsideDir: () => true });
+    const r = await run(d);
+    expect(r.exitCode).toBe(2);
+    expect(d.runClaude).not.toHaveBeenCalled();
+    const outside = deps({ changedFiles: vi.fn(async () => [file]) });
+    expect((await run(outside.d)).exitCode).toBe(0);
+  });
+
+  // #214
+  it('シナリオ: レビュー役は、移した先の決まりを main から読む', async () => {
+    const { d } = deps();
+    await run(d);
+    for (const f of ['review.md', 'testing.md']) {
+      expect(callArg(d, 0).prompt).toContain(`git show origin/main:docs/to-be/rules/${f}`);
+    }
+  });
 
   it('claude の引数に、権限と拒否する Bash が入る', () => {
     const args: string[] = buildClaudeArgs({ agents: {} });

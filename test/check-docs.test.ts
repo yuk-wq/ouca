@@ -360,6 +360,21 @@ describe('対象の集め方', () => {
     const vs: (V & { file: string })[] = checkRoot(root, []);
     expect(vs.find((v) => v.rule === 'duplicate-rule')).toMatchObject({ file: 'GEMINI.md' });
   });
+  // #214
+  it('シナリオ: 移した先の文書も、書き方と決まりの重複を点検する', () => {
+    const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
+    mkdirSync(join(root, 'docs/to-be/rules'), { recursive: true });
+    const dupLine =
+      'お客さんやオーナーが入力した値は、シートに書くとき数式にならないようにし、HTML として描画しない。';
+    writeFileSync(join(root, 'CLAUDE.md'), `${dupLine}\n`);
+    writeFileSync(join(root, 'docs/to-be/rules/x.md'), `${dupLine}\n`);
+    const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
+    expect(files).toContain('docs/to-be/rules/x.md');
+    const vs: (V & { file: string })[] = checkRoot(root, []);
+    expect(vs.find((v) => v.rule === 'duplicate-rule')).toMatchObject({
+      file: 'docs/to-be/rules/x.md',
+    });
+  });
   it('spec の下のフォルダの文書も対象に含む', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
     mkdirSync(join(root, 'docs/to-be/spec/sub'), { recursive: true });
