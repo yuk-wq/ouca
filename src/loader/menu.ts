@@ -167,7 +167,7 @@ function menuRollbackBody(run: Run): void {
     ui.ButtonSet.YES_NO,
   );
   if (answer !== ui.Button.YES) return;
-  const result = stage('loader.rollback', () => rollbackSystem(run.spreadsheet));
+  const result = stage('loader.rollback', () => rollbackSystem(run.spreadsheet, 'menuRollback_'));
   if ('rejection' in result) {
     showAlert(result.rejection === 'BUSY' ? LOADER_TEXTS.busy : LOADER_TEXTS.menuNotSetUp);
     return;

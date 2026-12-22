@@ -53,7 +53,7 @@ function runLoaderOp(op: LoaderOp, run: Run, args: Record<string, unknown>): unk
         menuBundle: null,
       });
     }
-    return rollbackSystem(run.spreadsheet);
+    return rollbackSystem(run.spreadsheet, 'adminCall');
   });
 }
 

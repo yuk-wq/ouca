@@ -258,7 +258,11 @@ export function prevInfo(spreadsheet: Spreadsheet, pointer: ActivePointer) {
 }
 
 /** rollbackSystem（§15.7 の戻す処理）。GitHub にはつながない。 */
-export function rollbackSystem(spreadsheet: Spreadsheet): RollbackData | Rejection {
+export function rollbackSystem(
+  spreadsheet: Spreadsheet,
+  entry: 'adminCall' | 'menuRollback_',
+): RollbackData | Rejection {
+  const where = entry === 'menuRollback_' ? 'loader.rollback' : 'loader.rollbackSystem';
   const locked = withLock(
     LockService.getScriptLock(),
     LOCK_WAIT_MS,
@@ -276,7 +280,12 @@ export function rollbackSystem(spreadsheet: Spreadsheet): RollbackData | Rejecti
           ACTIVE_BUNDLE_PROPERTY,
           encodePointer(next),
         );
-        writeActivePointer(spreadsheet, readProps(), next);
+        // プロパティを書けた時点で戻しは確定する。C1 が書けなくても、1行を記録して続ける（次の「システムを更新」が直す）
+        try {
+          stage(where, () => writeActivePointer(spreadsheet, readProps(), next));
+        } catch (error) {
+          recordFailure(entry, error);
+        }
         // 4: 戻した先の republish。例外、欄がない、返り値が違うときは、戻したことを取り消さず needsRepublish
         let republish: RepublishOutcome;
         try {

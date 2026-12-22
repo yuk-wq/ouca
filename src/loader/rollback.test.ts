@@ -135,6 +135,44 @@ describe('シナリオ: 前のバージョンに戻す', () => {
     expect(pointerOf(gas)).toEqual({ slot: 'A', id: 'id-a', prev: null });
   });
 
+  it(`${NAME}（スクリプトのプロパティを書けた後に C1 を書く処理が例外でも、戻しは確定する。rolledBack を返し、指定は前のバージョンで、republish を呼び、ログは1行で例外の文を含まない）`, () => {
+    const spy = quietErrors();
+    const gas = updated();
+    gas.config.rangeThrowsColumn = 3;
+    const stale = gas.readPointerCell();
+    expect(rollbackOp()).toEqual({
+      ok: true,
+      data: { result: 'rolledBack', systemVersion: OLD, republish: 'done' },
+    });
+    expect(pointerOf(gas)).toEqual({ slot: 'A', id: 'id-a', prev: null });
+    expect(gas.readPointerCell()).toBe(stale);
+    expect(flags().calls).toEqual(['old:republish']);
+    const lines = spy.mock.calls.map((c) => c.join(' '));
+    expect(lines).toEqual(['adminCall: failed: loader.rollbackSystem Exception']);
+    expect(lines.join('')).not.toContain('Service error');
+  });
+
+  it(`${NAME}（C1 を書く処理が例外だったときも、続けて「システムを更新」をすると、C1 がスクリプトのプロパティと同じになる）`, () => {
+    quietErrors();
+    const gas = updated();
+    gas.config.rangeThrowsColumn = 3;
+    rollbackOp();
+    gas.config.rangeThrowsColumn = null;
+    applyUpdate();
+    expect(gas.readPointerCell()).toBe(`|${encodePointer(pointerOf(gas))}`);
+  });
+
+  it(`${NAME}（メニューから戻して C1 を書く処理が例外のときも、ログの入口の名前は menuRollback_ で、止まった所は loader.rollback）`, () => {
+    const spy = quietErrors();
+    const gas = updated();
+    gas.config.rangeThrowsColumn = 3;
+    loader.menuRollback_();
+    expect(spy.mock.calls.map((c) => c.join(' '))).toEqual([
+      'menuRollback_: failed: loader.rollback Exception',
+    ]);
+    expect(pointerOf(gas)).toEqual({ slot: 'A', id: 'id-a', prev: null });
+  });
+
   it(`${NAME}（republish の返り値が3つの値でないときも、needsRepublish。戻したことは取り消さない）`, () => {
     const gas = updated();
     flags().republish = 'unexpected';

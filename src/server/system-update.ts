@@ -6,9 +6,10 @@ import type { Catalog } from '../shared/types';
 import { readPublishedJson } from './catalog/get-catalog';
 import { CATALOG_CACHE, putCatalogCache } from './publish/cache';
 import { NEEDS_REPUBLISH_PROPERTY } from './publish/needs-republish';
+import { writePublishedJson } from './publish/publish';
 import { formatPublishedAt } from './publish/version';
 import { alignSheets } from './sheets/align';
-import { PUBLISHED_DATA_TAB, TABS, splitIntoCells, type TabDef } from './sheets/schema';
+import { PUBLISHED_DATA_TAB, TABS, type TabDef } from './sheets/schema';
 
 /**
  * 「列と行の追加」。定義に合わせる処理 alignSheets を呼ぶ（`_コード` は対象にしない）。
@@ -77,9 +78,7 @@ export function republish(ctx: ModuleContext): RepublishOutcome {
     // 3: 古い形式。A 列だけを書き直す（B1、C1、D1 と、Catalog の version、publishedAt は変えない。_公開の履歴 にも足さない）
     const next = JSON.stringify(upgraded.catalog);
     const sheet = ctx.spreadsheet.getSheetByName(PUBLISHED_DATA_TAB)!;
-    const cells = splitIntoCells(next);
-    sheet.getRange(1, 1, Math.max(sheet.getLastRow(), cells.length), 1).clearContent();
-    sheet.getRange(1, 1, cells.length, 1).setValues(cells.map((cell) => [cell]));
+    writePublishedJson(sheet, next);
     replaceCatalogCache(next, catalogVersion);
   }
   properties.deleteProperty(NEEDS_REPUBLISH_PROPERTY);
