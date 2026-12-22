@@ -1,8 +1,9 @@
 // PR の番号を渡すだけで、レビュー役を直接起動し、結果を PR のコメントに残す（npm run review:pr -- <番号>）。
 // 判断は純粋関数と runReview（git・gh・claude の呼び出しを deps で受け取る）。実際の呼び出しは下の薄い層。
 import { spawn, spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseClosedIssues } from './check-trace.mjs';
 import { tierForFiles } from './review-tiers.mjs';
@@ -33,6 +34,7 @@ const DENIED_BASH = [
   'clasp',
 ];
 const MARKER_RE = /^<!-- ouca-review-pr sha=([0-9a-f]{40}) tier=(\S+) verdict=(.+?) -->$/;
+const GEMINI_MODEL = 'gemini-4-neon-high';
 const WAIT_NONE = { times: 6, ms: 10000 };
 
 export const agentDefinitionRef = (tier) => `origin/main:.claude/agents/${tier}.md`;
@@ -121,6 +123,16 @@ export function parseReviewOutput(stdout, tier) {
   return { ok: true, verdict, report };
 }
 
+// agy（Antigravity の CLI）の JSON の出力を、claude の出力と同じ形に直す。読めない出力はそのまま返す
+export function geminiOutput(stdout) {
+  try {
+    const d = JSON.parse(stdout);
+    return JSON.stringify({ is_error: d.status !== 'SUCCESS', result: d.response });
+  } catch {
+    return stdout;
+  }
+}
+
 // gh pr checks --watch の終了コードと出力から決める。通った（終了コード 0）以外は ok: false に倒す
 export function classifyChecks({ status, output }) {
   const none = /no checks reported/i.test(output ?? '');
@@ -159,7 +171,7 @@ export function buildPrompt({ pr, issues, tier, previous, ancestor }) {
   return L.join('\n');
 }
 
-export function buildComment({ sha, tier, verdict, report, matched }) {
+export function buildComment({ sha, tier, verdict, report, matched, reviewer }) {
   const reason =
     tier === 'reviewer' && matched.length > 0
       ? `reviewer に当たるパス: ${matched.slice(0, 5).join('、')}${matched.length > 5 ? ` ほか ${matched.length - 5} 件` : ''}`
@@ -167,6 +179,7 @@ export function buildComment({ sha, tier, verdict, report, matched }) {
   return [
     buildMarker({ sha, tier, verdict }),
     `区分: ${tier}（${reason}）`,
+    `レビュワー: ${reviewer}`,
     `対象のコミット: ${sha}`,
     `結論: ${verdict}`,
     '',
@@ -183,7 +196,13 @@ const OWN_FILES = [
   'scripts/test-files.mjs',
 ];
 
-export async function runReview({ number, dryRun, again }, deps) {
+// 「マージしてよい」のときにマージする人（docs/to-be/rules/review.md の「レビューの区分」）
+const mergerLines = (tier, verdict) =>
+  verdict === 'マージしてよい'
+    ? [`マージする人: ${tier === 'reviewer' ? 'Claude のメインのセッション' : '実装者'}`]
+    : [];
+
+export async function runReview({ number, dryRun, again, by = 'claude' }, deps) {
   const lines = [];
   const stop = (msg) => ({ exitCode: 2, lines: [...lines, msg] });
   const pr = await deps.viewPr(number);
@@ -216,10 +235,14 @@ export async function runReview({ number, dryRun, again }, deps) {
       `レビュー済み: 前回の区分 ${previous.tier}、結論 ${previous.verdict}`,
       `コメント: ${previous.url}`,
     );
+    lines.push(...mergerLines(previous.tier, previous.verdict));
     if (previous.verdict !== 'マージしてよい')
       lines.push('PR の本文か Issue だけを直したときは、--again を付けて動かす');
     return { exitCode: exitCodeForVerdict(previous.verdict), lines };
   }
+
+  if (by === 'gemini' && tier === 'reviewer')
+    return stop('区分 reviewer の PR は Claude がレビューする。--by gemini を外して動かす');
 
   const ancestor = previous ? await deps.isAncestor(previous.sha) : false;
   const issues = parseClosedIssues(pr.body ?? '');
@@ -227,7 +250,7 @@ export async function runReview({ number, dryRun, again }, deps) {
   const prompt = promptFor(tier);
   if (dryRun) {
     lines.push(
-      `起動する: ${tier}`,
+      `起動する: ${tier}（${by === 'gemini' ? 'Gemini' : 'Claude'}）`,
       `前回のレビュー: ${previous ? `${previous.sha.slice(0, 7)} ${previous.tier} ${previous.verdict}` : 'なし'}`,
       '--- 依頼文 ---',
       prompt,
@@ -244,12 +267,14 @@ export async function runReview({ number, dryRun, again }, deps) {
 
   const launch = async (t, p) => {
     const agentMd = await deps.showAgent(t);
-    const r = await deps.runClaude({ tier: t, agentMd, prompt: p });
+    // reviewer へ回した後は、いつも Claude を起動する
+    const start = by === 'gemini' && t === 'reviewer-lite' ? deps.runGemini : deps.runClaude;
+    const r = await start({ tier: t, agentMd, prompt: p });
     if (r.status !== 0)
       return {
         ...parseReviewOutput(r.stdout, t),
         ok: false,
-        reason: `claude の終了コードが ${r.status}`,
+        reason: `レビュー役の終了コードが ${r.status}`,
       };
     return parseReviewOutput(r.stdout, t);
   };
@@ -282,6 +307,7 @@ export async function runReview({ number, dryRun, again }, deps) {
     verdict: result.verdict,
     report: result.report,
     matched,
+    reviewer: by === 'gemini' && usedTier === 'reviewer-lite' ? 'Gemini' : 'Claude',
   });
   try {
     await deps.postComment(number, body);
@@ -296,7 +322,7 @@ export async function runReview({ number, dryRun, again }, deps) {
       ],
     };
   }
-  lines.push(`結論: ${result.verdict}（${usedTier}）`);
+  lines.push(`結論: ${result.verdict}（${usedTier}）`, ...mergerLines(usedTier, result.verdict));
   return { exitCode: exitCodeForVerdict(result.verdict), lines };
 }
 
@@ -349,13 +375,53 @@ function realDeps(dir) {
         p.on('close', (status) => res({ status, stdout }));
         p.stdin.end(prompt);
       }),
+    // agy は読み取り専用にできないので、使い捨ての写しの中で動かす。写しからは push できないようにする
+    runGemini: async ({ agentMd, prompt }) => {
+      const tmp = mkdtempSync(join(tmpdir(), 'ouca-review-'));
+      const copy = join(tmp, 'ouca');
+      try {
+        run('git', ['clone', '--quiet', '--no-checkout', dir, copy]);
+        const inCopy = (...a) => run('git', a, { cwd: copy });
+        inCopy('fetch', '--quiet', 'origin', '+refs/remotes/origin/main:refs/remotes/origin/main');
+        inCopy('checkout', '--quiet', '--detach', git('rev-parse', 'HEAD').trim());
+        inCopy('remote', 'set-url', '--push', 'origin', 'no-push');
+        if (existsSync(join(dir, 'node_modules')))
+          symlinkSync(join(dir, 'node_modules'), join(copy, 'node_modules'));
+        const role = buildAgentsJson(agentMd)['pr-reviewer'].prompt;
+        const text = `${role}\n\n${prompt}\n- PR と Issue を変える gh のコマンド（comment、edit、merge、close、review）と git push は使わない`;
+        const r = run(
+          'agy',
+          [
+            '-p',
+            text,
+            '--model',
+            GEMINI_MODEL,
+            '--output-format',
+            'json',
+            '--print-timeout',
+            '30m',
+          ],
+          // 写しの origin は手元のフォルダなので、gh が見るリポジトリを指定する
+          {
+            cwd: copy,
+            allowFail: true,
+            env: { ...process.env, GH_REPO: 'yuk-wq/ouca' },
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        );
+        return { status: r.status, stdout: geminiOutput(r.stdout ?? '') };
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    },
     postComment: async (n, body) => {
       run('gh', ['pr', 'comment', String(n), '--body-file', '-'], { cwd: dir, input: body });
     },
   };
 }
 
-const USAGE = '使い方: npm run review:pr -- <PR番号> [--dir <作業フォルダ>] [--again] [--dry-run]';
+const USAGE =
+  '使い方: npm run review:pr -- <PR番号> [--dir <作業フォルダ>] [--by claude|gemini] [--again] [--dry-run]';
 
 async function main() {
   const args = process.argv.slice(2);
@@ -367,11 +433,15 @@ async function main() {
   let dir = process.cwd();
   let dryRun = false;
   let again = false;
+  let by = 'claude';
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--dry-run') dryRun = true;
     else if (a === '--again') again = true;
-    else if (a === '--dir') {
+    else if (a === '--by') {
+      by = args[++i];
+      if (by !== 'claude' && by !== 'gemini') fail('--by には claude か gemini を渡す');
+    } else if (a === '--dir') {
       const v = args[++i];
       if (v === undefined || v.startsWith('--')) fail('--dir に値がない');
       dir = resolve(v);
@@ -380,7 +450,7 @@ async function main() {
   }
   if (number === null) fail('PR の番号がない');
   try {
-    const r = await runReview({ number, dryRun, again }, realDeps(dir));
+    const r = await runReview({ number, dryRun, again, by }, realDeps(dir));
     for (const l of r.lines) console.log(l);
     process.exit(r.exitCode);
   } catch (e) {

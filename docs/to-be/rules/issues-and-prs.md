@@ -41,10 +41,10 @@
     - 使う人から見て変わること（オーナー、お客さん、開発者の誰に、何が変わるか。業務の言葉で）
     - 何を変えたか
     - テストは十分か（追加したテスト、`npm run check:trace -- <番号> --markdown` の出力、`npm run verify` の結果、手で確認したこと、確認していないこととその理由）
-  - 順番は「ブランチを push して PR を作る → `npm run review:pr` でレビュー（「レビューの区分」）→ 直したら push し、PR の本文を更新して、もう一度レビュー → CI が通ったことを確認する → ローカルで `git merge --no-ff` → `main` を push」
+  - 順番は「ブランチを push して PR を作る → `npm run review:pr` でレビュー（「レビューの区分」）→ 直したら push し、PR の本文を更新して、もう一度レビュー → CI が通ったことを確認する → マージ」
   - PR を作らない Issue（決定事項、操作と記録だけのタスク）は、受け入れ基準を満たしたことを Issue のコメントに書き、メインのセッションが閉じる
-  - PR の先頭のコミットへの結論が「マージしてよい」なら、PR のブランチを `git merge --no-ff` で `main` に入れ、GitHub の `main` に push する。マージコミットのメッセージにも `Closes #<Issue番号>` を書き、Issue が閉じたことを確認する
-  - マージの後に、マージしたメインのセッションが、Gemini の worktree（`~/.gemini/antigravity/worktrees/OUCA/` の下）のうち、その PR のブランチのものを `git worktree remove` で削除する（ブランチは残す。`--force` は使わない）。先に、次の3つを確認する。1つでも満たさなければ、削除せずに開発者に確認する
+  - PR の先頭のコミットへの結論が「マージしてよい」なら、コマンドが出した「マージする人」が `gh pr merge <PR番号> --merge --match-head-commit <先頭のコミット>` でマージし、Issue が閉じたことを確認する。`Closes #<Issue番号>` は PR の本文にあるので、Issue は自動で閉じる
+  - マージの後に、マージした人が、その PR のブランチの worktree を `git worktree remove` で削除する（ブランチは残す。`--force` は使わない）。ほかのセッションが使っている worktree は削除しない。先に、次の3つを確認する。1つでも満たさなければ、削除せずに開発者に確認する
     - 未コミットの変更がない
     - ブランチが `main` に入っている
     - `git status --short --ignored` に、作り直せるもの（`node_modules/`、`dist/`、`coverage/`）のほかの、git に入れないファイル（`.clasp*.json`、`.env`、検証の出力など）がない。これらは警告なしに消え、元に戻せないため
