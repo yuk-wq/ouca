@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import preact from '@preact/preset-vite';
 import { defineConfig } from 'vitest/config';
 import { TEST_INCLUDE } from './scripts/test-files.mjs';
 
@@ -10,6 +11,7 @@ const { version } = JSON.parse(
 };
 
 export default defineConfig({
+  plugins: [preact()],
   define: {
     __APP_VERSION__: JSON.stringify(version),
   },

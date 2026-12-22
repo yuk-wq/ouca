@@ -1,6 +1,7 @@
 // 画面（Vite）、モジュール（esbuild）、バンドル、ローダーをビルドして dist/ に出す（docs/to-be/spec/loader.md §2）。
 import { build as viteBuild } from 'vite';
 import { build as esbuild } from 'esbuild';
+import preact from '@preact/preset-vite';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,8 +24,37 @@ checkEntries(GAS_ENTRIES);
 
 rmSync(dist, { recursive: true, force: true });
 
-// 1. 画面（dist/client/index.html）
+// 1a. アプリの入口のページ（dist/client/index.html と assets/）
 await viteBuild({ configFile: resolve(root, 'vite.config.ts'), logLevel: 'warn' });
+
+// 1b. バージョンごとの画面（dist/client/v<version>/app.js と app.css）
+const versionLabel = version.startsWith('v') ? version : `v${version}`;
+await viteBuild({
+  configFile: false,
+  root: resolve(root, 'src/client'),
+  plugins: [preact()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
+  logLevel: 'warn',
+  build: {
+    outDir: resolve(dist, 'client', versionLabel),
+    emptyOutDir: true,
+    target: 'es2020',
+    cssCodeSplit: false,
+    lib: {
+      entry: resolve(root, 'src/client/app-mount.ts'),
+      formats: ['es'],
+      fileName: () => 'app.js',
+    },
+    rolldownOptions: {
+      output: {
+        assetFileNames: (assetInfo) =>
+          assetInfo.names?.some((n) => n.endsWith('.css'))
+            ? 'app.css'
+            : 'assets/[name]-[hash][extname]',
+      },
+    },
+  },
+});
 
 // 2. モジュール。関数の本体の文字列にする（先頭に 'use strict';、末尾に return <名前>;）
 const moduleResult = await esbuild(
