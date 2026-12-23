@@ -66,3 +66,16 @@ export function perHundredGramsWithShipping(totals: Totals): number | null {
   if (totals.shipping <= 0 || totals.grams <= 0) return null;
   return Math.round((totals.subtotal + totals.shipping) / (totals.grams / 100));
 }
+
+/**
+ * あと何円で送料無料になるか。送料無料になる豆代が 1円以上で、料金が 1円以上で、
+ * 豆代が足りないときだけ返す。それ以外は null（app-screens.md §4）。
+ */
+export function freeShippingRemaining(
+  delivery: Pick<CatalogDelivery, 'fee' | 'freeShippingFrom'>,
+  subtotal: number,
+): number | null {
+  const from = delivery.freeShippingFrom;
+  if (from === null || from < 1 || delivery.fee < 1 || subtotal >= from) return null;
+  return from - subtotal;
+}

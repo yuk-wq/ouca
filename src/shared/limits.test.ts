@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gramsOptions, type GramsOption, type Limits } from './limits';
+import { gramsOptions, remainingAllowance, type GramsOption, type Limits } from './limits';
 
 // Issue #16 の例の上限
 const L: Limits = {
@@ -122,5 +122,28 @@ describe('量の選択肢は、上限の値を変えても同じ関数で計算�
       stepGrams: 50,
     };
     expect(gramsOptions(L3, {}, 'a', false).map((o) => o.grams)).toEqual([120, 170, 220, 270]);
+  });
+});
+
+// #34
+describe('あと何種類、何gまで選べるか', () => {
+  it('何も選んでいなければ、上限そのもの', () => {
+    expect(remainingAllowance(L, {})).toEqual({ types: 3, grams: 450 });
+  });
+
+  it('選んだ分を引く（量が 0 の豆は数えない）', () => {
+    expect(remainingAllowance(L, { a: 200, b: 0 })).toEqual({ types: 2, grams: 250 });
+  });
+
+  it('残りの量が最小の量ちょうどなら、まだ足せる', () => {
+    expect(remainingAllowance(L, { a: 300, b: 50 })).toEqual({ types: 1, grams: 100 });
+  });
+
+  it('残りの量が最小の量に満たなければ、0 と 0', () => {
+    expect(remainingAllowance(L, { a: 300, b: 100 })).toEqual({ types: 0, grams: 0 });
+  });
+
+  it('種類数が上限なら、量が残っていても 0 と 0', () => {
+    expect(remainingAllowance(L, { a: 100, b: 100, c: 100 })).toEqual({ types: 0, grams: 0 });
   });
 });
