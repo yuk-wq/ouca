@@ -995,13 +995,13 @@ V4〜V7 は、初期のコードをローダーに埋めた形で確認した。
 
 ## U-2 アプリ側の書き込みの確認（Issue #71）
 
-確認のコード、設計、手順は `spikes/U-2-app-write/` にある。
+確認のコード、設計、手順は `spikes/U-2-app-write/` にある。2026-12-23、開発者のテスト用スクリプトに送って確かめた。送れなかったローダーは 5ec049c、直したローダーは fdfc740 でビルドした。
 
 ### L1 BigInt の直書きがあるローダーは送れない
 
 - 確かめたこと
   - ビルドしたローダー（`dist/gas/Code.js`）を、`clasp push` でテスト用スクリプトに送れるか
 - 結果
-  - `pa[i] ?? 0n` の行で `Syntax error: ParseError: Unexpected token ILLEGAL` になり、送れなかった。同じ行の `0n` だけを `BigInt(0)` に替えると送れた（#230）
+  - `0n` の直書きは901行目（`pa[i] ?? 0n`）と902行目（`pb[i] ?? 0n`）にあった。901行目を指す `Syntax error: ParseError: Unexpected token ILLEGAL` になり、送れなかった。2つの行の `0n` だけを `BigInt(0)` に替えると送れた（#230）
 - 設計への影響
   - `docs/to-be/spec/loader.md` §2 に、ローダーに BigInt の直書きを入れない決まりを足した。`_コード` から読むモジュールで直書きが使えるかは、確認していない
