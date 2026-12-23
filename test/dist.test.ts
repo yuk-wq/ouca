@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
+import { transform } from 'esbuild';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installGas } from './fakes/gas';
 import {
@@ -23,6 +24,16 @@ describe('S1 シナリオ: ローダーとバンドルの2つにビルドされ�
 
   it('S1 dist/gas/ は Code.js と appsscript.json だけ', () => {
     expect(readdirSync(resolve(dist, 'gas')).sort()).toEqual(['Code.js', 'appsscript.json']);
+  });
+
+  // #230
+  it('シナリオ: ビルドしたローダーに、GAS が保存のときに構文エラーにする書き方がない', async () => {
+    // GAS は、BigInt の直書き（0n）のあるファイルを保存できない（docs/to-be/spikes.md の U-2）。esbuild の警告で見つける
+    const { warnings } = await transform(read('gas/Code.js'), {
+      supported: { bigint: false },
+      logLevel: 'silent',
+    });
+    expect(warnings.map((w) => `${w.location?.line}行目 ${w.text}`)).toEqual([]);
   });
 
   it('S1 dist/bundle/ は ouca-bundle.json だけ', () => {

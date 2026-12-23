@@ -51,6 +51,7 @@
 | `dist/bundle/ouca-bundle.json` | バンドル（`docs/to-be/delivery-flow.md` §6.2 の形）。`notes` は空の文字列 | リリースのファイルの元（T6-1、#36。これに変更点を入れて作る）と、テスト用スクリプトで手元のバンドルを動かすときの元（T4-1、#26）。ローダーには埋めない |
 | `dist/client/index.html` | アプリの入口のページの HTML（Vite の出力。`vite-plugin-singlefile` を外したので `/assets/*.js` を参照する。GAS からそのまま出しても動かない） | 現在はバンドルの `index` に仮で入れている（`doGet` の引数なしはリンクだけのページを返すので使っていない）。T6-1（#36）で、リリースのバンドルの `index` を「Cloudflare Pages へのリンクだけのページ」に替える。予備の経路で動く単一ファイルの HTML は、Cloudflare Pages が使えなくなったときに Issue を立てて作る |
 
+- `dist/gas/Code.js` に BigInt の直書き（`0n` など）を入れない。`BigInt(0)` のように関数で作る。直書きがあると、GAS がファイルを構文エラーで拒否し、送れない（検証済み。U-2 の L1）。ビルドの後のテストが確認する
 - バンドルの `files` は、今は `Code`（`SERVER_JS`）と `index`（`HTML`）の2つ。`admin`（管理画面の HTML）は T5-4（#62）が足す
 - モジュール（`Code`）の形
   - esbuild で `src/server/module.ts` を IIFE にし、先頭に `'use strict';`、末尾に `return <IIFE の名前>;` を付けた、関数の本体の文字列にする
