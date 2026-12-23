@@ -19,3 +19,4 @@ spikes/*/out/
 # T4-0 の検証コードのビルドの出力
 spikes/T4-0-storage/gas/
 spikes/T4-7-lock/gas/
+spikes/U-2-app-write/gas/
