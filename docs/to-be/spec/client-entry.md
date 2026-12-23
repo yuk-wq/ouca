@@ -92,7 +92,7 @@ Cloudflare Pages は、存在しないバージョンのパスにも status 200 
 
 設計書 §4.6 に合わせ、お客さんの画面の根の部品 `AppRoot`（`src/client/view/AppRoot.tsx`）は次の作りを持つ。
 
-- 引数で `catalog`、`systemVersion`、`api`、任意の `storage` と `backNavigation`（ブラウザの「戻る」の扱い。`docs/to-be/spec/app-screens.md` §1）を受け取り、入口のページがなくても単独で描画できる
+- 引数で `catalog`、`systemVersion`、`api`、任意の `storage`、`backNavigation`（ブラウザの「戻る」の扱い。`docs/to-be/spec/app-screens.md` §1）、`reload`（`OUTDATED` の「ページを開き直す」で呼ぶ処理。省略するとページを読み込み直す。同 §5.2）を受け取り、入口のページがなくても単独で描画できる
   - 公開前のプレビューでは、下書きのメニュー、通信しないプレビュー用の API 層、端末に書き込まない `createMemoryClientStorage()` を渡せる
 - 端末の保存（お気に入り、前回の名前、端末ID）は `ClientStorage` インターフェース経由で受け取る
   - ブラウザ用の `createBrowserClientStorage()` は、`window.localStorage` の取得も含めて `try/catch` で囲み、失敗してもエラーにしない

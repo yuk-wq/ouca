@@ -74,6 +74,16 @@ describe('注文の画面', () => {
     expect(document.body.textContent).not.toContain('お気に入り');
   });
 
+  it('端末ID は、保存してある値を送る', async () => {
+    const storage = createMemoryClientStorage();
+    storage.setDeviceId('0a1b2c3d-0000-4000-8000-000000000001');
+    const { orders } = setup({ storage });
+    orderKenya();
+    await flush();
+    expect(orders[0]!.deviceId).toBe('0a1b2c3d-0000-4000-8000-000000000001');
+    expect(storage.getDeviceId()).toBe('0a1b2c3d-0000-4000-8000-000000000001');
+  });
+
   it('お気に入りを使わない設定なら、お気に入りは空で送る', async () => {
     const storage = createMemoryClientStorage();
     storage.setFavorites(['kenya']);
@@ -154,6 +164,18 @@ describe('送信', () => {
     expect(ids[1]).toBe(ids[0]);
     expect(ids[2]).not.toBe(ids[0]);
     expect(ids[3]).toBe(ids[0]);
+  });
+
+  it('成功した後に同じ内容で注文すると、新しい requestId で送る', async () => {
+    const { orders } = setup();
+    orderKenya();
+    await flush();
+    press('メニューに戻る');
+    orderKenya();
+    await flush();
+    expect(orders.length).toBe(2);
+    expect(orders[1]!.lines).toEqual(orders[0]!.lines);
+    expect(orders[1]!.requestId).not.toBe(orders[0]!.requestId);
   });
 
   it('30秒で時間切れになる', async () => {

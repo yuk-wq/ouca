@@ -234,6 +234,15 @@ describe('メニューの差し替え', () => {
     expect(screen.getByRole('listitem', { name: 'ケニア' })).toBeTruthy();
   });
 
+  it('取り直したメニューが違っても、選択が変わらなければ、サーバーの文言を出す', async () => {
+    await send({
+      placeOrder: result({ ok: false, code: 'INVALID', message: 'サーバーの文言' }),
+      getCatalog: () => Promise.resolve(ok(newMenu())),
+    });
+    expect(alertText()).toContain('サーバーの文言');
+    expect(screen.getByRole('listitem', { name: 'ケニア' })).toBeTruthy();
+  });
+
   it('CLOSED でメニューを取り直せなくても、受付停止の画面を出す', async () => {
     await send({
       placeOrder: result({ ok: false, code: 'CLOSED', message: '停止中' }),
