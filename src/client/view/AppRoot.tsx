@@ -4,8 +4,18 @@ import { useMemo, useRef } from 'preact/hooks';
 import type { Catalog } from '../../shared/types';
 import { formatVersionLabel } from '../../shared/version';
 import type { AppApiClient } from '../api/types';
+import { isLowHeight } from '../domain/screen-size';
+import type { BackNavigation } from '../state/back-navigation';
 import { createBrowserClientStorage, type ClientStorage } from '../state/storage';
-import { resolveClosedMessage, resolveText } from './texts';
+import { useOrderScreen } from '../state/use-order-screen';
+import { useRootHeight } from '../state/use-root-height';
+import { ClosedScreen, DoneScreen } from './DoneScreen';
+import { MenuScreen } from './MenuScreen';
+import { MESSAGES } from './messages';
+import { OrderScreen } from './OrderScreen';
+import { ProductSheet } from './ProductSheet';
+import { ResultNotice } from './ResultNotice';
+import { TotalBar } from './TotalBar';
 
 export type AppRuntimeContextValue = {
   api: AppApiClient;
@@ -27,9 +37,20 @@ export type AppRootProps = {
   systemVersion: string;
   api: AppApiClient;
   storage?: ClientStorage;
+  /** ブラウザの「戻る」の扱い。省略すると履歴を使わない（公開前のプレビュー）。 */
+  backNavigation?: BackNavigation;
+  /** ページの読み込み直し。 */
+  reload?: () => void;
 };
 
-export function AppRoot({ catalog, systemVersion, api, storage }: AppRootProps) {
+export function AppRoot({
+  catalog,
+  systemVersion,
+  api,
+  storage,
+  backNavigation,
+  reload = () => window.location.reload(),
+}: AppRootProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -44,60 +65,58 @@ export function AppRoot({ catalog, systemVersion, api, storage }: AppRootProps) 
     [],
   );
 
-  const heading = resolveText(catalog.texts, '見出し');
-  const tagline = resolveText(catalog.texts, 'タグライン');
-  const orderHeading = resolveText(catalog.texts, '注文フォームの見出し');
-  const orderButton = resolveText(catalog.texts, '注文ボタン');
-  const notice = catalog.settings.notice.trim();
-  const isAccepting = catalog.settings.accepting;
-  const versionLabel = formatVersionLabel(systemVersion);
+  const state = useOrderScreen({
+    catalog,
+    systemVersion,
+    api,
+    storage: resolvedStorage,
+    backNavigation,
+    scrollRef,
+  });
+  const low = isLowHeight(useRootHeight(rootRef));
+  const { screen, notice } = state;
+  const sheetProduct = state.catalog.products.find((p) => p.id === state.sheetId);
+  const shopping = screen === 'menu' || screen === 'order';
+  // シートが出ている間は、後ろの画面を操作できないようにする
+  const inert = sheetProduct ? true : undefined;
 
   return (
     <AppRuntimeContext.Provider value={runtimeValue}>
       <AppContainerContext.Provider value={containerValue}>
         <div class="ouca-app" ref={rootRef}>
-          <div class="ouca-app__scroll" ref={scrollRef}>
-            <header class="ouca-app__header">
-              <h1 class="ouca-app__title">{heading}</h1>
-              {isAccepting && tagline !== '' ? <p class="ouca-app__tagline">{tagline}</p> : null}
-            </header>
-
-            {notice !== '' ? <p class="ouca-app__notice">{notice}</p> : null}
-
-            {isAccepting ? (
-              <main>
-                <ul class="ouca-app__products">
-                  {catalog.products.map((product) => (
-                    <li key={product.id} class="ouca-app__product">
-                      <h2 class="ouca-app__product-name">{product.name}</h2>
-                      <p class="ouca-app__product-meta">
-                        {product.category} / ¥{product.price100g}（100g）
-                        {product.soldOut ? ' / 売り切れ' : ''}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-
-                <section class="ouca-app__order-section">
-                  <h2 class="ouca-app__order-heading">{orderHeading}</h2>
-                  <button type="button" class="ouca-app__order-button">
-                    {orderButton}
-                  </button>
-                </section>
-              </main>
-            ) : (
-              <main>
-                <p class="ouca-app__closed">
-                  {resolveClosedMessage(catalog.settings.closedMessage)}
-                </p>
-              </main>
-            )}
+          <div class="ouca-app__scroll" ref={scrollRef} inert={inert}>
+            {screen === 'menu' ? <MenuScreen state={state} low={low} /> : null}
+            {screen === 'order' ? <OrderScreen state={state} /> : null}
+            {screen === 'done' && state.completed ? (
+              <DoneScreen
+                catalog={state.catalog}
+                completed={state.completed}
+                onBack={state.goToMenu}
+              />
+            ) : null}
+            {screen === 'closed' ? <ClosedScreen catalog={state.catalog} /> : null}
+            <p class="ouca-app__version" aria-label={MESSAGES.version}>
+              {formatVersionLabel(systemVersion)}
+            </p>
           </div>
 
-          <div class="ouca-app__overlay" ref={overlayRef} />
-          <p class="ouca-app__version" aria-label="システムのバージョン">
-            {versionLabel}
-          </p>
+          {shopping ? (
+            <div class="ouca-app__footer" inert={inert}>
+              {notice ? (
+                <ResultNotice
+                  notice={notice}
+                  catalog={state.catalog}
+                  onClose={state.dismissNotice}
+                  onReload={reload}
+                />
+              ) : null}
+              <TotalBar state={state} />
+            </div>
+          ) : null}
+
+          <div class="ouca-app__overlay" ref={overlayRef}>
+            {sheetProduct ? <ProductSheet product={sheetProduct} state={state} /> : null}
+          </div>
         </div>
       </AppContainerContext.Provider>
     </AppRuntimeContext.Provider>

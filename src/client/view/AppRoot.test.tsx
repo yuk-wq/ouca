@@ -2,7 +2,7 @@
 // @vitest-environment happy-dom
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { cleanup, render, screen } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Catalog } from '../../shared/types';
 import { createMockApi } from '../api/mock';
@@ -56,6 +56,10 @@ describe('AppRoot', () => {
     for (const product of catalog.products) {
       expect(screen.getByText(product.name)).toBeTruthy();
     }
+    fireEvent.click(screen.getAllByRole('button', { name: '量を選ぶ' })[0]!);
+    fireEvent.click(screen.getByRole('radio', { name: '100g' }));
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }));
+    fireEvent.click(screen.getByRole('button', { name: '注文へ進む' }));
     expect(screen.getByText(catalog.texts['注文フォームの見出し']!)).toBeTruthy();
   });
 

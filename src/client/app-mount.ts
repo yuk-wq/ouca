@@ -2,6 +2,7 @@
 import { h, render } from 'preact';
 import { createGasApi } from './api/gas';
 import type { AppMountFn, AppMountProps, MountedApp } from './entry-contract';
+import { createBrowserBackNavigation } from './state/back-navigation';
 import { AppRoot } from './view/AppRoot';
 import './view/app.css';
 
@@ -12,6 +13,7 @@ export const mountApp: AppMountFn = (container: HTMLElement, props: AppMountProp
       catalog: props.catalog,
       systemVersion: props.systemVersion,
       api,
+      backNavigation: createBrowserBackNavigation(),
     }),
     container,
   );

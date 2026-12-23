@@ -9,3 +9,8 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+interface ImportMeta {
+  /** Vite の一括の動的 import。手元の確認用のモック（api/dev-mock.ts）だけが使う。 */
+  glob(pattern: string): Record<string, () => Promise<unknown>>;
+}
