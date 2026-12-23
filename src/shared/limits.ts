@@ -65,6 +65,21 @@ export function gramsOptions(
   return options;
 }
 
+/**
+ * あと何種類、何 g まで選べるか。selection は豆の ID から今選んでいる量。
+ * もう1種類も足せないとき（種類数が上限か、残りの量が1種類の最小に満たない）は、どちらも 0。
+ */
+export function remainingAllowance(
+  limits: Limits,
+  selection: Record<string, number>,
+): { types: number; grams: number } {
+  const chosen = Object.values(selection).filter((g) => g > 0);
+  const types = limits.maxTypes - chosen.length;
+  const grams = limits.maxTotalGrams - chosen.reduce((sum, g) => sum + g, 0);
+  if (types <= 0 || grams < limits.minGrams) return { types: 0, grams: 0 };
+  return { types, grams };
+}
+
 export type OrderLimitReason = 'maxTypes' | 'maxGramsPerItem' | 'maxTotalGrams';
 
 /** 注文の明細の上限の判定。種類数、1種類の量、合計の順で最初に当たったものを返す。当たらなければ null。 */

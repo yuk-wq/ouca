@@ -26,19 +26,24 @@ async function loadVersionFromPath(systemVersion: string): Promise<VersionModule
 }
 
 async function loadDevMockModule(): Promise<VersionModule> {
-  const [{ h, render }, { createMockApi }, { AppRoot }] = await Promise.all([
-    import('preact'),
-    import('../api/mock'),
-    import('../view/AppRoot'),
-    import('../view/app.css'),
-  ]);
+  const [{ h, render }, { createDevMockApi }, { AppRoot }, { createBrowserBackNavigation }] =
+    await Promise.all([
+      import('preact'),
+      import('../api/dev-mock'),
+      import('../view/AppRoot'),
+      import('../state/back-navigation'),
+      import('../view/app.css'),
+    ]);
+  const api = await createDevMockApi(window.location.search);
+  const backNavigation = createBrowserBackNavigation();
   return {
     mountApp(container, props) {
       render(
         h(AppRoot, {
           catalog: props.catalog,
           systemVersion: props.systemVersion,
-          api: createMockApi({ catalog: props.catalog, systemVersion: props.systemVersion }),
+          api,
+          backNavigation,
         }),
         container,
       );
@@ -80,7 +85,10 @@ async function bootstrap(): Promise<void> {
   const useDevMock = import.meta.env.DEV && apiUrl === '';
   // 本番の入口バンドルに mock/catalog.json や注文・端末保存を含めないため、開発時だけモックを動的読み込みする
   const loadCatalog = useDevMock
-    ? async () => (await import('../api/mock')).createMockApi().getCatalog()
+    ? async () => {
+        const { createDevMockApi } = await import('../api/dev-mock');
+        return (await createDevMockApi(window.location.search)).getCatalog();
+      }
     : (reqOptions?: { signal?: AbortSignal }) => fetchCatalog(apiUrl, { reqOptions });
 
   const controller = createEntryController({

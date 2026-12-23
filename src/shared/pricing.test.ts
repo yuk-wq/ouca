@@ -3,6 +3,7 @@ import type { Catalog } from './types';
 import {
   calcTotals,
   choicesFeeOf,
+  freeShippingRemaining,
   lineTotal,
   perHundredGramsWithShipping,
   shippingFor,
@@ -276,5 +277,30 @@ describe('シナリオ: 送料無料の判定には、選択肢の料金を含�
     const { subtotal } = calcTotals([{ ...line, choicesFee: 0 }], 0);
     const t = calcTotals([{ ...line, choicesFee: 0 }], shippingFor(POST, subtotal));
     expect(t).toMatchObject({ subtotal: 2950, shipping: 300, total: 3250 });
+  });
+});
+
+// #34
+describe('あと何円で送料無料になるか', () => {
+  const d = (fee: number, freeShippingFrom: number | null) => ({ fee, freeShippingFrom });
+
+  it('シナリオ: 合計バーに送料無料までの残りの金額が出る: 3000円まで、2500円ならあと500円、3000円以上は出さない', () => {
+    expect(freeShippingRemaining(d(300, 3000), 2500)).toBe(500);
+    expect(freeShippingRemaining(d(300, 3000), 3000)).toBeNull();
+    expect(freeShippingRemaining(d(300, 3000), 3001)).toBeNull();
+  });
+
+  it('1円不足なら 1 を返す', () => {
+    expect(freeShippingRemaining(d(300, 3000), 2999)).toBe(1);
+  });
+
+  it('シナリオ: 送料無料になる豆代が 0 なら、あと何円は出さない: 0 と null は出さない', () => {
+    expect(freeShippingRemaining(d(0, 0), 0)).toBeNull();
+    expect(freeShippingRemaining(d(300, 0), 0)).toBeNull();
+    expect(freeShippingRemaining(d(300, null), 100)).toBeNull();
+  });
+
+  it('シナリオ: 料金が 0 の受け取り方法では、送料無料になる豆代が入っていても、あと何円は出さない: 料金 0 は出さない', () => {
+    expect(freeShippingRemaining(d(0, 3000), 2500)).toBeNull();
   });
 });

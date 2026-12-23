@@ -27,7 +27,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 16px 16px 40px;
+  padding: 16px 16px 8px;
 }
 
 .ouca-app__overlay {
@@ -52,18 +52,317 @@
   color: #555;
 }
 
-.ouca-app__notice {
-  margin: 0 0 16px;
-  padding: 10px 12px;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  background-color: #f8f8f8;
+.ouca-app p {
+  margin: 4px 0;
+}
+
+.ouca-app__text {
   font-size: 14px;
+  line-height: 1.6;
   white-space: pre-line;
 }
 
+.ouca-app__meta,
+.ouca-app__reason {
+  font-size: 13px;
+  color: #555;
+}
+
+.ouca-app__price {
+  font-weight: 600;
+}
+
+.ouca-app button,
+.ouca-app input,
+.ouca-app select,
+.ouca-app textarea {
+  font-family: inherit;
+  font-size: 16px;
+  color: inherit;
+}
+
+.ouca-app button,
+.ouca-app select,
+.ouca-app input[type='text'] {
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.ouca-app .ouca-app__button {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #333;
+  border-radius: 6px;
+  background-color: #333;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ouca-app .ouca-app__button--sub {
+  background-color: #fff;
+  color: #333;
+}
+
+.ouca-app .ouca-app__button:disabled {
+  border-color: #ccc;
+  background-color: #eee;
+  color: #888;
+  cursor: default;
+}
+
+.ouca-app__link {
+  min-width: 44px;
+  padding: 8px 4px;
+  border: none;
+  background: none;
+  text-decoration: underline;
+}
+
+.ouca-app__notice {
+  margin: 0 0 16px;
+  padding: 4px 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background-color: #f8f8f8;
+}
+
+.ouca-app__notice-button {
+  display: block;
+  width: 100%;
+  padding: 8px 0;
+  border: none;
+  background: none;
+  text-align: left;
+  white-space: pre-line;
+}
+
+.ouca-app__notice-button--closed {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ouca-app__guide,
+.ouca-app__tools {
+  margin-bottom: 12px;
+}
+
+.ouca-app__tool-row,
+.ouca-app__filter-group,
+.ouca-app__options,
+.ouca-app__chips,
+.ouca-app__badges,
+.ouca-app__card-head,
+.ouca-app__scale,
+.ouca-app__marks,
+.ouca-app__total-rows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ouca-app .ouca-app__tool-row .ouca-app__button {
+  width: auto;
+}
+
+.ouca-app__chip {
+  padding: 8px 14px;
+  border: 1px solid #ccc;
+  border-radius: 22px;
+  background-color: #fff;
+}
+
+.ouca-app .ouca-app__chip[aria-pressed='true'] {
+  border-color: #333;
+  background-color: #333;
+  color: #fff;
+}
+
+.ouca-app__filter-group {
+  margin-top: 8px;
+}
+
+.ouca-app__sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.ouca-app__sort select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ouca-app__section {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.ouca-app__category-name {
+  margin: 0;
+  font-size: 18px;
+}
+
+.ouca-app__card {
+  padding: 12px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+}
+
+.ouca-app__card-head {
+  flex-wrap: nowrap;
+}
+
+.ouca-app__card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ouca-app__icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.ouca-app__icon--default {
+  border-radius: 50%;
+  background-color: #ddd;
+}
+
+.ouca-app__heart {
+  flex: none;
+  width: 44px;
+  border: none;
+  background: none;
+}
+
+.ouca-app .ouca-app__heart span {
+  font-size: 22px;
+}
+
+.ouca-app__badges,
+.ouca-app__chips,
+.ouca-app__lines {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ouca-app__badge,
+.ouca-app__tag {
+  padding: 2px 10px;
+  border: 1px solid #ccc;
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+.ouca-app__item {
+  margin: 6px 0;
+}
+
+.ouca-app__item-name {
+  margin-right: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ouca-app__group-name {
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+
+.ouca-app__scale {
+  display: inline-flex;
+  max-width: 100%;
+  font-size: 12px;
+}
+
+.ouca-app__marks {
+  gap: 3px;
+}
+
+.ouca-app__mark {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: #ddd;
+}
+
+.ouca-app__marks--beans .ouca-app__mark {
+  width: 10px;
+  height: 14px;
+}
+
+.ouca-app__marks--bar {
+  gap: 1px;
+}
+
+.ouca-app__marks--bar .ouca-app__mark {
+  border-radius: 0;
+}
+
+.ouca-app .ouca-app__mark[data-mark='on'] {
+  background-color: #6b4226;
+}
+
+.ouca-app__fieldset,
+.ouca-app__form {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 0;
+  border: none;
+}
+
+.ouca-app__option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 8px;
+}
+
+.ouca-app__options .ouca-app__option {
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
+.ouca-app__option:has(input:disabled) {
+  color: #999;
+  background-color: #f2f2f2;
+}
+
+.ouca-app__line {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.ouca-app__field {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+
+.ouca-app__field input,
+.ouca-app__field textarea {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+
 .ouca-app__closed {
-  margin: 16px 0;
   padding: 16px;
   border: 1px solid #ddd;
   border-radius: 6px;
@@ -72,60 +371,64 @@
   white-space: pre-line;
 }
 
-.ouca-app__products {
-  list-style: none;
-  margin: 0 0 24px;
-  padding: 0;
-  display: grid;
-  gap: 12px;
+.ouca-app__empty {
+  padding: 16px 0;
+  text-align: center;
 }
 
-.ouca-app__product {
-  padding: 12px;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
+.ouca-app__footer {
+  flex: none;
+  max-height: 60%;
+  overflow-y: auto;
+  border-top: 1px solid #ccc;
+  background-color: #fff;
 }
 
-.ouca-app__product-name {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+.ouca-app__result {
+  padding: 8px 16px;
+  border-bottom: 1px solid #ccc;
+  background-color: #fff4e5;
 }
 
-.ouca-app__product-meta {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: #555;
+.ouca-app__total {
+  padding: 8px 16px 12px;
 }
 
-.ouca-app__order-section {
-  padding-top: 12px;
-  border-top: 1px solid #e0e0e0;
+.ouca-app__total-rows {
+  column-gap: 12px;
+  row-gap: 2px;
+  margin-bottom: 8px;
+  font-size: 14px;
 }
 
-.ouca-app__order-heading {
-  margin: 0 0 12px;
-  font-size: 18px;
+.ouca-app__backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background-color: rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
 }
 
-.ouca-app__order-button {
-  width: 100%;
-  padding: 12px;
-  border: none;
-  border-radius: 6px;
-  background-color: #333;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
+.ouca-app__sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 90%;
+  padding: 16px;
+  border-radius: 12px 12px 0 0;
+  background-color: #fff;
+}
+
+.ouca-app__sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .ouca-app__version {
-  position: absolute;
-  right: 8px;
-  bottom: 6px;
-  margin: 0;
+  text-align: right;
   font-size: 11px;
   color: #888;
-  pointer-events: none;
 }
