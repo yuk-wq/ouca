@@ -9,6 +9,7 @@
     "spikes/*/test/**/*.ts",
     "spikes/T4-0-storage/src/*.ts",
     "spikes/T4-7-lock/src/*.ts",
+    "spikes/U-2-app-write/src/*.ts",
     "src/**/*.test.ts",
     "vite.config.ts",
     "vitest.config.ts",
