@@ -34,3 +34,7 @@ OUCA/
 ## 文書
 
 文書ごとの役割と、どれが何の正本かは `CLAUDE.md` の「ドキュメント一覧」にある。作業は `docs/to-be/work-plan.md` と GitHub の Issue から始める。
+
+## 出典
+
+`docs/to-be/rules/principles.md` の4つの原則は、andrej-karpathy-skills（MIT）の4つの原則を、このプロジェクトの言葉に直したものである。
