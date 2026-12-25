@@ -172,6 +172,22 @@ describe('シナリオ: 印のある列は、書き出したコピーですべ�
     const copy = exportCopy(gas);
     expect(JSON.parse(copy.tab(PUBLISHED_DATA_TAB)!.display(1, 4))).toEqual({ [field]: MASKED });
   });
+
+  it('ダッシュボードの人ごとの表にだけある名前も、ほかのタブの名前に続く番号の別名にする', () => {
+    const { first } = tableColumns(SCALES).people;
+    const row = (value: string) => [...Array<string>(first - 1).fill(''), value];
+    const copy = exportCopy(
+      dashboardBook({
+        orders: [order('261201-01', '岡本', '2026-12-01')],
+        dashboard: [row('名前'), row('佐藤'), row('岡本')],
+      }),
+    );
+    expect(copy.tab(DASHBOARD_TAB)!.displayColumn(first, 3)).toEqual([
+      '名前',
+      'お客さん2',
+      'お客さん1',
+    ]);
+  });
 });
 
 describe('シナリオ: マークを付けずに個人情報列を足すと、チェックが検出する', () => {
@@ -228,6 +244,20 @@ describe('シナリオ: マークを付けずに個人情報列を足すと、�
       const column = headersOf(ORDERS_TAB).indexOf('電話番号') + 1;
       expect(copy.tab(ORDERS_TAB)!.displayColumn(column, 3)).toEqual(['電話番号', MASKED, '']);
       expect(JSON.stringify(copy.writtenValues)).not.toContain('090-0000-0000');
+    } finally {
+      columns.pop();
+    }
+  });
+
+  it('マークのない列の見出しが元のタブにないと、スプレッドシートを作らず、その見出しを知らせる', () => {
+    const gas = dashboardBook();
+    const columns = TABS.find((t) => t.name === ORDERS_TAB)!.columns;
+    columns.push(plain('電話番号'));
+    try {
+      mod.menu(ctxOf(V), 'export');
+      expect(gas.created()).toEqual([]);
+      expect(gas.alerts).toHaveLength(1);
+      expect(JSON.stringify(gas.alerts)).toContain('電話番号');
     } finally {
       columns.pop();
     }
