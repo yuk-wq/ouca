@@ -444,18 +444,13 @@ describe('調査用の書き出しの、名前、ダイアログ、失敗', () =
 describe('調査用の書き出しの、作る前の確認と、個人情報を持つタブの入れ方', () => {
   const header = (tab: string, text: string): number => headersOf(tab).indexOf(text) + 1;
 
-  // 個人情報の列の見出し（設計書 §2.14）
-  const PERSONAL_HEADERS: [string, string][] = [
-    ['DB', '名前'],
-    ['DB', '端末ID'],
-    ['DB', '備考'],
-    ['注文明細', '名前'],
-    ['お客さん', '注文の名前'],
-    ['お客さん', '集計に使う名前'],
-    ['お客さん', '候補の理由'],
-    ['設定', '設定名'],
-    ['設定', '値'],
-  ];
+  // 個人情報のマークのある列と、設定の値を行ごとに決めるための設定名の列の見出し（設計書 §2.14）
+  const PERSONAL_HEADERS: [string, string][] = TABS.filter((t) => t.personal).flatMap((t) => {
+    const byRow = t.columns.some((c) => c.personal === 'settingValue');
+    return t.columns
+      .filter((c) => c.personal !== 'none' || (byRow && c.field === 'name'))
+      .map((c): [string, string] => [t.name, c.header]);
+  });
   it.each(PERSONAL_HEADERS)(
     '元の %s の「%s」の見出しが見つからないとき、例外にせず、スプレッドシートを作らず、どのタブのどの見出しかと案内をダイアログに出す',
     (tab, text) => {

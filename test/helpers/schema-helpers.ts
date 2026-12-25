@@ -7,6 +7,7 @@ import {
   TABS,
   normalizeHeader,
   type ColumnDef,
+  type DashboardTable,
   type ListDef,
   type TabDef,
 } from '../../src/server/sheets/schema';
@@ -124,3 +125,25 @@ export const TABLE_TABS = [
   '_公開の履歴',
   '_記録',
 ];
+
+/** 個人情報のマークの付け忘れと、付ける場所の誤りの一覧。個人情報を持つタブの列と、ダッシュボードの表の固定の見出しは、すべてマークを持つ */
+export function personalMarkProblems(
+  tabs: readonly TabDef[],
+  tables: readonly DashboardTable[],
+): string[] {
+  const inTabs = tabs.flatMap((t) =>
+    t.columns.flatMap((c) => {
+      const where = `${t.name}の「${c.header}」`;
+      if (t.personal) return c.personal === undefined ? [`${where}: マークが未設定`] : [];
+      return c.personal === undefined || c.personal === 'none'
+        ? []
+        : [`${where}: 個人情報を持たないタブにマークがある`];
+    }),
+  );
+  const inTables = tables.flatMap((t) =>
+    t.headers
+      .filter((h) => t.personal[h] === undefined)
+      .map((h) => `ダッシュボードの ${t.key} の表の「${h}」: マークが未設定`),
+  );
+  return [...inTabs, ...inTables];
+}

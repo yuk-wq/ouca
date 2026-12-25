@@ -17,38 +17,24 @@ import {
   findHeaderIndex,
   normalizeHeader,
   type ColumnDef,
+  type PersonalMark,
+  type TabDef,
 } from '../sheets/schema';
 import { ensureRows } from '../publish/publish';
-import { headerOf, toNumber } from '../admin/publish-ops';
+import { toNumber } from '../admin/publish-ops';
 import { MASKED_TEXT, buildAliases, replaceNamesInReason } from './anonymize';
 import { EXPORT_TEXTS } from './texts';
 
 type Sheet = GoogleAppsScript.Spreadsheet.Sheet;
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
 type Aliases = ReadonlyMap<string, string>;
+type AllAliases = { names: Aliases; devices: Aliases };
 type Grid = unknown[][];
 
 const TEXT_FORMAT = '@';
-const NOTIFY_EMAIL = SETTING_ROWS.find((s) => s.field === 'notifyEmail')?.name ?? '';
-const CUSTOMERS = MENU_TABS.customers;
-const SETTINGS = MENU_TABS.settings;
 
-/** 個人情報の列の見出しが元のタブにあるかを、作る前に確認する列（タブ、欄名） */
-const PERSONAL_COLUMNS: readonly (readonly [string, string])[] = [
-  [ORDERS_TAB, 'name'],
-  [ORDERS_TAB, 'deviceId'],
-  [ORDERS_TAB, 'note'],
-  [ORDER_LINES_TAB, 'name'],
-  [CUSTOMERS, 'orderName'],
-  [CUSTOMERS, 'mergedName'],
-  [CUSTOMERS, 'reason'],
-  [SETTINGS, 'name'],
-  [SETTINGS, 'value'],
-];
-/** 定義にある列だけを、伏せて書くタブ */
-const DEFINED_COLUMN_TABS: readonly string[] = [ORDERS_TAB, ORDER_LINES_TAB, CUSTOMERS, SETTINGS];
-
-const DEFINED_TABS: ReadonlySet<string> = new Set(TABS.map((t) => t.name));
+/** 別名の番号を振る順と、見出しを確認する順で、先に見るタブ。ほかのタブは定義の順で後に続く。伏せる列は、ここでは決めない */
+const FIRST_TABS: readonly string[] = [ORDERS_TAB, ORDER_LINES_TAB, MENU_TABS.customers];
 
 const escapeHtml = (text: string): string =>
   text
@@ -58,16 +44,30 @@ const escapeHtml = (text: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-const columnsOf = (tab: string): ColumnDef[] => TABS.find((t) => t.name === tab)?.columns ?? [];
+const tabOrder = (tab: TabDef): number => {
+  const i = FIRST_TABS.indexOf(tab.name);
+  return i < 0 ? FIRST_TABS.length : i;
+};
+
+/** 個人情報を持つタブ（FIRST_TABS の順、残りは定義の順） */
+const personalTabs = (): TabDef[] =>
+  TABS.filter((t) => t.personal).sort((a, b) => tabOrder(a) - tabOrder(b));
 
 /** 元のタブにある個人情報の列の見出しがすべて見つかるか。見つからない最初の列の知らせの文を返す（すべて見つかれば null）。タブがなければ、書き出す値がないので確認しない */
 function missingHeader(spreadsheet: Spreadsheet): string | null {
-  for (const [tab, field] of PERSONAL_COLUMNS) {
-    const sheet = spreadsheet.getSheetByName(tab);
-    if (!sheet) continue;
-    const header = headerOf(tab, field);
+  for (const tab of personalTabs()) {
+    const sheet = spreadsheet.getSheetByName(tab.name);
+    // 固定の列がないタブ（ダッシュボード、_公開データ）は、見出しで列を探さない
+    if (!sheet || tab.columns.length === 0) continue;
+    // 設定の値を伏せるかは行の設定名で決まるので、設定名の列の見出しも確認する
+    const byRow = tab.columns.some((c) => c.personal === 'settingValue');
     const first = sheet.getRange(1, 1, 1, sheet.getMaxColumns()).getDisplayValues()[0] ?? [];
-    if (findHeaderIndex(first, header) < 0) return EXPORT_TEXTS.missingHeader(tab, header);
+    for (const column of tab.columns) {
+      if (column.personal === 'none' && !(byRow && column.field === 'name')) continue;
+      if (findHeaderIndex(first, column.header) < 0) {
+        return EXPORT_TEXTS.missingHeader(tab.name, normalizeHeader(column.header));
+      }
+    }
   }
   return null;
 }
@@ -84,34 +84,34 @@ function usedGrid(sheet: Sheet): string[][] {
   return rows < 1 || cols < 1 ? [] : sheet.getRange(1, 1, rows, cols).getDisplayValues();
 }
 
-/** ダッシュボードの人ごとの表の名前の列（1始まり） */
-const dashboardNameColumn = (): number =>
-  dashboardTablesFor([]).find((t) => t.key === 'people')?.firstColumn ?? 1;
+/** ダッシュボードの表の固定の列の、位置（1始まり）からマークへの対応。項目ごとに増える列は、集計値なので含めない */
+function dashboardMarks(): ReadonlyMap<number, PersonalMark | undefined> {
+  const placed = dashboardTablesFor([]);
+  return new Map(
+    DASHBOARD.tables.flatMap((table) => {
+      const first = placed.find((p) => p.key === table.key)?.firstColumn ?? 1;
+      return table.headers.map((h, i) => [first + i, table.personal[h]] as const);
+    }),
+  );
+}
 
 /** 元のシートにある名前と端末ID（最初に出た順）から、別名の割り当てを作る */
-function collectAliases(spreadsheet: Spreadsheet): { names: Aliases; devices: Aliases } {
-  const sheetOf = (name: string) => spreadsheet.getSheetByName(name);
-  const customers = sheetOf(CUSTOMERS);
-  const dashboard = sheetOf(DASHBOARD_TAB);
-  const col = dashboardNameColumn();
-  const dashboardNames = dashboard
-    ? usedGrid(dashboard)
-        .slice(DASHBOARD.headerRow)
-        .map((r) => r[col - 1] ?? '')
-    : [];
-  const names = [
-    ...columnValues(sheetOf(ORDERS_TAB), headerOf(ORDERS_TAB, 'name')),
-    ...columnValues(sheetOf(ORDER_LINES_TAB), headerOf(ORDER_LINES_TAB, 'name')),
-    ...columnValues(customers, headerOf(CUSTOMERS, 'orderName')),
-    ...columnValues(customers, headerOf(CUSTOMERS, 'mergedName')),
-    ...dashboardNames,
-  ];
+function collectAliases(spreadsheet: Spreadsheet): AllAliases {
+  const valuesOf = (mark: PersonalMark): string[] =>
+    personalTabs().flatMap((tab) => {
+      const sheet = spreadsheet.getSheetByName(tab.name);
+      return tab.columns
+        .filter((c) => c.personal === mark)
+        .flatMap((c) => columnValues(sheet, c.header));
+    });
+  const dashboard = spreadsheet.getSheetByName(DASHBOARD_TAB);
+  const rows = dashboard ? usedGrid(dashboard).slice(DASHBOARD.headerRow) : [];
+  const dashboardNames = [...dashboardMarks()]
+    .filter(([, mark]) => mark === 'name')
+    .flatMap(([column]) => rows.map((r) => r[column - 1] ?? ''));
   return {
-    names: buildAliases(names, EXPORT_TEXTS.aliasPrefix.name),
-    devices: buildAliases(
-      columnValues(sheetOf(ORDERS_TAB), headerOf(ORDERS_TAB, 'deviceId')),
-      EXPORT_TEXTS.aliasPrefix.device,
-    ),
+    names: buildAliases([...valuesOf('name'), ...dashboardNames], EXPORT_TEXTS.aliasPrefix.name),
+    devices: buildAliases(valuesOf('deviceId'), EXPORT_TEXTS.aliasPrefix.device),
   };
 }
 
@@ -120,6 +120,34 @@ const aliasOf =
   (aliases: Aliases) =>
   (value: string): string =>
     value === '' ? '' : (aliases.get(value) ?? MASKED_TEXT);
+
+/** 値をそのまま書いてよい設定名（定義にあって、個人情報でない行）。前後の空白は無視する */
+const isPublicSetting = (name: string): boolean =>
+  SETTING_ROWS.some((s) => !s.personal && normalizeHeader(s.name) === normalizeHeader(name));
+
+/** マークのとおりに伏せた文字。マークが未設定の値は、空でなければ伏せる。settingName は設定の値の行の設定名 */
+function maskText(
+  mark: PersonalMark | undefined,
+  text: string,
+  { names, devices }: AllAliases,
+  settingName = '',
+): string {
+  switch (mark) {
+    case 'none':
+      return text;
+    case 'name':
+      return aliasOf(names)(text);
+    case 'nameInText':
+      return replaceNamesInReason(text, names);
+    case 'deviceId':
+      return aliasOf(devices)(text);
+    case 'settingValue':
+      return isPublicSetting(settingName) ? text : ifFilled(text);
+    case 'freeText':
+    case undefined:
+      return ifFilled(text);
+  }
+}
 
 /** 数式にも日付にもならない書き込みの値。数の列は数、確認の列は真偽、ほかは文字 */
 function writable(text: string, valueType: ColumnDef['valueType'] | 'auto'): unknown {
@@ -133,26 +161,9 @@ function writable(text: string, valueType: ColumnDef['valueType'] | 'auto'): unk
 }
 
 /** 定義にある列だけの表。伏せた後の値にする。オーナーが足した列は入れない */
-function definedColumnsGrid(sheet: Sheet, tab: string, names: Aliases, devices: Aliases): Grid {
-  const columns = columnsOf(tab);
+function definedColumnsGrid(sheet: Sheet, { columns }: TabDef, aliases: AllAliases): Grid {
   const table = readTable(sheet);
-  const mask = (field: string, text: string, row: Record<string, string>): string => {
-    if (tab === ORDERS_TAB) {
-      if (field === 'name') return aliasOf(names)(text);
-      if (field === 'deviceId') return aliasOf(devices)(text);
-      if (field === 'note') return ifFilled(text);
-    } else if (tab === ORDER_LINES_TAB) {
-      if (field === 'name') return aliasOf(names)(text);
-    } else if (tab === CUSTOMERS) {
-      if (field === 'orderName' || field === 'mergedName') return aliasOf(names)(text);
-      if (field === 'reason') return replaceNamesInReason(text, names);
-    } else if (tab === SETTINGS) {
-      if (field === 'value' && row[normalizeHeader(headerOf(SETTINGS, 'name'))] === NOTIFY_EMAIL) {
-        return ifFilled(text);
-      }
-    }
-    return text;
-  };
+  const settingName = normalizeHeader(columns.find((c) => c.field === 'name')?.header ?? '');
   const rows = table.rows
     .map((r) => columns.map((c) => r[normalizeHeader(c.header)] ?? ''))
     .map((texts, i) => ({ texts, source: table.rows[i] as Record<string, string> }))
@@ -160,31 +171,40 @@ function definedColumnsGrid(sheet: Sheet, tab: string, names: Aliases, devices: 
   return [
     columns.map((c) => c.header),
     ...rows.map(({ texts, source }) =>
-      columns.map((c, i) => writable(mask(c.field, texts[i] as string, source), c.valueType)),
+      columns.map((c, i) =>
+        writable(
+          maskText(c.personal, texts[i] as string, aliases, source[settingName]),
+          c.valueType,
+        ),
+      ),
     ),
   ];
 }
 
-/** ダッシュボードの表。人ごとの表の名前を別名にする */
-function dashboardGrid(sheet: Sheet, names: Aliases): Grid {
-  const col = dashboardNameColumn();
+/** ダッシュボードの表。見出しの下の、表の固定の列をマークのとおりに伏せる */
+function dashboardGrid(sheet: Sheet, aliases: AllAliases): Grid {
+  const marks = dashboardMarks();
   return usedGrid(sheet).map((row, r) =>
     row.map((text, c) => {
-      const masked = r >= DASHBOARD.headerRow && c === col - 1 ? aliasOf(names)(text) : text;
-      return writable(masked, 'auto');
+      const inTable = r >= DASHBOARD.headerRow && marks.has(c + 1);
+      return writable(inTable ? maskText(marks.get(c + 1), text, aliases) : text, 'auto');
     }),
   );
 }
 
-/** `_公開データ` の公開中のサーバー用の設定（JSON）の通知先メールを伏せる。JSON として読めない中身は、空でなければ全部を伏せる */
+/** `_公開データ` の公開中のサーバー用の設定（JSON）の、個人情報の設定（通知先メール）を伏せる。JSON として読めない中身は、空でなければ全部を伏せる */
 function maskServerSettings(text: string): string {
   if (text === '') return '';
   try {
     const value: unknown = JSON.parse(text);
     if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
       const settings = value as Record<string, unknown>;
-      if (typeof settings.notifyEmail === 'string') {
-        settings.notifyEmail = ifFilled(settings.notifyEmail);
+      for (const { field, personal } of SETTING_ROWS) {
+        const current = settings[field];
+        // 文字でない値（数値など）も伏せる
+        if (personal && current !== undefined && current !== null && current !== '') {
+          settings[field] = MASKED_TEXT;
+        }
       }
       return JSON.stringify(settings);
     }
@@ -223,11 +243,11 @@ function addTab(created: Spreadsheet, name: string, grid: Grid, asText = false):
 }
 
 /** 個人情報を持つタブなら、伏せた後の値の表を返す。ほかのタブは null（元のタブを写す） */
-function maskedGrid(sheet: Sheet, tab: string, names: Aliases, devices: Aliases): Grid | null {
-  if (DEFINED_COLUMN_TABS.includes(tab)) return definedColumnsGrid(sheet, tab, names, devices);
-  if (tab === DASHBOARD_TAB) return dashboardGrid(sheet, names);
-  if (tab === PUBLISHED_DATA_TAB) return publishedDataGrid(sheet);
-  return null;
+function maskedGrid(sheet: Sheet, tab: TabDef, aliases: AllAliases): Grid | null {
+  if (!tab.personal) return null;
+  if (tab.name === DASHBOARD_TAB) return dashboardGrid(sheet, aliases);
+  if (tab.name === PUBLISHED_DATA_TAB) return publishedDataGrid(sheet);
+  return definedColumnsGrid(sheet, tab, aliases);
 }
 
 /** 調査用に書き出す。例外で知らせ、途中で失敗したときの名前は「作成中」のまま残る（伏せる前の値は入っていない） */
@@ -238,15 +258,16 @@ export function exportForInvestigation(ctx: ModuleContext, now: Date = new Date(
     SpreadsheetApp.getUi().alert(missing);
     return;
   }
-  const { names, devices } = collectAliases(source);
+  const aliases = collectAliases(source);
   const created = SpreadsheetApp.create(EXPORT_TEXTS.working);
   const initial = created.getSheets()[0];
   const copies: { sheet: Sheet; name: string }[] = [];
   for (const sheet of source.getSheets()) {
     const name = sheet.getName();
     // 定義にあるタブだけを入れる。オーナーが足したタブは、伏せる列が分からないので入れない
-    if (name === CODE_TAB || !DEFINED_TABS.has(name)) continue;
-    const grid = maskedGrid(sheet, name, names, devices);
+    const tab = TABS.find((t) => t.name === name);
+    if (name === CODE_TAB || !tab) continue;
+    const grid = maskedGrid(sheet, tab, aliases);
     if (grid) addTab(created, name, grid, name === PUBLISHED_DATA_TAB);
     else copies.push({ sheet: sheet.copyTo(created), name });
   }
