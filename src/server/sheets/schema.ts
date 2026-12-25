@@ -105,6 +105,14 @@ export type DropdownSource =
 export type Validation =
   { type: 'none' } | { type: 'checkbox' } | { type: 'dropdown'; source: DropdownSource };
 
+/**
+ * 個人情報のマーク。調査用の書き出し（設計書 §2.14）は、伏せる値をこの印から決める。
+ * none は個人情報ではない値。name はお客さんの名前（別名にする）。nameInText は文の「」の中の名前。deviceId は端末ID（別名にする）。
+ * freeText は空でなければ全部を伏せる文。settingValue は設定タブの値で、伏せるかは行の設定名で決まる（SettingRowDef.personal）。
+ */
+export type PersonalMark =
+  'none' | 'name' | 'nameInText' | 'deviceId' | 'freeText' | 'settingValue';
+
 export type ColumnDef = {
   /** 見出しの文字。コードはこの文字で列を探す。 */
   header: string;
@@ -123,6 +131,8 @@ export type ColumnDef = {
   unusedWhen?: { field: string; notEqualTo: readonly string[] };
   /** 「列と行の追加」で、足すときに入れる値。 */
   defaultValue?: string | number | boolean;
+  /** 個人情報のマーク。省略は未設定で、none とは違う。個人情報を持つタブの列は、すべて付ける（未設定の列は書き出しで伏せる）。 */
+  personal?: PersonalMark;
 };
 
 export type TabDef = {
@@ -139,6 +149,8 @@ export type TabDef = {
   inSetupCheck: boolean;
   /** 固定の列。選択肢タブとダッシュボードは、ここに含めない。 */
   columns: ColumnDef[];
+  /** 個人情報を持つタブ。調査用の書き出しは、元のタブを写さず、伏せた後の値だけを書く。 */
+  personal: boolean;
 };
 
 // ---------------------------------------------------------------------------
@@ -282,6 +294,8 @@ export type SettingRowDef = {
   options?: readonly string[];
   description: string;
   defaultValue: string | number | boolean;
+  /** 値が個人情報の行。調査用の書き出しで伏せる。 */
+  personal: boolean;
 };
 
 export const SETTING_ROWS: SettingRowDef[] = [
@@ -292,6 +306,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     description:
       'オフにすると、アプリは豆を出さず、受付停止の文言を出す。切り替えは、公開を押したときにアプリに反映される',
     defaultValue: true,
+    personal: false,
   },
   {
     name: '受付停止の文言',
@@ -299,6 +314,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     input: 'multilineText',
     description: '受付停止の画面に出す文',
     defaultValue: '現在、ご注文の受付を停止しています。再開まで、しばらくお待ちください。',
+    personal: false,
   },
   {
     name: 'お知らせ',
@@ -306,6 +322,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     input: 'multilineText',
     description: '空なら出さない',
     defaultValue: '',
+    personal: false,
   },
   {
     name: '案内文',
@@ -314,6 +331,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     description: '「ご注文の前に」の本文',
     defaultValue:
       'ご注文後、内容を確認して LINE でご連絡します。受け取り方法が郵送のときの住所と、手渡しのときの日時は、LINE でお伺いします。',
+    personal: false,
   },
   {
     name: '種類数の上限',
@@ -321,6 +339,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     input: 'integer',
     description: '1回の注文で選べる豆の種類の数',
     defaultValue: 3,
+    personal: false,
   },
   {
     name: '合計の上限g',
@@ -328,6 +347,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     input: 'integer',
     description: '1回の注文の合計の上限（グラム）',
     defaultValue: 450,
+    personal: false,
   },
   {
     name: '1種類の最小g',
@@ -335,6 +355,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     input: 'integer',
     description: '1種類あたりの最小（グラム）',
     defaultValue: 100,
+    personal: false,
   },
   {
     name: '1種類の上限g',
@@ -342,6 +363,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     input: 'integer',
     description: '1種類あたりの上限（グラム）',
     defaultValue: 300,
+    personal: false,
   },
   {
     name: '刻みg',
@@ -349,6 +371,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     input: 'integer',
     description: '量を選ぶときの刻み（グラム）',
     defaultValue: 50,
+    personal: false,
   },
   {
     name: '1杯あたりg',
@@ -356,6 +379,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     input: 'integer',
     description: '1杯あたりの豆の量（グラム）',
     defaultValue: 15,
+    personal: false,
   },
   {
     name: 'お気に入りを使う',
@@ -363,6 +387,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     input: 'checkbox',
     description: 'オフにすると、ハートの機能を出さない',
     defaultValue: true,
+    personal: false,
   },
   {
     name: '集計の期間',
@@ -371,6 +396,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     options: ['全期間', '直近4週', '直近12週', '直近52週'],
     description: 'ダッシュボードの集計の対象の期間',
     defaultValue: '全期間',
+    personal: false,
   },
   {
     name: '通知先メール',
@@ -378,6 +404,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     input: 'email',
     description: '空なら、注文の通知メールを送らない',
     defaultValue: '',
+    personal: true,
   },
 ];
 
@@ -600,6 +627,8 @@ export type DashboardTable = {
   headers: string[];
   /** 項目ごとに列が増える表（人ごと）。増える列の見出しは dashboardTables が作る。 */
   perItem: boolean;
+  /** 固定の列の見出しから、個人情報のマークへの対応。項目ごとに増える列は集計値なので、マークの対象外。 */
+  personal: Readonly<Record<string, PersonalMark>>;
 };
 
 /** ダッシュボードのグラフ。範囲は、表の見出しの列の列全体（DASHBOARD.chartRange）。シートにあるかは題名で見分ける。 */
@@ -639,12 +668,32 @@ export const DASHBOARD: {
       key: 'beans',
       headers: ['豆名', '注文g', '注文した人数', '2回以上買った人数', 'ハートの数'],
       perItem: false,
+      personal: {
+        豆名: 'none',
+        注文g: 'none',
+        注文した人数: 'none',
+        '2回以上買った人数': 'none',
+        ハートの数: 'none',
+      },
     },
-    { key: 'weeks', headers: ['週の初日', '注文件数', '合計金額', '合計g'], perItem: false },
+    {
+      key: 'weeks',
+      headers: ['週の初日', '注文件数', '合計金額', '合計g'],
+      perItem: false,
+      personal: { 週の初日: 'none', 注文件数: 'none', 合計金額: 'none', 合計g: 'none' },
+    },
     {
       key: 'people',
       headers: ['名前', '注文回数', '最終注文日', '合計g', 'よく買う豆', 'お気に入り'],
       perItem: true,
+      personal: {
+        名前: 'name',
+        注文回数: 'none',
+        最終注文日: 'none',
+        合計g: 'none',
+        よく買う豆: 'none',
+        お気に入り: 'none',
+      },
     },
   ],
   chartRange: 'wholeColumn',
@@ -741,8 +790,8 @@ const check = (header: string, field: string, opts: Opts = {}): ColumnDef =>
   col(header, field, 'boolean', { validation: { type: 'checkbox' }, ...opts });
 const pick = (source: DropdownSource): Validation => ({ type: 'dropdown', source });
 const idCol = (): ColumnDef => col('ID', 'id', 'text', { managed: true });
-const revCol = (): ColumnDef =>
-  col('更新番号', 'revision', 'integer', { managed: true, defaultValue: 0 });
+const revCol = (opts: Opts = {}): ColumnDef =>
+  col('更新番号', 'revision', 'integer', { managed: true, defaultValue: 0, ...opts });
 const ITEM_KINDS = ['段階評価', '選択式（単一選択）', '選択式（複数選択）', '有無'] as const;
 const DISPLAYS = ['ドット', '豆アイコン', 'バー', 'チップ'] as const;
 const onlyScale = { field: 'kind', notEqualTo: ['段階評価'] } as const;
@@ -761,11 +810,12 @@ const tab = (
   name: TabName,
   kind: TabKind,
   o: {
+    personal: boolean;
     columns?: ColumnDef[];
     protection?: TabProtection;
     table?: boolean;
     inSetupCheck?: boolean;
-  } = {},
+  },
 ): TabDef => ({
   name,
   kind,
@@ -776,10 +826,12 @@ const tab = (
   headerProtected: o.table !== false,
   inSetupCheck: o.inSetupCheck ?? true,
   columns: o.columns ?? [],
+  personal: o.personal,
 });
 
 export const TABS: TabDef[] = [
   tab('豆', 'visible', {
+    personal: false,
     columns: [
       idCol(),
       check('表示', 'visible'),
@@ -801,40 +853,48 @@ export const TABS: TabDef[] = [
       revCol(),
     ],
   }),
-  tab('ダッシュボード', 'visible', { table: false, protection: 'none' }),
+  tab('ダッシュボード', 'visible', { personal: true, table: false, protection: 'none' }),
   tab('DB', 'visible', {
+    personal: true,
     columns: [
       col('状態', 'status', 'text', {
         validation: pick({
           kind: 'values',
           values: [...ORDER_STATES],
         }),
+        personal: 'none',
       }),
-      script('受付番号', 'orderNo'),
-      script('受付日時', 'receivedAt', 'datetime'),
-      script('名前', 'name'),
-      script('受け取り方法', 'delivery'),
-      script('豆代', 'subtotal', 'integer'),
-      script('送料', 'shipping', 'integer'),
-      script('合計', 'total', 'integer'),
-      script('合計g', 'grams', 'integer'),
-      script('明細', 'summary', 'text', { separator: '、' }),
-      script('お気に入り', 'favoriteNames', 'text', { separator: '、' }),
-      script('備考', 'note'),
-      script('リクエストID', 'requestId', 'text', { hidden: true }),
-      script('端末ID', 'deviceId', 'text', { hidden: true }),
-      script('お気に入りの豆の ID', 'favoriteIds', 'text', { hidden: true, separator: '\n' }),
+      script('受付番号', 'orderNo', 'text', { personal: 'none' }),
+      script('受付日時', 'receivedAt', 'datetime', { personal: 'none' }),
+      script('名前', 'name', 'text', { personal: 'name' }),
+      script('受け取り方法', 'delivery', 'text', { personal: 'none' }),
+      script('豆代', 'subtotal', 'integer', { personal: 'none' }),
+      script('送料', 'shipping', 'integer', { personal: 'none' }),
+      script('合計', 'total', 'integer', { personal: 'none' }),
+      script('合計g', 'grams', 'integer', { personal: 'none' }),
+      script('明細', 'summary', 'text', { separator: '、', personal: 'none' }),
+      script('お気に入り', 'favoriteNames', 'text', { separator: '、', personal: 'none' }),
+      script('備考', 'note', 'text', { personal: 'freeText' }),
+      script('リクエストID', 'requestId', 'text', { hidden: true, personal: 'none' }),
+      script('端末ID', 'deviceId', 'text', { hidden: true, personal: 'deviceId' }),
+      script('お気に入りの豆の ID', 'favoriteIds', 'text', {
+        hidden: true,
+        separator: '\n',
+        personal: 'none',
+      }),
     ],
   }),
   tab('設定', 'ownerInput', {
+    personal: true,
     columns: [
-      col('設定名', 'name', 'text', { managed: true }),
-      col('値', 'value'),
-      col('説明', 'description', 'text', { managed: true }),
-      revCol(),
+      col('設定名', 'name', 'text', { managed: true, personal: 'none' }),
+      col('値', 'value', 'text', { personal: 'settingValue' }),
+      col('説明', 'description', 'text', { managed: true, personal: 'none' }),
+      revCol({ personal: 'none' }),
     ],
   }),
   tab('カテゴリ', 'ownerInput', {
+    personal: false,
     columns: [
       idCol(),
       col('名前', 'name', 'text', { required: true }),
@@ -847,6 +907,7 @@ export const TABS: TabDef[] = [
     ],
   }),
   tab('受け取り方法', 'ownerInput', {
+    personal: false,
     columns: [
       idCol(),
       col('名前', 'name', 'text', { required: true }),
@@ -859,6 +920,7 @@ export const TABS: TabDef[] = [
     ],
   }),
   tab('注文時の選択肢', 'ownerInput', {
+    personal: false,
     columns: [
       idCol(),
       col('選択肢の名前', 'name', 'text', { required: true }),
@@ -870,6 +932,7 @@ export const TABS: TabDef[] = [
     ],
   }),
   tab('アイコン', 'ownerInput', {
+    personal: false,
     columns: [
       idCol(),
       col('名前', 'name', 'text', { required: true }),
@@ -878,6 +941,7 @@ export const TABS: TabDef[] = [
     ],
   }),
   tab('項目', 'ownerInput', {
+    personal: false,
     columns: [
       idCol(),
       col('項目名', 'name', 'text', { managed: true, required: true }),
@@ -901,8 +965,9 @@ export const TABS: TabDef[] = [
       revCol(),
     ],
   }),
-  tab('選択肢', 'ownerInput'),
+  tab('選択肢', 'ownerInput', { personal: false }),
   tab('区分け', 'ownerInput', {
+    personal: false,
     columns: [
       idCol(),
       col('項目', 'item', 'text', {
@@ -922,6 +987,7 @@ export const TABS: TabDef[] = [
     ],
   }),
   tab('絞り込み', 'ownerInput', {
+    personal: false,
     columns: [
       idCol(),
       col('名前', 'label', 'text', { required: true }),
@@ -934,6 +1000,7 @@ export const TABS: TabDef[] = [
     ],
   }),
   tab('並べ替え', 'ownerInput', {
+    personal: false,
     columns: [
       idCol(),
       col('名前', 'label', 'text', { required: true }),
@@ -949,38 +1016,42 @@ export const TABS: TabDef[] = [
     ],
   }),
   tab('文言', 'ownerInput', {
+    personal: false,
     columns: [col('場所', 'place', 'text', { managed: true }), col('文言', 'text'), revCol()],
   }),
   tab('お客さん', 'ownerInput', {
+    personal: true,
     columns: [
-      col('注文の名前', 'orderName', 'text', { managed: true }),
-      col('集計に使う名前', 'mergedName'),
-      check('確認', 'confirmed'),
-      col('候補の理由', 'reason', 'text', { managed: true }),
-      col('最初の注文', 'firstOrderedAt', 'datetime', { managed: true }),
-      col('注文回数', 'orderCount', 'integer', { managed: true }),
+      col('注文の名前', 'orderName', 'text', { managed: true, personal: 'name' }),
+      col('集計に使う名前', 'mergedName', 'text', { personal: 'name' }),
+      check('確認', 'confirmed', { personal: 'none' }),
+      col('候補の理由', 'reason', 'text', { managed: true, personal: 'nameInText' }),
+      col('最初の注文', 'firstOrderedAt', 'datetime', { managed: true, personal: 'none' }),
+      col('注文回数', 'orderCount', 'integer', { managed: true, personal: 'none' }),
     ],
   }),
   tab('注文明細', 'scriptWritten', {
+    personal: true,
     protection: 'sheet',
     columns: [
-      col('受付番号', 'orderNo'),
-      col('受付日時', 'receivedAt', 'datetime'),
-      col('名前', 'name'),
-      col('豆ID', 'productId'),
-      col('豆名', 'productName'),
-      col('カテゴリ', 'category'),
-      col('量g', 'grams', 'integer'),
-      col('100g価格', 'price100g', 'integer'),
-      col('選択肢の料金', 'choicesFee', 'integer'),
-      col('小計', 'lineTotal', 'integer'),
-      col('項目の値', 'values', 'json', { hidden: true }),
+      col('受付番号', 'orderNo', 'text', { personal: 'none' }),
+      col('受付日時', 'receivedAt', 'datetime', { personal: 'none' }),
+      col('名前', 'name', 'text', { personal: 'name' }),
+      col('豆ID', 'productId', 'text', { personal: 'none' }),
+      col('豆名', 'productName', 'text', { personal: 'none' }),
+      col('カテゴリ', 'category', 'text', { personal: 'none' }),
+      col('量g', 'grams', 'integer', { personal: 'none' }),
+      col('100g価格', 'price100g', 'integer', { personal: 'none' }),
+      col('選択肢の料金', 'choicesFee', 'integer', { personal: 'none' }),
+      col('小計', 'lineTotal', 'integer', { personal: 'none' }),
+      col('項目の値', 'values', 'json', { hidden: true, personal: 'none' }),
       // 選択肢の名前から候補への JSON（お客さんが初期値から変えた候補だけ。項目の値と同じ書き方）
-      col('選択肢', 'choices', 'json', { hidden: true }),
+      col('選択肢', 'choices', 'json', { hidden: true, personal: 'none' }),
     ],
   }),
-  tab('_公開データ', 'scriptWritten', { table: false, protection: 'sheet' }),
+  tab('_公開データ', 'scriptWritten', { personal: true, table: false, protection: 'sheet' }),
   tab('_公開の履歴', 'scriptWritten', {
+    personal: false,
     protection: 'sheet',
     inSetupCheck: false,
     columns: [
@@ -991,6 +1062,7 @@ export const TABS: TabDef[] = [
     ],
   }),
   tab('_記録', 'scriptWritten', {
+    personal: false,
     protection: 'sheet',
     inSetupCheck: false,
     columns: [
@@ -1000,6 +1072,11 @@ export const TABS: TabDef[] = [
       col('内容', 'content'),
     ],
   }),
-  tab('_リスト', 'scriptWritten', { table: false, protection: 'sheet' }),
-  tab('_コード', 'scriptWritten', { table: false, protection: 'sheet', inSetupCheck: false }),
+  tab('_リスト', 'scriptWritten', { personal: false, table: false, protection: 'sheet' }),
+  tab('_コード', 'scriptWritten', {
+    personal: false,
+    table: false,
+    protection: 'sheet',
+    inSetupCheck: false,
+  }),
 ];
