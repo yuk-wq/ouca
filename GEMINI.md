@@ -2,10 +2,6 @@
 
 この文書は、Gemini（Antigravity）が OUCA の Issue を実装者として進めるときの、Gemini だけの手順である。作業の決まりの正本は `CLAUDE.md` と `docs/to-be/rules/` で、役割、自分で決めることと開発者に聞くことの境目、テスト、レビュー、マージの決まりは、Claude が実装者のときと同じものに従う。この文書と正本が矛盾したら正本に従い、矛盾を PR に書いて進める。
 
-## AGENTS.md との関係
-
-Antigravity はリポジトリ直下の `AGENTS.md` も自動で読み込む。ただし、`AGENTS.md` はデザイナーが Codex で T7-3 のアイコンの SVG を置く作業だけに適用する。開発タスクでは `AGENTS.md` の対象制限（`src/` などを触らない決まりや T7-3 専用のブランチ名）を適用しない。
-
 ## 正本の読み替え
 
 `CLAUDE.md` と `docs/to-be/rules/` は、次のように読む。
@@ -48,6 +44,6 @@ Antigravity はリポジトリ直下の `AGENTS.md` も自動で読み込む。�
 
 ```text
 Issue #<番号> を、GEMINI.md の「作業の進め方」に従って最後まで進めてください。
-最初に、最新の origin/main の GEMINI.md、CLAUDE.md、docs/to-be/rules/ の文書（claude-implementer.md を除く）を読んでください。AGENTS.md はこのタスクには適用しません。
+最初に、最新の origin/main の GEMINI.md、CLAUDE.md、docs/to-be/rules/ の文書（claude-implementer.md を除く）を読んでください。
 技術的な論点は自分で決めて、理由を PR に書いてください。私に聞く点は、おすすめを付けて最初に1回でまとめて聞いてください。
 ```

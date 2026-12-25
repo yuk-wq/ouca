@@ -10,7 +10,7 @@ tools: Read, Grep, Glob, Write, Edit, Bash
 ## 最初に読むもの
 - 依頼文に書かれたファイル
 - 対応する GitHub の Issue の本文（目的、要件のシナリオ、受け入れ基準）
-- `CLAUDE.md` の「実行役とレビュー役に共通の決まり」「判断の根拠」「書く前と書くときの原則」「点検のループ」「テスト駆動」
+- `docs/to-be/rules/` の `agents.md`、`basis.md`、`principles.md`、`checks.md`、`testing.md`
 - `docs/to-be/design.md`（設計の正本）と `docs/to-be/` の文書のうち、依頼文が示す節（範囲の外を読むときは `CLAUDE.md` の「文脈を小さく保つ」）
 
 ## この役だけの決まり

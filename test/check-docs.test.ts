@@ -339,12 +339,6 @@ describe('対象の集め方', () => {
       'spikes/x/README.md',
     ]);
   });
-  it('リポジトリ直下の AGENTS.md を対象に含む', () => {
-    const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
-    writeFileSync(join(root, 'AGENTS.md'), '');
-    const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
-    expect(files).toEqual(['AGENTS.md']);
-  });
   it('シナリオ: チェックツールが GEMINI.md を対象にする', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
     writeFileSync(join(root, 'GEMINI.md'), '');

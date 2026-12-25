@@ -344,7 +344,7 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
     const base = 'い'.repeat(DUP_MIN_LEN);
     const files = (other: string) => [
       { file: 'CLAUDE.md', text: `前${base}後` },
-      { file: 'AGENTS.md', text: `別${other}別` },
+      { file: 'GEMINI.md', text: `別${other}別` },
     ];
     expect(dup(files(base))).toHaveLength(1);
     expect(dup(files(base.slice(1)))).toHaveLength(0);
@@ -357,16 +357,16 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
     const spaced = a.split('').join(' ');
     const vs = dup([
       { file: 'CLAUDE.md', text: `- ${a}\n` },
-      { file: 'AGENTS.md', text: `| ${spaced} | 他 |\n` },
+      { file: 'GEMINI.md', text: `| ${spaced} | 他 |\n` },
       { file: 'work-plan.md', text: `1. ${a}\n` },
     ]);
-    expect(vs.map((v) => v.file)).toEqual(['AGENTS.md', 'work-plan.md']);
+    expect(vs.map((v) => v.file)).toEqual(['GEMINI.md', 'work-plan.md']);
   });
   it('コードブロックとインラインのコードは比べない', () => {
     expect(
       dup([
         { file: 'CLAUDE.md', text: `\`\`\`\n${a}\n\`\`\`\n\`${a}\` 他\n` },
-        { file: 'AGENTS.md', text: `${a}\n\`${a}\`\n` },
+        { file: 'GEMINI.md', text: `${a}\n\`${a}\`\n` },
       ]),
     ).toEqual([]);
   });
@@ -397,7 +397,7 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
     expect(
       dup([
         { file: 'CLAUDE.md', text: `決まり「${a}」\n` },
-        { file: 'AGENTS.md', text: `別の前置き「${a}」\n` },
+        { file: 'GEMINI.md', text: `別の前置き「${a}」\n` },
       ]),
     ).toHaveLength(1);
   });
@@ -406,10 +406,10 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
       '- 「直す」「足す」は、「再現するテストを書いて通す」「誤った入力のテストを書いて通す」の形に直す（「テスト駆動」）';
     const vs = dup([
       { file: 'CLAUDE.md', text: `## テスト駆動\n${rule}\n` },
-      { file: 'AGENTS.md', text: `${rule}\n` },
+      { file: 'GEMINI.md', text: `${rule}\n` },
     ]);
     expect(vs).toHaveLength(1);
-    expect(vs[0]).toMatchObject({ file: 'AGENTS.md', line: 1 });
+    expect(vs[0]).toMatchObject({ file: 'GEMINI.md', line: 1 });
   });
   it('本物の CLAUDE.md の決まりの行は、見出しの名前の「」を除いても閾値以上あれば、写すと違反になる', () => {
     const text = readFileSync(resolve(import.meta.dirname, '..', 'CLAUDE.md'), 'utf8');
@@ -434,7 +434,7 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
       (line) =>
         dup([
           { file: 'CLAUDE.md', text },
-          { file: 'AGENTS.md', text: `${line}\n` },
+          { file: 'GEMINI.md', text: `${line}\n` },
         ]).length === 0,
     );
     expect(missed).toEqual([]);
@@ -443,7 +443,7 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
     expect(
       dup([
         { file: 'CLAUDE.md', text: `「節の名前」${a}「別の節」\n` },
-        { file: 'AGENTS.md', text: `「ほかの名前」${a}\n` },
+        { file: 'GEMINI.md', text: `「ほかの名前」${a}\n` },
       ]),
     ).toHaveLength(1);
   });
@@ -452,7 +452,7 @@ describe('シナリオ: 決まりを1か所で直せる', () => {
     expect(
       dup([
         { file: 'CLAUDE.md', text: `${half}\n${half}\n` },
-        { file: 'AGENTS.md', text: `${half}${half}\n` },
+        { file: 'GEMINI.md', text: `${half}${half}\n` },
       ]),
     ).toEqual([]);
   });
@@ -489,7 +489,7 @@ describe('npm run check:docs への組み込み（仮のリポジトリ）', () 
         '## 1. 設計\nT1-3 の S99。資料 no-such。https://developers.google.com/x\n',
       'docs/to-be/work-plan.md': '## 1. 計画\n`design.md` §9\n',
       'CLAUDE.md': `${dupLine}\n`,
-      'AGENTS.md': `${dupLine}\n`,
+      'GEMINI.md': `${dupLine}\n`,
     });
     const vs = checkRoot(root, []) as V[];
     expect(rulesOf(vs)).toEqual([
@@ -501,7 +501,7 @@ describe('npm run check:docs への組み込み（仮のリポジトリ）', () 
     ]);
     const unk = vs.find((v) => v.rule === 'unknown-spike')!;
     expect(unk).toMatchObject({ file: 'docs/to-be/design.md', line: 2 });
-    expect(vs.find((v) => v.rule === 'duplicate-rule')).toMatchObject({ file: 'AGENTS.md' });
+    expect(vs.find((v) => v.rule === 'duplicate-rule')).toMatchObject({ file: 'GEMINI.md' });
   });
   it('sources.md の違反は、その行に出る', () => {
     const bad = [...goodRow];
@@ -527,7 +527,7 @@ describe('npm run check:docs への組み込み（仮のリポジトリ）', () 
       'docs/to-be/spikes.md': spikesDoc,
       'docs/to-be/design.md': '## 1. 設計\n',
       'CLAUDE.md': `${dupLine}\n`,
-      'AGENTS.md': `${dupLine}\n`,
+      'GEMINI.md': `${dupLine}\n`,
     });
     const text = [
       'T1-3 の S99、資料 no-such、https://developers.google.com/x',

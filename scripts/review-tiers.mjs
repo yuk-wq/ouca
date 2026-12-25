@@ -35,7 +35,6 @@ export const REVIEWER_PATHS = [
   'docs/to-be/spec/data-model.md',
   'CLAUDE.md',
   'GEMINI.md',
-  'AGENTS.md',
   '.claude/',
   '.agents/skills/',
 ];

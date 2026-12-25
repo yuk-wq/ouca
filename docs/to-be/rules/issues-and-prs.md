@@ -50,6 +50,6 @@
     - `git status --short --ignored` に、作り直せるもの（`node_modules/`、`dist/`、`coverage/`）のほかの、git に入れないファイル（`.clasp*.json`、`.env`、検証の出力など）がない。これらは警告なしに消え、元に戻せないため
 - コミット
   - `main` は常に `npm run verify` が通る状態に保つ
-  - メッセージは「種類: 日本語の要約」の1行目と、必要なら理由を本文に書く。末尾に `Co-Authored-By` の行を付ける（Codex のコミットには付けない。`AGENTS.md`。Gemini のコミットは `GEMINI.md`）
+  - メッセージは「種類: 日本語の要約」の1行目と、必要なら理由を本文に書く。末尾に `Co-Authored-By` の行を付ける（Gemini のコミットは `GEMINI.md`）
   - タグ（`vX.Y.Z`）はリリースのときだけ付ける（フェーズ6）
   - コミットしないもの: `node_modules/`、`dist/`、clasp の設定（`.clasp*.json`。例のファイル `.clasp.*.example.json` だけを置く）、資格情報

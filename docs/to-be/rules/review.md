@@ -21,7 +21,7 @@ PR のレビューは `npm run review:pr -- <PR番号> [--dir <作業フォル�
     - スプレッドシートの構成（タブ、列、入力規則、保護）
     - 個人情報、注文、金額の扱い
     - 設計書（`docs/to-be/design.md`）
-    - 作業の決まり（`CLAUDE.md`、`docs/to-be/rules/`、`GEMINI.md`、`AGENTS.md`、`.claude/`、`.agents/skills/`、`scripts/`、`test/`、テストの設定）
+    - 作業の決まり（`CLAUDE.md`、`docs/to-be/rules/`、`GEMINI.md`、`.claude/`、`.agents/skills/`、`scripts/`、`test/`、テストの設定）
   - それ以外は reviewer-lite（Sonnet）。実装を少し壊してテストが落ちるかの試行は、reviewer のときだけ行う
 - 実装者は、PR を作った後に、PR の作業フォルダで自分でコマンドを動かす。コマンド自身を変える PR は、コマンドが理由を出して止まる（PR の中で変えたコマンドで、その PR をレビューしないため。依存（`package-lock.json`）の変更では止めない）。そのときは、Claude のメインのセッションが `main` のフォルダから `--dir <PR の作業フォルダ>` を付けて動かす
   - 「直してからマージ」なら、指摘をまとめて直して push し、もう一度動かす
