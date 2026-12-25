@@ -119,5 +119,14 @@
       "issues": [61],
       "comments": [61]
     }
+  },
+  {
+    "pattern": "AGENTS\\.md|Codex",
+    "issue": 236,
+    "note": "Codex は使わない。SVG をリポジトリに置くのは実装者で、決まりは設計書 §4.3 にある",
+    "allow": {
+      "issues": [236],
+      "comments": [236]
+    }
   }
 ]
