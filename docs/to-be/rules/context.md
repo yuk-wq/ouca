@@ -11,6 +11,6 @@
 - 開発者への報告と PR の本文には、確認の結果を1行ずつ書く。詳しい出力は貼らない（CI とレビューの記録で確認できる）
 - Issue に着手するときの読む範囲
   - 親の Issue の「次の一手」と「決定済み事項」、子の Issue の本文だけを読む（読むコメントと参照先は、次の2項目で決める）。子の Issue の本文だけで着手できるように、依存する決定は「前提条件一覧」、読む場所は「参照範囲」に書く
-  - Issue のコメントは、まだ本文か設計書に反映していない、決定を明記したものだけを読む。経緯のコメントと非表示にしたコメントは読まない。非表示を除いて読むコマンドは `gh api graphql -F n=<番号> -f query='query($n:Int!){repository(owner:"yuk-wq",name:"ouca"){issue(number:$n){comments(last:20){nodes{isMinimized createdAt body}}}}}' --jq '.data.repository.issue.comments.nodes[]|select(.isMinimized|not)|"--- "+.createdAt+"\n"+.body'`
+  - Issue のコメントは、まだ本文、仕様、設計書のどれにも反映していない、決定を明記したものだけを読む。経緯のコメントと非表示にしたコメントは読まない。非表示を除いて読むコマンドは `gh api graphql -F n=<番号> -f query='query($n:Int!){repository(owner:"yuk-wq",name:"ouca"){issue(number:$n){comments(last:20){nodes{isMinimized createdAt body}}}}}' --jq '.data.repository.issue.comments.nodes[]|select(.isMinimized|not)|"--- "+.createdAt+"\n"+.body'`
   - 参照先は、子の Issue の「参照範囲」が指定した箇所だけを読む。範囲の外を読む必要が出たら、メインのセッションは読む前に「参照範囲」に足す。実行役は読んでよいが、読んだ場所と理由を報告に書く
 - 1つの Issue に目的が2つ以上あるときは、Issue を分ける
