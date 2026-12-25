@@ -5,7 +5,6 @@ _work/
 docs/
 .claude/
 package-lock.json
-AGENTS.md
 GEMINI.md
 CLAUDE.md
 README.md

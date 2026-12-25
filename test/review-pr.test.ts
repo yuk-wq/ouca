@@ -234,7 +234,7 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
   it('シナリオ: レビュー役は、移した先の決まりを main から読む', async () => {
     const { d } = deps();
     await run(d);
-    for (const f of ['review.md', 'testing.md']) {
+    for (const f of ['review.md', 'testing.md', 'basis.md', 'checks.md']) {
       expect(callArg(d, 0).prompt).toContain(`git show origin/main:docs/to-be/rules/${f}`);
     }
   });
