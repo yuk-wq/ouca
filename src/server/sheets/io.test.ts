@@ -1,7 +1,7 @@
 // シートの読み書きの基本（docs/to-be/spec/loader.md §14.10、sheets.md §1）。見出しで列を探す、表示されている値で読む、入力した文字を数式にせずに書く。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installGas } from '../../../test/fakes/gas';
-import { findColumn, readTable, writeInputTexts } from './io';
+import { findColumn, lastDataRow, lastDataRowInValues, readTable, writeInputTexts } from './io';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -136,5 +136,62 @@ describe('シナリオアウトライン: お客さんの入力を数式とし�
     writeInputTexts(sheet, 3, 2, ['x', '=y', '']);
     expect(gas.writtenValues.filter((w) => w.tab === 'DB')).toHaveLength(1);
     expect(gas.writtenValues.at(-1)).toMatchObject({ row: 3, col: 2, values: [["'x", "'=y", '']] });
+  });
+});
+
+// #234
+describe('データが入っている最後の行（lastDataRow / lastDataRowInValues）', () => {
+  it('空のシートは 0、見出しだけでチェックボックスが 1000 行目まであるシートは 1 を返す', () => {
+    const empty = sheetOf('空', []);
+    expect(lastDataRow(empty.sheet, ['表示'])).toBe(0);
+
+    const { sheet } = sheetOf('豆', [['名前', '表示']]);
+    const rule = SpreadsheetApp.newDataValidation()
+      .requireCheckbox()
+      .setAllowInvalid(false)
+      .build();
+    sheet.getRange(2, 2, 999, 1).setDataValidation(rule);
+    expect(sheet.getLastRow()).toBe(1000);
+    expect(lastDataRow(sheet, ['表示'])).toBe(1);
+  });
+
+  it('末尾の全角空白だけの行とオフのチェックボックスだけの行は数えず、オンのチェックボックスや文字のある最後の行を返す', () => {
+    expect(
+      lastDataRowInValues(
+        [
+          ['名前', '表示'],
+          ['ケニア', 'FALSE'],
+          ['', 'TRUE'],
+          ['　 ', 'FALSE'],
+          ['', 'FALSE'],
+        ],
+        ['表示'],
+      ),
+    ).toBe(3);
+  });
+
+  it('オーナーが足した列（見出しあり・見出しなし）だけに値がある行もデータのある行として数える', () => {
+    expect(
+      lastDataRowInValues(
+        [
+          ['名前', '表示', 'メモ', ''],
+          ['ケニア', 'TRUE', '', ''],
+          ['', 'FALSE', 'オーナーのメモ', ''],
+          ['', 'FALSE', '', ''],
+        ],
+        ['表示'],
+      ),
+    ).toBe(3);
+    expect(
+      lastDataRowInValues(
+        [
+          ['名前', '表示', ''],
+          ['ケニア', 'TRUE', ''],
+          ['', 'FALSE', '見出しなしのメモ'],
+          ['', 'FALSE', ''],
+        ],
+        ['表示'],
+      ),
+    ).toBe(3);
   });
 });

@@ -109,7 +109,7 @@ describe('シナリオ: 豆タブの項目の列と `_コード` タブは、列
       .displayRow(1, 40)
       .filter((h) => h !== '').length;
     const items = sheet('項目');
-    const row = gas.tab('項目')!.lastRow() + 1;
+    const row = rowsOf(gas, '項目').length + 2;
     const nameColumn = columnOf('項目', '項目名');
     items.getRange(row, nameColumn).setValue('ほろ苦さ');
     expect(widthBefore).toBe(def('豆').columns.length);

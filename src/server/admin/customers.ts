@@ -3,8 +3,14 @@ import type { ModuleContext } from '../../loader/contract';
 import type { ModuleOpMap } from '../../shared/admin-api';
 import { countPendingMerges } from '../../shared/dashboard/customers';
 import type { CustomerRow } from '../../shared/types';
-import { inputText, readTable } from '../sheets/io';
-import { MENU_TABS } from '../sheets/schema';
+import {
+  inputText,
+  lastDataRowInValues,
+  readSheetValues,
+  readTable,
+  tableFromValues,
+} from '../sheets/io';
+import { MENU_TABS, TABS } from '../sheets/schema';
 import {
   LOCK_WAIT_MS,
   badRequest,
@@ -25,6 +31,9 @@ type Sheet = GoogleAppsScript.Spreadsheet.Sheet;
 
 const TAB = MENU_TABS.customers;
 const head = (field: string) => headerOf(TAB, field);
+const CUSTOMER_CHECKBOX_HEADERS = (TABS.find((t) => t.name === TAB)?.columns ?? [])
+  .filter((c) => c.validation.type === 'checkbox')
+  .map((c) => c.header);
 
 /** お客さんタブの行（注文の名前が空の行を除く）と、その行番号 */
 export function readCustomers(sheet: Sheet): { rows: CustomerRow[]; rowNumbers: number[] } {
@@ -74,9 +83,15 @@ export function writeCustomers(
   rows: readonly CustomerRow[],
   existing: { rows: readonly CustomerRow[]; rowNumbers: readonly number[] },
 ): void {
-  const headers = readTable(sheet).headers;
+  const values = readSheetValues(sheet);
+  const headers = tableFromValues(values).headers;
   const numbers = [...existing.rowNumbers];
-  let next = Math.max(sheet.getLastRow(), 1) + 1;
+  const lastRow = Math.max(
+    lastDataRowInValues(values, CUSTOMER_CHECKBOX_HEADERS),
+    existing.rowNumbers.reduce((m, r) => Math.max(m, r), 1),
+    1,
+  );
+  let next = lastRow + 1;
   for (let i = existing.rowNumbers.length; i < rows.length; i++) numbers.push(next++);
   const last = numbers[numbers.length - 1];
   if (last === undefined) return;

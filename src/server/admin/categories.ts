@@ -18,6 +18,7 @@ import { MENU_TABS, TABS, normalizeHeader, type ColumnDef } from '../sheets/sche
 import {
   LOCK_WAIT_MS,
   appendRowLocked,
+  nextRowFromValues,
   badRequest,
   busy,
   columnOf,
@@ -270,7 +271,7 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Data<'
   const rowNumbers = [...current.rowNumbers];
   if (existing === null) {
     rows.push(row);
-    rowNumbers.push(raw[kind.key].length + 1);
+    rowNumbers.push(nextRowFromValues(raw[kind.key], kind.spec));
   } else rows[index] = row;
 
   // カテゴリの名前を変えるときは、検証も、豆のカテゴリを新しい名前にした後で行う

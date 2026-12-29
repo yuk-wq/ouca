@@ -610,6 +610,22 @@ describe('調査用の書き出しの、値だけを書くタブの書き込み'
     for (const v of written) expect(String(v).startsWith("'")).toBe(false);
     expect(JSON.parse(tab.display(1, 4))).toEqual({ notifyEmail: '（伏せた）' });
   });
+
+  // #234
+  it('お客さんタブに 1000 行目まで確認のチェックボックスがあっても、空の行は書き出さない', () => {
+    const gas = sourceBook();
+    const customers = SpreadsheetApp.getActive()!.getSheetByName('お客さん')!;
+    const rule = SpreadsheetApp.newDataValidation()
+      .requireCheckbox()
+      .setAllowInvalid(false)
+      .build();
+    customers.getRange(2, colOf('お客さん', '確認'), 999, 1).setDataValidation(rule);
+    expect(customers.getLastRow()).toBe(1000);
+    exportNow();
+    const copy = gas.created()[0]!;
+    // 見出し 1 行 + お客さん 3 件 = 4 行
+    expect(copy.tab('お客さん')!.lastRow()).toBe(4);
+  });
 });
 
 describe('シナリオ: メニュー OUCA の「調査用に書き出す」が、書き出しの関数を呼ぶ', () => {

@@ -425,6 +425,31 @@ describe('足りない列と行を足す', () => {
     const rows = rowsOf(gas, '項目');
     expect(rows.map((r) => r['カードに出す'])).toEqual(rows.map(() => 'TRUE'));
   });
+
+  // #234
+  it('チェックボックスの列が 1000 行目まであるタブに列を足しても、データの最後の行より下の空の行には既定値を書かない', () => {
+    const gas = ready();
+    sheet('項目').deleteColumn(columnOf('項目', 'カードに出す'));
+    sheet('カテゴリ').deleteColumn(columnOf('カテゴリ', '更新番号'));
+    sheet('注文時の選択肢').deleteColumn(columnOf('注文時の選択肢', '有効'));
+    alignSheets(ss());
+    const itemsTab = gas.tab('項目')!;
+    const cardCol = def('項目').columns.length;
+    expect(itemsTab.display(7, cardCol)).toBe('TRUE');
+    expect(itemsTab.display(8, cardCol)).toBe('FALSE');
+    expect(itemsTab.display(1000, cardCol)).toBe('FALSE');
+
+    const catTab = gas.tab('カテゴリ')!;
+    const revCol = def('カテゴリ').columns.length;
+    expect(catTab.display(4, revCol)).toBe('0');
+    expect(catTab.display(5, revCol)).toBe('');
+    expect(catTab.display(1000, revCol)).toBe('');
+
+    const choiceTab = gas.tab('注文時の選択肢')!;
+    const enabledCol = def('注文時の選択肢').columns.length;
+    expect(choiceTab.display(2, enabledCol)).toBe('FALSE');
+    expect(choiceTab.display(1000, enabledCol)).toBe('FALSE');
+  });
 });
 
 describe('シナリオ: テンプレートのコピーでは、稼働バンドルの指定だけが作られる（モジュールの部分）', () => {

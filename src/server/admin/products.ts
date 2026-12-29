@@ -22,6 +22,7 @@ import { MENU_TABS, TABS } from '../sheets/schema';
 import {
   LOCK_WAIT_MS,
   appendRowLocked,
+  nextRowFromValues,
   badRequest,
   busy,
   columnOf,
@@ -252,7 +253,7 @@ export function saveProduct(ctx: ModuleContext, args: unknown): OpResult<Data<'s
   const rowNumbers = [...sheets.products.rowNumbers];
   if (existing === null) {
     rows.push(row);
-    rowNumbers.push(raw.products.length + 1);
+    rowNumbers.push(nextRowFromValues(raw.products, SPEC));
   } else rows[index] = row;
   const errors = errorsForRow(withProducts(sheets, rows, rowNumbers), id);
   if (errors.length > 0) return invalid(errors);

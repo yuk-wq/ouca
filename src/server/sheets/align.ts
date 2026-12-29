@@ -4,7 +4,7 @@
 import type { ItemRow } from '../../shared/types';
 import { draw, type RandomFn } from '../../shared/menu/ids';
 import { INITIAL_BEANS } from './initial-beans';
-import { readTable } from './io';
+import { lastDataRow, readTable } from './io';
 import {
   CODE_TAB,
   COLOR_CODES,
@@ -438,7 +438,10 @@ const seedItems = (): ItemRow[] =>
 function addColumn(spreadsheet: Spreadsheet, sheet: Sheet, d: TabDef, header: string): void {
   const c = d.columns.find((x) => x.header === header)!;
   const column = lastHeaderColumn(sheet) + 1;
-  const dataRows = sheet.getLastRow() - 1;
+  const checkboxHeaders = d.columns
+    .filter((col) => col.validation.type === 'checkbox')
+    .map((col) => col.header);
+  const dataRows = Math.max(lastDataRow(sheet, checkboxHeaders) - 1, 0);
   const head = sheet.getRange(1, column);
   head.setValue(header);
   if (d.headerProtected) protectRange(head);

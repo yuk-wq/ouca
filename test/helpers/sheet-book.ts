@@ -40,15 +40,22 @@ export const show = (v: unknown): string =>
 export const columnNumber = (letters: string): number =>
   [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 
-/** 表のタブの行を、見出し（定義の列の数だけ）をキーにした表示の文字で読む。2行目から最後の行まで */
+/** 表のタブの行を、見出し（定義の列の数だけ）をキーにした表示の文字で読む。空の行（チェックボックスがオフでほかの列が空の行）を除く */
 export function rowsOf(gas: Gas, name: string): Record<string, string>[] {
   const tab = gas.tab(name);
   if (!tab) throw new Error(`タブがない: ${name}`);
-  const n = def(name).columns.length;
+  const columns = def(name).columns;
+  const n = columns.length;
   const headers = tab.displayRow(1, n);
+  const last = tab.lastRow();
   const rows: Record<string, string>[] = [];
-  for (let r = 2; r <= tab.lastRow(); r++) {
-    rows.push(Object.fromEntries(headers.map((h, i) => [h, tab.display(r, i + 1)])));
+  for (let r = 2; r <= last; r++) {
+    const entries = headers.map((h, i) => [h, tab.display(r, i + 1)] as const);
+    const filled = entries.some(([h, v]) => {
+      const col = columns.find((c) => c.header === h);
+      return col?.valueType === 'boolean' ? v === 'TRUE' : v !== '';
+    });
+    if (filled) rows.push(Object.fromEntries(entries));
   }
   return rows;
 }

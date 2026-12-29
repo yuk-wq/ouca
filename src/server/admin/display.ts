@@ -25,6 +25,7 @@ import { MENU_TABS, TABS, normalizeHeader, type IdTab } from '../sheets/schema';
 import {
   LOCK_WAIT_MS,
   appendRowLocked,
+  nextRowFromValues,
   badRequest,
   busy,
   columnOf,
@@ -399,7 +400,7 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Saved>
   const rowNumbers = [...current.rowNumbers];
   if (existing === null) {
     rows.push(row);
-    rowNumbers.push(raw[kind.key].length + 1);
+    rowNumbers.push(nextRowFromValues(raw[kind.key], kind.spec));
   } else rows[index] = row;
   const after = { ...sheets, [kind.key]: { rows, rowNumbers } } as MenuSheets;
   const targetId = id;
