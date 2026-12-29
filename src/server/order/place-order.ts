@@ -280,11 +280,12 @@ export function placeOrder(ctx: ModuleContext, input: unknown, now: Date): Order
       const { subject, body } = buildNotifyMail(mail.order, mail.lines);
       try {
         MailApp.sendEmail(to, subject, body);
-      } catch (error) {
+      } catch {
+        // 例外の文は言語で変わり得るので見ない。記録もしない（validation.md §6.2）
         recordMailFailure(
           ctx.spreadsheet,
           result.orderNo,
-          classifyMailFailure(error),
+          classifyMailFailure(to, () => MailApp.getRemainingDailyQuota()),
           formatPublishedAt(now),
         );
       }

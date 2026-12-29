@@ -433,6 +433,17 @@ describe('テストダブル MailApp', () => {
     expect(gas.mails).toHaveLength(1);
   });
 
+  // #233
+  it('getRemainingDailyQuota は config.mailQuota を返し、events に mail:quota が残る。既定は 100、throw は例外', () => {
+    const gas = installGas();
+    expect(MailApp.getRemainingDailyQuota()).toBe(100);
+    gas.config.mailQuota = 0;
+    expect(MailApp.getRemainingDailyQuota()).toBe(0);
+    gas.config.mailQuota = 'throw';
+    expect(() => MailApp.getRemainingDailyQuota()).toThrow();
+    expect(gas.events).toEqual(['mail:quota', 'mail:quota', 'mail:quota']);
+  });
+
   it('4つ目の引数（オプション）は、そのまま記録する', () => {
     const gas = installGas();
     MailApp.sendEmail('a@example.com', '件名', '本文', { htmlBody: '<b>x</b>' });

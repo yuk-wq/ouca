@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { A, B, UUID } from '../../../test/helpers/order-fixtures';
 import type { OrderLineRow, OrderRow } from '../../shared/types';
-import { buildNotifyMail, classifyMailFailure } from './notify';
+import { buildNotifyMail, classifyMailFailure, isMailAddressValid } from './notify';
 
 const orderOf = (overrides: Partial<OrderRow> = {}): OrderRow => ({
   status: '新規',
@@ -163,35 +163,75 @@ describe('シナリオ: 通知先メールがあれば、ロックを外した�
 });
 
 describe('シナリオ: メールの送信に失敗しても注文は成功として扱い、失敗が `_記録` タブに記録される（理由の文）', () => {
-  it('1日の送信数の上限の例外は「1日の送信数の上限に達した」', () => {
+  const VALID = 'owner@example.com';
+
+  it('宛先の形式が正しく、残りの送信数が 1 以上なら「そのほかの原因で送信できなかった」', () => {
+    expect(classifyMailFailure(VALID, () => 5)).toBe('そのほかの原因で送信できなかった');
+  });
+
+  it('残りの送信数が読めない（例外になる）ときは「そのほかの原因で送信できなかった」', () => {
     expect(
-      classifyMailFailure(new Error('Service invoked too many times for one day: email.')),
-    ).toBe('1日の送信数の上限に達した');
+      classifyMailFailure(VALID, () => {
+        throw new Error('指定された権限では呼び出すことができません');
+      }),
+    ).toBe('そのほかの原因で送信できなかった');
   });
 
-  it('宛先の形式の誤りの例外は「宛先の形式が正しくない」。内容に宛先を含まない', () => {
-    const reason = classifyMailFailure(new Error('Invalid email: a@'));
-    expect(reason).toBe('宛先の形式が正しくない');
-    expect(reason).not.toContain('a@');
+  it('理由の文は3つの固定文言のどれかで、宛先を含まない', () => {
+    const reasons = [
+      classifyMailFailure('a@', () => 5),
+      classifyMailFailure(VALID, () => 0),
+      classifyMailFailure(VALID, () => 5),
+    ];
+    for (const reason of reasons) expect(reason).not.toContain('@');
+  });
+});
+
+// #233
+describe('シナリオ: 宛先の形式の誤りを、例外の文の言語に関わらず記録する（宛先の形式の見分け）', () => {
+  it.each([
+    'a@',
+    '@example.com',
+    'a.example.com',
+    'a@example',
+    'a b@example.com',
+    'a@@example.com',
+    'a@example.com,',
+    '',
+  ])(
+    '宛先「%s」は形式が正しくない。理由は「宛先の形式が正しくない」で、残りの送信数を読まない',
+    (to) => {
+      expect(isMailAddressValid(to)).toBe(false);
+      let read = 0;
+      expect(
+        classifyMailFailure(to, () => {
+          read += 1;
+          return 0;
+        }),
+      ).toBe('宛先の形式が正しくない');
+      expect(read).toBe(0);
+    },
+  );
+
+  it.each([
+    'a@example.com',
+    'owner.name+tag@mail.example.co.jp',
+    'a@example.com,b@example.com',
+    'a@example.com, b@example.com',
+  ])('宛先「%s」は形式が正しい（カンマで区切った複数の宛先も、それぞれを確認する）', (to) => {
+    expect(isMailAddressValid(to)).toBe(true);
+  });
+});
+
+// #233
+describe('シナリオ: 1日の送信数の上限を、例外の文の言語に関わらず記録する（残りの送信数の見分け）', () => {
+  it('宛先の形式が正しく、残りの送信数が 0 なら「1日の送信数の上限に達した」', () => {
+    expect(classifyMailFailure('owner@example.com', () => 0)).toBe('1日の送信数の上限に達した');
   });
 
-  it('それ以外の例外は「そのほかの原因で送信できなかった」。内容に例外の文を含まない', () => {
-    const reason = classifyMailFailure(new Error('Exception: 想定外のエラー'));
-    expect(reason).toBe('そのほかの原因で送信できなかった');
-    expect(reason).not.toContain('想定外');
-  });
-
-  it('例外の文が空、文字だけが投げられた、何も投げられない形でも「そのほかの原因で送信できなかった」', () => {
-    expect(classifyMailFailure(new Error(''))).toBe('そのほかの原因で送信できなかった');
-    expect(classifyMailFailure('boom')).toBe('そのほかの原因で送信できなかった');
-    expect(classifyMailFailure(undefined)).toBe('そのほかの原因で送信できなかった');
-  });
-
-  it('例外の文に前置き（Exception: ）が付いていても、文の一部で見分ける', () => {
-    expect(
-      classifyMailFailure(
-        new Error('Exception: Service invoked too many times for one day: email.'),
-      ),
-    ).toBe('1日の送信数の上限に達した');
+  it('残りの送信数が 1 なら上限ではない（境界）', () => {
+    expect(classifyMailFailure('owner@example.com', () => 1)).toBe(
+      'そのほかの原因で送信できなかった',
+    );
   });
 });
