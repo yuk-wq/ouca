@@ -8,7 +8,13 @@ import type { MenuSheets } from '../../shared/menu/types';
 import type { ValidationError } from '../../shared/types';
 import { collectRawMenuSheets } from '../publish/collect';
 import { ensureRows } from '../publish/publish';
-import { findColumn, inputText, readTable } from '../sheets/io';
+import {
+  findColumn,
+  inputText,
+  lastDataRowInValues,
+  readSheetValues,
+  tableFromValues,
+} from '../sheets/io';
 import { ID_PREFIXES, TABS, findHeaderIndex, normalizeHeader, type IdTab } from '../sheets/schema';
 import { checkReorder, duplicateIdErrors, locateRow } from './rows';
 
@@ -87,7 +93,8 @@ export function isBlankRow(row: Record<string, string>, spec: TabSpec): boolean 
 
 /** ロックの中で読み直す、タブの ID と更新番号（空欄と数でない更新番号は 0）。空の行（メモだけの行を含む）は除く */
 function readIdTable(sheet: Sheet, spec: TabSpec) {
-  const all = readTable(sheet);
+  const values = readSheetValues(sheet);
+  const all = tableFromValues(values);
   const keep = all.rows.map((r) => !isBlankRow(r, spec));
   const table = {
     headers: all.headers,
@@ -97,6 +104,7 @@ function readIdTable(sheet: Sheet, spec: TabSpec) {
   const idKey = normalizeHeader(spec.idHeader);
   const revKey = normalizeHeader(spec.revisionHeader);
   return {
+    values,
     table,
     ids: table.rows.map((r) => r[idKey] ?? ''),
     revisions: table.rows.map((r) => parseRevision(r[revKey])),
@@ -157,9 +165,14 @@ export function updateRowLocked(
   return { ok: true, data: { id, revision: next, rewrittenTabs: [] } };
 }
 
-/** データの最後の行のすぐ下の行番号（データがないときは 2） */
-export const nextRowNumber = (rowNumbers: readonly number[]): number =>
-  rowNumbers.reduce((last, r) => Math.max(last, r), 1) + 1;
+/** 表示の値（1行目が見出しの2次元配列）から、新しい行を足す行番号を返す（チェックボックスのオフを除き、メモの列を含むいずれかの列に値がある最後の行のすぐ下。データがないときは 2） */
+export const nextRowFromValues = (
+  values: readonly (readonly unknown[])[],
+  spec: TabSpec,
+): number => {
+  const checkboxes = spec.fillColumns.filter((c) => c.checkbox).map((c) => c.header);
+  return Math.max(lastDataRowInValues(values, checkboxes), 1) + 1;
+};
 
 /** 新しい行を最後に足す。ロックの中で ID の重なりを確認し、重なっていれば作り直す。ロックの中で呼ぶ */
 export function appendRowLocked(
@@ -169,10 +182,10 @@ export function appendRowLocked(
   write: (sheet: Sheet, row: number, headers: string[], id: string) => void,
 ): { id: string; revision: 1; rewrittenTabs: [] } {
   const sheet = getSheet(spreadsheet, spec.tab);
-  const { table, ids } = readIdTable(sheet, spec);
+  const { values, table, ids } = readIdTable(sheet, spec);
   const taken = new Set(ids);
   const id = taken.has(firstId) ? newId(spec.tab, taken) : firstId;
-  const row = nextRowNumber(table.rowNumbers);
+  const row = nextRowFromValues(values, spec);
   ensureRows(sheet, row);
   write(sheet, row, table.headers, id);
   return { id, revision: 1, rewrittenTabs: [] };

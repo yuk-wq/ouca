@@ -14,7 +14,7 @@ import { MENU_TABS, TABS, normalizeHeader } from '../sheets/schema';
 import {
   LOCK_WAIT_MS,
   appendRowLocked,
-  nextRowNumber,
+  nextRowFromValues,
   badRequest,
   busy,
   fillEmptyIdsLocked,
@@ -199,7 +199,7 @@ export function saveAddedIcon(ctx: ModuleContext, args: unknown): OpResult<Data<
   const rowNumbers = [...icons.rowNumbers];
   if (existing === null) {
     rows.push(row);
-    rowNumbers.push(nextRowNumber(rowNumbers));
+    rowNumbers.push(nextRowFromValues(raw.addedIcons, ICON_SPEC));
   } else rows[index] = row;
 
   // 保存を止めるのはアイコンタブの保存する行の誤りだけなので、豆とカテゴリの書き換えは検証の前に反映しない

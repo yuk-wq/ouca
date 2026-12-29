@@ -236,9 +236,54 @@ describe('シナリオアウトライン: 空の行にチェックボックス�
     );
   });
 
-  it('新しい行の保存前検証が誤りを返すとき、誤りの行番号も 1001 ではなくデータのすぐ下の行になる', () => {
+  it('オーナーが足したメモの列（見出しあり・見出しなし）だけに値がある行には重ねず、そのすぐ下の行に入り、検証の誤りの行番号も一致する', () => {
+    const gas = ready();
+    const target = sheet('注文時の選択肢');
+    const width = def('注文時の選択肢').columns.length;
+    target.getRange(2, 1, 1, width).setValues([['ofirst001', '挽き方', '豆のまま', 0, true, 1]]);
+    // 見出しありのメモ列を右端に足し、3 行目にだけメモを書く
+    target.getRange(1, width + 1).setValue('メモ');
+    target.getRange(3, width + 1).setValue('オーナーのメモ');
+    // 検証エラー（候補が空）の行番号も 4 行目になる
+    const invalidRes = call('saveOrderChoice', {
+      id: null,
+      revision: null,
+      fields: { name: '挽き方', value: '', fee: 0, enabled: true },
+    });
+    expect(invalidRes).toMatchObject({ ok: false, code: 'INVALID' });
+    const invalidErrors = (invalidRes as { ok: false; errors: { places: { row: number }[] }[] })
+      .errors;
+    expect(invalidErrors[0]!.places.map((p) => p.row)).toEqual([4]);
+
+    // 正常に足すと 4 行目に入り、3 行目のメモはそのまま残る
+    const okRes = call('saveOrderChoice', {
+      id: null,
+      revision: null,
+      fields: { name: '挽き方', value: '細挽き', fee: 0, enabled: true },
+    });
+    expect(okRes.ok).toBe(true);
+    const view = gas.tab('注文時の選択肢')!;
+    expect(view.display(3, colOf('注文時の選択肢', 'value'))).toBe('');
+    expect(view.display(3, width + 1)).toBe('オーナーのメモ');
+    expect(view.display(4, colOf('注文時の選択肢', 'value'))).toBe('細挽き');
+
+    // 見出しのない列の 5 行目にメモがある場合も 6 行目に入る
+    target.getRange(5, width + 2).setValue('見出しなしのメモ');
+    const okRes2 = call('saveOrderChoice', {
+      id: null,
+      revision: null,
+      fields: { name: '挽き方', value: '粗挽き', fee: 0, enabled: true },
+    });
+    expect(okRes2.ok).toBe(true);
+    expect(view.display(5, colOf('注文時の選択肢', 'value'))).toBe('');
+    expect(view.display(5, width + 2)).toBe('見出しなしのメモ');
+    expect(view.display(6, colOf('注文時の選択肢', 'value'))).toBe('粗挽き');
+  });
+
+  it('新しい行の保存前検証が誤りを返すとき、豆・カテゴリ・表示設定・アイコンのどれでも誤りの行番号が実際に書く行と一致する', () => {
     ready();
-    const res = call('saveProduct', {
+    // 豆（products.ts）
+    const productRes = call('saveProduct', {
       id: null,
       revision: null,
       fields: {
@@ -256,13 +301,56 @@ describe('シナリオアウトライン: 空の行にチェックボックス�
         values: {},
       },
     });
-    expect(res).toMatchObject({ ok: false, code: 'INVALID' });
-    const errors = (res as { ok: false; code: 'INVALID'; errors: { places: { row: number }[] }[] })
+    expect(productRes).toMatchObject({ ok: false, code: 'INVALID' });
+    const productErrors = (productRes as { ok: false; errors: { places: { row: number }[] }[] })
       .errors;
-    expect(errors.length).toBeGreaterThan(0);
-    for (const e of errors) {
+    expect(productErrors.length).toBeGreaterThan(0);
+    for (const e of productErrors) {
       expect(e.places.map((p) => p.row)).toEqual([INITIAL_BEANS.length + 2]);
     }
+
+    // カテゴリ（categories.ts）
+    const categoryRes = call('saveCategory', {
+      id: null,
+      revision: null,
+      fields: {
+        name: '',
+        price100g: 500,
+        decaf: false,
+        icon: '',
+        description: '',
+        discontinued: false,
+      },
+    });
+    expect(categoryRes).toMatchObject({ ok: false, code: 'INVALID' });
+    const categoryErrors = (categoryRes as { ok: false; errors: { places: { row: number }[] }[] })
+      .errors;
+    expect(categoryErrors[0]!.places.map((p) => p.row)).toEqual([
+      INITIAL_ROWS.categories.length + 2,
+    ]);
+
+    // 絞り込み（display.ts）
+    const filterRes = call('saveFilter', {
+      id: null,
+      revision: null,
+      fields: { label: '甘味で絞る', target: '甘味', enabled: true },
+    });
+    expect(filterRes).toMatchObject({ ok: false, code: 'INVALID' });
+    const filterErrors = (filterRes as { ok: false; errors: { places: { row: number }[] }[] })
+      .errors;
+    expect(filterErrors[0]!.places.map((p) => p.row)).toEqual([INITIAL_ROWS.filters.length + 2]);
+
+    // アイコン（order-choices-icons.ts）: 末尾に全角空白だけの行があるとき 3 行目ではなく 2 行目を指す
+    const icons = sheet('アイコン');
+    icons.getRange(2, 1).setValue('　');
+    const iconRes = call('saveAddedIcon', {
+      id: null,
+      revision: null,
+      fields: { name: '', image: 'data:image/png;base64,AAAA' },
+    });
+    expect(iconRes).toMatchObject({ ok: false, code: 'INVALID' });
+    const iconErrors = (iconRes as { ok: false; errors: { places: { row: number }[] }[] }).errors;
+    expect(iconErrors[0]!.places.map((p) => p.row)).toEqual([2]);
   });
 });
 
@@ -322,19 +410,22 @@ describe('シナリオ: 集計で足すお客さんの行も、データのす�
     expect(customers.getMaxRows()).toBe(1000);
   });
 
-  it('注文の名前が空でも、ほかの欄に値が入っている行は上書きせず、そのすぐ下の行に入る', () => {
+  it('注文の名前が空でも、ほかの欄や見出しのないメモ列に値が入っている行は上書きせず、そのすぐ下の行に入る', () => {
     const gas = ready();
     const customers = sheet('お客さん');
+    const width = def('お客さん').columns.length;
     customers
-      .getRange(2, 1, 1, def('お客さん').columns.length)
+      .getRange(2, 1, 1, width)
       .setValues([['佐藤', '佐藤', true, '', '2026-12-01T10:00:00+09:00', 1]]);
     customers.getRange(3, colOf('お客さん', 'mergedName')).setValue('メモの行');
+    customers.getRange(4, width + 1).setValue('見出しなしのメモ');
     addOrder('261210-01', '山田', '2026-12-10T10:00:00+09:00');
 
     const res = call('refreshDashboard');
     expect(res.ok).toBe(true);
     const view = gas.tab('お客さん')!;
     expect(view.display(3, colOf('お客さん', 'mergedName'))).toBe('メモの行');
-    expect(view.display(4, colOf('お客さん', 'orderName'))).toBe('山田');
+    expect(view.display(4, width + 1)).toBe('見出しなしのメモ');
+    expect(view.display(5, colOf('お客さん', 'orderName'))).toBe('山田');
   });
 });

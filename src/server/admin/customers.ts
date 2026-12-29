@@ -3,7 +3,13 @@ import type { ModuleContext } from '../../loader/contract';
 import type { ModuleOpMap } from '../../shared/admin-api';
 import { countPendingMerges } from '../../shared/dashboard/customers';
 import type { CustomerRow } from '../../shared/types';
-import { inputText, lastDataRowOf, readTable } from '../sheets/io';
+import {
+  inputText,
+  lastDataRowInValues,
+  readSheetValues,
+  readTable,
+  tableFromValues,
+} from '../sheets/io';
 import { MENU_TABS, TABS } from '../sheets/schema';
 import {
   LOCK_WAIT_MS,
@@ -77,11 +83,11 @@ export function writeCustomers(
   rows: readonly CustomerRow[],
   existing: { rows: readonly CustomerRow[]; rowNumbers: readonly number[] },
 ): void {
-  const table = readTable(sheet);
-  const headers = table.headers;
+  const values = readSheetValues(sheet);
+  const headers = tableFromValues(values).headers;
   const numbers = [...existing.rowNumbers];
   const lastRow = Math.max(
-    lastDataRowOf(table, CUSTOMER_CHECKBOX_HEADERS),
+    lastDataRowInValues(values, CUSTOMER_CHECKBOX_HEADERS),
     existing.rowNumbers.reduce((m, r) => Math.max(m, r), 1),
     1,
   );
