@@ -89,6 +89,7 @@ describe('シナリオ: メールの送信に失敗しても注文は成功と�
   it('`_記録` タブに、日時、種類「通知メール」、受付番号、内容（プログラムが決めた短い理由の文）の1行が足される', () => {
     const gas = orderBook();
     gas.config.mailThrows = LIMIT_MESSAGE;
+    gas.config.mailQuota = 0;
     run(orderOf());
     expect(errorRows(gas)).toEqual([
       {
@@ -105,16 +106,17 @@ describe('シナリオ: メールの送信に失敗しても注文は成功と�
     const spies = (['log', 'info', 'warn', 'error'] as const).map((m) =>
       vi.spyOn(console, m).mockImplementation(() => undefined),
     );
-    const gas = orderBook();
-    gas.config.mailThrows = `Invalid email: ${OWNER_MAIL} 想定外の文`;
+    const to = 'owner-notify@';
+    const gas = orderBook({ notifyEmail: to });
+    gas.config.mailThrows = `無効なメールアドレス: ${to} 想定外の文`;
     run(orderOf());
     const logged = JSON.stringify(errorRows(gas));
-    expect(logged).not.toContain(OWNER_MAIL);
+    expect(logged).not.toContain(to);
     expect(logged).not.toContain('想定外の文');
-    expect(logged).not.toContain('Invalid email');
+    expect(logged).not.toContain('無効なメールアドレス');
     expect(errorRows(gas)[0]!['内容']).toBe('宛先の形式が正しくない');
     for (const spy of spies) {
-      expect(JSON.stringify(spy.mock.calls)).not.toContain(OWNER_MAIL);
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(to);
       expect(JSON.stringify(spy.mock.calls)).not.toContain('想定外の文');
     }
   });
@@ -143,6 +145,39 @@ describe('シナリオ: メールの送信に失敗しても注文は成功と�
     expect(dbRows(gas)).toHaveLength(1);
     const { count } = lockSpan(gas);
     expect(count.lock).toBe(count.release);
+  });
+});
+
+// #233
+describe('シナリオ: 宛先の形式の誤りを、例外の文の言語に関わらず記録する', () => {
+  it('公開中の通知先メールが「a@」で、送信の例外の文が日本語のとき、注文は成功し、理由は「宛先の形式が正しくない」', () => {
+    const gas = orderBook({ notifyEmail: 'a@' });
+    gas.config.mailThrows = 'Exception: 無効なメールアドレス: a@';
+    const result = run(orderOf());
+    expect(result).toMatchObject({ ok: true, orderNo: '261121-01' });
+    expect(dbRows(gas)).toHaveLength(1);
+    expect(errorRows(gas).map((r) => r['内容'])).toEqual(['宛先の形式が正しくない']);
+  });
+});
+
+// #233
+describe('シナリオ: 1日の送信数の上限を、例外の文の言語に関わらず記録する', () => {
+  it('残りの送信数が 0 で、送信の例外の文が日本語のとき、注文は成功し、理由は「1日の送信数の上限に達した」', () => {
+    const gas = orderBook();
+    gas.config.mailThrows = 'Exception: 1 日にサービスを実行した回数が多すぎます: email。';
+    gas.config.mailQuota = 0;
+    const result = run(orderOf());
+    expect(result).toMatchObject({ ok: true, orderNo: '261121-01' });
+    expect(dbRows(gas)).toHaveLength(1);
+    expect(errorRows(gas).map((r) => r['内容'])).toEqual(['1日の送信数の上限に達した']);
+  });
+
+  it('残りの送信数が読めないときは、注文は成功し、理由は「そのほかの原因で送信できなかった」', () => {
+    const gas = orderBook();
+    gas.config.mailThrows = 'Exception: 想定外のエラー';
+    gas.config.mailQuota = 'throw';
+    expect(run(orderOf()).ok).toBe(true);
+    expect(errorRows(gas).map((r) => r['内容'])).toEqual(['そのほかの原因で送信できなかった']);
   });
 });
 

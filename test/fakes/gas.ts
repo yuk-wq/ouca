@@ -31,7 +31,7 @@
 //     T4-7（#32）の設定: alertAnswer（ui.alert(題名, 文, ボタンの組) で押されるボタン。YES、NO、CLOSE。既定は YES）、onAlert（alert(題名, 文, ボタンの組) を返す前に呼ぶ関数。ダイアログを出している間にほかの操作が進んだ状態を再現する）、lockExclusive（真のとき、ロックを持つ間の tryLock は偽。同じ実行の中の入れ子の呼び出しで「ほかの実行がロックを持っている」を再現する）
 //       alert の資料にある点: alert(文) と alert(題名, 文, ボタンの組) の2つの形（資料 ui-alert-buttons）。違い得る点（未確認。U-3（#72）で確認）: 閉じるボタンで返る値、ボタンの組に YES_NO を渡したときの見た目、テストダブルは押されるボタンを設定の1つに固定すること
 //       lock の違い得る点（未確認。U-3 と spikes/T4-7-lock/ で確認）: テストダブルは、同じ実行の中の tryLock を、持っていれば偽にするだけで、別の実行を待たない。待つ時間（tryLock の引数）は記録するだけで、待たない
-//     MailApp: mailThrows（文字なら、その文を例外の文にして sendEmail が例外になる。null は送れる）
+//     MailApp: mailThrows（文字なら、その文を例外の文にして sendEmail が例外になる。null は送れる）、mailQuota（getRemainingDailyQuota の結果。既定は 100。'throw' は例外。#233）
 //       資料で裏付けられる点: 1日にメールを送る相手の数は個人のアカウントで100まで（資料 quotas-email-recipients。テストダブルは数えない）
 //       違い得る点（テストダブルにはない。いずれも未確認。U-2（#71）で確認）: sendEmail(宛先、件名、本文) の引数の形、送信の失敗が例外になること、例外の文（テストダブルは mailThrows の文）、宛先と本文の検査（形式の誤りを例外にしない）、オブジェクト形式の引数とオプション（options は記録するだけ）、送信者と送信までの時間
 //     例外にする呼び出し: activeUserThrows、effectiveUserThrows（Session の getEmail）、getOwnerThrows、getActiveThrows、getProjectTriggersThrows、getProperties、getSheetByName、範囲の特定の列（rangeThrowsColumn）、CacheService.getScriptCache、cache の get、getAll、put、putAll
@@ -133,6 +133,8 @@ type Config = {
   lockExclusive: boolean;
   /** MailApp.sendEmail が例外になるときの、例外の文。null は送れる */
   mailThrows: string | null;
+  /** MailApp.getRemainingDailyQuota の結果（#233）。'throw' は例外 */
+  mailQuota: number | 'throw';
   /** SpreadsheetApp.create が例外になるか */
   createThrows: boolean;
   /** 作ったスプレッドシートの URL の末尾に足す文字（URL の中の記号を、画面に出すときに HTML としてエスケープするかの確認用。テストダブルだけ） */
@@ -193,6 +195,7 @@ export function installGas(options: GasOptions = {}) {
     onAlert: null,
     lockExclusive: false,
     mailThrows: null,
+    mailQuota: 100,
     createThrows: false,
     createdUrlSuffix: '',
     copyToThrowsOn: null,
@@ -526,6 +529,11 @@ export function installGas(options: GasOptions = {}) {
       events.push('mail:send');
       if (config.mailThrows !== null) throw gasException(config.mailThrows);
       mails.push({ to, subject, body, options });
+    },
+    getRemainingDailyQuota(): number {
+      events.push('mail:quota');
+      if (config.mailQuota === 'throw') throw gasException('Exception: quota');
+      return config.mailQuota;
     },
   };
   let held = false;
