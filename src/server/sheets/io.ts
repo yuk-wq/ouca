@@ -9,12 +9,14 @@ export function findColumn(headerRow: readonly string[], header: string): number
   return index < 0 ? null : index;
 }
 
-/** 1行目を見出しとして、2行目から最後の行までを、表示されている値で読む。欄は、前後の空白を取り除いた見出しの文字 */
-export function readTable(sheet: Sheet): {
+export type SheetTable = {
   headers: string[];
   rows: Record<string, string>[];
   rowNumbers: number[];
-} {
+};
+
+/** 1行目を見出しとして、2行目から最後の行までを、表示されている値で読む。欄は、前後の空白を取り除いた見出しの文字 */
+export function readTable(sheet: Sheet): SheetTable {
   const last = sheet.getLastRow();
   if (last < 1) return { headers: [], rows: [], rowNumbers: [] };
   const values = sheet.getRange(1, 1, last, sheet.getMaxColumns()).getDisplayValues();
@@ -26,6 +28,29 @@ export function readTable(sheet: Sheet): {
     rowNumbers.push(i + 2);
   });
   return { headers, rows, rowNumbers };
+}
+
+/**
+ * 読んだ表の中で、データが入っている最後の行の番号を返す（見出しだけのときは 1、見出しもない空の表は 0）。
+ * チェックボックスの列（checkboxHeaders）は 'TRUE' のセルだけをデータとみなし、オフ（'FALSE'）だけの空の行は数えない。
+ */
+export function lastDataRowOf(table: SheetTable, checkboxHeaders: readonly string[] = []): number {
+  if (table.headers.every((h) => h === '')) return 0;
+  const checkboxes = new Set(checkboxHeaders.map(normalizeHeader));
+  let last = 1;
+  table.rows.forEach((row, i) => {
+    const filled = Object.entries(row).some(([h, value]) => {
+      const text = normalizeHeader(value);
+      return checkboxes.has(h) ? text.toUpperCase() === 'TRUE' : text !== '';
+    });
+    if (filled) last = table.rowNumbers[i] as number;
+  });
+  return last;
+}
+
+/** シートの中で、データが入っている最後の行の番号を返す（チェックボックスのオフだけの空の行は数えない） */
+export function lastDataRow(sheet: Sheet, checkboxHeaders: readonly string[] = []): number {
+  return lastDataRowOf(readTable(sheet), checkboxHeaders);
 }
 
 /** 入力した文字を、数式にならないように、先頭に ' を付ける。空の文字は空のまま */

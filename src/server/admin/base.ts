@@ -157,6 +157,10 @@ export function updateRowLocked(
   return { ok: true, data: { id, revision: next, rewrittenTabs: [] } };
 }
 
+/** データの最後の行のすぐ下の行番号（データがないときは 2） */
+export const nextRowNumber = (rowNumbers: readonly number[]): number =>
+  rowNumbers.reduce((last, r) => Math.max(last, r), 1) + 1;
+
 /** 新しい行を最後に足す。ロックの中で ID の重なりを確認し、重なっていれば作り直す。ロックの中で呼ぶ */
 export function appendRowLocked(
   spreadsheet: Spreadsheet,
@@ -168,7 +172,7 @@ export function appendRowLocked(
   const { table, ids } = readIdTable(sheet, spec);
   const taken = new Set(ids);
   const id = taken.has(firstId) ? newId(spec.tab, taken) : firstId;
-  const row = Math.max(sheet.getLastRow(), 1) + 1;
+  const row = nextRowNumber(table.rowNumbers);
   ensureRows(sheet, row);
   write(sheet, row, table.headers, id);
   return { id, revision: 1, rewrittenTabs: [] };

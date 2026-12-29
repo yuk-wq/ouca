@@ -167,7 +167,11 @@ function definedColumnsGrid(sheet: Sheet, { columns }: TabDef, aliases: AllAlias
   const rows = table.rows
     .map((r) => columns.map((c) => r[normalizeHeader(c.header)] ?? ''))
     .map((texts, i) => ({ texts, source: table.rows[i] as Record<string, string> }))
-    .filter(({ texts }) => texts.some((t) => t !== ''));
+    .filter(({ texts }) =>
+      texts.some((t, i) =>
+        columns[i]?.valueType === 'boolean' ? t.toUpperCase() === 'TRUE' : t !== '',
+      ),
+    );
   return [
     columns.map((c) => c.header),
     ...rows.map(({ texts, source }) =>

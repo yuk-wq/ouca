@@ -76,6 +76,21 @@ describe('テストダブル 値', () => {
     expect(sheet.getRange(2, 1).getDisplayValue()).toBe('FALSE');
   });
 
+  it('getLastRow は、チェックボックスの入力規則を置いた空の行を数え、ほかの入力規則だけの空の行は数えない', () => {
+    const { ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    sheet.getRange(1, 1).setValue('見出し');
+    expect(sheet.getLastRow()).toBe(1);
+    const listRule = SpreadsheetApp.newDataValidation().requireValueInList(['A', 'B']).build();
+    sheet.getRange(2, 1, 999, 1).setDataValidation(listRule);
+    expect(sheet.getLastRow()).toBe(1);
+    const checkboxRule = SpreadsheetApp.newDataValidation().requireCheckbox().build();
+    sheet.getRange(2, 2, 999, 1).setDataValidation(checkboxRule);
+    expect(sheet.getLastRow()).toBe(1000);
+    sheet.getRange(2, 2, 999, 1).clearDataValidations();
+    expect(sheet.getLastRow()).toBe(1);
+  });
+
   it('入力規則の許可しない入力の既定は true で、setAllowInvalid(false) で拒否になる', () => {
     const { gas, ss } = setup();
     const sheet = ss.getSheets()[0]!;

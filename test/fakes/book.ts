@@ -10,6 +10,7 @@
 //   - getDisplayValues は真偽を TRUE、FALSE の文字にする
 //   - getRange('E:E') のように列全体を A1 形式で指すと、その列のすべての行になる
 //   - チェックボックスの入力規則があり値のないセルは、false（表示は FALSE）
+//   - getLastRow は、値か数式のある行に加えて、チェックボックスの入力規則（CHECKBOX）がある空の行も数える（U-2 の A4。豆8件の豆タブで 1000 を返した動きを再現する。チェックボックスが原因かは未確認だが、空の行まで 1000 を返す状態でテストするため）
 //   - 入力規則の許可しない入力（setAllowInvalid）の既定は true（本物の既定）
 //   - sheet.protect()、range.protect() は警告つきでない保護を返し、setWarningOnly(true) で警告つきになる
 //   - 条件付き書式は、setConditionalFormatRules で、そのタブの規則を丸ごと置き換える
@@ -209,6 +210,9 @@ class SheetData {
     let last = 0;
     for (const m of [this.values.map, this.formulas.map]) {
       for (const k of m.keys()) last = Math.max(last, Number(k.split(',')[0]));
+    }
+    for (const [k, v] of this.validations.map) {
+      if (v.type === 'CHECKBOX') last = Math.max(last, Number(k.split(',')[0]));
     }
     return last;
   }
