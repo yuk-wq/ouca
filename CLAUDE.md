@@ -17,8 +17,8 @@ Always respond to the user in Japanese.
 - PR review: `npm run review:pr -- <PR>` | Docs/Issue/PR lint: `npm run check:docs`, `npm run check:issue`
 
 ## Roles & Authority
-- **Decider (開発者 / Developer)**: Customer/owner UX & wording, costs, external services/deps, immutable contracts (GAS entrypoints, loader protocol, `oauthScopes`, template), changing prior developer decisions.
-- **Judge (判定役 / Claude Main or Judge Worker)**: Spec interpretation, Issue order/priority, rule changes, acceptance judgment, merging `reviewer`-tier PRs, recording decisions, adopting Coordinator proposals. Never prescribe implementation steps to implementers.
+- **Decider (開発者 / Developer)**: Customer/owner UX & wording, costs, external services/deps, immutable contracts (GAS entrypoints, loader protocol, `oauthScopes`, template), role-table adoption, role-experiment adoption, Judge proposals, changing prior developer decisions.
+- **Judge (判定役 / Claude Main or Judge Worker)**: Spec interpretation, Issue order/priority, rule-change proposals, acceptance judgment, merging `reviewer`-tier PRs, recording decisions, adopting Coordinator proposals. Never prescribe implementation steps to implementers.
 - **Coordinator (進行役 / Gemini)**: User communication, Issue breakdown/scope proposals, investigation, dispatch prompts, progress synthesis, question routing. Never finalize specs, priority, or acceptance criteria.
 - **Implementer (実装者 / Claude or Gemini)**: Technical decisions (including Issue 論点), updating `design.md`/`spec/`, TDD implementation, PR creation, fixing findings, merging `reviewer-lite` PRs.
 - **Reviewer**: Independent merge judgment via `npm run review:pr` without implementation history (`reviewer-lite` Sonnet / `reviewer` Opus, or `--by gemini` for `reviewer-lite`).
@@ -33,7 +33,8 @@ Always respond to the user in Japanese.
 ## Mandatory Rules
 - **Context hygiene**: Read only parent Issue (`次の一手`, `決定済み事項`), child Issue body, unreflected decision comments, and listed `参照範囲` (`design.md` by `§` only). Pass paths/sections, never paste file bodies or long logs. Start a new session per Issue.
 - **Basis & UX**: Prioritize `業務要件/目的` > `docs/to-be/spec/` > `GAS動作` (`検証済み` in `docs/to-be/spikes.md` / `資料 <ID>` in `docs/to-be/sources.md` / `未確認`; never cite memory). Customer UI follows confirmed Figma designs over specs; ask developer before deleting/replacing existing Figma parts or adding illustrations. Owner is non-technical: prioritize usability over implementation convenience.
-- **Principles & TDD**: List assumptions and stop on ambiguity affecting UX, pricing, sheet schema, or GAS entrypoints. Keep changes simple and strictly within scope; validate all external inputs; write failing tests first; leave zero `TODO(論点)` or placeholders at merge.
+- **Principles & TDD**: List assumed premises (`補完した前提`); Claude execution agents stop on ambiguity affecting UX, pricing, sheet schema, or GAS entrypoints (`docs/to-be/rules/engineering.md` §1). Keep changes simple and strictly within scope; validate all external inputs; write failing tests first; leave zero `TODO(論点)` or placeholders at merge.
+- **Developer Communication**: Write chat reports, Issue comments, and PR "なぜこの変更が必要か"/"使う人から見て変わること" in business terms: lead with whose problem (owner, customer, developer) changes and how; list options, business impacts, and 1 recommendation when asking for decisions.
 - **Safety**: Never touch production sheets or PII (dummy data/mocks only). Run `clasp push` only to the developer test script; never create production deploy commands. Delegate Google-account actions (`clasp login`, script approval/execution, sheet creation) to the developer with exact steps.
 - **Language & Domain Invariants**:
   - Always respond to the user in Japanese (polite style `敬体` in chat; plain style `常体` in docs/Issues/PRs, no `—`/`―`/`──` or trailing colons in headings).

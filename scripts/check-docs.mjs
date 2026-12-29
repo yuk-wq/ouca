@@ -287,7 +287,7 @@ export function checkRoot(root, rules, retired = []) {
     return [
       ...checkText(text, {
         kind: harnessEn ? 'english' : 'joutai',
-        rules: harnessEn ? [] : rules,
+        rules,
         ...optionsFor(file),
       }),
       ...checkRefs(text, ctx, {
@@ -300,7 +300,7 @@ export function checkRoot(root, rules, retired = []) {
       ...checkTableCells(text),
       ...checkFakeBasis(text),
       ...(datedDoc(pathRel) ? checkDecisionDates(text) : []),
-      ...(harnessEn ? [] : checkRetired(text, retired, { file: pathRel })),
+      ...checkRetired(text, retired, { file: pathRel }),
     ]
       .filter((v) => !skipped.includes(v.rule))
       .map((v) => ({ file: pathRel, ...v }));

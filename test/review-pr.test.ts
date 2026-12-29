@@ -230,6 +230,15 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
     expect((await run(outside.d)).exitCode).toBe(0);
   });
 
+  // #214
+  it('シナリオ: レビュー役は、移した先の決まりを main から読む', async () => {
+    const { d } = deps();
+    await run(d);
+    for (const f of ['review.md', 'engineering.md']) {
+      expect(callArg(d, 0).prompt).toContain(`git show origin/main:docs/to-be/rules/${f}`);
+    }
+  });
+
   // #253
   it('シナリオ: review:pr が英語化したプロンプトでレビュー役を起動し、1行目の結論を読み取れる', async () => {
     const { d, calls } = deps();
