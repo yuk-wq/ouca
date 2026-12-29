@@ -412,7 +412,7 @@ flowchart LR
 ### 2.13 _公開データ、_公開の履歴、_記録、_リスト、_コード（隠す、保護）
 
 - `_公開データ`
-  - 公開済みメニューの JSON、メニューのバージョン（`catalogVersion`）、公開日時、公開中のサーバー用の設定（`PublishedServerSettings`。今は通知先メール）の JSON を置く。セルの置き場は `PUBLISHED_DATA_CELLS`、1つのセルに入れる字数と、超えるときの分け方は `CELL_LIMITS`、`splitIntoCells`（`docs/to-be/spec/sheets.md` §1）
+  - 公開済みメニューの JSON、メニューのバージョン（`catalogVersion`）、公開日時、公開中のサーバー用の設定（`PublishedServerSettings`。今は通知先メール）の JSON を置く。セルの置き場は `PUBLISHED_DATA_CELLS`、1つのセルに入れる字数と、超えるときの分け方は `CELL_LIMITS`、`splitIntoCells`（`docs/to-be/spec/sheets.md` §1）。分けたセルが `=` で始まっても数式にならないように、書式 `@` に加えて先頭に `'` を付けて書く（`_公開の履歴` の内容の列と、調査用の書き出しも同じ。書式 `@` だけでは数式になった。U-2 の A7。書き方は `docs/to-be/spec/loader.md` §14.10）
   - お客さんに出さない公開中の値（通知先メール）は、`Catalog` と別に、サーバーだけが読む公開中の設定（`PublishedServerSettings`。`src/shared/types.ts`）として置く（セルは `PUBLISHED_DATA_CELLS`）。`getCatalog` は、これを画面に渡さない。公開の履歴には残さない
 - `_公開の履歴`（隠す、青、保護）
   - 公開のたびに、公開の履歴（公開日時、形式のバージョン `schemaVersion`、メニューのバージョン、公開した内容）を1回1行で残す。型は `PublishHistoryEntry`（`src/shared/types.ts`）で、公開した内容は `Catalog` の JSON の文字列で持つ（古い形式の内容を今の型で表せないため）

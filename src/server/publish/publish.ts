@@ -15,6 +15,7 @@ import type {
   ValidationError,
 } from '../../shared/types';
 import { createMissingTabs } from '../sheets/align';
+import { inputText } from '../sheets/io';
 import {
   ERROR_LOG,
   ERROR_LOG_TAB,
@@ -157,7 +158,10 @@ export function writePublishedJson(sheet: GoogleAppsScript.Spreadsheet.Sheet, js
   const rows = Math.max(parts.length, sheet.getLastRow());
   ensureRows(sheet, rows);
   sheet.getRange(1, 1, rows, 4).setNumberFormat(TEXT_FORMAT);
-  sheet.getRange(1, 1, rows, 1).setValues(Array.from({ length: rows }, (_, i) => [parts[i] ?? '']));
+  // 書式 @ だけでは、先頭が = や + のセルが数式になる（U-2 の A7）ので、先頭に ' を付けて書く。読むときは ' のない文字になる
+  sheet
+    .getRange(1, 1, rows, 1)
+    .setValues(Array.from({ length: rows }, (_, i) => [inputText(parts[i] ?? '')]));
 }
 
 /** `_公開データ` を書く。 */
@@ -191,7 +195,8 @@ function writeHistory(spreadsheet: Spreadsheet, catalog: Catalog, json: string):
   ensureRows(sheet, next);
   const range = sheet.getRange(next, 1, 1, row.length);
   range.setNumberFormat(TEXT_FORMAT);
-  range.setValues([row]);
+  // 内容の列は、先頭が = や + の分けたセルが数式にならないように、先頭に ' を付けて書く
+  range.setValues([row.map((cell, i) => (i < HISTORY_FIXED_COLUMNS ? cell : inputText(cell)))]);
   const excess = excessRowCount(next - 1, PUBLISH_HISTORY.keep);
   if (excess > 0) sheet.deleteRows(2, excess);
 }

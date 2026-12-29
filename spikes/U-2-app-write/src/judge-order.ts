@@ -26,7 +26,7 @@ export type A9Input = {
     shipping?: number;
     total?: number;
   };
-  name: { value: unknown; formula: string };
+  name: { value: unknown; formula: string; display: string };
   orderNoCell: unknown;
   receivedAtCell: unknown;
   resend: { orderNo?: string; rowsBefore: number; rowsAfter: number; hadCache: boolean };
@@ -46,6 +46,7 @@ export function judgeA9(i: A9Input): Judgement {
           reply.total === expected.total,
       ],
       ['名前が文字の =1+1 でない', i.name.value === '=1+1' && i.name.formula === ''],
+      ["名前の表示が =1+1 でない（' が付くなど）", i.name.display === '=1+1'],
       [
         '受付番号が書いた文字でない',
         typeof i.orderNoCell === 'string' && i.orderNoCell === reply.orderNo,
@@ -58,7 +59,7 @@ export function judgeA9(i: A9Input): Judgement {
       ['_記録 の受付番号が違う', log?.orderNo === i.secondOrderNo],
       ['_記録 の日時が書いた文字でない', isWrittenTime(log?.at)],
     ]),
-    `合計 ${reply.total}（手計算 ${expected.total}）、受付番号 ${reply.orderNo}、送り直しの前のキャッシュ ${resend.hadCache ? 'あり' : 'なし'}、理由 ${String(log?.content ?? 'なし')}`,
+    `合計 ${reply.total}（手計算 ${expected.total}）、名前の表示 ${i.name.display}、受付番号 ${reply.orderNo}、送り直しの前のキャッシュ ${resend.hadCache ? 'あり' : 'なし'}、理由 ${String(log?.content ?? 'なし')}`,
   );
 }
 

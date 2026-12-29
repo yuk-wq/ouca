@@ -40,3 +40,20 @@ export const emptyBeanId = (sheets: MenuSheets, rows: number[]) => {
   for (const row of rows) patch(sheets.products, row, { id: '' });
   return sheets;
 };
+
+/**
+ * 公開する Catalog の JSON を、2つ目のセル（45,000 字目から）が char で始まる長さにした入力（#232）。
+ * 1つの豆の説明の字を調整して、45,000 字目に char の連なりを置き、全体が 5 万字を超えるようにする。
+ */
+export function sheetsWithSecondCellStart(
+  char: string,
+  base: MenuSheets = eightBeans(),
+): MenuSheets {
+  const meta = { version: CLOCK_VERSION, publishedAt: CLOCK_PUBLISHED_AT };
+  patch(base.products, 2, { description: 'MARK' });
+  const start = JSON.stringify(buildCatalog(base, meta).catalog).indexOf('MARK');
+  patch(base.products, 2, {
+    description: `${'あ'.repeat(45000 - start)}${char.repeat(100)}${'あ'.repeat(6000)}`,
+  });
+  return base;
+}

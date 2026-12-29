@@ -225,7 +225,17 @@ function publishedDataGrid(sheet: Sheet): Grid {
     (n, ch) => n * 26 + ch.charCodeAt(0) - 64,
     0,
   );
-  return usedGrid(sheet).map((r, i) =>
+  const rows = sheet.getLastRow();
+  const cols = sheet.getLastColumn();
+  // 表示の文字でなく、値を文字にして読む（先頭に ' を付けて書いたセルの表示は未確認。getValues は ' のない文字を返す。U-2 の A9）
+  const values =
+    rows < 1 || cols < 1
+      ? []
+      : sheet
+          .getRange(1, 1, rows, cols)
+          .getValues()
+          .map((r) => r.map((v) => String(v ?? '')));
+  return values.map((r, i) =>
     r.map((text, j) => (i === row - 1 && j === col - 1 ? maskServerSettings(text) : text)),
   );
 }
@@ -243,7 +253,12 @@ function addTab(created: Spreadsheet, name: string, grid: Grid, asText = false):
   const range = sheet.getRange(1, 1, rows, cols);
   // 公開と同じく、書式を文字にしてから生の値を書く
   if (asText) range.setNumberFormat(TEXT_FORMAT);
-  range.setValues(grid.map((r) => [...r, ...Array(cols - r.length).fill('')]));
+  // 文字にする表は、先頭が = や + のセルが数式にならないように、先頭に ' を付けて書く
+  const cell = (value: unknown): unknown =>
+    asText && typeof value === 'string' ? inputText(value) : value;
+  range.setValues(
+    grid.map((r) => [...r.map((text) => cell(text)), ...Array(cols - r.length).fill('')]),
+  );
 }
 
 /** 個人情報を持つタブなら、伏せた後の値の表を返す。ほかのタブは null（元のタブを写す） */
