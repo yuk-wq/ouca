@@ -628,6 +628,25 @@ describe('調査用の書き出しの、値だけを書くタブの書き込み'
     expect(tab.display(2, 1)).toBe('=SUM(1)');
   });
 
+  // #232
+  it("_公開データ は getDisplayValues に頼らずに読む（' を付けて書いたセルの表示に ' が付いても、書き出す内容が元と同じ）", () => {
+    const gas = sourceBook();
+    const parts = ['{"a":"x', '=SUM(1)', '"}'];
+    const sheet = SpreadsheetApp.getActive()!.getSheetByName('_公開データ')!;
+    sheet.getRange(1, 1, parts.length, 1).setValues(parts.map((p) => [inputText(p)]));
+    // 本物の表示の文字が未確認なので、表示に ' が付く場合を作る（getValues は ' のない文字のまま。U-2 の A9）
+    const getRange = sheet.getRange.bind(sheet);
+    sheet.getRange = ((...args: Parameters<typeof sheet.getRange>) => {
+      const range = getRange(...args);
+      const display = range.getDisplayValues.bind(range);
+      range.getDisplayValues = () => display().map((r) => r.map((v) => (v === '' ? v : `'${v}`)));
+      return range;
+    }) as typeof sheet.getRange;
+    exportNow();
+    const tab = gas.created()[0]!.tab('_公開データ')!;
+    expect(parts.map((_, i) => tab.display(i + 1, 1)).join('')).toBe(parts.join(''));
+  });
+
   // #234
   it('お客さんタブに 1000 行目まで確認のチェックボックスがあっても、空の行は書き出さない', () => {
     const gas = sourceBook();
