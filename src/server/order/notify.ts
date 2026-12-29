@@ -46,13 +46,14 @@ export function isMailAddressValid(to: string): boolean {
 
 /**
  * 送信に失敗したときの、`_記録` に書く理由の文（validation.md §6.2）。例外の文は言語で変わり得るので使わない。
- * 宛先の形式を先に確認し、正しければ残りの送信数（`MailApp.getRemainingDailyQuota` の値）で上限を見分ける。
+ * 宛先の形式を先に確認し、正しければ残りの送信数（`MailApp.getRemainingDailyQuota` の値）が宛先の数より少ないかで上限を見分ける。
  * 残りの送信数が読めなければ、そのほかとする。理由の文に宛先は含めない
  */
 export function classifyMailFailure(to: string, remainingQuota: () => number): string {
   if (!isMailAddressValid(to)) return '宛先の形式が正しくない';
   try {
-    if (remainingQuota() <= 0) return '1日の送信数の上限に達した';
+    // 上限は相手の数で数える（資料 quotas-email-recipients）
+    if (remainingQuota() < to.split(',').length) return '1日の送信数の上限に達した';
   } catch {
     // 読めなければ、上限かどうか分からない
   }

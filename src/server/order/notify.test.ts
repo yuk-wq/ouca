@@ -229,6 +229,12 @@ describe('シナリオ: 1日の送信数の上限を、例外の文の言語に�
     expect(classifyMailFailure('owner@example.com', () => 0)).toBe('1日の送信数の上限に達した');
   });
 
+  it('宛先が2つで残りの送信数が 1 なら、上限に達した（上限は相手の数で数える）。2 なら上限ではない', () => {
+    const to = 'a@example.com, b@example.com';
+    expect(classifyMailFailure(to, () => 1)).toBe('1日の送信数の上限に達した');
+    expect(classifyMailFailure(to, () => 2)).toBe('そのほかの原因で送信できなかった');
+  });
+
   it('残りの送信数が 1 なら上限ではない（境界）', () => {
     expect(classifyMailFailure('owner@example.com', () => 1)).toBe(
       'そのほかの原因で送信できなかった',
