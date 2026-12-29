@@ -21,7 +21,7 @@ describe('シナリオ: 初期設定から注文の記録までが GAS の上で
   const ok: A9Input = {
     expected: { subtotal: 1350, shipping: 300, total: 1650 },
     reply: { ok: true, orderNo: '261121-01', subtotal: 1350, shipping: 300, total: 1650 },
-    name: { value: '=1+1', formula: '' },
+    name: { value: '=1+1', formula: '', display: '=1+1' },
     orderNoCell: '261121-01',
     receivedAtCell: iso,
     resend: { orderNo: '261121-01', rowsBefore: 2, rowsAfter: 2, hadCache: true },
@@ -34,7 +34,9 @@ describe('シナリオ: 初期設定から注文の記録までが GAS の上で
   it.each<[string, Partial<A9Input>]>([
     ['注文が失敗', { reply: { ok: false, code: 'BUSY' } }],
     ['金額が違う', { reply: { ...ok.reply, total: 1350 } }],
-    ['名前が数式', { name: { value: 2, formula: '=1+1' } }],
+    ['名前が数式', { name: { value: 2, formula: '=1+1', display: '2' } }],
+    // #232
+    ["名前の表示に ' が付く", { name: { value: '=1+1', formula: '', display: "'=1+1" } }],
     ['受付番号が数になる', { orderNoCell: 26112101 }],
     ['受付日時が日付の値になる', { receivedAtCell: new Date(iso) }],
     ['送り直しで番号が違う', { resend: { ...ok.resend, orderNo: '261121-02' } }],

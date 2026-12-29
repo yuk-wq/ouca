@@ -18,6 +18,7 @@ import { setUpWithRealModule } from '../../../test/helpers/real-module';
 import { ctxOf } from '../../../test/helpers/sheet-book';
 import * as loader from '../../loader/main';
 import { LOADER_TEXTS } from '../../loader/texts';
+import { inputText } from '../sheets/io';
 import { DASHBOARD, TABS } from '../sheets/schema';
 import * as mod from '../module';
 
@@ -597,7 +598,8 @@ describe('調査用の書き出しの、値だけを書くタブの書き込み'
     expect(copy.tab('ダッシュボード')!.display(3, 30)).toBe('229');
   });
 
-  it("_公開データ は、公開と同じく、書式を文字（@）にしてから生の値を書く（先頭に ' を付けない）", () => {
+  // #232
+  it("_公開データ は、公開と同じく、書式を文字（@）にしてから、先頭に ' を付けて値を書く", () => {
     const gas = sourceBook();
     exportNow();
     const copy = gas.created()[0]!;
@@ -605,10 +607,25 @@ describe('調査用の書き出しの、値だけを書くタブの書き込み'
     for (let c = 1; c <= 4; c++) expect(tab.numberFormat(1, c), `列${c}`).toBe('@');
     const written = copy.writtenValues
       .filter((w) => w.tab === '_公開データ')
-      .flatMap((w) => w.values.flat());
+      .flatMap((w) => w.values.flat())
+      .filter((v) => v !== '');
     expect(written.length).toBeGreaterThan(0);
-    for (const v of written) expect(String(v).startsWith("'")).toBe(false);
+    // 期待を変えた理由: 書式 @ だけでは、先頭が = や + のセルが数式になる（U-2 の A7。#232）ので、先頭に ' を付けて書く
+    for (const v of written) expect(String(v).startsWith("'")).toBe(true);
     expect(JSON.parse(tab.display(1, 4))).toEqual({ notifyEmail: '（伏せた）' });
+  });
+
+  // #232
+  it('シナリオアウトライン: 分かれたセルが数式になり得る文字で始まっても、公開した内容が変わらない（= で、調査用に書き出す）', () => {
+    const gas = sourceBook();
+    const parts = ['{"a":"x', '=SUM(1)', '+1', '"}'];
+    const sheet = SpreadsheetApp.getActive()!.getSheetByName('_公開データ')!;
+    sheet.getRange(1, 1, parts.length, 1).setValues(parts.map((p) => [inputText(p)]));
+    exportNow();
+    const tab = gas.created()[0]!.tab('_公開データ')!;
+    for (let r = 1; r <= parts.length; r++) expect(tab.formula(r, 1), `A${r}`).toBe('');
+    expect(parts.map((_, i) => tab.display(i + 1, 1)).join('')).toBe(parts.join(''));
+    expect(tab.display(2, 1)).toBe('=SUM(1)');
   });
 
   // #234

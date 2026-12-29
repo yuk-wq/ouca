@@ -372,7 +372,8 @@ describe('シナリオ: 公開データが1セルの上限を超えるときは�
     const writes = gas.writtenValues.filter((w) => w.tab === PUBLISHED_DATA && w.col === 1);
     expect(writes).toHaveLength(1);
     expect(writes[0]!.row).toBe(1);
-    expect(writes[0]!.values.map((r) => r[0])).toEqual([publishedMenuJson(gas), '', '']);
+    // #232: 先頭に ' を付けて書く（空は空のまま）
+    expect(writes[0]!.values.map((r) => r[0])).toEqual([`'${publishedMenuJson(gas)}`, '', '']);
     expect(gas.sheetWrites.filter((w) => w === 'range.clearContent')).toEqual([]);
   });
 });

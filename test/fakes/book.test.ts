@@ -599,3 +599,16 @@ describe('テストダブル deleteColumns（T4-7。#32）', () => {
     expect(sheet.getMaxColumns()).toBe(26);
   });
 });
+
+describe('テストダブル 書式 @ と数式', () => {
+  // #232
+  it("書式 @ を付けたセルでも、= で始まる値を setValues で書くと数式になる（getValues が #FORMULA、getFormulas が元の文字）。先頭に ' を付けると文字のまま残る", () => {
+    const { ss } = setup();
+    const sheet = ss.getSheets()[0]!;
+    const range = sheet.getRange(1, 1, 2, 1);
+    range.setNumberFormat('@');
+    range.setValues([['=1+1'], ["'=1+1"]]);
+    expect(range.getValues()).toEqual([['#FORMULA'], ['=1+1']]);
+    expect(range.getFormulas()).toEqual([['=1+1'], ['']]);
+  });
+});

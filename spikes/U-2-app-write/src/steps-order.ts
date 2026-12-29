@@ -33,10 +33,14 @@ function send(order: object): A9Input['reply'] {
 
 function orderRow(requestId: string) {
   const at = columnValues(ORDERS_TAB, 'requestId').indexOf(requestId);
-  if (at < 0) return { name: { value: '', formula: '' }, orderNo: '', receivedAt: '' };
+  if (at < 0) return { name: { value: '', formula: '', display: '' }, orderNo: '', receivedAt: '' };
   const cell = (field: string) => sheetOf(ORDERS_TAB).getRange(at + 2, columnOf(ORDERS_TAB, field));
   return {
-    name: { value: cell('name').getValue(), formula: cell('name').getFormula() },
+    name: {
+      value: cell('name').getValue(),
+      formula: cell('name').getFormula(),
+      display: cell('name').getDisplayValues()[0]?.[0] ?? '',
+    },
     orderNo: cell('orderNo').getValue(),
     receivedAt: cell('receivedAt').getValue(),
   };

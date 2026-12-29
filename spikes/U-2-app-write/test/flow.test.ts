@@ -160,12 +160,12 @@ describe('シナリオ: 初期設定から注文の記録までが GAS の上で
     expect(Number(/応答 (\d+)字/.exec(c1)![1])).toBeGreaterThan(100_000);
   });
 
-  it('A7 は、分かれた後ろの断片が数式になると NG にする（書式 @ を見ないテストダブルの動き）', () => {
+  // #232
+  it("A7 は、書式 @ が効かなくても、分かれたセルの先頭に ' を付けて書くので、断片が数式にならず OK になる（書式を見ないテストダブルの動き）", () => {
     const env = setupEnv(source);
     prepareAndSetUp(env, { keepText: false });
     env.u2.u2CheckAll_();
-    expect(resultOf(env.gas, 'A7')!.verdict).toBe('NG');
-    expect(resultOf(env.gas, 'A7')!.actual).toContain('数式のセルがある');
+    expect(resultOf(env.gas, 'A7')!.verdict).toBe('OK');
   });
 
   it('まとめて確認は、変えたセルを元に戻す（残すのは足したアイコン、それを付けた豆のアイコンの欄、注文の行）', () => {
