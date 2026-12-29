@@ -37,7 +37,7 @@ describe('シナリオアウトライン: 差分のファイルからレビュ�
 
   // #214
   it('シナリオ: 移した先の文書を変える PR は reviewer で見る', () => {
-    expect(tierForFiles(['docs/to-be/rules/testing.md']).tier).toBe('reviewer');
+    expect(tierForFiles(['docs/to-be/rules/engineering.md']).tier).toBe('reviewer');
   });
 
   it('1つでも当たるファイルがあれば reviewer で、当たったパスを返す', () => {

@@ -6,31 +6,21 @@ description: >-
   as a self-check before opening the PR.
 ---
 
-# OUCA レビュー手順（Gemini Neon Medium）
+# OUCA Pre-PR Self-Review (Gemini Neon Medium)
 
-`CLAUDE.md` の「レビューの区分」「確認の観点」と `.claude/agents/reviewer-lite.md` に従って、読み取り専用のサブエージェント（`research`、`Model: "Gemini Neon (Medium)"`）で差分を確認する手順。
+Always respond to the user in Japanese.
+Run a read-only `research` subagent (`Model: "Gemini Neon (Medium)"`) against `docs/to-be/rules/review.md` and `.claude/agents/reviewer-lite.md` before opening a PR. (`npm run review:pr` handles official PR review and tiering.)
 
-## 前提
+## Steps
 
-- このレビューは PR の前の自己確認である。PR のレビューと区分の決定は `npm run review:pr`（`CLAUDE.md` の「レビューの区分」）が行う
-
-## 手順
-
-1. 親エージェントが次の情報を集める（レビューの文脈を小さく保ち、`git`・`gh` や検証コマンドの結果をそのまま渡すため）
-   - 対象 Issue の番号と本文（`gh issue view <番号> --repo yuk-wq/ouca --json title,body`）
-   - 差分（`git diff origin/main...HEAD`）と変更ファイル一覧（`git diff --stat origin/main...HEAD`）
-   - 自己点検の結果（`npm run verify -- --issue <番号>` と `npm run check:trace -- <番号> --markdown` の出力の要点）
-2. `invoke_subagent` で次の指定を使ってサブエージェントを起動する
-   - `TypeName`: `"research"`
-   - `Model`: `"Gemini Neon (Medium)"`
-   - `Role`: `"OUCA Code Reviewer"`
-   - `Prompt`: 次の内容を含める
-     - 読む対象（Issue 本文、差分、変更ファイル、`docs/to-be/design.md` と `docs/to-be/spec/` の関連節、`CLAUDE.md` の「レビューの区分」「確認の観点」「判断の根拠」、`.claude/agents/reviewer-lite.md`）
-     - `verify` と `check:trace` の結果（1行ずつ）
-     - ファイルは変更しないこと
-     - 報告の形式（`.claude/agents/reviewer-lite.md` のとおり。結論は「マージしてよい」「直してからマージ」「reviewer へ回す」のどれか、指摘は重大 / 中 / 軽微で場所・観点番号・問題・直し方を 1〜2 文、確認したこと）
-3. サブエージェントの報告を受けたら、差分と実コマンドの結果に照らして妥当性を確認する
-4. 結論に応じた対応を取る
-   - 「マージしてよい」: PR を作り、結果を PR のコメントに書く
-   - 「直してからマージ」: 指摘を直して `npm run verify` を再実行し、再度手順 1〜3 を通す
-   - 「reviewer へ回す」: 該当理由を PR のコメントに書く。レビューは `npm run review:pr` で続ける
+1. Parent agent collects minimal inputs:
+   - Issue title/body: `gh issue view <N> --repo yuk-wq/ouca --json title,body`
+   - Diff & file stats: `git diff origin/main...HEAD` and `git diff --stat origin/main...HEAD`
+   - Self-check 1-line summaries: `npm run verify -- --issue <N>` and `npm run check:trace -- <N> --markdown`
+2. Call `invoke_subagent` (`TypeName: "research"`, `Model: "Gemini Neon (Medium)"`, `Role: "OUCA Code Reviewer"`) with:
+   - Target paths: Issue body, diff, relevant `§` sections of `docs/to-be/design.md` and `docs/to-be/spec/`, `docs/to-be/rules/review.md`, `docs/to-be/rules/engineering.md`, `.claude/agents/reviewer-lite.md`
+   - The `verify` and `check:trace` 1-line summaries, instruction not to edit files, and the `.claude/agents/reviewer-lite.md` report format (`結論:` line 1).
+3. Verify the subagent report against the actual diff and command results:
+   - `マージしてよい`: open PR and post self-review result as a PR comment.
+   - `直してからマージ`: fix findings, re-run `npm run verify`, and repeat steps 1-3.
+   - `reviewer へ回す`: note reason in PR comment and run `npm run review:pr`.

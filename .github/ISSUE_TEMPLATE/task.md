@@ -13,7 +13,7 @@ labels: タスク
 
 ```gherkin
 # language: ja
-# タグの付け方は CLAUDE.md の「点検のループ」（@実機、@文書）
+# タグの付け方は docs/to-be/rules/engineering.md §4（@実機、@文書）
 機能: （この Issue で実現すること）
 
   シナリオ: （1つの振る舞い）
