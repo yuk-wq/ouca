@@ -1,12 +1,13 @@
 # Gemini（Antigravity）が実装者のときの手順
 
-この文書は、Gemini（Antigravity）が OUCA の Issue を実装者として進めるときの、Gemini だけの手順である。作業の決まりの正本は `CLAUDE.md` と `docs/to-be/rules/` で、役割、自分で決めることと開発者に聞くことの境目、テスト、レビュー、マージの決まりは、Claude が実装者のときと同じものに従う。この文書と正本が矛盾したら正本に従い、矛盾を PR に書いて進める。
+この文書は、Gemini（Antigravity）が OUCA の Issue を実装者または進行役として進めるときの、Gemini だけの手順である。作業の決まりの正本は `CLAUDE.md` と `docs/to-be/rules/` で、役割、自分で決めることと開発者に聞くことの境目、テスト、レビュー、マージの決まりは、Claude が実装者のときと同じものに従う。この文書と正本が矛盾したら正本に従い、矛盾を PR に書いて進める。
 
 ## 正本の読み替え
 
 `CLAUDE.md` と `docs/to-be/rules/` は、次のように読む。
 
-- 「実装者」は Gemini を指す。技術的な論点の判断も、`docs/to-be/design.md` と仕様の変更も、Gemini が行う
+- 「実装者」は、実装者として着手したときは Gemini を指す。技術的な論点の判断も、`docs/to-be/design.md` と仕様の変更も、Gemini が行う
+- 「進行役」として動くときは、Issue の分解案、参照範囲の案、調査、指示書の案、進捗の整理、実装計画の案を Issue か PR で確認できる形に残す。仕様、優先順位、受け入れ基準の確定は判定役（Claude のメインのセッション）に委ねる（`CLAUDE.md` の「役割とモデル」）
 - 「実行役」（`spec-writer`、`implementer`）に当てはまる「自分で決めずに論点に書く」「止まる」の決まりは、Claude の中の分担なので、Gemini には当てはめない
 
 ## 作業の進め方
