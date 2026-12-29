@@ -690,7 +690,7 @@ flowchart TB
 
 ### 3.3 外から呼べる関数を絞る
 
-GAS の決まり。根拠を「検証済み」（`docs/to-be/spikes.md` の項目）、「資料にある」（`docs/to-be/sources.md` の ID）、「未確認」に分けて書く（`CLAUDE.md` の「判断の根拠」）
+GAS の決まり。根拠を「検証済み」（`docs/to-be/spikes.md` の項目）、「資料にある」（`docs/to-be/sources.md` の ID）、「未確認」に分けて書く（`docs/to-be/rules/engineering.md` §2）
 - 管理画面と復旧用のページから `google.script.run` で呼べるのは、スクリプトの一番外側にある関数だけと考える（未確認。資料の文はこれを書いていない。設計は、入口だけを一番外側に置くので、この動作には頼らない）。名前の末尾が `_` の関数（private）は呼べない（資料 script-run-private）
 - `google.script.run` の引数には、値（数、文字、真偽、null）と、それからなるオブジェクトと配列のほか、form の要素も渡せる。form を渡すときは、form がただ1つの引数でなければならない（資料 script-run-params）。form の欄は文字列で、file 入力は Blob として届く（資料 script-run-form）。`Date` や関数は渡せない（資料 script-run-prohibited）。API は JSON の文字列でやり取りする（§3.1、§3.2）
 - `doPost(e)` は、本文を `e.postData.contents` で読める（資料 web-post-contents）。リクエストのヘッダー（Origin、Referer）は、資料の `e` の項目の一覧にない。読めないと書いた文はないので未確認だが、設計はヘッダーに頼らない
@@ -1241,7 +1241,7 @@ flowchart LR
 
 デザイナーが Figma で作る、お客さんとオーナーの画面と部品の一覧。
 
-お客さんの画面は、開発者が Figma で決めたデザインを基準にする（`CLAUDE.md` の「お客さんの画面はデザインを基準にする」）。下の「画面（アプリ）」と「部品（状態つき）」は、デザインの検討の前に書いた一覧で、デザインの確定後に T7-2（Figma のデザインの実装、#41）で直す。部品の必須と任意の一覧は T7-6（Figma の部品の点検、#225）にある。
+お客さんの画面は、開発者が Figma で決めたデザインを基準にする（`docs/to-be/rules/engineering.md` §2）。下の「画面（アプリ）」と「部品（状態つき）」は、デザインの検討の前に書いた一覧で、デザインの確定後に T7-2（Figma のデザインの実装、#41）で直す。部品の必須と任意の一覧は T7-6（Figma の部品の点検、#225）にある。
 
 画面（アプリ）
 - スプラッシュ（読み込み中であることを出す状態を含む。§4.1）

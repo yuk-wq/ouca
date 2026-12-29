@@ -1,138 +1,48 @@
-# OUCA 作業の決まり
+# OUCA Project Rules
 
-コーヒー豆注文アプリを GAS + スプレッドシートで作り直すプロジェクト。全体像は `README.md`、作業の順番は `docs/to-be/work-plan.md`、タスクの中身と状態は GitHub の Issue。
+Coffee bean ordering app (GAS + Google Sheets backend/admin, Vite + Preact on Cloudflare Pages for customer UI).
+Always respond to the user in Japanese.
 
-この文書と `docs/to-be/rules/` が、作業の決まり（ハーネスとも呼ぶ）の正本である。この文書はどのセッションでも読み込まれるので、常に適用する決まりと、詳細を読む時期だけを書く。
+## Sources of Truth
+- Design: `docs/to-be/design.md` | Specs: `docs/to-be/spec/` | Glossary: `docs/to-be/glossary.md`
+- Plan & Dependencies: `docs/to-be/work-plan.md` | Task state: GitHub Issues (`yuk-wq/ouca`)
+- Read-only (never edit): `docs/as-is/`, `_work/`
 
-- 「本文は」とある節は、書いてある時期になったら、作業を始める前に本文を読む
-- `docs/to-be/rules/` の中で「」だけで指す節は、この文書の節か、その本文である
-- エージェントの定義（`.claude/agents/`）、依頼文の型（`docs/to-be/work-plan.md` §1.3）、`GEMINI.md`、PR と Issue のテンプレートは、節を名前で指し、同じ文を写さない
-- 決まりの本文は1か所にだけ書き、変えるときはその本文を直す。この文書の要点と `GEMINI.md` が本文と合わなくなる場合は、併せて直す。特定の作業のときだけ使う決まりは、この文書に足さず `docs/to-be/rules/` に書く
+## Repository Map & Core Commands
+- `src/shared/` pure domain logic | `src/client/` Preact UI (`domain/` pure) | `src/server/` GAS handlers | `src/loader/` GAS entrypoints & module loader
+- `test/` verification tests | `scripts/` build, docs, review CLIs | `spikes/` tech spikes | `mock/` dummy data
+- Targeted test: `npm test -- --reporter=dot <test-file>`
+- Full gate (run before commit/report): `npm run verify -- --issue <N>`
+- Spikes check (when editing `spikes/`, `src/loader/`, `src/shared/lock.ts`, or `docs/to-be/spec/validation.md`): `npm run test:spikes`
+- PR review: `npm run review:pr -- <PR>` | Docs/Issue/PR lint: `npm run check:docs`, `npm run check:issue`
 
-## ドキュメント一覧
+## Roles & Authority
+- **Decider (開発者 / Developer)**: Customer/owner UX & wording, costs, external services/deps, immutable contracts (GAS entrypoints, loader protocol, `oauthScopes`, template), changing prior developer decisions.
+- **Judge (判定役 / Claude Main or Judge Worker)**: Spec interpretation, Issue order/priority, rule changes, acceptance judgment, merging `reviewer`-tier PRs, recording decisions, adopting Coordinator proposals. Never prescribe implementation steps to implementers.
+- **Coordinator (進行役 / Gemini)**: User communication, Issue breakdown/scope proposals, investigation, dispatch prompts, progress synthesis, question routing. Never finalize specs, priority, or acceptance criteria.
+- **Implementer (実装者 / Claude or Gemini)**: Technical decisions (including Issue 論点), updating `design.md`/`spec/`, TDD implementation, PR creation, fixing findings, merging `reviewer-lite` PRs.
+- **Reviewer**: Independent merge judgment via `npm run review:pr` without implementation history (`reviewer-lite` Sonnet / `reviewer` Opus, or `--by gemini` for `reviewer-lite`).
+- **Auditor (Muse)**: On-demand investigation/proposals only.
 
-本文は `docs/to-be/rules/documents.md` にある。文書を作る・直すときと、決めたことの書き先を選ぶときに読む。
+## Self-Decision vs Ask Developer
+- Decide autonomously unless an item affects: (1) undocumented customer/owner behavior or wording, (2) paid/external services or dependencies, (3) immutable contracts (GAS entrypoints, loader/module protocol, `oauthScopes`, template), or (4) an existing developer decision.
+- Record decisions in `design.md` or `spec/`, and explain chosen/rejected options in the PR.
+- Ask developer questions in one batch with a concrete recommendation; proceed on independent work while waiting.
+- Dispatch prompts must omit implementation instructions; pass only Issue #, unrecorded developer decisions, and workspace constraints (`worktree`, `npm ci`).
 
-- 設計の正本は `docs/to-be/design.md`、仕様は `docs/to-be/spec/`、用語は `docs/to-be/glossary.md`
-- 内容は正本にだけ書き、ほかからはリンクで指す
-- `docs/as-is/` と `_work/` は読むだけで更新しない
+## Mandatory Rules
+- **Context hygiene**: Read only parent Issue (`次の一手`, `決定済み事項`), child Issue body, unreflected decision comments, and listed `参照範囲` (`design.md` by `§` only). Pass paths/sections, never paste file bodies or long logs. Start a new session per Issue.
+- **Basis & UX**: Prioritize `業務要件/目的` > `docs/to-be/spec/` > `GAS動作` (`検証済み` in `docs/to-be/spikes.md` / `資料 <ID>` in `docs/to-be/sources.md` / `未確認`; never cite memory). Customer UI follows confirmed Figma designs over specs; ask developer before deleting/replacing existing Figma parts or adding illustrations. Owner is non-technical: prioritize usability over implementation convenience.
+- **Principles & TDD**: List assumptions and stop on ambiguity affecting UX, pricing, sheet schema, or GAS entrypoints. Keep changes simple and strictly within scope; validate all external inputs; write failing tests first; leave zero `TODO(論点)` or placeholders at merge.
+- **Safety**: Never touch production sheets or PII (dummy data/mocks only). Run `clasp push` only to the developer test script; never create production deploy commands. Delegate Google-account actions (`clasp login`, script approval/execution, sheet creation) to the developer with exact steps.
+- **Language & Domain Invariants**:
+  - Always respond to the user in Japanese (polite style `敬体` in chat; plain style `常体` in docs/Issues/PRs, no `—`/`―`/`──` or trailing colons in headings).
+  - Keep `docs/to-be/` specs/design, Gherkin scenarios (`# language: ja`, `機能`, `シナリオ`, `@実機`, `@文書`), UI copy, PR/Issue bodies, and commit summaries (`<type>: <Japanese summary>`) in Japanese.
+  - Preserve glossary terms (`docs/to-be/glossary.md`: e.g., `公開`, `取扱終了`, `稼働バンドルの指定`, `所有アカウント認証`, `オーナー`, `お客さん`, `開発者`) and verify with `npm run check:docs` / `npm run check:issue`.
+  - Chat reports: keep progress brief; final report must cover (1) what was done, (2) user/business outcome, (3) open blockers, (4) recommended next action.
 
-## 役割とモデル
-
-| 役割 | 担当 | 任せること | 任せないこと |
-|---|---|---|---|
-| 決裁 | 開発者 | お客さんとオーナーの体験、費用、後から変えられないもの、役割表の採否、役割の分け方を試す試行の採否、判定役の案 | なし |
-| 判定役 | Claude のメインのセッション（進行役が Orca で起動した判定役の Claude ワーカーもこれに当たる） | 仕様の解釈、Issue の順番と優先順位、作業の決まりの案、受け入れ判定、区分 reviewer の PR のマージ、決定の記録、進行役の案の採否 | 実装者への実装方法の指定 |
-| 進行役 | Gemini（Antigravity） | 開発者との対話の窓口、Issue の分解案、参照範囲の案、調査、依頼文の案、進捗の整理、実装計画の案、報告の確認と振り分け | 仕様、優先順位、受け入れ基準の確定 |
-| 実装者 | Claude か Gemini。開発者、判定役、進行役が Issue を渡した相手 | 技術的な論点の判断、設計書と仕様の変更、実装、テスト、PR の作成、指摘の修正、区分 reviewer-lite の PR のマージ | 開発者に聞く事項の独断 |
-| レビュワー | 基本は Claude（`reviewer-lite`、`reviewer`）。区分 reviewer-lite は Gemini も可 | PR をマージしてよいかの判断（「レビューの区分」） | 実装の経緯を引き継ぐこと、差分の修正 |
-| 第三者監査 | Muse | 開発者に依頼されたときの調査、提案、根拠の提示 | 常駐の判定・進行、仕様と優先順位の確定、決裁 |
-
-管理の責任を2人に分けないために、判定役と進行役を分ける。進行役は窓口として案と段取りを作り、開発者への報告と確認を整理するが、仕様の解釈、優先順位、受け入れ判定は判定役だけが持つ。
-
-### 実装者の振り分け
-
-| 作業 | 第一候補 | 理由と条件 |
-|---|---|---|
-| コード、テスト、設計書（`docs/to-be/design.md`）、仕様（`docs/to-be/spec/`）、作業の決まり（`CLAUDE.md`、`docs/to-be/rules/`、`GEMINI.md`）の変更、および GAS の入口・ローダー・自己更新・個人情報・注文・金額を扱う実装 | Claude | 試行 #244 で、参照範囲を保った実装とレビュー指摘への収束が速かったため |
-| 調査、日本語の文案、長文の整理、選択肢の洗い出し、分解案 | Gemini（進行役） | 窓口として対話と整理を担い、仕様や基準の確定は判定役へ渡す |
-| 1行目に当たらない文書（`docs/to-be/glossary.md` など）の用語の整備と書式の修正 | Gemini または Claude | 区分 reviewer の対象は引き続き Claude のレビューを通す |
-| 振り分けが決まらない作業 | 進行役が選択肢と影響を書き、判定役が決める | 進行役の案を、そのまま決定にしない |
-
-レビュワーの独立性とモデルの選び方は「レビューの区分」に従う。
-
-### 実装者が自分で決めることと、開発者に聞くこと
-
-- 自分で決める（Claude も Gemini も同じ）: 次の「開発者に聞く」に当たらないものすべて。Issue の「このタスクで決めること（論点）」も含む。決めた内容は設計書か仕様に書き、理由と退けた案は PR の「何を変えたか」に書く。止まって確認しない
-- 開発者に聞く
-  - お客さんかオーナーに見える振る舞いと文言のうち、Issue、設計書、仕様から決まらないもの
-  - 費用がかかるもの、外部のサービスや依存を足すもの
-  - 後から変えられないもの（GAS の入口、ローダーとモジュールの取り決め、権限の範囲、テンプレートに入るもの）
-  - 開発者が既に決めたことを変えるもの
-- 聞くときは、先に Issue を読んで聞く点をすべて洗い出し、おすすめを付けて1回にまとめる。答えを待つ間は、答えに関わらない部分を進める
-- 判定役と進行役は、実装者に渡す依頼文で実装方法を指定しない。渡すのは Issue の番号、Issue に書いていない開発者の決定、作業環境の制約（worktree、`npm ci`）だけにする
-
-### Claude が実装者のとき
-
-本文は `docs/to-be/rules/claude-implementer.md` にある。Claude のメインのセッションが、Issue を実装者として進めるときに、始める前に読む。
-
-### 実行役とレビュー役に共通の決まり
-
-本文は `docs/to-be/rules/agents.md` にある。実行役とレビュー役は最初に、メインのセッションは依頼文を書くときに読む。
-
-### レビューの区分
-
-本文は `docs/to-be/rules/review.md` にある。PR のレビューを動かすとき、マージの前の確認をするとき、依頼文に書くレビューの区分を予測するときに読む。
-
-### 読み込む情報を減らす
-
-本文は `docs/to-be/rules/context.md` にある。Issue に着手するときと、実行役に依頼するときに読む。
-
-- 着手のときは、次の4つだけを読む。設計書は節の単位で読む
-  - 親の Issue の「次の一手」と「決定済み事項」
-  - 子の Issue の本文
-  - 子の Issue のコメントのうち、決定を書いていて、その決定が本文にも仕様にも設計書にも反映されていないもの
-  - 子の Issue の「参照範囲」が指定した箇所
-- 長いログと、コードや文書の本文を、報告と依頼文に貼らない
-- Issue が閉じたら、次の Issue は新しいセッションで始める
-
-## 判断の根拠
-
-本文は `docs/to-be/rules/basis.md` にある。設計、仕様、実装を決めるとき、GAS の動作を根拠に書くとき、お客さんの画面のデザインを扱うときに読む。
-
-- 業務の要件と目的、仕様、GAS の動作の順に確認する。お客さんの画面の見た目と操作は、確定したデザインを仕様より優先する
-- GAS の動作は「検証済み」「資料にある」「未確認」に分けて書き、記憶や会話の要約を根拠にしない
-
-### 使いやすさを先にする
-
-オーナーはテックに詳しくない。オーナーとお客さんの使いやすさを、工数や作業の順番の都合より優先する。使いやすさの課題に気づいたら、担当の範囲の外でも論点に書く。
-
-### お客さんの画面はデザインを基準にする
-
-お客さんの画面は、開発者が確定と伝えた Figma のデザインに、設計書と仕様を合わせる。Figma の既存の部品を元にするときに、要素の削除や置き換え、新しい絵柄の追加が必要だと思ったら、作業の前に開発者に聞く。
-
-### 別の Issue で扱うもの
-
-今の Issue で扱わないと決めたものは、扱う Issue に書く。マージの時点で `TODO(論点)` と仮の値を残さない。
-
-### 開発者への伝え方
-
-- 開発者への報告（チャット、Issue のコメント、PR の「なぜこの変更が必要か」と「使う人から見て変わること」）は、業務の言葉で書く。誰（オーナー、お客さん、開発者）の、どんな困りごとが、どう変わるかを先に書き、コードの細部は PR の「何を変えたか」とレビューに任せる
-- 開発者に決めてもらうことは、選択肢と、各選択肢を選ぶと業務の何が変わるかを並べ、おすすめを1つ書く
-- チャットの途中報告は短くし、最終の作業報告には「何をやったか」「業務や使う人から見て何が達成されたか」「残課題があるか」「次のアクションのおすすめ」を書く
-
-## 書く前と書くときの原則
-
-本文は `docs/to-be/rules/principles.md` にある。コード、テスト、文書を変えるときと、その依頼文を書くときに読む。
-
-1. 書く前に考える: 補完した前提を書く。依頼を2つ以上の意味に読めるときは、解釈の候補を報告する
-2. 単純さを先にする: 頼まれていない機能、設定、抽象を足さない
-3. 依頼の範囲だけを変える: 変えた行ごとに、どの依頼または要件のための変更かを説明できるようにする
-4. 確認できる目標に直して進める: 手順ごとに、確認するコマンドかテストを先に決める
-
-## 点検のループ
-
-本文は `docs/to-be/rules/checks.md` にある。テストの名前とタグ（`@実機`、`@文書`）を付けるとき、点検が違反を出したとき、チェックツールを変えるときに読む。
-
-- 報告とコミットの前に `npm run verify -- --issue <番号>` を通し、結果の行を報告に書く
-- 見つかった誤りは、同じ種類を機械で見つけられるかを考える。見つけられるなら、チェックツールに足すか、足す Issue を立てる
-
-## 確認の観点
-
-本文は `docs/to-be/rules/review.md` にある。レビュー役は最初に、実行役は報告の前に読む。
-
-## テスト駆動
-
-本文は `docs/to-be/rules/testing.md` にある。コード、テスト、チェックツールを変えるときと、その依頼文を書くときは、始める前に読む。
-
-## Issue、ブランチ、プルリクエスト
-
-本文は `docs/to-be/rules/issues-and-prs.md` にある。Issue を作る・直すとき、ブランチを切るとき、コミット、PR の作成、マージの前に読む。
-
-## 守ること
-
-- 本番のスプレッドシートと個人情報には触れない。テストはモックとダミーデータだけで行う（`docs/to-be/delivery-flow.md` §7）
-- `clasp push` は開発者のテスト用スクリプトにだけ行う。本番に送るコマンドは作らない
-- Google アカウントが要る作業（clasp のログイン、スクリプトの実行と承認、スプレッドシートの作成）は開発者に依頼し、手順を具体的に書く
-- 文書は常体（チャットの返答は敬体）。ダッシュ記号と見出し末尾のコロンは使わない
-- 文書は `npm run check:docs` で、Issue の本文は `npm run check:issue -- <番号>` で確認する（PR の本文など、ほかの文は標準入力から `npm run check:issue`）
+## Detailed Rules (Read Only When Relevant)
+- `docs/to-be/rules/workflow.md`: Issue/branch/PR/merge/worktree lifecycle, canonical doc map, Claude/Gemini implementer sub-workflows, `.claude/agents/`.
+- `docs/to-be/rules/engineering.md`: 4 coding principles, TDD rules, layer test strategy, Gherkin trace tags, GAS basis citation rules, `verify` checks.
+- `docs/to-be/rules/review.md`: `npm run review:pr` tiers/rules, review criteria 1-9, context-saving rules.
+- `docs/to-be/rules/dispatch-template.md`: Standard Coordinator/Main -> Worker dispatch & report schema.

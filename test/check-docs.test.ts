@@ -345,6 +345,31 @@ describe('対象の集め方', () => {
     const files: string[] = collectTargets(root).map((p: string) => p.replace(root + '/', ''));
     expect(files).toEqual(['GEMINI.md']);
   });
+  // #253
+  it('シナリオ: 英語化したルール文書を check:docs が点検できる', () => {
+    const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
+    mkdirSync(join(root, 'docs/to-be/rules'), { recursive: true });
+    mkdirSync(join(root, '.claude/agents'), { recursive: true });
+    writeFileSync(join(root, 'docs/to-be/sources.md'), EMPTY_SOURCES);
+    writeFileSync(
+      join(root, 'CLAUDE.md'),
+      '# Rules\n\nAlways respond to the user in Japanese.\n\n## Rules\n- Follow `docs/to-be/rules/workflow.md`.\n',
+    );
+    writeFileSync(join(root, 'GEMINI.md'), '# Gemini\n\nUse `CLAUDE.md` の「Rules」.\n');
+    writeFileSync(
+      join(root, 'docs/to-be/rules/workflow.md'),
+      '# Workflow\n\n## Heading\n## Heading\n- Bad path `src/missing.ts`.\n',
+    );
+    writeFileSync(
+      join(root, '.claude/agents/implementer.md'),
+      '# Implementer\n\nNever use Oka or ユーザー directly in specs.\n',
+    );
+    const vs = checkRoot(root, rules) as (V & { file: string })[];
+    expect(vs.map((v) => [v.file, v.rule]).sort()).toEqual([
+      ['docs/to-be/rules/workflow.md', 'duplicate-heading'],
+      ['docs/to-be/rules/workflow.md', 'missing-path'],
+    ]);
+  });
   it('checkRoot は CLAUDE.md と GEMINI.md に同じ決まりの文があれば duplicate-rule にする', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
     const dupLine =

@@ -115,8 +115,8 @@ describe('シナリオ: 同じコミットを2回レビューしない', () => {
     expect(r.exitCode).toBe(0);
     const { prompt, tier } = callArg(d, 0);
     expect(tier).toBe('reviewer');
-    expect(prompt).toContain('前回の報告');
-    expect(prompt).toContain('PR の本文と Issue');
+    expect(prompt).toContain('Previous report');
+    expect(prompt).toContain('PR body and Issue');
   });
 
   it('別の人のコメントの印は、前回として使わない', async () => {
@@ -150,9 +150,9 @@ describe('シナリオ: 再レビューでは、前回の指摘と前回から�
     await run(d);
     const arg = callArg(d, 0);
     expect(arg.prompt).toContain(`git diff ${OLD}..HEAD`);
-    expect(arg.prompt).toContain('報告');
-    expect(arg.prompt).toContain('PR の本文の「レビューの指摘への対応」');
-    expect(arg.prompt).toContain('同じ種類の漏れ');
+    expect(arg.prompt).toContain('Previous report');
+    expect(arg.prompt).toContain('レビューの指摘への対応');
+    expect(arg.prompt).toContain('same issue kind');
   });
 
   it('祖先でなければ、初回と同じ範囲を渡す', async () => {
@@ -230,13 +230,17 @@ describe('シナリオ: レビュー役の定義は main のものを使う', ()
     expect((await run(outside.d)).exitCode).toBe(0);
   });
 
-  // #214
-  it('シナリオ: レビュー役は、移した先の決まりを main から読む', async () => {
-    const { d } = deps();
-    await run(d);
-    for (const f of ['review.md', 'testing.md', 'basis.md', 'checks.md']) {
-      expect(callArg(d, 0).prompt).toContain(`git show origin/main:docs/to-be/rules/${f}`);
-    }
+  // #253
+  it('シナリオ: review:pr が英語化したプロンプトでレビュー役を起動し、1行目の結論を読み取れる', async () => {
+    const { d, calls } = deps();
+    const r = await run(d);
+    expect(r.exitCode).toBe(0);
+    const prompt = callArg(d, 0).prompt;
+    expect(prompt).toContain('git show origin/main:CLAUDE.md');
+    expect(prompt).toContain('git show origin/main:docs/to-be/rules/review.md');
+    expect(prompt).toContain('git show origin/main:docs/to-be/rules/engineering.md');
+    expect(prompt).toContain('結論:');
+    expect(calls[0]).toContain('結論: マージしてよい');
   });
 
   it('コマンドが読み込むリポジトリの中のファイルは、すべて止める対象に入っている', () => {
@@ -300,9 +304,9 @@ describe('シナリオ: reviewer-lite が「reviewer へ回す」と結論した
     expect(d.showAgent.mock.calls).toEqual([['reviewer-lite'], ['reviewer']]);
     const second = callArg(d, 1).prompt;
     expect(second).toContain('金額の型を変えている');
-    expect(second).toContain('区分は reviewer。');
-    expect(second).toContain('「設計の判断が要る」');
-    expect(second).not.toContain('「reviewer へ回す」');
+    expect(second).toContain('Tier: reviewer.');
+    expect(second).toContain('"設計の判断が要る"');
+    expect(second).not.toContain('"reviewer へ回す"');
     expect(calls).toHaveLength(1);
     expect(parseMarker(calls[0])).toMatchObject({ tier: 'reviewer', verdict: 'マージしてよい' });
     expect(r.exitCode).toBe(0);
@@ -496,6 +500,6 @@ describe('コメントの投稿と再レビューの依頼文', () => {
       comments: [c],
     });
     await run(d);
-    expect(callArg(d, 0).prompt).toContain('残っているものは、今回の報告に書き直す');
+    expect(callArg(d, 0).prompt).toContain('Carry forward any unresolved prior findings');
   });
 });

@@ -171,6 +171,7 @@ export function collectTargets(root) {
     join(root, 'CLAUDE.md'),
     join(root, 'README.md'),
     ...listMd(join(root, '.claude/agents'), false),
+    join(root, '.agents/skills/ouca-review/SKILL.md'),
     ...listMd(join(root, '.github/ISSUE_TEMPLATE'), false),
     join(root, '.github/pull_request_template.md'),
     ...spikeDocs(root),
@@ -234,6 +235,7 @@ function duplicateTargets(root) {
     ...listMd(join(root, 'docs/to-be/rules'), false).sort(),
     join(root, 'docs/to-be/work-plan.md'),
     ...listMd(join(root, '.claude/agents'), false).sort(),
+    join(root, '.agents/skills/ouca-review/SKILL.md'),
     join(root, 'GEMINI.md'),
     join(root, '.github/pull_request_template.md'),
     ...listMd(join(root, '.github/ISSUE_TEMPLATE'), false).sort(),
@@ -267,6 +269,9 @@ const rel = (root, f) => relative(root, f).split('\\').join('/');
 // 検証の記録の spikes.md は、そもそも collectTargets の対象に入らない）
 const DATE_EXEMPT = ['docs/to-be/sources.md'];
 const datedDoc = (path) => path.startsWith('docs/to-be/') && !DATE_EXEMPT.includes(path);
+const ENGLISH_HARNESS_RE =
+  /^(?:CLAUDE\.md|GEMINI\.md|docs\/to-be\/rules\/[^/]+\.md|\.claude\/agents\/[^/]+\.md|\.agents\/skills\/ouca-review\/SKILL\.md)$/;
+const isEnglishHarness = (path) => ENGLISH_HARNESS_RE.test(path);
 
 export function checkRoot(root, rules, retired = []) {
   const ctx = refContext(root);
@@ -275,24 +280,30 @@ export function checkRoot(root, rules, retired = []) {
   const inSpikes = (file) => rel(root, file).startsWith('spikes/');
   const perFile = collectTargets(root).flatMap((file) => {
     const text = readFileSync(file, 'utf8');
-    const isSources = rel(root, file) === SOURCES_PATH;
+    const pathRel = rel(root, file);
+    const isSources = pathRel === SOURCES_PATH;
+    const harnessEn = isEnglishHarness(pathRel);
     const skipped = EXCLUDED.filter((e) => join(root, e.file) === file).flatMap((e) => e.rules);
     return [
-      ...checkText(text, { kind: 'joutai', rules, ...optionsFor(file) }),
+      ...checkText(text, {
+        kind: harnessEn ? 'english' : 'joutai',
+        rules: harnessEn ? [] : rules,
+        ...optionsFor(file),
+      }),
       ...checkRefs(text, ctx, {
         selfRefs: !inSpikes(file),
         urls: !isSources,
-        fromDir: dirname(rel(root, file)),
+        fromDir: dirname(pathRel),
       }),
       ...(byName(file) ? [...checkSourceByName(text), ...checkUnsourcedLimits(text)] : []),
       ...(inSpikes(file) ? checkSourceByName(text) : []),
       ...checkTableCells(text),
       ...checkFakeBasis(text),
-      ...(datedDoc(rel(root, file)) ? checkDecisionDates(text) : []),
-      ...checkRetired(text, retired, { file: rel(root, file) }),
+      ...(datedDoc(pathRel) ? checkDecisionDates(text) : []),
+      ...(harnessEn ? [] : checkRetired(text, retired, { file: pathRel })),
     ]
       .filter((v) => !skipped.includes(v.rule))
-      .map((v) => ({ file: rel(root, file), ...v }));
+      .map((v) => ({ file: pathRel, ...v }));
   });
   const glossaryPath = 'docs/to-be/glossary.md';
   const glossaryText = readOrNull(join(root, glossaryPath));

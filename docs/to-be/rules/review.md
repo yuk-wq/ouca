@@ -1,54 +1,35 @@
-# レビューの決まり
+# Review, Shared Agent, and Context Rules
 
-この文書は `CLAUDE.md` の一部である。
+Canonical review and context rules referenced by `CLAUDE.md` and `GEMINI.md`.
 
-## レビューの区分
+## 1. PR Review Process (`npm run review:pr`)
+Run `npm run review:pr -- <PR> [--dir <dir>] [--by claude|gemini] [--again] [--dry-run]` from a clean checkout at PR HEAD. (Use direct `reviewer` subagent only if CLI is unavailable.)
+- **Tiers (`scripts/review-tiers.mjs`)**:
+  - `reviewer` (Opus): GAS entrypoints (`scripts/gas-globals.mjs`, `src/loader/`), loader/self-update, sheet schema, PII/orders/pricing, `docs/to-be/design.md`, rules (`CLAUDE.md`, `GEMINI.md`, `docs/to-be/rules/`, `.claude/`, `.agents/skills/`), `scripts/`, `test/`, `.github/`, `package.json`.
+  - `reviewer-lite` (Sonnet, or `--by gemini` for cross-model checks / Claude quota limits): all other changes. Escalate to `reviewer` (`reviewer へ回す`) if unsure or if design/spec judgment is needed.
+- **Isolation & Guardrails**: Command fetches `origin/main` rules and `.claude/agents/*.md` so PRs cannot weaken their own review rules. Never post `ouca-review-pr` comments manually. Denied commands live in `scripts/review-pr.mjs`. If a PR modifies `review-pr` itself, the command stops; Claude Main runs it from `main` with `--dir <pr-dir>`.
+- **Iteration & Merge**: Fix findings together, push, document each disposition in PR body (`レビューの指摘への対応`, not PR comments since reviewers ignore comments), and re-run (`--again` for PR/Issue body-only edits). Escalate to developer after 3 failed review rounds or 2 exit-code-2 errors.
+- **Merging**: Exit 0 (`マージしてよい`) prints the merger: Implementer for `reviewer-lite`, Claude Main / Judge worker for `reviewer`. Merger verifies only head verdict, remaining minor findings, and green CI without re-reading the full diff or re-running `verify`.
 
-PR のレビューは `npm run review:pr -- <PR番号> [--dir <作業フォルダ>] [--by claude|gemini] [--again] [--dry-run]` で行う。PR の先頭のコミット（最新のコミット）を取り出した、未コミットの変更がないフォルダで動かす。Claude の実行役が作った差分も同じコマンドで見る。メインのセッションから reviewer をサブエージェントとして起動するのは、コマンドが使えないときだけにする。
+## 2. Review Criteria (1-9)
+Both `reviewer` and `reviewer-lite` check 1-9; `reviewer` additionally mutates code in a temp copy to verify tests catch regressions.
+1. **Acceptance & scope**: All dispatch criteria and Issue acceptance items met; every line traces to task; no speculative code.
+2. **Business value & UX**: Clear owner/customer/developer benefit; intuitive error/UX for non-technical owner; no usability bugs deferred for convenience.
+3. **Design & spec alignment**: Matches `docs/to-be/design.md` and `docs/to-be/spec/` sections; distinguish code bug vs spec gap.
+4. **TDD & tests**: Failing-first evidence, `check:trace` coverage, valid `@実機`/`@文書` tags, assertions actually fail on wrong behavior.
+5. **Correctness & GAS limits**: Boundaries (exact limit, 0, empty, full-width space), error paths, no `Date` over `google.script.run`, entrypoints, `LockService`, `CacheService` limits, 6-min execution cap.
+6. **Security & PII**: No unintended public GAS functions, formula injection, HTML/XSS rendering of sheet/input values, or PII in logs/tests.
+7. **Basis accuracy**: Every GAS behavior claim matches `docs/to-be/spikes.md` (`結果`) or `docs/to-be/sources.md` verbatim; unverified claims have spike code & design impacts.
+8. **Glossary**: Consistent with `docs/to-be/glossary.md` and `npm run check:docs`.
+9. **Checks**: Rely on green CI for the same commit (run `verify` only if CI is missing); suggest new `scripts/` checks for repeatable misses.
+- Group same-kind misses into one finding (`重大` / `中` / `軽微`) with `file:line`, criterion #, problem, fix, and verification condition.
 
-- コマンドは、差分のパスで区分を決め、CI が通るのを待ち、`origin/main` の定義でレビュー役を起動し、区分と結論と報告を PR のコメントに書く
-  - 同じコミットがレビュー済みなら起動せず、前回の結論を出す（PR の本文か Issue だけを直したときは `--again` を付ける）。前のコミットの結果があれば、前回の指摘と前回からの差分だけを新しいレビュー役に渡す。reviewer-lite が「reviewer へ回す」と結論したら、続けて reviewer を起動する
-  - レビュー役には PR のフォルダの `CLAUDE.md` と設定を渡さず、`origin/main` の決まりを読ませる（PR の中で決まりを変えて、レビューの基準を変えられないようにするため）
-  - 結果のコメント（1行目に `ouca-review-pr` の印があるもの）は、コマンドだけが書く。手で書かない
-  - レビュー役には、ファイル、PR、Issue を変えさせない。禁止するコマンドの一覧は、`scripts/review-pr.mjs` に1つだけ持つ
-    - Claude: 一覧のコマンドを設定で拒否する
-    - Gemini: 一覧を依頼文で渡し、使い捨ての写しの中で、サンドボックスを使い、GitHub の認証（gh、git の保存先、SSH）を渡さずに動かす
-    - Gemini では禁止できないこと: 写しの外のファイルへの書き込みと、キーチェーンや SSH の鍵を直接読むこと。作業フォルダが変わっていないことは、レビュー役の終了後にコマンドが確認する
-  - 終了コードは、0 が「マージしてよい」、1 がそれ以外の結論、2 が実行の失敗、3 が `--dry-run`（起動せずに、区分と依頼文を出すだけ）
-- 区分はコマンドがパスで決める（一覧の正本は `scripts/review-tiers.mjs`）。パスで分からないものは、reviewer-lite が「reviewer へ回す」と結論する
-  - reviewer（Opus）に当たるのは、次のどれかを変えるとき
-    - GAS の入口（`scripts/gas-globals.mjs` の一覧、`src/loader/main.ts` の export）、入口のセキュリティ対策、ローダー、自己更新の経路
-    - スプレッドシートの構成（タブ、列、入力規則、保護）
-    - 個人情報、注文、金額の扱い
-    - 設計書（`docs/to-be/design.md`）
-    - 作業の決まり（`CLAUDE.md`、`docs/to-be/rules/`、`GEMINI.md`、`.claude/`、`.agents/skills/`、`scripts/`、`test/`、テストの設定）
-    - `.github/` と `package.json`
-  - それ以外は reviewer-lite（Sonnet）。実装を少し壊してテストが落ちるかの試行は、reviewer のときだけ行う
-- 実装者は、PR を作った後に、PR の作業フォルダで自分でコマンドを動かす。コマンド自身を変える PR は、コマンドが理由を出して止まる（PR の中で変えたコマンドで、その PR をレビューしないため。依存（`package-lock.json`）の変更では止めない）。そのときは、Claude のメインのセッションが `main` のフォルダから `--dir <PR の作業フォルダ>` を付けて動かす
-  - 「直してからマージ」なら、指摘をまとめて直して push し、もう一度動かす
-    - 指摘に示された方法で直すことを基本にする。別の方法で直すときは、指摘された失敗を再現するテストを先に書き、同じ種類の漏れがほかにないかを確認する
-    - 指摘ごとに、どう直したか（別の方法にしたとき、直さないときは、その理由）を、PR の本文の「レビューの指摘への対応」に書く。レビュワーは PR のコメントを読まないので、コメントには書かない
-    - PR の本文だけを直したときは、`--again` を付けて動かす
-  - 3回目でも「マージしてよい」にならないときと、終了コード 2 が2回続いたときは、止まって開発者に知らせる
-  - 「設計の判断が要る」なら、「実装者が自分で決めることと、開発者に聞くこと」に従って決めるか聞き、設計書か仕様を直してから、もう一度動かす
-- レビュワーは、実装者とは別に起動し、実装の経緯を渡さない。Claude が実装した PR を Claude がレビューするときも同じにする
-  - 区分 reviewer-lite は、`--by gemini` で Gemini を選べる。Gemini が実装した PR は Claude、Claude が実装した PR は Gemini がレビューすると、別の会社のモデルが見るので見落としを減らせる可能性がある
-  - Claude が使用量の上限に達して動かないときは、Gemini が実装した reviewer-lite の PR も Gemini がレビューしてよい
-- マージする人は、コマンドが結論と一緒に出す。区分 reviewer-lite は実装者、reviewer は Claude のメインのセッション（手順は「Issue、ブランチ、プルリクエスト」）
-- マージする人が見るのは、PR の先頭のコミットへの結論が「マージしてよい」であること、残った指摘、CI の結果だけとする。レビュー済みの差分とテストは読み直さず、`npm run verify` も PR のブランチで動かし直さない。読むのは、指摘の採否を決めるときの該当箇所だけ。「マージしてよい」に付いた軽微の指摘は、マージの前に直すか、別の Issue にするか、直さないかを決める
-
-## 確認の観点
-
-レビュー役と、報告の前の実行役が見る観点。reviewer と reviewer-lite はどちらも 1〜9 を見る。reviewer は加えて、実装を少し壊してテストが落ちるかを試す。
-
-1. 受け入れ基準と範囲: 依頼文の完了条件と、Issue の受け入れ基準をすべて満たしているか。変えた行ごとに、どの依頼か要件のための変更かを説明できるか。依頼にない機能や抽象を足していないか（「書く前と書くときの原則」の各原則の問い）
-2. 業務と使いやすさ: 誰の何の役に立つかが説明できるか。オーナー（テック初心者）とお客さんが触る部分は、操作と誤りの伝え方がわかりやすいか（「使いやすさを先にする」）。工数を理由に、課題を今の Issue で扱わずに残していないか
-3. 設計と仕様: `docs/to-be/design.md` と `docs/to-be/spec/` の、差分に関係する節に合っているか。合わない点が成果物の誤りか、設計・仕様の不足かを分ける
-4. テスト: テスト駆動で作られているか（「テスト駆動」）。シナリオごとと振る舞いごとにテストがあり（`npm run check:trace`）、タグ（`@実機`、`@文書`）の使い方が正しく、テストが期待する結果を照合しているか（実装が誤っていても成功するテストになっていないか）
-5. 正しさ: 境界値（上限ちょうど、0件、空欄、全角空白）、エラーの経路、GAS の制約（`google.script.run` で Date を返さない、一番外側の関数、LockService、CacheService の上限、6分の実行時間）
-6. 安全性: 外から呼べる関数が増えていないか、お客さんやオーナーが入力した値が数式や HTML として扱われないか、個人情報がログやテストに出ていないか
-7. 根拠: 差分にある GAS の動作の根拠を、行ごとに原文（`docs/to-be/spikes.md` の項目の結果、`docs/to-be/sources.md` の原文）と照らす。結果にない考えを検証済みとして引用していないか。設計が頼る動作に、検証した結果か、検証するための動くコードと手順があるか（「判断の根拠」）
-8. 言葉: 用語集に合っているか。用語集にない語を説明なしに使っていないか、同じものを違う語で呼んでいないか
-9. 点検: CI が同じコミットで通っていれば、`npm run verify` は動かさない。CI の結果がないときだけ `npm run verify -- --issue <番号>` を動かし、通るか見る。チェックツールで見つけられたはずの誤りが残っていれば、自動チェックを追加・改善する提案を書く
-
-レビュー役の指摘は、重大 / 中 / 軽微 に分け、それぞれ場所（ファイルと行）、確認の観点の番号、何が問題か、どう直すか、何が確認できれば解消かを書く。指摘を1件見つけたら、同じ種類の漏れをその回ですべて洗い出し、1件にまとめる。
+## 3. Shared Execution & Context Rules
+- **Subagent constraints**: Never edit `docs/as-is/`, `_work/`, or `docs/to-be/design.md`. No prod data/PII, no formula injection or unescaped HTML, no `git` commit/branch/push or `clasp push` inside Claude execution/review subagents. Always run self-check before reporting; keep reports concise (1 line per command).
+- **Context hygiene**:
+  - Pass file paths and `§` section numbers in prompts; never paste file contents or full logs.
+  - Read known files directly; reserve `scout` for wide searches. Search `docs/to-be/glossary.md` by term instead of reading in full.
+  - During work, run targeted tests (`npm test -- --reporter=dot <file>`); run full `npm run verify` once before commit/report.
+  - Read Issue comments only when unreflected in body/specs/design (skip minimized/Outdated comments via GraphQL `isMinimized | not`). Split Issues with multiple independent goals.
+- **Japanese Domain Terms to Preserve** (keep exact Japanese terms in specs, UI, Gherkin, and tests):
+  `公開`, `取扱終了`, `稼働バンドルの指定`, `所有アカウント認証`, `初期設定`, `公開の履歴`, `足したアイコン`, `アイコンセット`, `システムを更新`, `前のバージョンに戻す`, `テストダブル`, `実機確認`, `オーナー`, `お客さん`, `開発者`, `実行役`, `論点`, `補完した前提`.
