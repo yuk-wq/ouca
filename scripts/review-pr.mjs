@@ -262,7 +262,7 @@ export const OWN_FILES = [
   '.npmrc',
 ];
 
-// 「マージしてよい」のときにマージする人（docs/to-be/rules/review.md の「レビューの区分」）
+// 「マージしてよい」のときにマージする人（docs/to-be/rules/review.md §1）
 const mergerLines = (tier, verdict) =>
   verdict === 'マージしてよい'
     ? [`マージする人: ${tier === 'reviewer' ? 'Claude のメインのセッション' : '実装者'}`]

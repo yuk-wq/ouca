@@ -29,6 +29,11 @@ Write content in one canonical file only; reference it by path/`§` elsewhere.
 - **Flow**: Push branch -> create PR -> run `npm run review:pr -- <PR>` -> fix & re-run -> verify CI green -> merge (`gh pr merge <PR> --merge --match-head-commit <sha>`) -> confirm Issue auto-closed. Issues without PRs (decision/manual tasks) close via Issue comment by Main.
 - **Worktree Cleanup**: After merge, the merger runs `git worktree remove <path>` (without `--force`, keeping the branch) only after confirming: (1) zero uncommitted changes, (2) branch is in `main`, and (3) `git status --short --ignored` has no non-rebuildable untracked/ignored files (like `.clasp*.json`, `.env`, spike outputs) besides `node_modules/`, `dist/`, `coverage/`. Ask developer if any check fails.
 
-## 3. Implementer Sub-Workflows
+## 3. Implementer Assignment & Sub-Workflows
+- **Assignment**:
+  - Code, tests, `design.md`, `spec/`, rule docs (`CLAUDE.md`, `docs/to-be/rules/`, `GEMINI.md`), and GAS entrypoints/loader/self-update/PII/orders/pricing -> **Claude**
+  - Research, Japanese copy, summaries, option lists, Issue breakdown proposals -> **Gemini (Coordinator)** (specs/criteria finalized by Judge)
+  - Terminology/formatting edits on non-spec docs (`docs/to-be/glossary.md`, etc.) -> **Gemini or Claude** (`reviewer` paths still require Claude review)
+  - Unclear assignment -> Coordinator lists options & impacts; **Judge** decides (never adopt Coordinator proposals unilaterally)
 - **Claude as Implementer**: Claude Main designs and delegates to `.claude/agents/` (`scout` Haiku for broad search, `spec-writer` Sonnet for specs/schemas/mocks, `implementer` Sonnet for code/tests) using `docs/to-be/rules/dispatch-template.md`. Main resolves reported `論点` per `CLAUDE.md` and writes decisions back to `design.md` or `spec/`. Main edits files directly only for trivial typo/1-2 line non-behavioral fixes.
 - **Gemini as Implementer**: Work in an external worktree under `~/.gemini/antigravity/worktrees/OUCA/` created from `origin/main` (reuse PR worktree on rework), install deps with `npm ci`, self-check with `.agents/skills/ouca-review/SKILL.md`, post self-check summary on PR comment, and append `Co-Authored-By: Gemini <noreply@google.com>` to commits.

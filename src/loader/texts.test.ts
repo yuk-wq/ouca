@@ -1,5 +1,5 @@
 // ローダーの固定文言（docs/to-be/spec/loader.md §8.2）。D19。
-// オーナーとお客さんに見える決定なので、文書の表の文と1か所で比べる（CLAUDE.md「テスト駆動」の例外）。
+// オーナーとお客さんに見える決定なので、文書の表の文と1か所で比べる（docs/to-be/rules/engineering.md §3 の例外）。
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
