@@ -1,15 +1,18 @@
-# Gemini（Antigravity）が実装者のときの手順
+# Gemini（Antigravity）の手順
 
-この文書は、Gemini（Antigravity）が OUCA の Issue を実装者として進めるときの、Gemini だけの手順である。作業の決まりの正本は `CLAUDE.md` と `docs/to-be/rules/` で、役割、自分で決めることと開発者に聞くことの境目、テスト、レビュー、マージの決まりは、Claude が実装者のときと同じものに従う。この文書と正本が矛盾したら正本に従い、矛盾を PR に書いて進める。
+この文書は、Gemini（Antigravity）が OUCA の Issue を実装者または進行役として進めるときの、Gemini だけの手順である。作業の決まりの正本は `CLAUDE.md` と `docs/to-be/rules/` で、役割、自分で決めることと開発者に聞くことの境目、テスト、レビュー、マージの決まりは、Claude が実装者のときと同じものに従う。この文書と正本が矛盾したら正本に従い、矛盾を PR に書いて進める。
 
 ## 正本の読み替え
 
 `CLAUDE.md` と `docs/to-be/rules/` は、次のように読む。
 
-- 「実装者」は Gemini を指す。技術的な論点の判断も、`docs/to-be/design.md` と仕様の変更も、Gemini が行う
+- 「実装者」は、実装者として着手したときは Gemini を指す。技術的な論点の判断も、`docs/to-be/design.md` と仕様の変更も、Gemini が行う
+- 「進行役」として動くときの担当範囲は `CLAUDE.md` の「役割とモデル」に従う。作成した案は会話の中だけに置かず、Issue か PR で確認できる形に残す
 - 「実行役」（`spec-writer`、`implementer`）に当てはまる「自分で決めずに論点に書く」「止まる」の決まりは、Claude の中の分担なので、Gemini には当てはめない
 
 ## 作業の進め方
+
+以下は、実装者として Issue に着手するときの手順である。
 
 1. 対象の Issue を読む。Issue がない作業は始めない（`CLAUDE.md` の「Issue、ブランチ、プルリクエスト」）
 2. 開発者に聞く点（`CLAUDE.md` の「実装者が自分で決めることと、開発者に聞くこと」）があれば、すべて洗い出して1回にまとめて聞く。なければ、確認を待たずに進める
