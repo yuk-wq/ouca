@@ -53,7 +53,7 @@
 | ローダーの処理だけに固有の失敗（更新の照合で違った、リリースを取得できない、バンドルの形が違う、戻す先がない、既に同じシステムのバージョン）は、共通の9つに混ぜず、その処理の `data` の `result` で表す。`result` の名前と細部は §5.1 | 共通の9つはモジュールの操作も使う。ローダーの処理にしかない失敗を混ぜると、モジュールの操作が返せない理由が増える |
 | 画面の文言は code から選ぶ。`validation.md` §5 の文言を使い、この文書には写さない。`detail` は画面に出さない。`INVALID` の誤りは、`validateMenu` などが作った `errors[].target`（対象の名前）と `errors[].content`（内容の文）を、画面にそのまま出す（`validation.md` §1.4）。`errors[].message`（タブと行の番号から始まる文）は、メニュー OUCA のダイアログとセルのメモ、開発者の調査に使い、管理画面には出さない | 文言を1か所に保つ。サーバーのログと画面の文言を分ける。管理画面は行の番号でなく対象の名前で直す画面へ移るので、行の番号を出さない |
 | 下書きを表す値は、ハッシュ `draftHash` にする。入力は今の下書きから作る公開する内容（Catalog から、公開ごとに変わる `version` と `publishedAt` を除いたものと、`PublishedServerSettings`）を JSON にした文字列。SHA-256（GAS の `Utilities.computeDigest`）の結果を、小文字の16進の64字にする。JSON は `{ catalog, serverSettings }` の形で、オブジェクトのキーを入れ子の中まで昇順に並べ、配列の並びは変えない。値が undefined のキーは `JSON.stringify` と同じく落とす。Catalog の日時は文字列（`IsoDateTime`）で持ち、Date を含まないので、日時を変換しない。`computeDigest` が返すバイトは符号つき（-128〜127）でも 0〜255 でも同じ16進になるように変換する（資料 utilities-computedigest-charset、資料 utilities-computedigest-return）。公開中の内容のハッシュは `_公開データ` の A 列の Catalog と D1 の `PublishedServerSettings` をシートから読み、同じ規則で作る（T4-12、#163） | 更新番号の組にしない理由は2つある。並び替えは更新番号を上げない（設計書 §2.0）。シートを直接直したときも更新番号は変わらない（設計書 §2.0、`admin-requirements.md` §6）。更新番号の組では、確認の後の並び替えとシートの直接の編集を見逃し、確認していない内容を公開し得る。公開する内容そのもののハッシュなら、結果が変わる変更をすべて見つける |
-| 公開は変更点の確認 `previewPublish` と公開 `publish` の2つにする。確認はほかの読む操作と同じく、空の ID を短いロックで振ってから読む（ロックが取れなければ `BUSY`）。検証の誤りがあれば `INVALID` で返し、なければ変更点と `draftHash` を返す。公開は `draftHash` を受け取り、読む、検証（ロックの外。誤りがあれば `INVALID`）、Catalog を作る、ハッシュを照合（今の下書きと違えば `DRAFT_CHANGED`）、ロックを取る、照合に使った Catalog をそのまま書く、の順にする。ロックの中では、設計書 §2.14 のとおり空の ID を振るが、Catalog は作り直さない。公開のときに Catalog に入る豆（`products`）の ID が空なら、確認のときの内容と違うので、照合で `DRAFT_CHANGED` になり、確認からやり直す。非表示の豆とカテゴリなど、Catalog に入らない行の空の ID はハッシュを変えずに、ロックの中で振る | 設計書 §2.14 の2回の呼び出し。公開の直前に、確認の後に変わった下書きを見つける。検証を照合より先にするのは、誤りのある下書きから Catalog を作れるとは限らないため。照合に使った Catalog をそのまま書くので、照合の後に下書きが変わっても、確認していない内容を公開しない |
+| 公開は変更点の確認 `previewPublish` と公開 `publish` の2つにする。確認はほかの読む操作と同じく、空の ID を短いロックで振ってから読む（ロックが取れなければ `BUSY`）。検証の誤りがあれば `INVALID` で返し、なければ変更点と `draftHash` を返す。公開は `draftHash` を受け取り、読む、検証（ロックの外。誤りがあれば `INVALID`）、Catalog を作る、ハッシュを照合（今の下書きと違えば `DRAFT_CHANGED`）、ロックを取る、照合に使った Catalog をそのまま書く、の順にする。ロックの中では、設計書 §2.14 のとおり空の ID を振るが、Catalog は作り直さない。公開のときに Catalog に ID が入る行（表示の豆、カテゴリと項目のすべての行、有効な受け取り方法、有効な注文時の選択肢の候補。`data-model.md` §3）の ID が空なら、確認のときの内容と違うので、照合で `DRAFT_CHANGED` になり、確認からやり直す。非表示の豆、無効な受け取り方法と注文時の選択肢の候補、区分け、絞り込み、並べ替え、アイコンなど、Catalog に ID が入らない行の空の ID はハッシュを変えずに、ロックの中で振る | 設計書 §2.14 の2回の呼び出し。公開の直前に、確認の後に変わった下書きを見つける。検証を照合より先にするのは、誤りのある下書きから Catalog を作れるとは限らないため。照合に使った Catalog をそのまま書くので、照合の後に下書きが変わっても、確認していない内容を公開しない |
 | 公開の書き込み `commitPublish`（T4-2）が返す `CHANGED`（準備の後に、空の ID を振る先の行が変わっていた）は、`DRAFT_CHANGED` にまとめる | 準備の後に下書きが変わったことに変わりはなく、オーナーが取る次の操作（確認からやり直す）も同じ。画面が出し分ける理由を増やさない |
 | 下書きのメニューを返す `getDraftCatalog` は、変更点の確認 `previewPublish` と分ける。`Catalog` の `version` は固定の文字列 `'draft'`、`publishedAt` は作った日時にする。`PublishedServerSettings`（通知先メール）は返さない | プレビューは公開するつもりがなくても編集の途中で開き、返す内容も違う（`Catalog` の全体と、変更点と `draftHash`）。`version` を公開の値と区別でき、通知先メールを画面に渡さない |
 | 変更点 `PublishChanges` は、変更内容の確認の画面（`admin-requirements.md` §5.5）の1行を、そのまま作れる形にする。形は §5.5 の「変更点の形」。店舗設定（受付中、受付停止の文言、お知らせ、通知先メール、そのほかの設定、表示設定）、豆ごとの状態と価格と変えた欄、カテゴリ、受け取り方法、注文時の選択肢、選択式の項目の候補、足したアイコンの画像、豆と行の並びを、別々の欄で返す。`otherChanged` は保険として残し、下書きと公開中の内容のハッシュが違うのに、ほかの欄がすべて空のときだけ true にする。前の形（表示になる豆、表示でなくなる豆、売り切れの変化、価格の変更 `PriceChange` の並び、受付中と、それ以外をまとめた `otherChanged`）はやめる | 前の形では、文言、説明、名前、項目の値の変更が `otherChanged` の真偽にまとまり、画面が何が変わったかを出せなかった。カテゴリと受け取り方法を名前で突き合わせていたので、名前を変えると価格の変更を取りこぼした。豆の削除と非表示も区別できなかった。`otherChanged` をなくすと、`Catalog` の欄が後のリリースで増えたときに、ハッシュは違うのに行が0件になり、件数とホームの「未公開の変更あり」が食い違うので、保険として残す。保険の行が出るのは、変更点の計算が新しい欄に追いついていないときだけ |
@@ -80,7 +80,7 @@
 | 行の削除の操作は、豆（`deleteProducts`）、カテゴリ（`deleteCategory`）、区分け、足したアイコンだけに作る。項目の削除は作らない。絞り込みと並べ替えは「使う」を外す。注文時の選択肢の候補と受け取り方法は「有効」を外す（お客さんに出さない）。使わない項目はカードと詳細に出さない設定で隠す | 豆とカテゴリは取扱終了をやめ、削除に一本化した（`admin-requirements.md` R-16）。`admin-requirements.md` §5.8 の「消す」は選択肢だけ。足したアイコンは、使っていない行が上限の30個を埋めるので、消せるようにする（設計書 §2.17）。豆の項目の値と結び付く項目の削除は豆の値を失うので、要件にない |
 | 項目を足す保存 `saveItem` は、豆タブに列を作らない。選択式の項目なら選択肢タブに列を作り、`rewrittenTabs` に `選択肢` を入れる（選択式でなければ空）。既にある項目の保存でも、保存した後の種類が選択式で、その項目名の列がなければ列を作る（種類を選択式に変えたときと、シートで直接足した選択式の項目を保存したとき）。項目名の変更で、新しい名前の列が選択肢タブに既にあるとき（項目の行を消して残った列など）は、項目を足すときと同じく、その列を使い回す。ただし、名前を変える項目が自分の列を持つときは、名前を変えると列が重なるので `INVALID`（`validation.md` §2.5 の選択肢の見出しの重なり）で止める。項目名の変更の `saveItem` も、豆タブを書き換えない | 豆の項目の値は豆タブの1つの欄に、項目の ID から値への JSON で持つ（設計書 §2.3）。項目を足しても名前を変えても、豆の行は変わらない |
 | 豆の保存 `saveProduct` の `fields.values` は、項目の ID から値への対応。送られたキーだけを書き換え、送られなかったキーは残す。値が null のキーは消す。項目タブにない ID のキーを送ったときは、書かずに無視する | 画面が古い項目の一覧で保存しても、後から足した項目の値を消さない。キーの無視は、項目タブにない ID を公開と読むときに無視する規則（`data-model.md` §3）と同じ |
-| 項目の値のセルが JSON として読めない豆（JSON のオブジェクトでない場合を含む）は、`saveProduct`、`setProductFlags` とも、`validation.md` §3 の規則のとおり `INVALID` で止め、セルを書き換えない。誤りの文言と場所は `validation.md` §2.7 の「項目の値が JSON の形になっていません」と同じ（`column` は `項目の値`）。前後の空白を取り除いて空のセルは `{}` として扱い、止めない | 一部の項目だけを送る保存でセルを上書きすると、オーナーがシートに書いた中身が知らせずに消える。保存する行に関わる誤りは前からあっても止める規則（`validation.md` §3）を、豆の操作ごとに分けず1つに保つ |
+| 項目の値のセルが JSON として読めない豆（JSON のオブジェクトでない場合を含む）は、表示と非表示にかかわらず、`saveProduct`、`setProductFlags` とも、`validation.md` §3 の規則のとおり `INVALID` で止め（この誤りは非表示の豆にも当てる。`validation.md` §2.1）、セルを書き換えない。誤りの文言と場所は `validation.md` §2.7 の「項目の値が JSON の形になっていません」と同じ（`column` は `項目の値`）。前後の空白を取り除いて空のセルは `{}` として扱い、止めない | 一部の項目だけを送る保存でセルを上書きすると、オーナーがシートに書いた中身が知らせずに消える。保存する行に関わる誤りは前からあっても止める規則（`validation.md` §3）を、豆の操作ごとに分けず1つに保つ |
 | 足したアイコンの保存 `saveAddedIcon` は、`fields` に `name`（頭 `追加_` を除いた、オーナーが入力した名前）と `image` を送る。サーバーが保存のとき `withAddedIconPrefix(name)` で頭を付けて書く。画面は編集のとき、読んだ名前（頭つき）から頭を外して出す。画像の形と字数（`checkIconImage`）、名前の空（頭だけの名前を含む）、名前の重なり、数の上限（31個目の追加）は、保存を反映した後の内容に `validateMenu` を動かし、保存する行の ID の誤りで止める（`validation.md` §2.12、§3）。サーバーは頭を付けるので、入力に頭の確認は要らない | 設計書 §2.17、`data-model.md` §2。頭を画面とサーバーの両方で付けると重なるので、サーバーだけが付ける。画像の検証は公開時と同じ関数なので、規則が食い違わない |
 | 足したアイコンの名前を変えると、旧い名前を使う豆の行（表示と非表示の両方）とカテゴリの行のアイコンの欄を新しい名前に書き換え、その行の更新番号を上げる。`rewrittenTabs` は実際に書き換えたタブだけを、`豆`、`カテゴリ` の順に入れる。元の名前が空のときと、元の名前と同じ名前の行がアイコンタブにほかにもあるときは、書き換えない（設計書 §2.0 のカテゴリの名前の変更と同じ規則）。画像だけを変えた保存は、名前が同じなので何も書き換えず、`rewrittenTabs` は空 | 設計書 §2.17。名前の誤字と、合計の字数を超えたときの画像の差し替えを、1回の保存で直せる。名前を変えただけで、それを使う豆が公開の検証で止まらないようにする。非表示の豆も書き換えるのは、表示に戻したときに名前が古いままだと検証で止まるため |
 | 足したアイコンの削除 `deleteAddedIcon` は、豆（表示と非表示の両方）かカテゴリが、そのアイコンの名前を使っているとき、消さずに `INVALID` で返す。`errors` は使っている行ごとに1件（`tab` は豆かカテゴリ、`places` はその行、`column` は `アイコン`）。使っているかの判定はロックの外で行い、ロックの中では更新番号と行の ID だけを確認する。判定の後からロックを取るまでの間に、別の画面が豆にそのアイコンを選んだときは、公開の検証が知らせる | 設計書 §2.17「豆かカテゴリが使っているアイコンは、管理画面から消せない」。取扱終了をやめたので、豆タブとカテゴリタブのすべての行が対象になる。使っている行を知らせるので、オーナーは豆のアイコンを変えてから消し直せる。ロックの外で判定するのは保存前の検証と同じで、ロックを長く持たない（`validation.md` §3） |
@@ -227,7 +227,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `previewPublish` | 変更内容の確認の画面を開いたときに呼ぶ。検証し、誤りがなければ変更点と下書きを表す値を返す。空の ID を振るほかは何も書かない | なし | `draftHash`、`changes`（`PublishChanges`。形は下の「変更点の形」） | `INVALID`（誤りの一覧、場所つき）、`BUSY`（空の ID を振るとき） |
+| `previewPublish` | 変更内容の確認の画面を開いたときに呼ぶ。検証し、誤りがなければ変更点と下書きを表す値を返す。空の ID を振るほかは何も書かない | なし | `draftHash`、`changes`（`PublishChanges`。形は下の「変更点の形」）、`needsRepublish`（`getHome` と同じ。変更が0件のときの空の案内と、通信の失敗の後に公開が済んだかの判定に使う） | `INVALID`（誤りの一覧、場所つき）、`BUSY`（空の ID を振るとき） |
 | `getDraftCatalog` | 公開前のプレビュー用に、下書きから作ったメニューを返す。空の ID を振るほかは何も書かない | なし | `catalog`（`Catalog`。`version` は `'draft'`、`publishedAt` は作った日時） | `INVALID`（誤りの一覧、場所つき）、`BUSY`（空の ID を振るとき） |
 | `publish` | 公開。読む、検証、Catalog を作る、下書きの照合、ロックを取る、照合に使った Catalog を書く、の順。公開の履歴を残す | `draftHash` | `publishedAt`、`catalogVersion`、公開した豆の数 | `DRAFT_CHANGED`、`INVALID`、`BUSY` |
 
@@ -261,6 +261,10 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 - 区分は、店舗設定が `store` の欄、商品管理がほかの欄。画面の行の並びは、店舗設定が表の順、商品管理が `categories`、`deliveries`、`orderChoices`、`options`、`iconImages`、`orderChanged`、`products`、`otherChanged` の順
 - 行を押すと、その対象を直す画面へ移る。削除した豆とカテゴリ、`otherChanged` の行は押せない
 - 非表示の豆は `Catalog` に入らないので、非表示のまま足した豆、直した豆、消した豆は、どの欄にも入らない
+- 値の比べ方
+  - 豆の項目の値は、それぞれのメニューの項目名を項目の ID に置き換えて、ID で突き合わせる。キーがない値と、種類ごとの空の値（選択式の `[]`、有無の false、段階評価の null）は同じとみなす。項目を足しただけでは、豆の変更に入らない（足した項目は `store.display` の `項目` と、選択式なら `options` に出る）
+  - 豆のカテゴリは、それぞれのメニューのカテゴリの名前をカテゴリの ID に置き換えて比べる。`fields` の `価格帯` は、豆のカテゴリの ID が変わったときだけ入れる。カテゴリの名前を変えただけのときは入れない（名前の変更は `categories` の `renamedFrom` に出る）。`price` の「豆のカテゴリが変わらず」も ID で比べる
+  - 公開中のメニューにない選択式の項目を足したときは、`options` の `added` にその項目のすべての候補を入れる
 
 豆の変更（`products` の1件）
 
@@ -467,7 +471,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | 入力 | 期待する結果 |
 |---|---|
 | `previewPublish`。豆 `b7k2m9q4x` が非表示から表示になる。カテゴリ STANDARD の100g価格が 500 から 550 | `draftHash`（64字の16進）、`changes.products` に `{ id: 'b7k2m9q4x', state: 'shown' }`、`changes.categories` に `{ name: 'STANDARD', state: 'changed', renamedFrom: null, prices: [{ kind: 'price100g', before: 500, after: 550 }], fields: [] }`。`count` は 2 |
-| `previewPublish`。同じカテゴリの名前を STANDARD から BASIC に変え、100g価格も 500 から 550 に変えた | `categories` の1件が `{ name: 'BASIC', state: 'changed', renamedFrom: 'STANDARD', prices: [{ kind: 'price100g', before: 500, after: 550 }], fields: [] }`（ID で突き合わせるので、価格の変更を取りこぼさない）。そのカテゴリの価格を使う豆は `products` に価格を出さない。カテゴリの名前を書き換えた豆は `fields` に `価格帯` を入れる |
+| `previewPublish`。同じカテゴリの名前を STANDARD から BASIC に変え、100g価格も 500 から 550 に変えた | `categories` の1件が `{ name: 'BASIC', state: 'changed', renamedFrom: 'STANDARD', prices: [{ kind: 'price100g', before: 500, after: 550 }], fields: [] }`（ID で突き合わせるので、価格の変更を取りこぼさない）。そのカテゴリの価格を使う豆は `products` に価格を出さない。名前の書き換えで豆のカテゴリの欄も変わるが、カテゴリの ID は同じなので、豆の `fields` に `価格帯` を入れない |
 | `previewPublish`。公開中のメニューにあった豆 A を下書きで非表示にし、豆 B を削除した | `products` に A の `{ state: 'hidden' }` と B の `{ state: 'deleted' }`（この順。A は豆タブに行があり、B はない）。`count` は 2 |
 | `previewPublish`。非表示の豆を足し、別の非表示の豆の説明を直し、さらに別の非表示の豆を削除した（どれも公開中のメニューにない） | どの欄にも入らない。`count` は 0、`draftHash` は公開中の内容と同じ |
 | `previewPublish`。表示の豆 `b7k2m9q4x` を売り切れにし、NEW を外し、名前とタグを変えた | `products` に `{ state: 'changed', soldOut: true, isNew: false, price: null, fields: ['名前', 'タグ'] }` |
@@ -480,8 +484,10 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `previewPublish`。候補の料金が、空から 0 に変わった | 変更点に入れない（空は 0 として比べる） |
 | `previewPublish`。候補 細挽き を有効にして、新しく足した | `orderChoices` の挽き方の `values` に `{ value: '細挽き', state: 'enabled', fee: null }` |
 | `previewPublish`。タグの候補「キャラメル」を足し、「ベリー」を消した | `options` に `{ item: 'タグ', added: ['キャラメル'], removed: ['ベリー'], reordered: false }` |
+| `previewPublish`。選択式の項目「産地」（候補 ブラジル、ペルー）を足した。どの豆にも値を入れていない | `store.display` は `['項目']`、`options` に `{ item: '産地', added: ['ブラジル', 'ペルー'], removed: [], reordered: false }`。豆の `values` には空の値が増えるが、キーがない値と同じとみなすので `products` には入らない。`count` は 2 |
 | `previewPublish`。公開中のメニューがない（初めての公開） | `changes.firstPublish` が true。`store.accepting` は `{ before: null, after: true }`。`products` に表示の豆すべて（`state` は `shown`）。ほかの欄は空 |
 | `previewPublish`。前回から何も変えていない | 変更点がすべて空で `store.accepting` が null、`otherChanged` が false、`count` が 0。`draftHash` は返す |
+| 変更が0件で `needsRepublish` が true のとき、「公開し直す」で送った `publish` の通信が失敗した | 画面は `previewPublish` で読み直す。変更は0件のままだが `needsRepublish` が true なら、公開は届いていないので、失敗の帯（通信の失敗）を出す。`needsRepublish` が false になっていれば、成功としてホームへ移る |
 | `previewPublish`。ハッシュは公開中と違うが、ほかの欄がすべて空（変更点の計算が知らない欄が変わった） | `otherChanged` が true、`count` が 1 |
 | `previewPublish`。表示中の豆が0件 | `INVALID`、`errors` に「表示中の豆が0件です」（`places` が空） |
 | `publish`（`previewPublish` が返した `draftHash`）。確認の後に、別の画面が豆を1つ非表示にした | `DRAFT_CHANGED`。公開しない |
@@ -489,8 +495,8 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `publish`。確認の後に、シートを直接直して豆の説明を変えた | `DRAFT_CHANGED` |
 | `publish`。確認の後に何も変わらず、検証の誤りもない | 公開する。`publishedAt`、`catalogVersion` を返す |
 | `publish`。確認の後に、シートを直接直して焙煎度を空にした（ハッシュも変わる） | `INVALID`（検証が照合より先） |
-| `publish`。確認の後に、シートを直接足した表示中の豆に空の ID があり、ID を振った | `DRAFT_CHANGED`（Catalog に入る豆の ID が、確認のときと違う）。確認からやり直す |
-| `publish`。確認の後に、シートを直接足したカテゴリか非表示の豆に空の ID があり、ID を振った | 公開する（ハッシュは変わらない。ID はロックの中で振る） |
+| `publish`。確認の後に、シートを直接足した表示中の豆か、カテゴリか、項目に空の ID があり、ID を振った | `DRAFT_CHANGED`（Catalog に入る ID が、確認のときと違う）。確認からやり直す |
+| `publish`。確認の後に、シートを直接足した非表示の豆か、無効な受け取り方法か、区分けに空の ID があり、ID を振った | 公開する（ハッシュは変わらない。ID はロックの中で振る） |
 | `publish`。確認の後に下書きが変わり、変わった内容に検証の誤りがある | `INVALID`（検証が先） |
 | `previewPublish`。空の ID を振るためのロックが取れない | `BUSY` |
 
