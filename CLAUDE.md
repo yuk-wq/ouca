@@ -39,7 +39,7 @@ Always respond to the user in Japanese.
 - **Language & Domain Invariants**:
   - Always respond to the user in Japanese (polite style `敬体` in chat; plain style `常体` in docs/Issues/PRs, no `—`/`―`/`──` or trailing colons in headings).
   - Keep `docs/to-be/` specs/design, Gherkin scenarios (`# language: ja`, `機能`, `シナリオ`, `@実機`, `@文書`), UI copy, PR/Issue bodies, and commit summaries (`<type>: <Japanese summary>`) in Japanese.
-  - Preserve glossary terms (`docs/to-be/glossary.md`: e.g., `公開`, `取扱終了`, `稼働バンドルの指定`, `所有アカウント認証`, `オーナー`, `お客さん`, `開発者`) and verify with `npm run check:docs` / `npm run check:issue`.
+  - Preserve glossary terms (`docs/to-be/glossary.md`: e.g., `公開`, `稼働バンドルの指定`, `所有アカウント認証`, `オーナー`, `お客さん`, `開発者`) and verify with `npm run check:docs` / `npm run check:issue`.
   - Chat reports: keep progress brief; final report must cover (1) what was done, (2) user/business outcome, (3) open blockers, (4) recommended next action.
 
 ## Detailed Rules (Read Only When Relevant)

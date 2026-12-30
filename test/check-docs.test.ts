@@ -94,6 +94,31 @@ describe('用語集の「使わない語」の表と一覧', () => {
   });
 });
 
+// #261
+describe('豆とカテゴリの区分としての「使わない」', () => {
+  it('シナリオ: 旧い区分の語を書くと、点検が削除への言い換えを出す', () => {
+    for (const text of ['豆を「使わない」にする', '豆の区分は使わない']) {
+      const v = check(`${text}\n`);
+      expect(v, text).toHaveLength(1);
+      expect(v[0]!.replace).toContain('豆の削除');
+      expect(v[0]!.replace).toContain('カテゴリの削除');
+      expect(`${v[0]!.replace}${v[0]!.message}`).not.toContain('取扱終了');
+    }
+  });
+  it('シナリオ: 用語集の置き換えの表と、点検が出す置き換え先がそろっている', () => {
+    const glossary = readFileSync(
+      resolve(import.meta.dirname, '../docs/to-be/glossary.md'),
+      'utf8',
+    );
+    const row = glossary
+      .split('\n')
+      .find((l) => l.startsWith('| 豆とカテゴリの区分としての「使わない」 |'));
+    const rule = rules.find((r) => r.word === '使わない（区分）');
+    expect(rule).toBeDefined();
+    expect(row?.split('|')[2]!.trim()).toBe(rule!.replace);
+  });
+});
+
 describe('ダッシュ記号', () => {
   it.each(['—', '―', '──'])('「%s」を見つけ、行と理由を出す', (d) => {
     const v = check(`一行目\n前${d}後\n`);
@@ -221,9 +246,9 @@ describe('使わない語', () => {
     ['稼働先設定を見る', '稼働バンドルの指定'],
     ['定期実行入口を置く', '時間主導トリガーの入口関数'],
     ['守りを固める', 'セキュリティ対策'],
-    ['「使わない」にする', '取扱終了'],
-    ['区分は使わない', '取扱終了'],
-    ['区分が使わない', '取扱終了'],
+    ['「使わない」にする', '豆の削除、カテゴリの削除'],
+    ['区分は使わない', '豆の削除、カテゴリの削除'],
+    ['区分が使わない', '豆の削除、カテゴリの削除'],
     ['項目の種類は分類で決める', '段階評価、選択式、有無'],
     ['分類の項目を作る', '段階評価、選択式、有無'],
     ['種類は「分類」とする', '段階評価、選択式、有無'],
