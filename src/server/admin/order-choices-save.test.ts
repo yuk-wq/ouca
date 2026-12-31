@@ -291,6 +291,43 @@ describe('シナリオ: 注文時の選択肢の全候補を無効にしても�
   });
 });
 
+describe('注文時の選択肢の一括保存の、ロックの中の書き方', () => {
+  it('並べ直すときは、書いた値を flush で反映してから、シートを読み直す', () => {
+    const gas = setup();
+    const read = readGroup();
+    gas.resetRecords();
+    saved(saveChoices({ ...read, values: [...read.values].reverse() }));
+    const ev = gas.events;
+    const inLock = ev.slice(ev.indexOf('lock:tryLock'), ev.indexOf('lock:releaseLock'));
+    const firstWrite = inLock.findIndex((e) => /^sheet:[^:]+:set/.test(e));
+    const reread = inLock.indexOf(`read:${CHOICE_TAB}`, firstWrite);
+    expect(firstWrite).toBeGreaterThan(-1);
+    expect(reread).toBeGreaterThan(firstWrite);
+    expect(inLock.slice(firstWrite, reread)).toContain('flush');
+  });
+
+  it('ロックを取る前に、作った ID と同じ行が足されたら、新しい候補には別の ID を振る', () => {
+    const addCoarse = () => {
+      const read = readGroup();
+      return { ...read, values: [...read.values, added('粗挽き')] };
+    };
+    // 乱数の種が同じなので、2回目の保存も、初めは同じ ID を作る
+    setup();
+    const planned = saved(saveChoices(addCoarse()))[3]!.id;
+    setup();
+    const args = addCoarse();
+    beforeLock(() =>
+      sheet()
+        .getRange(5, 1, 1, 6)
+        .setValues([[planned, '袋の種類', 'クラフト袋', '', true, 1]]),
+    );
+    const id = saved(saveChoices(args))[3]!.id;
+    expect(id).not.toBe(planned);
+    expect(id).toMatch(ID_PATTERN('o'));
+    expect(new Set(choices().map((c) => c.id)).size).toBe(5);
+  });
+});
+
 describe('注文時の選択肢の一括保存の、入力の誤りと形の誤り', () => {
   it.each<[string, (v: ReturnType<typeof readGroup>) => unknown, string, string]>([
     ['名前が空', (r) => ({ ...r, name: '　' }), '選択肢の名前', '選択肢の名前が空です'],

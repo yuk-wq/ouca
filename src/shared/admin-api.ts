@@ -569,10 +569,9 @@ export type ModuleOpMap = {
   /** 注文時の選択肢の全行（行の順）。空の ID を振るとき BUSY。 */
   getOrderChoices: { args: Record<string, never>; data: { orderChoices: OrderChoiceRow[] } };
   /**
-   * 注文時の選択肢の1行（1つの候補）の追加と編集。「有効」を外すも含む。rewrittenTabs は常に空。
-   * 選択肢の名前は行ごとの値で、ほかの行と過去の注文は書き換えない。行を消す操作は作らない。
+   * 注文時の選択肢の名前1つ分の全候補と並びを、1回で保存する。追加と編集で、「有効」を外すも含む。
+   * 候補の行を消す操作は作らない。名前を変えても、過去の注文は書き換えない。
    */
-  /** 注文時の選択肢の名前1つ分の全候補と並びを、1回で保存する */
   saveOrderChoices: { args: SaveOrderChoicesArgs; data: { values: RowTarget[] } };
 
   /** 足したアイコンの全行（行の順）。name は頭 `追加_` が付いた形のまま。空の ID を振るとき BUSY。 */
