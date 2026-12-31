@@ -256,11 +256,14 @@ function orderChoiceChanges(before: Catalog, after: Catalog) {
   const nows = choiceValues(after);
   const oldById = byId(olds);
   const nowById = byId(nows);
-  /** 公開中の選択肢の名前の、下書きでの名前。残った候補があれば、その候補の今の名前。 */
-  const nowName = (oldName: string): string =>
-    olds.flatMap((v) => (v.name === oldName ? (nowById.get(v.id)?.name ?? []) : []))[0] ?? oldName;
-  const oldNames = [...new Set(before.orderChoices.map((o) => nowName(o.name)))];
   const nowNames = after.orderChoices.map((o) => o.name);
+  /** 公開中の選択肢の名前の、下書きでの名前。同じ名前が残っていればそのまま、なければ、残った候補の今の名前。 */
+  const nowName = (oldName: string): string => {
+    if (nowNames.includes(oldName)) return oldName;
+    const kept = olds.find((v) => v.name === oldName && nowById.has(v.id));
+    return nowById.get(kept?.id ?? '')?.name ?? oldName;
+  };
+  const oldNames = [...new Set(before.orderChoices.map((o) => nowName(o.name)))];
 
   const changeOf = (name: string): OrderChoiceChange => {
     const mine = nows.filter((v) => v.name === name);

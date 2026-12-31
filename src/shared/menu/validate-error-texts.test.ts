@@ -294,6 +294,25 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
     ]);
   });
 
+  it.each<[string, Record<string, unknown>, string]>([
+    ['空', {}, 'が空です'],
+    ['範囲外', { [ITEM.roast]: 8 }, 'が1〜7の整数ではありません'],
+  ])(
+    `${NAME}（助詞と同じ文字で始まる項目名「のどごし」「にがみ」を欠かさない。値が%s）`,
+    (_label, over, rest) => {
+      for (const name of ['のどごし', 'にがみ']) {
+        const texts = textsOf((s) => {
+          patch(s.items, 2, { name });
+          for (const row of [3, 4]) patch(s.bands, row, { item: name });
+          patch(s.filters, 4, { target: name });
+          patch(s.sorts, 3, { target: name });
+          setValues(s, 5, { [ITEM.acid]: 3, ...over });
+        });
+        expect(texts).toEqual([[`豆 5行目『ケニア』${name}${rest}`, 'ケニア', `${name}${rest}`]]);
+      }
+    },
+  );
+
   it(`${NAME}（設定の数の矛盾は、行の並びが入れ替わっていても、先にある行を対象にして、もう1つの設定と比べる文にする）`, () => {
     const [error] = errorsOf((s) => {
       setSetting(s, '1種類の最小g', 350);

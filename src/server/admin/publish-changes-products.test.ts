@@ -129,6 +129,21 @@ describe('変更点の計算（publishChanges。注文時の選択肢、候補�
     ]);
   });
 
+  it('一部の候補だけを別の選択肢の名前に移したときは、使わなくした候補を、下書きに残る元の名前の1件に入れる', () => {
+    const changes = changesOf(
+      (s) => {
+        patch(s.orderChoices, 2, { name: '袋' });
+        patch(s.orderChoices, 4, { enabled: false });
+      },
+      (s) => patch(withGrind(s).orderChoices, 4, { enabled: true }),
+    );
+    expect(changes.orderChoices).toMatchObject([
+      { name: '袋', values: [{ value: '豆のまま', state: 'changed' }] },
+      { name: '挽き方', values: [{ value: '細挽き', state: 'disabled' }] },
+    ]);
+    expect(changes.count).toBe(2);
+  });
+
   it('選択式の項目の候補の追加、削除、並びの変更を、項目ごとの1件で返す', () => {
     const add = changesOf((s) => {
       s.options[0]!.options = [

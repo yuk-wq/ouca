@@ -145,7 +145,9 @@ class Collector {
     const tab = MENU_TABS[at.key];
     const name = str(at.name);
     const message = `${rowHead(tab, at.row, name)}${name === '' ? ' ' : ''}${body}`;
-    const content = isDisplayTab(tab) ? displayContent(at, body) : body.replace(/^の/, '');
+    // 助詞の「の」で始まる文は設定だけ。ほかのタブの「の」は、オーナーが付けた項目名の1文字目であり得る
+    const plain = at.key === 'settings' ? body.replace(/^の/, '') : body;
+    const content = isDisplayTab(tab) ? displayContent(at, body) : plain;
     this.push(
       at.key,
       [[at.row, at.id]],
