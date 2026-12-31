@@ -1,4 +1,5 @@
 // 名寄せの行を作る（設計書 §5.3）。
+import { receivedMs } from '../received-at';
 import type { CustomerRow, OrderRow } from '../types';
 import { normalizeName } from './normalize';
 
@@ -12,7 +13,13 @@ const REASONS = [
 /** 名前の始まりが同じで候補にするとき、短い方に要る文字数。 */
 const MIN_PREFIX_LENGTH = 2;
 
-const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** 受付日時の古い順。読めない受付日時は、読めるものより後ろで、互いに同じ順位。 */
+function byReceived(a: string, b: string): number {
+  const x = receivedMs(a);
+  const y = receivedMs(b);
+  if (Number.isNaN(x) || Number.isNaN(y)) return Number(Number.isNaN(x)) - Number(Number.isNaN(y));
+  return x - y;
+}
 
 type Stat = { count: number; first: string; devices: Set<string> };
 
@@ -46,9 +53,10 @@ export function buildCustomerRows(customers: CustomerRow[], orders: OrderRow[]):
   const stats = new Map<string, Stat>();
   for (const o of orders) {
     if (o.status === 'キャンセル') continue;
-    const s = stats.get(o.name) ?? { count: 0, first: o.receivedAt, devices: new Set<string>() };
+    // 最初の注文は、読める受付日時がなければ空欄のまま
+    const s = stats.get(o.name) ?? { count: 0, first: '', devices: new Set<string>() };
     s.count += 1;
-    if (o.receivedAt < s.first) s.first = o.receivedAt;
+    if (byReceived(o.receivedAt, s.first) < 0) s.first = o.receivedAt;
     if (o.deviceId !== '') s.devices.add(o.deviceId);
     stats.set(o.name, s);
   }
@@ -56,7 +64,7 @@ export function buildCustomerRows(customers: CustomerRow[], orders: OrderRow[]):
   const known = new Set(customers.map((c) => c.orderName));
   const added: CustomerRow[] = [...stats.entries()]
     .filter(([name]) => !known.has(name))
-    .sort(([, a], [, b]) => cmp(a.first, b.first))
+    .sort(([, a], [, b]) => byReceived(a.first, b.first))
     .map(([name, s]) => ({
       orderName: name,
       mergedName: name,
@@ -84,7 +92,7 @@ export function buildCustomerRows(customers: CustomerRow[], orders: OrderRow[]):
       .sort(
         (a, b) =>
           a.rank - b.rank ||
-          cmp(a.other.firstOrderedAt, b.other.firstOrderedAt) ||
+          byReceived(a.other.firstOrderedAt, b.other.firstOrderedAt) ||
           a.index - b.index,
       );
     // 候補がすべて確認済みなら、行き着く名前が1種類のときだけ、集計に使う名前をその名前にする。
