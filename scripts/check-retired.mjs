@@ -10,7 +10,7 @@ function sectionNumber(title) {
 }
 
 // 各行について、その行を含む節の番号の一覧（見出しの階層をたどる）を返す
-function sectionsPerLine(lines) {
+export function sectionsPerLine(lines) {
   let fence = null;
   const stack = []; // { level, num }
   return lines.map((line) => {
@@ -48,6 +48,8 @@ export function checkRetired(text, retired, origin) {
     if (origin.file === undefined) {
       const list = origin.comment ? allow.comments : allow.issues;
       if ((list ?? []).includes(origin.issue)) continue;
+      // commentsBefore: この番号より前からある Issue のコメントは、当時の記録として許す
+      if (origin.comment && origin.issue < (allow.commentsBefore ?? 0)) continue;
     }
     const re = new RegExp(entry.pattern, 'g');
     lines.forEach((line, i) => {

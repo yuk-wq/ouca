@@ -515,7 +515,7 @@
 | `getOwner()` は、共有ドライブのファイルでは null | 資料 spreadsheet-getowner | 頼らない。null なら所有アカウント認証が通らない（S4 のテスト） |
 | `getActive()` は、開いているスプレッドシートがなければ null を返す | 資料 spreadsheetapp-getactive | 頼らない。null なら所有アカウント認証が通らない（F8 のテスト） |
 | `getUi()` で画面に触れられるのは、開いているスプレッドシートの画面で、スクリプトがそのスプレッドシートに紐づくときだけ（それ以外の場面で呼んだときの動きは書かれていない） | 資料 spreadsheetapp-getui | Web アプリの経路と `onTimer_` では呼ばない（F4 のテスト）。onOpen とメニューで画面に触れられることは検証済み（読み込み方式 1）。ローダーのメニューでも検証済み（T4-0 の V5） |
-| シンプルトリガーは承認の要るサービスを使えず、動かした人を特定できないことがあり、30 秒まで。`doGet`、`doPost` にはこの制限がない | 資料 simple-triggers-auth、資料 simple-triggers-identity、資料 simple-triggers-time、資料 simple-triggers-web | 頼らない。onOpen は所有アカウント認証をせず、モジュールを読まない（D16、S9 のテスト）。onOpen の中でプロパティを読めることは検証済み（読み込み方式 1、T1-2） |
+| シンプルトリガーは承認の要るサービスを使えず、動かした人を特定できないことがあり、30 秒まで。`doGet`、`doPost` にはこの制限がない | 資料 simple-triggers-auth、資料 simple-triggers-identity、資料 simple-triggers-time、資料 simple-triggers-web | 頼らない。onOpen は所有アカウント認証をせず、モジュールを読まない（D16、S9 のテスト）。onOpen の中でプロパティを読めることは検証済み（読み込み方式 1、T1-2 の 5） |
 | Open のイベントは `source` を持つ。時間主導のイベントは `triggerUid` を持つ | 資料 events-open-source、資料 events-trigger-uid | `source` に頼る（§7.6 の確認）。検証済み（T4-0 の V5）。`triggerUid` は検証済み（T1-3 の S12） |
 | `doPost` の本文は `e.postData.contents`。応答は `HtmlOutput` か `TextOutput` | 資料 web-output、資料 web-post-contents | 本文の読み方と JSON の応答に頼る。§7.2 の応答の形は検証済み（T4-0 の V7）。`text/plain` の本文と応答を画面が読めることは検証済み（T1-7 の P1） |
 | `getActiveUser()` のメールアドレスは、その人の承認なしに動く場面（シンプルトリガー、「自分として実行」の Web アプリなど）では取れず、空になる。開発者本人が動かすときと、開発者と同じ Google Workspace のドメインの人には、この制限がふつう当たらない | 資料 session-active-user、資料 session-active-user-contexts、資料 session-active-user-exception | 空なら認証が通らない（S4 のテスト）。所有アカウントで取れることと、知らない人で空になることは検証済み（T1-3 の S10、S14、S11）。ローダーの `adminCall` でも検証済み（T4-0 の V6） |
