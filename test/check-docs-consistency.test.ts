@@ -217,6 +217,14 @@ describe('表の区切り行の位置', () => {
     expect(vs).toHaveLength(1);
     expect(vs[0]).toMatchObject({ line: 3, rule: 'table-cells' });
   });
+  it('崩れた表が2つあれば、それぞれの見出し行を1件ずつ出す', () => {
+    const table = '| 用語 | 意味 |\n| 入口 | 関数 |\n| 語 | 文 |\n';
+    expect(cells(`${table}\n${table}`).map((v) => v.line)).toEqual([1, 5]);
+  });
+  it('文書の最後の行が見出し行のときと、次の行が縦線で始まらないときも違反にする', () => {
+    expect(cells('| 語 | 文 |').map((v) => v.line)).toEqual([1]);
+    expect(cells('| 語 |\n---\n').map((v) => v.line)).toEqual([1]);
+  });
   it('区切り行のない表も違反にし、正しい表とコードブロックの中は違反にしない', () => {
     expect(cells('| 語 | 文 |\n').map((v) => v.line)).toEqual([1]);
     expect(cells('| 用語 | 意味 |\n|---|:-:|\n| 語 | 文 |\n```\n| 語 |\n```\n')).toEqual([]);
