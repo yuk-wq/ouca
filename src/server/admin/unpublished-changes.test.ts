@@ -229,6 +229,25 @@ describe('シナリオ: ホーム、豆の一覧、変更内容の確認で、�
   });
 });
 
+// #274
+describe('シナリオ: 行を分けた後も、3つの画面の件数が同じになる', () => {
+  it('シナリオ: 行を分けた後も、3つの画面の件数が同じになる（注文できる量、案内文、受け取り方法の変更があると、ホーム、豆の一覧、変更内容の確認がどれも3）', () => {
+    const gas = published();
+    edit(gas, '設定', 5, '値', '新しい案内');
+    edit(gas, '設定', 7, '値', 500);
+    edit(gas, '受け取り方法', 3, '料金', 400);
+    expect(changesOf()).toMatchObject({
+      count: 3,
+      guideChanged: true,
+      amounts: ['合計の上限g'],
+      deliveries: [{ state: 'changed' }],
+    });
+    for (const op of ['getHome', 'listProducts'] as const) {
+      expect(unpublishedOf(op), op).toEqual({ hasUnpublishedChanges: true, unpublishedCount: 3 });
+    }
+  });
+});
+
 describe('公開の照合（メニューに入る行の ID）', () => {
   const previewHash = () => dataOf<{ draftHash: string }>('previewPublish').draftHash;
 

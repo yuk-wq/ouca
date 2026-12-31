@@ -249,12 +249,13 @@ const allChanges = Object.values({ ...boundaries, preview: { data: moduleData.pr
   .map((c): PublishChanges => c);
 
 describe('シナリオ: 公開の操作が、検証の誤りと変更点を返す', () => {
-  it('変更点の例の件数は、画面の行の数（店舗設定の行と、ほかの欄の件数の和）と同じ', () => {
+  it('変更点の例の件数は、画面の行の数（注文できる量、案内文、表示設定の行と、ほかの欄の件数の和）と同じ', () => {
     expect(allChanges.length).toBeGreaterThanOrEqual(5);
     for (const c of allChanges) {
-      const store = Object.values(c.store).filter((v) => (Array.isArray(v) ? v.length > 0 : v));
+      const single = [c.amounts.length > 0, c.guideChanged, c.display.length > 0, c.otherChanged];
       const lists = [
         c.categories,
+        c.items,
         c.deliveries,
         c.orderChoices,
         c.options,
@@ -262,7 +263,7 @@ describe('シナリオ: 公開の操作が、検証の誤りと変更点を返�
         c.orderChanged,
         c.products,
       ];
-      const rows = store.length + lists.flat().length + (c.otherChanged ? 1 : 0);
+      const rows = single.filter(Boolean).length + lists.flat().length;
       expect(c.count).toBe(rows);
     }
   });
@@ -272,6 +273,7 @@ describe('シナリオ: 公開の操作が、検証の誤りと変更点を返�
     const states = (rows: readonly { state: string }[]) => rows.map((r) => r.state).sort();
     expect(states(changes.products)).toEqual(['changed', 'deleted', 'hidden', 'shown']);
     expect(states(changes.categories)).toEqual(['added', 'changed', 'deleted']);
+    expect(states(changes.items)).toEqual(['added', 'changed', 'deleted']);
     expect(states(changes.deliveries)).toEqual(['changed', 'disabled']);
     expect(states(changes.orderChoices[0]!.values)).toEqual(['changed', 'enabled']);
   });

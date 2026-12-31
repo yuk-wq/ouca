@@ -1,8 +1,8 @@
 // 管理画面の保存の土台のうち、行の配列を受け取る純粋関数（docs/to-be/spec/admin-api.md §2、validation.md §3）。
 import type { RowTarget } from '../../shared/admin-api';
-import { screenTarget } from '../../shared/menu/error-texts';
+import { screenTarget, settingOf } from '../../shared/menu/error-texts';
 import type { ErrorPlace, ItemValue, ValidatedTab, ValidationError } from '../../shared/types';
-import { TABS } from '../sheets/schema';
+import { MENU_TABS, TABS } from '../sheets/schema';
 
 const HIDDEN_TABS = new Set(TABS.filter((t) => t.hidden).map((t) => t.name));
 
@@ -37,6 +37,7 @@ export function targetError(
     tab,
     places,
     column,
+    ...(tab === MENU_TABS.settings && settingName !== undefined ? settingOf(settingName) : {}),
     message,
     target: screenTarget(tab, settingName),
     content: message,

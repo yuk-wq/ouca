@@ -196,11 +196,11 @@ const noChanges: PublishChanges = {
   firstPublish: false,
   startsAccepting: false,
   count: 0,
-  store: {
-    settings: [],
-    display: [],
-  },
   categories: [],
+  items: [],
+  amounts: [],
+  guideChanged: false,
+  display: [],
   deliveries: [],
   orderChoices: [],
   options: [],
@@ -691,6 +691,25 @@ export const rejections: { [C in RejectionCode]: (AdminRejection & { code: C })[
         },
       ],
     },
+    {
+      ok: false,
+      code: 'INVALID',
+      detail: 'validation errors',
+      errors: [
+        {
+          tab: '設定',
+          places: [
+            { row: 8, rowId: null },
+            { row: 9, rowId: null },
+          ],
+          column: '1種類の最小g',
+          setting: 'minGrams',
+          message: '設定 8行目『1種類の最小g』が、9行目『1種類の上限g』より大きいです',
+          target: '1種類の最小g',
+          content: '『1種類の上限g』より大きいです',
+        },
+      ],
+    },
   ],
   UNKNOWN_OP: [{ ok: false, code: 'UNKNOWN_OP', detail: 'op not in list' }],
   BAD_REQUEST: [{ ok: false, code: 'BAD_REQUEST', detail: 'argument is not a JSON string' }],
@@ -775,11 +794,21 @@ export const boundaries = {
       changes: {
         firstPublish: false,
         startsAccepting: false,
-        count: 18,
-        store: {
-          settings: ['案内文', '合計の上限g'],
-          display: ['項目', '絞り込み'],
-        },
+        count: 22,
+        amounts: ['合計の上限g'],
+        guideChanged: true,
+        display: ['項目の出し方', '絞り込み', 'お気に入り'],
+        items: [
+          {
+            id: 'i2k4m6n8p',
+            name: '煎り',
+            state: 'changed',
+            renamedFrom: '焙煎度',
+            fields: ['段階の数'],
+          },
+          { id: 'i9q7r5s3t', name: '精製', state: 'added' },
+          { id: 'i3u5v7w9x', name: 'オーガニック', state: 'deleted' },
+        ],
         categories: [
           {
             id: 'c3h8k2m5p',

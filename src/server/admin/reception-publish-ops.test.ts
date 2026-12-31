@@ -69,7 +69,7 @@ describe('シナリオ: 受付の3項目は、未公開の変更にならない'
     receptionBook();
     stop();
     call('saveSettings', { changes: { guide: { value: '新しい案内', revision: 0 } } });
-    expect(changes()).toMatchObject({ count: 1, store: { settings: ['案内文'], display: [] } });
+    expect(changes()).toMatchObject({ count: 1, guideChanged: true, amounts: [], display: [] });
   });
 });
 

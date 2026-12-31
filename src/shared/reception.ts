@@ -28,6 +28,7 @@ export function receptionTooLongError(closedRow: number, noticeRow: number): Val
     tab: MENU_TABS.settings,
     places: [closedRow, noticeRow].sort((a, b) => a - b).map((row) => ({ row, rowId: null })),
     column: closed,
+    setting: 'closedMessage',
     message: `${MENU_TABS.settings} ${closedRow}行目『${closed}』と${noticeRow}行目『${nameOf('notice')}』の文が長すぎます。短くしてください`,
     target: '受付の停止・再開',
     content:

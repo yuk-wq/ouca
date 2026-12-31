@@ -205,12 +205,12 @@ describe('locateRowByName: 保存先の行を名前で探す（設定は設定�
     });
   });
 
-  it('0行なら、ID で探す保存と同じ文言で、places が空で column が null の誤りを1件返す。設定は、対象の名前を設定名にする', () => {
+  it('0行なら、ID で探す保存と同じ文言で、places が空で column が null の誤りを1件返す。設定は、対象の名前を画面の呼び方にし、setting に欄名を入れる', () => {
     const byId = locateRow('設定', ['x'], [2], 'y');
     if (byId.type !== 'invalid') throw new Error('見つからないはず');
     expect(locateRowByName('設定', '設定名', names, rows, '刻みg')).toEqual({
       type: 'invalid',
-      errors: [{ ...byId.errors[0], target: '刻みg' }],
+      errors: [{ ...byId.errors[0], setting: 'stepGrams', target: '刻みg' }],
     });
   });
 
@@ -227,6 +227,7 @@ describe('locateRowByName: 保存先の行を名前で探す（設定は設定�
             { row: 5, rowId: null },
           ],
           column: '設定名',
+          setting: 'guide',
           message:
             '保存できませんでした。設定 3行目と5行目の設定名『案内文』が重なっています。PC でスプレッドシートの「非表示のシートを表示」から設定タブを開き、増えた方の行を消してから、もう一度操作してください。',
           target: '案内文',
