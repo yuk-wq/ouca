@@ -9,6 +9,7 @@ import {
   checkCitations,
   checkDecisionDates,
   checkLinks,
+  checkTableCells,
   checkTermMissing,
   parseSpikes,
   // @ts-expect-error .mjs には型がない
@@ -206,6 +207,19 @@ describe('「。」「、」の直後の半角の空白', () => {
     expect(space('| 書く。 | 次 |\n書く。  \n書く、`a` を。`。 x`\n```\n書く。 次\n```')).toEqual(
       [],
     );
+  });
+});
+
+describe('表の区切り行の位置', () => {
+  const cells = (text: string) => checkTableCells(text) as V[];
+  it('見出し行のすぐ後が区切り行でない表は、見出し行を出して違反にする', () => {
+    const vs = cells('本文\n\n| 用語 | 意味 |\n| 入口 | 関数 |\n|---|---|\n| 語 | 文 |\n');
+    expect(vs).toHaveLength(1);
+    expect(vs[0]).toMatchObject({ line: 3, rule: 'table-cells' });
+  });
+  it('区切り行のない表も違反にし、正しい表とコードブロックの中は違反にしない', () => {
+    expect(cells('| 語 | 文 |\n').map((v) => v.line)).toEqual([1]);
+    expect(cells('| 用語 | 意味 |\n|---|:-:|\n| 語 | 文 |\n```\n| 語 |\n```\n')).toEqual([]);
   });
 });
 

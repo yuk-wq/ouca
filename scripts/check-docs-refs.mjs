@@ -793,15 +793,32 @@ export function checkTableCells(text) {
   const lines = linesOutsideFences(text);
   const isRow = (l) => l !== null && l.trim().startsWith('|');
   let head = null; // 今の表の見出しのセルの数
+  let broken = false; // 見出し行のすぐ後が区切り行でない表の中か
   lines.forEach((line, i) => {
     if (!isRow(line)) {
       head = null;
+      broken = false;
       return;
     }
+    if (broken) return;
     const cells = splitCells(line);
     if (head === null) {
       const next = lines[i + 1];
-      if (isRow(next) && splitCells(next).every((c) => SEPARATOR_CELL.test(c))) head = cells.length;
+      if (
+        next !== undefined &&
+        isRow(next) &&
+        splitCells(next).every((c) => SEPARATOR_CELL.test(c))
+      ) {
+        head = cells.length;
+        return;
+      }
+      broken = true;
+      out.push({
+        line: i + 1,
+        rule: 'table-cells',
+        message:
+          '表の見出し行のすぐ後に、区切り行（|---|---|）がない。GitHub では、区切り行の直前の行が見出しになるか、表にならない',
+      });
       return;
     }
     if (cells.every((c) => SEPARATOR_CELL.test(c))) return;

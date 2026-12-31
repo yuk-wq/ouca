@@ -102,6 +102,13 @@ describe('シナリオ: 送り先の Issue の本文に、後に回した作業�
     expect(vs[0]!.message).toContain('#36');
     expect(vs[0]!.message).toContain('§1.3');
   });
+  it.each(['設計書 §2.1〜§2.8', '設計書 §2.10〜§2.12', '設計書 §3.1〜§3.10'])(
+    '本文が引く範囲「%s」の外の節なら出る',
+    async (body) => {
+      const vs = await list('### 2.9 文言\n#43 で決める\n', { 43: open(body) });
+      expect(vs.map((v) => v.rule)).toEqual(['deferred-not-in-issue']);
+    },
+  );
   it('同じ節から同じ Issue へ送った作業は、行ごとに出る', async () => {
     const vs = await list(`${text}\n名前も #36 で決める\n`, { 36: open('') }, SPEC);
     expect(vs.map((v) => v.line)).toEqual([5, 7]);
