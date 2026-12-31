@@ -25,9 +25,8 @@ function settingCalled(name: string): string {
   return (setting && SETTING_CALLED[setting]) ?? name;
 }
 
-/** 表示設定の画面で直す、行の誤りか。設定タブの行は、設定ごとの呼び方と文にするので含めない。 */
+/** 表示設定の画面で直す、行の誤りか。設定タブは、欄名（setting）を渡さないので移り先が null になり、含まない。 */
 export function isDisplayRow(tab: ValidatedTab, column: string | null): boolean {
-  if (tab === MENU_TABS.settings) return false;
   const destination = errorDestination({ tab, column });
   return destination !== null && 'part' in destination && destination.part === DISPLAY_SCREEN;
 }
