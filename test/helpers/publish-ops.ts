@@ -30,7 +30,7 @@ export const indexesOf = (events: string[], prefix: string) =>
 /** 公開する Catalog の JSON が、ちょうど length 字になるように、1つの豆の説明に字を足した入力。 */
 export function sheetsWithJsonLength(length: number, base: MenuSheets = eightBeans()): MenuSheets {
   const meta = { version: CLOCK_VERSION, publishedAt: CLOCK_PUBLISHED_AT };
-  const plain = JSON.stringify(buildCatalog(base, meta).catalog).length;
+  const plain = JSON.stringify(buildCatalog(base, meta)).length;
   if (length < plain) throw new Error('基準の JSON より短くできない');
   patch(base.products, 2, { description: 'あ'.repeat(length - plain) });
   return base;
@@ -51,7 +51,7 @@ export function sheetsWithSecondCellStart(
 ): MenuSheets {
   const meta = { version: CLOCK_VERSION, publishedAt: CLOCK_PUBLISHED_AT };
   patch(base.products, 2, { description: 'MARK' });
-  const start = JSON.stringify(buildCatalog(base, meta).catalog).indexOf('MARK');
+  const start = JSON.stringify(buildCatalog(base, meta)).indexOf('MARK');
   patch(base.products, 2, {
     description: `${'あ'.repeat(45000 - start)}${char.repeat(100)}${'あ'.repeat(6000)}`,
   });

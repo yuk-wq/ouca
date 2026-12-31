@@ -13,7 +13,6 @@ import {
   CLOCK_PUBLISHED_AT,
   ERROR_LOG_TAB,
   HISTORY,
-  PUBLISHED_DATA,
   beanId,
   bookWith,
   cellOf,
@@ -145,7 +144,7 @@ const draftCatalog = (): Catalog =>
   buildCatalog(readMenuSheets(collectRawMenuSheets(SpreadsheetApp.getActive()!)), {
     version: 'x',
     publishedAt: 'x',
-  }).catalog;
+  });
 
 const ok = <T>(res: Call): T => {
   if (!res.ok) throw new Error(`拒否された: ${res.code} ${res.detail}`);
@@ -275,7 +274,7 @@ describe('シナリオ: 公開の操作は、T4-2 の公開の関数を呼ぶ', 
     expect(prepared.type).toBe('ready');
     if (prepared.type === 'ready') {
       expect(publishedJson(gas)).toBe(JSON.stringify(prepared.catalog));
-      expect(sha256(draftHashInput(prepared.catalog, prepared.serverSettings))).toBe(hash);
+      expect(sha256(draftHashInput(prepared.catalog))).toBe(hash);
     }
   });
 
@@ -391,7 +390,7 @@ describe('シナリオ: 公開の変更点が返る', () => {
     const gas = published();
     const digest = vi.spyOn(Utilities, 'computeDigest');
     const hash = hashOf();
-    const input = draftHashInput(draftCatalog(), { notifyEmail: '' });
+    const input = draftHashInput(draftCatalog());
     expect(digest).toHaveBeenCalledWith(
       Utilities.DigestAlgorithm.SHA_256,
       expect.any(String),
@@ -400,12 +399,9 @@ describe('シナリオ: 公開の変更点が返る', () => {
     const given = digest.mock.calls[0]![1] as string;
     expect(given.replace(/"(version|publishedAt)":"[^"]*",?/g, '')).toBe(given);
     expect(hash).toBe(sha256(given));
-    // 公開中の内容（_公開データ の A 列と D1）から同じ規則で作る
+    // 公開中の内容（_公開データ の A 列）から同じ規則で作る
     const publishedCatalog = JSON.parse(publishedJson(gas)) as Catalog;
-    const serverSettings = JSON.parse(gas.tab(PUBLISHED_DATA)!.display(1, 4)) as {
-      notifyEmail: string;
-    };
-    expect(hash).toBe(sha256(draftHashInput(publishedCatalog, serverSettings)));
+    expect(hash).toBe(sha256(draftHashInput(publishedCatalog)));
     expect(given).toBe(input);
   });
 
@@ -810,27 +806,6 @@ describe('シナリオ: ホームの状態が返る', () => {
     expect(writesOf(gas)).toEqual([]);
     expect(cellOf(gas, '豆', row, columnOfHeader(gas, '豆', 'ID'))).toBe('');
   });
-
-  it('下書きで通知先メールだけを変えると、hasUnpublishedChanges が true', () => {
-    const gas = published();
-    edit(gas, '設定', 14, '値', 'new-owner@example.com');
-    expectNoErrors();
-    expect(homeOf().hasUnpublishedChanges).toBe(true);
-  });
-
-  it.each([
-    ['空', ''],
-    ['JSON として読めない文字', 'これは JSON ではない'],
-  ])(
-    '公開中の D1 が%sでも、例外にせず、hasUnpublishedChanges が true。変更点の確認は止まらない',
-    (_label, d1) => {
-      const gas = published();
-      SpreadsheetApp.getActive()!.getSheetByName(PUBLISHED_DATA)!.getRange(1, 4).setValue(d1);
-      expect(homeOf()).toMatchObject({ hasUnpublishedChanges: true, publishedAccepting: true });
-      expect(previewOf().changes.firstPublish).toBe(false);
-      expect(gas.lockCalls).toEqual([]);
-    },
-  );
 
   it.each([
     ['桁区切りの文字', '1,200'],

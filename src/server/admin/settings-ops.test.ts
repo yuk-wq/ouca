@@ -202,17 +202,11 @@ describe('シナリオ: 設定を保存すると、値の矛盾は拒否され�
     expect(gas.sheetWrites).toEqual([]);
   });
 
-  it('集計の期間にプルダウンにない値を入れた保存と、@ のない通知先メールの保存を拒否する', () => {
+  it('集計の期間にプルダウンにない値を入れた保存を拒否する', () => {
     setup();
     expect(save({ aggregationPeriod: at('毎日') })).toMatchObject({
       code: 'INVALID',
       errors: [{ message: '設定 13行目『集計の期間』の値『毎日』は選べません' }],
-    });
-    expect(save({ notifyEmail: at('owner.example.com') })).toMatchObject({
-      code: 'INVALID',
-      errors: [
-        { message: '設定 14行目『通知先メール』の値『owner.example.com』に @ がありません' },
-      ],
     });
   });
 });

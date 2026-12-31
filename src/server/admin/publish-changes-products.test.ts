@@ -21,7 +21,6 @@ import {
   STORE,
   changedBean,
   META,
-  SETTINGS,
   type Edit,
   sheetsOf,
   changesOf,
@@ -334,39 +333,18 @@ describe('変更点の計算（publishChanges。豆）', () => {
 
 describe('変更点の計算（publishChanges。ほかの欄に出ない変更）', () => {
   const built = buildCatalog(sheetsOf(), META);
-  const ids = new Set(built.catalog.products.map((p) => p.id));
+  const ids = new Set(built.products.map((p) => p.id));
 
   it('ハッシュの入力は違うのに、ほかの欄がすべて空のときだけ、otherChanged を true にして1件と数える', () => {
-    const later = {
-      ...built,
-      catalog: { ...built.catalog, addedLater: 1 } as unknown as Catalog,
-    };
+    const later = { ...built, addedLater: 1 } as unknown as Catalog;
     expect(publishChanges(built, later, ids)).toEqual(only({ count: 1, otherChanged: true }));
-    const withNotice = {
-      ...later,
-      catalog: {
-        ...later.catalog,
-        settings: { ...later.catalog.settings, notice: 'お知らせ' },
-      },
-    };
+    const withNotice = { ...later, settings: { ...later.settings, notice: 'お知らせ' } };
     expect(publishChanges(built, withNotice, ids)).toMatchObject({ count: 1, otherChanged: false });
-  });
-
-  it('公開中のサーバー用の設定を読めないときも、件数を 0 にしない。送り先があれば、通知先メールの行で出す', () => {
-    const unreadable = { catalog: built.catalog, serverSettings: null };
-    expect(publishChanges(unreadable, built, ids)).toEqual(only({ count: 1, otherChanged: true }));
-    expect(publishChanges(unreadable, { ...built, serverSettings: SETTINGS }, ids)).toEqual(
-      only({ count: 1, store: { ...STORE, notifyEmail: { after: SETTINGS.notifyEmail } } }),
-    );
   });
 
   it('行の ID を持たない前の形の公開中のメニューとも、例外にせずに比べる', () => {
     const old = JSON.parse(JSON.stringify(built)) as typeof built;
-    for (const row of [
-      ...old.catalog.categories,
-      ...old.catalog.deliveries,
-      ...old.catalog.items,
-    ]) {
+    for (const row of [...old.categories, ...old.deliveries, ...old.items]) {
       delete (row as { id?: string }).id;
     }
     const changes = publishChanges(old, built, ids);

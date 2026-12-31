@@ -15,7 +15,7 @@ import {
   historyContentJson,
   publishedMenuJson,
 } from '../../../test/helpers/publish-book';
-import { setSetting } from '../../../test/helpers/menu-fixtures';
+
 import { publish, sheetsWithJsonLength, ss } from '../../../test/helpers/publish-ops';
 import { CELL_LIMITS, COLOR_CODES, historyHeaders } from '../sheets/schema';
 
@@ -43,15 +43,6 @@ describe('シナリオ: 公開のたびに、`_公開の履歴` タブに1回1�
     publish(CLOCK_LATER);
     expect(gas.tab(HISTORY)!.lastRow()).toBe(3);
     expect(cellOf(gas, HISTORY, 3, 3)).toBe(cellOf(gas, PUBLISHED_DATA, 1, 2));
-  });
-
-  it('公開中のサーバー用の設定（通知先メール）は、履歴に残らない', () => {
-    const sheets = eightBeans();
-    setSetting(sheets, '通知先メール', 'owner@example.com');
-    const gas = bookWith(sheets);
-    publish();
-    expect(gas.tab(HISTORY)!.displayRow(2, 26).join('')).not.toContain('owner@example.com');
-    expect(cellOf(gas, PUBLISHED_DATA, 1, 4)).toContain('owner@example.com');
   });
 });
 

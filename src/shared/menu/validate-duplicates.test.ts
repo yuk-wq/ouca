@@ -542,11 +542,11 @@ describe('設定タブの、設定名の行がないときの誤り（T3-3 の�
 
   it('複数ないときは、設定の一覧の順に並べる', () => {
     const s = baseSheets();
-    removeSetting(s, '通知先メール');
+    removeSetting(s, '集計の期間');
     removeSetting(s, '受付中');
     expect(validateMenu(s)).toStrictEqual([
       err('設定', [], null, '設定『受付中』の行がありません'),
-      err('設定', [], null, '設定『通知先メール』の行がありません'),
+      err('設定', [], null, '設定『集計の期間』の行がありません'),
     ]);
   });
 

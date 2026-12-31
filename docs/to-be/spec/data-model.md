@@ -28,7 +28,6 @@
 | シートの行の型（SettingsRow、CategoryRow、ProductRow、ItemRow、OptionColumn、BandRow、FilterRow、SortRow、TextRow、DeliveryRow、OrderChoiceRow、AddedIconRow、OrderRow、OrderLineRow、CustomerRow） | 同上。見出しで列を探して読んだ後の値の型。生のセルの配列ではない。シートの Date や空のセルから、この型の値への変換は、シートを読み書きする処理（スプレッドシート構成の定義（T2-2）より後のタスク）の仕事。オーナーが入力する欄は空欄を表せる型にする（§5） |
 | PublishHistoryEntry | 同上。公開の履歴の1回分 |
 | 足したアイコンの定数と関数（名前の頭 `追加_`、3つの上限、画像の形と字数の確認 `checkIconImage`、頭を付ける処理 `withAddedIconPrefix`） | `src/shared/added-icons.ts`。画面とサーバーで同じものを使う（§2） |
-| PublishedServerSettings | 同上。公開中の、サーバーだけが読む設定（通知先メール）。お客さんの画面に渡す Catalog とは別に置く |
 | モック | `mock/catalog.json` と `mock/variants/*.json`（§7） |
 | モックの確認 | `test/data-model.test.ts` と `test/helpers/shape.ts`。公開時の検証（T3-3（シートの値からメニューを作る））ではなく、モックの形の確認だけ。型と結び付くのは欄の名前と、リテラルの候補（kind、display など）。値の型（文字、数、範囲）は手で書いた確認で、型から自動では作らない |
 
@@ -53,7 +52,7 @@
 | 画面が送るシステムのバージョンの欄は `OrderRequest.systemVersion: string`。`APP_VERSION` の値そのまま（例 `1.3.0`。v は付けない）。サーバーのシステムのバージョンと違えば `{ ok: false; code: 'OUTDATED'; message: string }` を返し、画面は再読み込みを促す。確認の順は DB タブで requestId を探して前回の結果を返す処理（設計書 §3.2 の3）の後。実装は T4-4（placeOrder。Issue #29）と T4-7（システムを更新、前のバージョンに戻す。Issue #32） | 「システムを更新」や「前のバージョンに戻す」の前に開いた画面は、サーバーとコードが食い違ったまま呼ぶ（`docs/to-be/delivery-flow.md` §5.2 の画面のバージョンの確認）。前回の結果を探した後に確認するのは、キャッシュが消えた後の再送に `OUTDATED` を返すと、画面の再読み込みの後に同じ注文がもう一度送られ得るため |
 | Catalog に `schemaVersion: number`（形式のバージョン。`SCHEMA_VERSION` の値は 1）を持つ。T3-5 で `orderChoices`、`addedIcons`、`deliveries[].freeShippingFrom` を足しても、1 のまま上げない。最初のリリースの後に形を変えるときから上げる | 古い形式の公開データを読み分けるため（設計書 §2.14 のシステムを更新）。最初のリリースの前で、形式 1 の公開データはまだどこにもないので、読み分ける古い形式がない。公開の処理は T4-2（#27）で作った |
 | 公開の履歴（PublishHistoryEntry）は `publishedAt`、`schemaVersion`、`catalogVersion`、`content` を持つ。`content` は公開した Catalog の JSON の文字列。置き場は `_公開の履歴` タブで、1回1行（列は公開日時、形式のバージョン、メニューのバージョン、内容。内容が5万字を超えるときは、1つのセルに4万5千字ずつ、見出しを「内容1」「内容2」…とした列に右へ分ける）。直近50回を残す | 古い形式の内容は今の Catalog の型で表せない。文字列なら形式が変わっても残せる |
-| 公開中の通知先メールは Catalog と別の型 `PublishedServerSettings`（`{ notifyEmail: string }`）に置く。公開のときに、設定の行から写す。お客さんの画面に渡す `getCatalog` の応答には入れない。セルの置き場は `_公開データ` の D1（JSON）。公開の履歴の `content` は Catalog のままにする | Catalog はお客さんの画面に渡すので、通知先メールを入れると、お客さんに見える。公開の履歴はお客さんに出したメニューの記録で、通知先メールはメニューではない |
+| 通知先メールは公開の対象にせず、`placeOrder` が設定タブから読む。Catalog、`_公開データ`、公開の履歴には入れない | Catalog はお客さんの画面に渡すので、通知先メールを入れると、お客さんに見える。送り先は保存した時点から使う（`docs/to-be/admin-requirements.md` R-20）ので、公開のときに写した値を持つと、保存した値と食い違う |
 | オーナーが入力する欄は、行の型で空欄を表せるようにする。数の欄は「数か null」（カテゴリの100g価格、受け取り方法の料金、区分けの から と まで、項目の段階の数、設定の数の欄）、プルダウンの文字の欄は `''` を含める（項目の種類と表示のしかた、設定の集計の期間、並べ替えの向き）。スクリプトが書く欄（注文、注文明細、更新番号）は空欄を持たない。空欄は公開時の検証（T3-3）が、必須の空欄として見つける | シートの値は貼り付けなどで空欄になり得る。空欄を型で表せないと、読む処理が空欄を0や既定値にしてしまい、検証が見つけられない |
 | 日時はシートの行の型でも ISO 8601 の文字列（`+09:00` 付き。例 `2026-11-21T09:30:00+09:00`）で表す。シートの Date との変換はシートを読み書きする処理の仕事 | `google.script.run` は Date を返せない（設計書 §3）。画面とサーバーで同じ型を使う |
 | 注文の状態（OrderStatus）はシートに書く値の文字列（新規、確認済み、渡し済み、キャンセル）。DB タブの状態が4つの値のどれでもない行（空欄を含む）は、注文の一覧（`listOrders`）、ホームの新しい注文の件数（`newOrderCount`）、ダッシュボードのどれでも「新規」として読む | DB タブの▼の値と同じにして、変換をなくす。オーナーがシートで状態を消しても、まだ対応していない注文として見落とさず、一覧とホームの件数がそろう |
@@ -90,7 +89,7 @@
 | `schemaVersion` | 形式のバージョン。整数。今は 1。最初のリリースの前は、欄を足しても上げない（§2）。最初のリリースの後に形を変えたら上げる |
 | `version` | メニューのバージョン。公開ごとに変わる文字列。公開用のメニューを作る関数（`buildCatalog`）は引数で受け取る。形は `YYYYMMDD-HHmmss-xxxx`（日本時間の公開日時と、`[0-9a-z]` の4字の乱数。例 `20261219-093015-ab12`。同じ秒に2回公開しても変わる）。モックは `20261121-0900` の形 |
 | `publishedAt` | 公開日時。ISO 8601 の文字列（`+09:00` 付き） |
-| `settings` | `accepting`（受付中）、`closedMessage`（受付停止の文言）、`notice`（お知らせ。空なら出さない）、`guide`（案内文）、`limits`（種類数の上限、合計の上限g、1種類の最小g、1種類の上限g、刻みg）、`gramsPerCup`、`favoritesEnabled`。通知先メールと集計の期間はアプリに送らないので含めない（通知先メールは PublishedServerSettings に置く） |
+| `settings` | `accepting`（受付中）、`closedMessage`（受付停止の文言）、`notice`（お知らせ。空なら出さない）、`guide`（案内文）、`limits`（種類数の上限、合計の上限g、1種類の最小g、1種類の上限g、刻みg）、`gramsPerCup`、`favoritesEnabled`。通知先メールと集計の期間はアプリに送らないので含めない |
 | `texts` | 文言。場所の名前から文。文が空の行は含めない（画面が既定の文言を持つ） |
 | `categories` | カテゴリタブのすべての行を、行の順。`id` は行の ID。`icon` は空なら null |
 | `deliveries` | 有効な受け取り方法だけ。行の順。`id` は行の ID。`freeShippingFrom` は送料無料になる豆代で、0以上の整数か null（条件なし）。豆代がこの値以上なら送料は 0。0 は常に送料が 0 |
@@ -149,13 +148,13 @@
 
 ### 4.2 Catalog への変換方法
 
-変換方法（`buildCatalog`。`src/shared/menu/`）の規則と例を書く。`buildCatalog(sheets, { version, publishedAt })` は `{ catalog, serverSettings }` を返す。`version` と `publishedAt` は引数で受け取る。前提が崩れた入力（検証の誤りがある、メニューに ID が入る行（表示の豆、カテゴリと項目のすべての行、有効な受け取り方法、有効な注文時の選択肢の候補）の ID が空）では、誤りの件数と最初の誤りの文言を入れた例外を出す。
+変換方法（`buildCatalog`。`src/shared/menu/`）の規則と例を書く。`buildCatalog(sheets, { version, publishedAt })` は `Catalog` を返す。`version` と `publishedAt` は引数で受け取る。前提が崩れた入力（検証の誤りがある、メニューに ID が入る行（表示の豆、カテゴリと項目のすべての行、有効な受け取り方法、有効な注文時の選択肢の候補）の ID が空）では、誤りの件数と最初の誤りの文言を入れた例外を出す。
 
 | Catalog の欄 | 元の行の型 | 含める行 | 並び | 変換と空の扱い |
 |---|---|---|---|---|
 | `schemaVersion` | | | | `SCHEMA_VERSION` |
 | `version`、`publishedAt` | | | | 公開のたびに新しく作る |
-| `settings` | SettingsRow | 1つ | | 限度の5つの数は `limits` にまとめる。`notifyEmail`、`aggregationPeriod`、`revisions` は含めない。`notifyEmail` は Catalog と別の `PublishedServerSettings` に写す |
+| `settings` | SettingsRow | 1つ | | 限度の5つの数は `limits` にまとめる。`notifyEmail`、`aggregationPeriod`、`revisions` は含めない |
 | `texts` | TextRow | `text` が空でない行 | 行の順 | `place` をキー、`text` を値にする |
 | `categories` | CategoryRow | すべての行 | 行の順 | `icon` が `''` なら null。`id` は含め、`revision` は含めない |
 | `deliveries` | DeliveryRow | `enabled` が true の行 | 行の順 | `id` は含め、`enabled` と `revision` は含めない。`freeShippingFrom` はそのまま（null は null） |

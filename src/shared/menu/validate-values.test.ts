@@ -248,26 +248,22 @@ describe('validation.md §2.3 の例（プルダウンにない値）', () => {
     },
   );
 
-  it.each(['a@example.com', '', 'a@'])(
-    '設定の通知先メールが「%s」: 誤りなし（@ を含むかだけを見る）',
-    (value) => {
+  it('設定の通知先メールは、形式が誤っていても、行がなくても、重なっていても、誤りなし（公開の対象でない。#272）', () => {
+    for (const value of ['a@', 'a.example.com']) {
       const s = baseSheets();
       setSetting(s, '通知先メール', value);
       expect(validateMenu(s)).toStrictEqual([]);
-    },
-  );
-
-  it('設定の通知先メールが「a.example.com」（14行目）', () => {
-    const s = baseSheets();
-    setSetting(s, '通知先メール', 'a.example.com');
-    expect(validateMenu(s)).toStrictEqual([
-      err(
-        '設定',
-        [[14, null]],
-        '通知先メール',
-        '設定 14行目『通知先メール』の値『a.example.com』に @ がありません',
-      ),
-    ]);
+    }
+    const missing = baseSheets();
+    const row = missing.settings.rows.findIndex((r) => r.name === '通知先メール');
+    const mail = missing.settings.rows[row]!;
+    missing.settings.rows.splice(row, 1);
+    missing.settings.rowNumbers.splice(row, 1);
+    expect(validateMenu(missing)).toStrictEqual([]);
+    const twice = baseSheets();
+    twice.settings.rows.push(mail);
+    twice.settings.rowNumbers.push(20);
+    expect(validateMenu(twice)).toStrictEqual([]);
   });
 });
 

@@ -10,7 +10,13 @@ import {
   orderOf,
 } from '../../../test/helpers/order-book';
 import { A, B, C, D, S } from '../../../test/helpers/order-fixtures';
-import { MESSAGES, cellsWithFormula, run } from '../../../test/helpers/place-order';
+import {
+  MESSAGES,
+  cellsWithFormula,
+  eventsBetween,
+  lockSpan,
+  run,
+} from '../../../test/helpers/place-order';
 import type { OrderRequest } from '../../shared/types';
 
 afterEach(() => {
@@ -29,7 +35,7 @@ describe('シナリオ: 公開中のメニューの受付中がオフなら CLOS
 
 describe('まだ一度も公開していないとき', () => {
   it('公開済みのメニューがなければ、受付停止と同じ CLOSED を返し、記録しない', () => {
-    const gas = orderBook({ rawServerSettings: '' });
+    const gas = orderBook();
     SpreadsheetApp.getActive()!.getSheetByName('_公開データ')!.getRange(1, 1, 1, 4).clearContent();
     for (const key of gas.cacheKeys()) gas.cacheRemove(key);
     expect(run(orderOf())).toEqual({ ok: false, code: 'CLOSED', message: MESSAGES.closed });
@@ -38,11 +44,12 @@ describe('まだ一度も公開していないとき', () => {
 });
 
 describe('シナリオ: 設定タブの下書きの受付中は、CLOSED の判定に使わない', () => {
-  it('設定タブの受付中をオフにしたが公開していないとき、注文は受け付けられる。設定タブは読まない', () => {
+  it('設定タブの受付中をオフにしたが公開していないとき、注文は受け付けられる。注文のロックの中では設定タブを読まない', () => {
     const gas = orderBook({ draftSettings: [['受付中', false]] });
     expect(run(orderOf()).ok).toBe(true);
     expect(dbRows(gas)).toHaveLength(1);
-    expect(gas.events).not.toContain('read:設定');
+    const { lock, release } = lockSpan(gas);
+    expect(eventsBetween(gas, lock, release)).not.toContain('read:設定');
   });
 });
 

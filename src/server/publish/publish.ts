@@ -7,13 +7,7 @@ import { readMenuSheets } from '../../shared/menu/read';
 import type { RawMenuSheets } from '../../shared/menu/types';
 import { validateMenu } from '../../shared/menu/validate';
 import { withLock, type LockLike } from '../../shared/lock';
-import type {
-  Catalog,
-  IsoDateTime,
-  PublishedServerSettings,
-  ValidatedTab,
-  ValidationError,
-} from '../../shared/types';
+import type { Catalog, IsoDateTime, ValidatedTab, ValidationError } from '../../shared/types';
 import { createMissingTabs } from '../sheets/align';
 import { inputText } from '../sheets/io';
 import {
@@ -53,7 +47,6 @@ export type Prepared =
   | {
       type: 'ready';
       catalog: Catalog;
-      serverSettings: PublishedServerSettings;
       /** 豆タブのすべての行（表示と非表示の両方）の ID。変更点が、非表示にした豆と削除した豆を見分けるために使う。 */
       productIds: ReadonlySet<string>;
       /** 空の ID に振る ID。シートにはまだ書かない。 */
@@ -83,7 +76,7 @@ export function preparePublish(spreadsheet: Spreadsheet, clock: PublishClock): P
   if (errors.length > 0) return { type: 'invalid', errors, raw };
   const assigned = assignMissingIds(sheets, clock.random);
   const filled = applyIds(sheets, assigned);
-  const { catalog, serverSettings } = buildCatalog(filled, {
+  const catalog = buildCatalog(filled, {
     version: formatMenuVersion(clock.now, clock.suffix),
     publishedAt: formatPublishedAt(clock.now),
   });
@@ -98,7 +91,7 @@ export function preparePublish(spreadsheet: Spreadsheet, clock: PublishClock): P
     };
   });
   const productIds = new Set(filled.products.rows.map((r) => r.id));
-  return { type: 'ready', catalog, serverSettings, productIds, assigned, seen };
+  return { type: 'ready', catalog, productIds, assigned, seen };
 }
 
 /** タブごとに、ID の列の番号を見つける。 */
@@ -168,17 +161,11 @@ export function writePublishedJson(sheet: GoogleAppsScript.Spreadsheet.Sheet, js
     .setValues(Array.from({ length: rows }, (_, i) => [inputText(parts[i] ?? '')]));
 }
 
-/** `_公開データ` を書く。 */
-function writePublishedData(
-  spreadsheet: Spreadsheet,
-  prepared: ReadyPublish,
-  json: string,
-  serverJson: string,
-): void {
+/** `_公開データ` を書く。D1 は、前に書いた通知先メールが残らないように空にする。 */
+function writePublishedData(spreadsheet: Spreadsheet, catalog: Catalog, json: string): void {
   const sheet = getSheet(spreadsheet, PUBLISHED_DATA);
-  const { catalog } = prepared;
   writePublishedJson(sheet, json);
-  sheet.getRange(1, 2, 1, 3).setValues([[catalog.version, catalog.publishedAt, serverJson]]);
+  sheet.getRange(1, 2, 1, 3).setValues([[catalog.version, catalog.publishedAt, '']]);
 }
 
 /** `_公開の履歴` に1行足し、50回を超えた古い行を消す。内容の列が足りなければ見出しを右へ足す。 */
@@ -221,7 +208,7 @@ export function commitPublish(
   prepared: ReadyPublish,
   lock: LockLike,
 ): CommitOutcome {
-  const { catalog, serverSettings, assigned, seen } = prepared;
+  const { catalog, assigned, seen } = prepared;
   const json = JSON.stringify(catalog);
   const locked = withLock(lock, LOCK_WAIT_MS, (): CommitResult | 'CHANGED' => {
     try {
@@ -231,7 +218,7 @@ export function commitPublish(
       writeHistory(spreadsheet, catalog, json);
       trimErrorLog(spreadsheet);
       // `_公開データ` を最後に書く。書いた時点で公開が確定する
-      writePublishedData(spreadsheet, prepared, json, JSON.stringify(serverSettings));
+      writePublishedData(spreadsheet, catalog, json);
     } catch (error) {
       // 途中で失敗したときは、古いメニューのキャッシュを読まれないように、見出しを消す（消せなくても、元の例外を伝える）
       try {

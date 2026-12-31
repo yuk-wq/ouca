@@ -1,11 +1,6 @@
 // A9（注文の記録と、通知の失敗）。
 import { inputText } from '../../../src/server/sheets/io';
-import {
-  ERROR_LOG_TAB,
-  ORDERS_TAB,
-  PUBLISHED_DATA_CELLS,
-  PUBLISHED_DATA_TAB,
-} from '../../../src/server/sheets/schema';
+import { ERROR_LOG_TAB, ORDERS_TAB } from '../../../src/server/sheets/schema';
 import type { OrderResult } from '../../../src/shared/types';
 import {
   catalogReply,
@@ -57,8 +52,6 @@ function lastLog(): A9Input['log'] {
 export function stepA9(): Judgement {
   const mailCell = settingCell('通知先メール');
   const savedMail = mailCell.getValue();
-  const serverCell = sheetOf(PUBLISHED_DATA_TAB).getRange(PUBLISHED_DATA_CELLS.serverSettings);
-  let savedServer: unknown;
   try {
     mailCell.setValue(inputText(Session.getEffectiveUser().getEmail()));
     flush();
@@ -97,9 +90,7 @@ export function stepA9(): Judgement {
     const again = send(order);
     const rowsAfter = dataRows(ORDERS_TAB);
 
-    savedServer = serverCell.getValue();
-    const server = JSON.parse(String(savedServer)) as object;
-    serverCell.setValue(JSON.stringify({ ...server, notifyEmail: 'a@' }));
+    mailCell.setValue(inputText('a@'));
     flush();
     const second = send({ ...order, requestId: Utilities.getUuid(), name: 'U-2 確認' });
 
@@ -114,7 +105,6 @@ export function stepA9(): Judgement {
       log: lastLog(),
     });
   } finally {
-    if (savedServer !== undefined) restore(serverCell, savedServer);
     restore(mailCell, savedMail);
     flush();
   }

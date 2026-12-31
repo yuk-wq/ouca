@@ -560,6 +560,7 @@ export const PUBLISHED_DATA_CELLS: {
   menu: string;
   version: string;
   publishedAt: string;
+  /** 公開中のサーバー用の設定。今は置く値がなく、公開のたびに空にする。 */
   serverSettings: string;
   /** メニューが長いとき、2つ目以降を入れる先頭のセル。下に続ける。 */
   menuOverflowStart: string;

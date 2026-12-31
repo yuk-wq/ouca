@@ -38,45 +38,37 @@ describe('変更点の計算（publishChanges。店舗設定）', () => {
       firstPublish: true,
       count: 8,
       store: { ...STORE, accepting: { before: null, after: true } },
-      products: built.catalog.products.map((p) => ({ id: p.id, name: p.name, state: 'shown' })),
+      products: built.products.map((p) => ({ id: p.id, name: p.name, state: 'shown' })),
     });
     expect(changes.products).toHaveLength(7);
   });
 
-  it('受付中、受付停止の文言、お知らせ、通知先メールは、それぞれ1行で、公開後の値を返す', () => {
+  it('受付中、受付停止の文言、お知らせは、それぞれ1行で、公開後の値を返す', () => {
     const changes = changesOf((s) => {
       setSetting(s, '受付中', false);
       setSetting(s, '受付停止の文言', '年末はお休みします');
       setSetting(s, 'お知らせ', '新しい豆が入りました');
-      setSetting(s, '通知先メール', 'new-owner@example.com');
     });
     expect(changes).toEqual(
       only({
-        count: 4,
+        count: 3,
         store: {
           ...STORE,
           accepting: { before: true, after: false },
           closedMessage: { after: '年末はお休みします' },
           notice: { after: '新しい豆が入りました' },
-          notifyEmail: { after: 'new-owner@example.com' },
         },
       }),
     );
   });
 
-  it('お知らせと通知先メールを空にしたときは、after が空の文字', () => {
+  it('お知らせを空にしたときは、after が空の文字', () => {
     const changes = changesOf(
-      (s) => {
-        setSetting(s, 'お知らせ', '');
-        setSetting(s, '通知先メール', '');
-      },
-      (s) => {
-        setSetting(s, 'お知らせ', '前のお知らせ');
-        setSetting(s, '通知先メール', 'owner@example.com');
-      },
+      (s) => setSetting(s, 'お知らせ', ''),
+      (s) => setSetting(s, 'お知らせ', '前のお知らせ'),
     );
-    expect(changes.store).toMatchObject({ notice: { after: '' }, notifyEmail: { after: '' } });
-    expect(changes.count).toBe(2);
+    expect(changes.store).toMatchObject({ notice: { after: '' } });
+    expect(changes.count).toBe(1);
   });
 
   it('そのほかの設定は、変わった設定名を設定タブの順に並べ、1行にまとめる。メニューに入らない集計の期間は出さない', () => {

@@ -21,7 +21,6 @@ import {
   type IsoDateTime,
   type Item,
   type ItemValue,
-  type PublishedServerSettings,
   type SortKey,
 } from '../types';
 import { parseItemValues } from './item-values';
@@ -30,8 +29,6 @@ import type { ItemSheetRow, MenuSheets, SheetRows } from './types';
 import { validateMenu } from './validate';
 
 export type BuildCatalogMeta = { version: string; publishedAt: IsoDateTime };
-
-export type BuiltCatalog = { catalog: Catalog; serverSettings: PublishedServerSettings };
 
 const SCALE_DISPLAYS: Record<string, 'dots' | 'beans' | 'bar'> = {
   ドット: 'dots',
@@ -153,10 +150,10 @@ function requireIds<R extends { id: string }>(
 }
 
 /**
- * 検証を通った入力から、公開用のメニューと、サーバーだけが読む設定を作る。入力は変えない。
+ * 検証を通った入力から、公開用のメニューを作る。入力は変えない。
  * 検証の誤りがある入力、メニューに ID が入る行（表示の豆、カテゴリと項目のすべての行、有効な受け取り方法と注文時の選択肢の候補）の ID が空の入力では例外を出す。
  */
-export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): BuiltCatalog {
+export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): Catalog {
   const errors = validateMenu(sheets);
   const first = errors[0];
   if (first) {
@@ -272,23 +269,18 @@ export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): BuiltC
   for (const t of sheets.texts.rows) if (t.text !== '') texts[t.place] = t.text;
 
   return {
-    catalog: {
-      schemaVersion: SCHEMA_VERSION,
-      version: meta.version,
-      publishedAt: meta.publishedAt,
-      settings: buildSettings(sheets),
-      texts,
-      categories,
-      deliveries,
-      items,
-      filters,
-      sorts,
-      products,
-      orderChoices,
-      addedIcons,
-    },
-    serverSettings: {
-      notifyEmail: string(settingValue(sheets.settings, 'notifyEmail'), '通知先メール'),
-    },
+    schemaVersion: SCHEMA_VERSION,
+    version: meta.version,
+    publishedAt: meta.publishedAt,
+    settings: buildSettings(sheets),
+    texts,
+    categories,
+    deliveries,
+    items,
+    filters,
+    sorts,
+    products,
+    orderChoices,
+    addedIcons,
   };
 }

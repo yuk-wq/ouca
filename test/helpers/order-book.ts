@@ -8,7 +8,7 @@ import { rowsOf } from './sheet-book';
 
 /** 稼働中のシステムのバージョン（ctx.systemVersion）。注文の systemVersion も、既定でこれにそろえる */
 export const SERVER_VERSION = '1.3.0';
-/** 公開中の通知先メール（`_公開データ` の D1） */
+/** 設定タブの通知先メール */
 export const OWNER_MAIL = 'owner-notify@example.com';
 /** 日本時間で 2026年11月21日 00:30（UTC では 11月20日 15:30） */
 export const NOW_JST_1121 = new Date('2026-11-20T15:30:00Z');
@@ -81,17 +81,15 @@ export const extraProductId = (i: number): string => `bx${String(i).padStart(7, 
 
 export type OrderTabsOptions = {
   catalog?: Catalog;
-  /** `_公開データ` の D1（公開中のサーバー用の設定）の通知先メール。既定は OWNER_MAIL。空の文字は送らない設定 */
+  /** 設定タブの通知先メール。既定は OWNER_MAIL。空の文字は送らない設定 */
   notifyEmail?: string;
-  /** D1 に、JSON でない文字を直接置く */
-  rawServerSettings?: string;
   /** DB タブの、見出しの下の既存の行（見出しの列の並びの配列） */
   dbRows?: unknown[][];
   /** 注文明細タブの、見出しの下の既存の行 */
   lineRows?: unknown[][];
   /** `_記録` タブの、見出しの下の既存の行。null ならタブを作らない（既定は見出しだけ） */
   errorLog?: unknown[][] | null;
-  /** 設定タブ（下書き）。名前と値の組 */
+  /** 設定タブ（下書き）の、通知先メールのほかの行。名前と値の組 */
   draftSettings?: [string, unknown][];
   /** 公開のときにキャッシュへ置いたメニューが、残っている状態にする。既定は残っている。false はキャッシュが空 */
   warmCache?: boolean;
@@ -123,20 +121,20 @@ export function addOrderTabs(gas: Gas, options: OrderTabsOptions = {}): void {
   const catalog = options.catalog ?? orderCatalog();
   const json = JSON.stringify(catalog);
   const parts = splitIntoCells(json);
-  const settings =
-    options.rawServerSettings ?? JSON.stringify({ notifyEmail: options.notifyEmail ?? OWNER_MAIL });
   gas.addTab(
     '_公開データ',
-    parts.map((p, i) => (i === 0 ? [p, catalog.version, catalog.publishedAt, settings] : [p])),
+    parts.map((p, i) => (i === 0 ? [p, catalog.version, catalog.publishedAt] : [p])),
   );
   gas.addTab('DB', [headersOf('DB'), ...(options.dbRows ?? [])]);
   gas.addTab('注文明細', [headersOf('注文明細'), ...(options.lineRows ?? [])]);
   if (options.errorLog !== null) {
     gas.addTab('_記録', [headersOf('_記録'), ...(options.errorLog ?? [])]);
   }
-  if (options.draftSettings) {
-    gas.addTab('設定', [['設定名', '値', '説明', '更新番号'], ...options.draftSettings]);
-  }
+  gas.addTab('設定', [
+    headersOf('設定'),
+    ...(options.draftSettings ?? []),
+    ['通知先メール', options.notifyEmail ?? OWNER_MAIL],
+  ]);
 }
 
 /** テストダブルの GAS と、注文を受けるのに要るタブ。記録は空にして返す */

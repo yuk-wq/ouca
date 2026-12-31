@@ -11,7 +11,7 @@ const sameCell = (a: CellAt, b: CellAt): boolean =>
   a.tab === b.tab && a.row === b.row && a.column === b.column;
 
 export type A6Input = {
-  /** 1回目の後の `_公開データ` の A1〜D1 */
+  /** 1回目の後の `_公開データ` の A1〜C1 */
   dataCells: string[];
   firstPublished: boolean;
   historyBefore: number;
@@ -34,7 +34,7 @@ export function judgeA6(i: A6Input): Judgement {
   return judged(
     failures([
       ['1回目が公開されない', i.firstPublished],
-      ['A1〜D1 に空がある', i.dataCells.length === 4 && i.dataCells.every((c) => c !== '')],
+      ['A1〜C1 に空がある', i.dataCells.length === 3 && i.dataCells.every((c) => c !== '')],
       [
         '履歴の行が入らない',
         i.historyAfterFirst === Math.min(i.historyBefore + 1, PUBLISH_HISTORY.keep),

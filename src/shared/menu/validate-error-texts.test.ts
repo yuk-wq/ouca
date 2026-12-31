@@ -116,11 +116,11 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
     ],
     [
       '設定の値（先頭の「の」を除く）',
-      (s) => setSetting(s, '通知先メール', 'a.example.com'),
+      (s) => setSetting(s, '集計の期間', '直近8週'),
       [
-        '設定 14行目『通知先メール』の値『a.example.com』に @ がありません',
-        '通知先メール',
-        '値『a.example.com』に @ がありません',
+        '設定 13行目『集計の期間』の値『直近8週』は選べません',
+        '集計の期間',
+        '値『直近8週』は選べません',
       ],
     ],
     [
@@ -375,7 +375,6 @@ const BROKEN: [string, Edit][] = [
       patch(s.filters, 2, { label: '', target: 'ない' });
       patch(s.sorts, 3, { target: 'タグ', direction: 'x' });
       setSetting(s, '集計の期間', 'x');
-      setSetting(s, '通知先メール', 'x');
       setSetting(s, '刻みg', 0);
       setSetting(s, '1種類の最小g', 500);
     },

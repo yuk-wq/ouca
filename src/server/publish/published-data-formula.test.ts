@@ -31,9 +31,7 @@ const NAME =
   'シナリオアウトライン: 分かれたセルが数式になり得る文字で始まっても、公開した内容が変わらない';
 const published = () => SpreadsheetApp.getActive()!.getSheetByName(PUBLISHED_DATA)!;
 const expectedJson = (sheets: ReturnType<typeof eightBeans>) =>
-  JSON.stringify(
-    buildCatalog(sheets, { version: CLOCK_VERSION, publishedAt: CLOCK_PUBLISHED_AT }).catalog,
-  );
+  JSON.stringify(buildCatalog(sheets, { version: CLOCK_VERSION, publishedAt: CLOCK_PUBLISHED_AT }));
 
 /** A 列のセルに数式がなく、つなぐと expected と同じで、2つ目のセルが char で始まる */
 function expectPlainColumn(gas: Gas, char: string, expected: string): void {

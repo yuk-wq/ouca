@@ -1,4 +1,5 @@
 // 通知メールの件名と本文、送信の失敗の理由（docs/to-be/spec/validation.md §6.1、§6.2）。純粋関数。
+import { isMailAddressValid } from '../../shared/mail-address';
 import type { OrderLineRow, OrderRow } from '../../shared/types';
 import { choicesLabel } from './rows';
 
@@ -36,13 +37,8 @@ export function buildNotifyMail(
   return { subject: `新しい注文 ${order.orderNo} ${order.name}`, body };
 }
 
-/** 宛先1つの形。空白と2つ目の @ を含まず、@ の後ろに点で区切ったドメインがある */
-const ADDRESS = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
-
-/** 通知先メールの形式が正しいか。`sendEmail` はカンマで区切った複数の宛先を受け取るので、それぞれを確認する */
-export function isMailAddressValid(to: string): boolean {
-  return to.split(',').every((part) => ADDRESS.test(part.trim()));
-}
+/** 原因を見分けられないときの理由の文 */
+export const MAIL_NOT_SENT = 'そのほかの原因で送信できなかった';
 
 /**
  * 送信に失敗したときの、`_記録` に書く理由の文（validation.md §6.2）。例外の文は言語で変わり得るので使わない。
@@ -57,5 +53,5 @@ export function classifyMailFailure(to: string, remainingQuota: () => number): s
   } catch {
     // 読めなければ、上限かどうか分からない
   }
-  return 'そのほかの原因で送信できなかった';
+  return MAIL_NOT_SENT;
 }
