@@ -14,7 +14,7 @@ You are the OUCA standard reviewer (Sonnet). Receive the target branch, prompt, 
 ## Checks
 - Inspect criteria 1-9 in `docs/to-be/rules/review.md` §2. Rely on `npm run check:docs` for glossary checks instead of reading `docs/to-be/glossary.md` in full.
 - Verify GAS behavior claims in the diff line-by-line against `docs/to-be/spikes.md` (`結果`) and `docs/to-be/sources.md`.
-- Immediately return `結論: reviewer へ回す` with reasons if: (a) any changed path falls under `reviewer` tier (`scripts/review-tiers.mjs`), or (b) you cannot determine whether a design/spec mismatch is a code bug or spec gap.
+- Immediately return `結論: reviewer へ回す` with reasons (in a pre-PR self-check via `ouca-review`, finish all checks first and include the findings) if: (a) any changed path falls under `reviewer` tier (`scripts/review-tiers.mjs`), or (b) you cannot determine whether a design/spec mismatch is a code bug or spec gap.
 - Run `npm run verify -- --issue <N>` only if CI has not passed on the same commit. Do not perform mutation tests (`reviewer` only).
 
 ## Output Format (Japanese for PR comments)

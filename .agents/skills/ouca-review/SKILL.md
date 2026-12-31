@@ -19,8 +19,8 @@ Run a read-only `research` subagent (`Model: "Gemini Neon (Medium)"`) against `d
    - Self-check 1-line summaries: `npm run verify -- --issue <N>` and `npm run check:trace -- <N> --markdown`
 2. Call `invoke_subagent` (`TypeName: "research"`, `Model: "Gemini Neon (Medium)"`, `Role: "OUCA Code Reviewer"`) with:
    - Target paths: Issue body, diff, relevant `§` sections of `docs/to-be/design.md` and `docs/to-be/spec/`, `docs/to-be/rules/review.md`, `docs/to-be/rules/engineering.md`, `.claude/agents/reviewer-lite.md`
-   - The `verify` and `check:trace` 1-line summaries, instruction not to edit files, and the `.claude/agents/reviewer-lite.md` report format (`結論:` line 1).
+   - The `verify` and `check:trace` 1-line summaries, instruction not to edit files, the `.claude/agents/reviewer-lite.md` report format (`結論:` line 1), and the instruction to check criteria 1-9 to the end even when `reviewer` paths are changed.
 3. Verify the subagent report against the actual diff and command results:
    - `マージしてよい`: open PR and post self-review result as a PR comment.
    - `直してからマージ`: fix findings, re-run `npm run verify`, and repeat steps 1-3.
-   - `reviewer へ回す`: note reason in PR comment and run `npm run review:pr`.
+   - `reviewer へ回す`: fix the listed findings, open the PR, note the reason in PR comment and run `npm run review:pr`.
