@@ -121,6 +121,20 @@ describe('変更点の計算（publishChanges。注文時の選択肢、候補�
       },
     ]);
     expect(both.orderChanged).toEqual([]);
+    // 先頭の候補を使わなくしても、残った候補の名前の1件にまとまる
+    const first = changesOf((s) => {
+      for (const row of [2, 3, 4]) patch(s.orderChoices, row, { name: '挽き目' });
+      patch(s.orderChoices, 2, { enabled: false });
+    }, withGrind);
+    expect(first.orderChoices).toMatchObject([
+      {
+        name: '挽き目',
+        values: [
+          { value: '中挽き', state: 'changed' },
+          { value: '豆のまま', state: 'disabled' },
+        ],
+      },
+    ]);
     const removed = changesOf((s) => {
       for (const row of [2, 3]) patch(s.orderChoices, row, { enabled: false });
     }, withGrind);
