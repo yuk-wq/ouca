@@ -6,7 +6,7 @@ Pick the form by recipient. Reference rule files by path/`§`; never copy rule p
 Write only these 3 items. Never prescribe files to change, implementation steps, or stop gates.
 1. **Issue #**
 2. **Developer decisions not yet recorded** in the Issue, design, or specs
-3. **Workspace constraints** (worktree path, `npm ci`, main workspace off-limits)
+3. **Workspace constraints** (whether the Coordinator started this worker, which decides who merges per `docs/to-be/rules/roles.md` §1; worktree path, `npm ci`, main workspace off-limits)
 
 ## To an Execution Agent (Claude Main -> `.claude/agents/`)
 Write all 7 items.
