@@ -1,16 +1,17 @@
-// 注文時の選択肢の読み出しと、足したアイコンの操作（T4-13。#164。docs/to-be/spec/admin-api.md §5.12、validation.md §2.12、§3）。
-// 注文時の選択肢の保存（saveOrderChoice）は、受け取り方法と同じ流れなので categories.ts にある。保存の土台は base.ts と rows.ts に置く。
+// 注文時の選択肢と足したアイコンの操作（T4-13。#164。docs/to-be/spec/admin-api.md §5.12、validation.md §2.12、§3）。保存の土台は base.ts と rows.ts に置く。
+// 注文時の選択肢は、名前1つ分の全候補と並びを1回で保存する（saveOrderChoices。#282）。
 // 足したアイコンの名前を変えた保存は、同じロックの中で、その名前を使う豆とカテゴリの行（アイコンの列と更新番号）も書き換える（設計書 §2.0、§2.17）。
 import type { ModuleContext } from '../../loader/contract';
-import type { ModuleOpMap } from '../../shared/admin-api';
+import type { AdminRejection, ModuleOpMap, SaveOrderChoicesArgs } from '../../shared/admin-api';
 import { withAddedIconPrefix } from '../../shared/added-icons';
-import { inUseError } from '../../shared/menu/error-texts';
+import { inUseError, rowTarget } from '../../shared/menu/error-texts';
 import { assignMissingIds } from '../../shared/menu/ids';
 import { readMenuSheets } from '../../shared/menu/read';
 import type { AddedIconSheetRow, MenuSheets, SheetRows } from '../../shared/menu/types';
 import { validateMenu } from '../../shared/menu/validate';
 import type { OrderChoiceRow, ValidationError } from '../../shared/types';
 import { collectRawMenuSheets } from '../publish/collect';
+import { ensureRows } from '../publish/publish';
 import { MENU_TABS, TABS, normalizeHeader } from '../sheets/schema';
 import {
   LOCK_WAIT_MS,
@@ -18,16 +19,20 @@ import {
   nextRowFromValues,
   badRequest,
   busy,
+  conflict,
   fillEmptyIdsLocked,
+  getSheet,
   invalid,
+  moveRowContents,
   newId,
+  readIdTable,
   tabSpec,
   updateRowLocked,
   type OpResult,
 } from './base';
 import { planRenameLocked, writeFields } from './categories';
 import { writeLocked } from './locked-write';
-import { locateRow } from './rows';
+import { duplicateIdErrors, locateRow } from './rows';
 
 type Data<Op extends keyof ModuleOpMap> = ModuleOpMap[Op]['data'];
 type UsingTab = typeof MENU_TABS.products | typeof MENU_TABS.categories;
@@ -262,4 +267,196 @@ export function deleteAddedIcon(
   );
   if (!locked.ok) return busy();
   return locked.value.ok ? { ok: true, data: { id } } : locked.value;
+}
+
+// ---------------------------------------------------------------------------
+// 注文時の選択肢の一括保存
+// ---------------------------------------------------------------------------
+
+const CHOICE_TAB = MENU_TABS.orderChoices;
+const CHOICE_SPEC = tabSpec(CHOICE_TAB);
+const CHOICE_NAME_HEADER = TABS.find((t) => t.name === CHOICE_TAB)!.columns.find(
+  (c) => c.field === 'name',
+)!.header;
+
+function readChoicesArgs(v: unknown): SaveOrderChoicesArgs | null {
+  if (!isObject(v)) return null;
+  const { previousName, name, before, values } = v;
+  if (previousName !== null && typeof previousName !== 'string') return null;
+  if (typeof name !== 'string' || !Array.isArray(before) || !Array.isArray(values)) return null;
+  const targets = before.every(
+    (t) => isObject(t) && typeof t.id === 'string' && isRevision(t.revision),
+  );
+  const candidates = values.every(
+    (c) =>
+      isObject(c) &&
+      (c.id === null || typeof c.id === 'string') &&
+      typeof c.value === 'string' &&
+      (c.fee === null || (typeof c.fee === 'number' && Number.isFinite(c.fee))) &&
+      typeof c.enabled === 'boolean',
+  );
+  if (!targets || !candidates || values.length === 0) return null;
+  // 新しい選択肢には読んだ行がなく、今ある選択肢には読んだ行がある
+  if ((previousName === null) !== (before.length === 0)) return null;
+  return v as SaveOrderChoicesArgs;
+}
+
+/** 読んだ候補が、1つずつすべて送られているか。候補は消せず、読んでいない行は書けない */
+function coversRead({ before, values }: SaveOrderChoicesArgs): boolean {
+  const read = new Set(before.map((t) => t.id));
+  const sent = values.flatMap((c) => (c.id === null ? [] : [c.id]));
+  return (
+    read.size === before.length &&
+    sent.length === read.size &&
+    new Set(sent).size === sent.length &&
+    sent.every((id) => read.has(id))
+  );
+}
+
+/** 照合に使う今の行（空の行を除く、行の順） */
+type ChoiceRow = { id: string; name: string; revision: number; row: number };
+
+/** 今の行と照合する。保存してよければ、その選択肢の行（行の順）を返す */
+function matchGroup(
+  rows: readonly ChoiceRow[],
+  args: SaveOrderChoicesArgs,
+): { ok: true; group: ChoiceRow[] } | AdminRejection {
+  const read = new Set(args.before.map((t) => t.id));
+  const duplicated = duplicateIdErrors(
+    CHOICE_TAB,
+    rows.map((r) => r.id),
+    rows.map((r) => r.row),
+  ).filter((e) => e.places.some((p) => p.rowId !== null && read.has(p.rowId)));
+  if (duplicated.length > 0) return invalid(duplicated);
+  if (!coversRead(args)) return badRequest('before and values');
+  const previous = args.previousName === null ? null : normalizeHeader(args.previousName);
+  const group = previous === null ? [] : rows.filter((r) => r.name === previous);
+  // 並び替えは更新番号を上げないので、行の順も比べる
+  const unchanged =
+    group.length === args.before.length &&
+    group.every((r, i) => r.id === args.before[i]!.id && r.revision === args.before[i]!.revision);
+  if (!unchanged) return conflict(Object.fromEntries(group.map((r) => [r.id, r.revision])));
+  return { ok: true, group };
+}
+
+/** ほかの選択肢が同じ名前を使っているか。同じ名前の行は1つの選択肢にまとまるので、2つが混ざる */
+const nameTaken = (rows: readonly ChoiceRow[], group: readonly ChoiceRow[], name: string) => {
+  const wanted = normalizeHeader(name);
+  const own = new Set(group.map((r) => r.row));
+  return wanted !== '' && rows.some((r) => r.name === wanted && !own.has(r.row));
+};
+
+function sameNameError(name: string, places: ValidationError['places']): ValidationError {
+  const shown = normalizeHeader(name);
+  const content = `${CHOICE_NAME_HEADER}『${shown}』が、ほかの${CHOICE_TAB}と重なっています`;
+  return {
+    tab: CHOICE_TAB,
+    places,
+    column: CHOICE_NAME_HEADER,
+    message: `保存できませんでした。${content}。別の名前にしてください。`,
+    target: rowTarget(CHOICE_TAB, shown, CHOICE_NAME_HEADER),
+    content,
+  };
+}
+
+export function saveOrderChoices(
+  ctx: ModuleContext,
+  input: unknown,
+): OpResult<Data<'saveOrderChoices'>> {
+  const args = readChoicesArgs(input);
+  if (args === null) return badRequest('previousName, name, before and values');
+  const spreadsheet = ctx.spreadsheet;
+  const raw = collectRawMenuSheets(spreadsheet);
+  const sheets = readMenuSheets(raw);
+  const current = sheets.orderChoices;
+  const rows = current.rows.map((r, i) => ({
+    id: r.id,
+    name: normalizeHeader(r.name),
+    revision: r.revision,
+    row: current.rowNumbers[i]!,
+  }));
+  const matched = matchGroup(rows, args);
+  if (!matched.ok) return matched;
+
+  // 保存した後のタブを作って検証する。新しい候補の ID は、ここで作る
+  const taken = new Set(rows.map((r) => r.id));
+  let next = nextRowFromValues(raw.orderChoices, CHOICE_SPEC);
+  const planned = args.values.map((c) => {
+    if (c.id !== null) return { row: matched.group.find((r) => r.id === c.id)!.row, rowId: c.id };
+    const rowId = newId(CHOICE_TAB, taken);
+    taken.add(rowId);
+    return { row: next++, rowId };
+  });
+  if (nameTaken(rows, matched.group, args.name)) {
+    return invalid([sameNameError(args.name, planned)]);
+  }
+  const after = { rows: [...current.rows], rowNumbers: [...current.rowNumbers] };
+  args.values.forEach((c, i) => {
+    const { row, rowId } = planned[i]!;
+    const choice = { ...c, id: rowId, name: args.name, revision: 0 } as OrderChoiceRow;
+    const at = after.rowNumbers.indexOf(row);
+    if (at >= 0) after.rows[at] = choice;
+    else {
+      after.rows.push(choice);
+      after.rowNumbers.push(row);
+    }
+  });
+  const saved = new Set(planned.map((p) => p.rowId));
+  const errors = validateMenu({ ...sheets, orderChoices: after }).filter(
+    (e) => e.tab === CHOICE_TAB && e.places.some((p) => p.rowId !== null && saved.has(p.rowId)),
+  );
+  if (errors.length > 0) return invalid(errors);
+
+  const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () =>
+    writeChoicesLocked(spreadsheet, args, planned),
+  );
+  return locked.ok ? locked.value : busy();
+}
+
+/** ロックの中で照合し直し、新しい候補を末尾に足し、今ある行を書き換えてから、その選択肢の行の中だけで並べ直す */
+function writeChoicesLocked(
+  spreadsheet: ModuleContext['spreadsheet'],
+  args: SaveOrderChoicesArgs,
+  planned: { row: number; rowId: string }[],
+): OpResult<Data<'saveOrderChoices'>> {
+  const sheet = getSheet(spreadsheet, CHOICE_TAB);
+  const { values, table, ids, revisions } = readIdTable(sheet, CHOICE_SPEC);
+  const nameKey = normalizeHeader(CHOICE_NAME_HEADER);
+  const rows = table.rows.map((r, i) => ({
+    id: ids[i]!,
+    name: normalizeHeader(r[nameKey] ?? ''),
+    revision: revisions[i]!,
+    row: table.rowNumbers[i]!,
+  }));
+  const matched = matchGroup(rows, args);
+  if (!matched.ok) return matched;
+  if (nameTaken(rows, matched.group, args.name)) {
+    return invalid([sameNameError(args.name, planned)]);
+  }
+
+  const taken = new Set(ids);
+  let next = nextRowFromValues(values, CHOICE_SPEC);
+  const writes = args.values.map((c, i) => {
+    if (c.id !== null) {
+      const { row, revision } = matched.group.find((r) => r.id === c.id)!;
+      return { id: c.id, row, revision: revision + 1, isNew: false };
+    }
+    const { rowId } = planned[i]!;
+    const id = taken.has(rowId) ? newId(CHOICE_TAB, taken) : rowId;
+    taken.add(id);
+    return { id, row: next++, revision: 1, isNew: true };
+  });
+  ensureRows(sheet, next - 1);
+  writes.forEach(({ id, row, revision, isNew }, i) => {
+    const fields = { ...args.values[i]!, id, name: args.name, revision };
+    writeFields(CHOICE_TAB, sheet, row, table.headers, fields, !isNew);
+  });
+  const order = writes.map((w) => w.row);
+  const slots = [...order].sort((a, b) => a - b);
+  if (order.some((row, i) => row !== slots[i])) {
+    // 移し替えはシートを読み直すので、書いた値を先に反映する
+    SpreadsheetApp.flush();
+    moveRowContents(sheet, slots, order);
+  }
+  return { ok: true, data: { values: writes.map(({ id, revision }) => ({ id, revision })) } };
 }

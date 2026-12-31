@@ -25,6 +25,7 @@ import {
   type RejectionCode,
   type UploadOp,
 } from '../src/shared/admin-api';
+import { SCHEMA_VERSION } from '../src/shared/types';
 import {
   boundaries,
   loaderData,
@@ -151,7 +152,7 @@ describe('シナリオ: 保存の操作が更新番号を受け取る', () => {
     'saveCategory',
     'deleteCategory',
     'saveDelivery',
-    'saveOrderChoice',
+    'saveOrderChoices',
     'saveAddedIcon',
     'deleteAddedIcon',
     'reorderRows',
@@ -450,7 +451,7 @@ describe('シナリオ: 注文時の選択肢とアイコンの操作が、操�
   it('5つの操作が MODULE_OPS と、仕様の §5.12 にある', () => {
     for (const op of [
       'getOrderChoices',
-      'saveOrderChoice',
+      'saveOrderChoices',
       'listAddedIcons',
       'saveAddedIcon',
       'deleteAddedIcon',
@@ -467,7 +468,7 @@ describe('シナリオ: 注文時の選択肢とアイコンの操作が、操�
 
   it('足したアイコンの名前を変えた保存は、書き換えた豆とカテゴリを rewrittenTabs で返す', () => {
     expect(boundaries.renamedAddedIcon.data.rewrittenTabs).toEqual(['豆', 'カテゴリ']);
-    expect(moduleData.saveOrderChoice.rewrittenTabs).toEqual([]);
+    expect(moduleData.saveOrderChoices.values.map((v) => v.revision)).toEqual([2, 1]);
   });
 
   it('使われているアイコンの削除は、使っている行ごとの INVALID で返す', () => {
@@ -480,5 +481,29 @@ describe('シナリオ: 注文時の選択肢とアイコンの操作が、操�
     expect((MODULE_OPS as readonly string[]).some((o) => /^delete.*OrderChoice/.test(o))).toBe(
       false,
     );
+  });
+});
+
+// #282
+describe('シナリオ: 表示設定のタブ、サーバー操作、`PublishChanges.display` を残したまま管理画面から使わないと明記する', () => {
+  const NAME =
+    'シナリオ: 表示設定のタブ、サーバー操作、`PublishChanges.display` を残したまま管理画面から使わないと明記する';
+  const UNUSED = [
+    'renameGroup',
+    'saveBand',
+    'deleteBand',
+    'saveFilter',
+    'saveSort',
+    'saveText',
+  ] as const;
+
+  it(`${NAME}（6つの操作はモジュールに残り、仕様の §5.8 に画面から呼ばないと書く。公開データの形式は1のまま）`, () => {
+    const section = doc.slice(doc.indexOf('### 5.8'), doc.indexOf('### 5.9'));
+    for (const op of UNUSED) {
+      expect(MODULE_OPS).toContain(op);
+      const row = section.split('\n').find((l) => l.startsWith(`| \`${op}\``));
+      expect(row, op).toContain('画面から呼ばない');
+    }
+    expect(SCHEMA_VERSION).toBe(1);
   });
 });

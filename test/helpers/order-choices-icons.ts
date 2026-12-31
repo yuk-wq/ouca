@@ -57,18 +57,41 @@ export const icons = (): AddedIconRow[] => {
   return (res as { data: { icons: AddedIconRow[] } }).data.icons;
 };
 
-export type ChoiceFields = Omit<OrderChoiceRow, 'id' | 'revision'>;
-export const choiceFields = (over: Partial<ChoiceFields> = {}): ChoiceFields => ({
-  name: '挽き方',
-  value: '粗挽き',
-  fee: 30,
-  enabled: true,
-  ...over,
+export type ChoiceValue = {
+  id: string | null;
+  value: string;
+  fee: number | null;
+  enabled: boolean;
+};
+export type ChoicesArgs = {
+  previousName: string | null;
+  name: string;
+  before: { id: string; revision: number }[];
+  values: ChoiceValue[];
+};
+export const saveChoices = (args: unknown) => call('saveOrderChoices', args);
+/** 今のシートから、選択肢の名前1つ分を読んだとおりの引数（何も変えない保存） */
+export const readGroup = (name = '挽き方'): ChoicesArgs => {
+  const rows = choices().filter((c) => c.name === name);
+  return {
+    previousName: name,
+    name,
+    before: rows.map(({ id, revision }) => ({ id, revision })),
+    values: rows.map(({ id, value, fee, enabled }) => ({ id, value, fee, enabled })),
+  };
+};
+export const added = (value: string, fee: number | null = null, enabled = true): ChoiceValue => ({
+  id: null,
+  value,
+  fee,
+  enabled,
 });
-export const saveChoice = (id: string, over: Partial<ChoiceFields> = {}, revision = 0) =>
-  call('saveOrderChoice', { id, revision, fields: choiceFields(over) });
-export const newChoice = (over: Partial<ChoiceFields> = {}) =>
-  call('saveOrderChoice', { id: null, revision: null, fields: choiceFields(over) });
+export const newGroup = (name: string, values: ChoiceValue[]): ChoicesArgs => ({
+  previousName: null,
+  name,
+  before: [],
+  values,
+});
 
 export const saveIcon = (id: string, name: string, image: unknown = PNG, revision = 0) =>
   call('saveAddedIcon', { id, revision, fields: { name, image } });

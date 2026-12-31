@@ -414,13 +414,17 @@ export const moduleRequests = {
     },
   },
   getOrderChoices: { op: 'getOrderChoices', systemVersion: V, args: none },
-  saveOrderChoice: {
-    op: 'saveOrderChoice',
+  saveOrderChoices: {
+    op: 'saveOrderChoices',
     systemVersion: V,
     args: {
-      id: null,
-      revision: null,
-      fields: { name: '挽き方', value: '中挽き', fee: 50, enabled: true },
+      previousName: '挽き方',
+      name: '挽き方',
+      before: [{ id: 'o3k7m1p5s', revision: 1 }],
+      values: [
+        { id: 'o3k7m1p5s', value: '中挽き', fee: 50, enabled: true },
+        { id: null, value: '細挽き', fee: 50, enabled: true },
+      ],
     },
   },
   listAddedIcons: { op: 'listAddedIcons', systemVersion: V, args: none },
@@ -564,7 +568,12 @@ export const moduleData = {
   deleteCategory: { id: 'c3h8k2m5p' },
   saveDelivery: { id: 'd5k8p2s7t', revision: 1, rewrittenTabs: [] },
   getOrderChoices: { orderChoices: [orderChoiceRow] },
-  saveOrderChoice: { id: 'o3k7m1p5s', revision: 1, rewrittenTabs: [] },
+  saveOrderChoices: {
+    values: [
+      { id: 'o3k7m1p5s', revision: 2 },
+      { id: 'o8n2r6t4v', revision: 1 },
+    ],
+  },
   listAddedIcons: { icons: [addedIconRow] },
   saveAddedIcon: { id: 'a3k5m7n9p', revision: 2, rewrittenTabs: ['豆', 'カテゴリ'] },
   deleteAddedIcon: { id: 'a3k5m7n9p' },

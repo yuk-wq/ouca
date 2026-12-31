@@ -137,8 +137,8 @@ export function writeFields(
 // ---------------------------------------------------------------------------
 
 type Kind = {
-  tab: typeof MENU_TABS.categories | typeof MENU_TABS.deliveries | typeof MENU_TABS.orderChoices;
-  key: 'categories' | 'deliveries' | 'orderChoices';
+  tab: typeof MENU_TABS.categories | typeof MENU_TABS.deliveries;
+  key: 'categories' | 'deliveries';
   spec: TabSpec;
   read: (v: unknown) => Record<string, unknown> | null;
 };
@@ -167,21 +167,6 @@ const DELIVERY_KIND: Kind = {
       ['name', 'description'].every((k) => typeof v[k] === 'string') &&
       isNumberOrNull(v.fee) &&
       isNumberOrNull(v.freeShippingFrom) &&
-      typeof v.enabled === 'boolean';
-    return ok ? v : null;
-  },
-};
-
-/** 注文時の選択肢（T4-13）。保存の流れは受け取り方法と同じ（名前の変更で書き換えるものはない） */
-const ORDER_CHOICE_KIND: Kind = {
-  tab: MENU_TABS.orderChoices,
-  key: 'orderChoices',
-  spec: tabSpec(MENU_TABS.orderChoices),
-  read: (v) => {
-    if (!isObject(v)) return null;
-    const ok =
-      ['name', 'value'].every((k) => typeof v[k] === 'string') &&
-      isNumberOrNull(v.fee) &&
       typeof v.enabled === 'boolean';
     return ok ? v : null;
   },
@@ -329,11 +314,6 @@ export const saveCategory = (ctx: ModuleContext, args: unknown): OpResult<Data<'
 
 export const saveDelivery = (ctx: ModuleContext, args: unknown): OpResult<Data<'saveDelivery'>> =>
   saveRow(ctx, args, DELIVERY_KIND);
-
-export const saveOrderChoice = (
-  ctx: ModuleContext,
-  args: unknown,
-): OpResult<Data<'saveOrderChoice'>> => saveRow(ctx, args, ORDER_CHOICE_KIND);
 
 /** カテゴリ1行の削除。豆が使っていれば消さない。同じ名前のカテゴリの行がほかにもあれば、豆の参照はそちらに残るので消す */
 export function deleteCategory(

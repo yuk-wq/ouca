@@ -32,7 +32,6 @@ export type Destination =
         | Tabs['deliveries']
         | Tabs['orderChoices']
         | '案内文'
-        | '表示設定'
         | '通知メールの送り先';
     };
 
@@ -44,9 +43,8 @@ const appSettings = (part: SettingsPart): Destination => ({ screen: '注文・�
 const RECEPTION: Destination = { screen: '受付の停止・再開' };
 const PRODUCT: Destination = { screen: '豆の追加・編集' };
 const AMOUNTS = appSettings('注文できる量');
-const DISPLAY = appSettings('表示設定');
 
-/** 設定ごとの移り先。null は、直す画面（顧客管理）が保留。 */
+/** 設定ごとの移り先。null は、直す画面がない（顧客管理は保留。お気に入りを使うは管理画面で直さない）。 */
 const SETTING_DESTINATIONS: Record<SettingField, Destination | null> = {
   accepting: RECEPTION,
   closedMessage: RECEPTION,
@@ -58,7 +56,7 @@ const SETTING_DESTINATIONS: Record<SettingField, Destination | null> = {
   maxGramsPerItem: AMOUNTS,
   stepGrams: AMOUNTS,
   gramsPerCup: AMOUNTS,
-  favoritesEnabled: DISPLAY,
+  favoritesEnabled: null,
   aggregationPeriod: null,
   notifyEmail: appSettings('通知メールの送り先'),
 };
@@ -72,6 +70,20 @@ const LAYOUT_COLUMNS: readonly string[] = TABS.find((t) => t.name === MENU_TABS.
   .columns.filter((c) => ['display', 'group', 'onCard', 'onDetail'].includes(c.field))
   .map((c) => c.header);
 
+/** 管理画面で直さないタブ（表示設定。admin-requirements.md §5.8）。 */
+const DISPLAY_TABS: readonly ValidatedTab[] = [
+  MENU_TABS.bands,
+  MENU_TABS.filters,
+  MENU_TABS.sorts,
+  MENU_TABS.texts,
+];
+
+/** 管理画面で直さない表示設定の行か（区分け、絞り込み、並べ替え、文言のタブと、項目タブの出し方の列）。 */
+export function isDisplayRow(tab: ValidatedTab, column: string | null): boolean {
+  if (tab === MENU_TABS.items) return column !== null && LAYOUT_COLUMNS.includes(column);
+  return DISPLAY_TABS.includes(tab);
+}
+
 /** 設定タブと項目タブのほかは、タブで決まる。 */
 const TAB_DESTINATIONS: Record<
   Exclude<ValidatedTab, Tabs['settings'] | Tabs['items']>,
@@ -83,10 +95,10 @@ const TAB_DESTINATIONS: Record<
   [MENU_TABS.orderChoices]: appSettings(MENU_TABS.orderChoices),
   [MENU_TABS.addedIcons]: common(MENU_TABS.addedIcons),
   [MENU_TABS.options]: common('項目の候補'),
-  [MENU_TABS.bands]: DISPLAY,
-  [MENU_TABS.filters]: DISPLAY,
-  [MENU_TABS.sorts]: DISPLAY,
-  [MENU_TABS.texts]: DISPLAY,
+  [MENU_TABS.bands]: null,
+  [MENU_TABS.filters]: null,
+  [MENU_TABS.sorts]: null,
+  [MENU_TABS.texts]: null,
   [MENU_TABS.customers]: null,
 };
 
@@ -99,7 +111,7 @@ export function errorDestination({ tab, column, setting }: ErrorSource): Destina
     return setting === undefined ? null : SETTING_DESTINATIONS[setting];
   }
   if (tab === MENU_TABS.items) {
-    return column !== null && LAYOUT_COLUMNS.includes(column) ? DISPLAY : common(MENU_TABS.items);
+    return isDisplayRow(tab, column) ? null : common(MENU_TABS.items);
   }
   return TAB_DESTINATIONS[tab];
 }
@@ -214,7 +226,7 @@ export function changeRows(c: Omit<PublishChanges, 'count'>): ChangeRow[] {
         ]
       : []),
     ...(c.display.length > 0
-      ? [{ section: orders, destination: DISPLAY, field: 'display', parts: c.display } as const]
+      ? [{ section: orders, destination: null, field: 'display', parts: c.display } as const]
       : []),
   ];
 }
