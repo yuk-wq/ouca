@@ -1,6 +1,7 @@
 // ダッシュボードの集計（設計書 §5.2）。
 import type { DashboardData } from '../admin-api';
 import { TABS } from '../../server/sheets/schema';
+import { receivedDate, receivedMs } from '../received-at';
 import { resolvedMergedName } from './customers';
 import type { AggregationPeriod, CustomerRow, OrderLineRow, OrderRow, ProductRow } from '../types';
 
@@ -48,18 +49,29 @@ function periodStart(period: DashboardInput['period'], today: string): string | 
   return dayText(mondayOf(dayNumber(today)) - 7 * (Number(weeks) - 1));
 }
 
+/** 新旧を比べる時刻。受付日時を読めなければ、読める注文より古いとする */
+const timeOf = (receivedAt: string): number => {
+  const ms = receivedMs(receivedAt);
+  return Number.isNaN(ms) ? -Infinity : ms;
+};
+
 const isNewer = (
   a: Pick<OrderRow, 'receivedAt' | 'orderNo'>,
   b: Pick<OrderRow, 'receivedAt' | 'orderNo'>,
-): boolean =>
-  a.receivedAt > b.receivedAt || (a.receivedAt === b.receivedAt && a.orderNo > b.orderNo);
+): boolean => {
+  const ta = timeOf(a.receivedAt);
+  const tb = timeOf(b.receivedAt);
+  return ta > tb || (ta === tb && a.orderNo > b.orderNo);
+};
 
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
 
 export function aggregateDashboard(input: DashboardInput): DashboardTables {
   const start = periodStart(input.period, input.today);
+  // 期間で絞るときは、受付日時を読めない注文を含めない
   const orders = input.orders.filter(
-    (o) => o.status !== 'キャンセル' && (start === null || o.receivedAt.slice(0, 10) >= start),
+    (o) =>
+      o.status !== 'キャンセル' && (start === null || (receivedDate(o.receivedAt) ?? '') >= start),
   );
   const orderByNo = new Map(orders.map((o) => [o.orderNo, o]));
   const lines = input.lines.filter((l) => orderByNo.has(l.orderNo));
@@ -132,7 +144,9 @@ export function aggregateDashboard(input: DashboardInput): DashboardTables {
   // 週ごと
   const weeks = new Map<number, { orderCount: number; total: number; grams: number }>();
   for (const o of orders) {
-    const monday = mondayOf(dayNumber(o.receivedAt.slice(0, 10)));
+    const date = receivedDate(o.receivedAt);
+    if (date === null) continue;
+    const monday = mondayOf(dayNumber(date));
     const w = weeks.get(monday) ?? { orderCount: 0, total: 0, grams: 0 };
     w.orderCount += 1;
     w.total += o.total;
@@ -180,7 +194,7 @@ export function aggregateDashboard(input: DashboardInput): DashboardTables {
       return {
         name,
         orderCount: g.orders.length,
-        lastOrderedOn: latestOf(g.orders).receivedAt.slice(0, 10),
+        lastOrderedOn: receivedDate(latestOf(g.orders).receivedAt) ?? '',
         grams: sum(g.orders.map((o) => o.grams)),
         topProducts,
         favorites: latestOf(g.orders).favoriteIds.map(nameOf),
