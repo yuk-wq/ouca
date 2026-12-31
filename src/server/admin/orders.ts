@@ -2,6 +2,7 @@
 // 判断と変換（期間、絞り込み、並び、切り捨て、明細の組み立て）は純粋関数に置き、時刻は引数で受け取る。
 import type { ModuleContext } from '../../loader/contract';
 import type { AdminOrder, AdminRejection, ModuleOpMap } from '../../shared/admin-api';
+import { receivedMs } from '../../shared/received-at';
 import type { OrderStatus } from '../../shared/types';
 import { readTable } from '../sheets/io';
 import { ORDERS_TAB, ORDER_LINES_TAB, ORDER_STATES, orderStateOf } from '../sheets/schema';
@@ -33,15 +34,6 @@ export function periodOf(from: string | null, to: string | null, now: Date): Per
     fromMs: from === null ? null : jstMidnight(from),
     toMs: to === null ? null : jstMidnight(to) + DAY_MS,
   };
-}
-
-/**
- * 受付日時の文字の時刻。年月日（4桁の年、「-」か「/」区切り）で始まらない文字は読めないとして NaN。
- * Date.parse だけでは「12/3」や「きのう 3」が 2001 年の日時になる
- */
-function receivedMs(text: string): number {
-  const s = text.trim();
-  return /^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(s) ? Date.parse(s) : NaN;
 }
 
 export type OrderListInput = {
