@@ -401,6 +401,29 @@ describe('対象の集め方', () => {
     ]);
     expect(vs.some((v) => v.rule === 'desu-masu')).toBe(false);
   });
+  // #257
+  it('シナリオ: 使わなくなった言い回しの検査をテストが守る', () => {
+    const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
+    mkdirSync(join(root, 'docs/to-be/rules'), { recursive: true });
+    mkdirSync(join(root, '.claude/agents'), { recursive: true });
+    writeFileSync(join(root, 'docs/to-be/sources.md'), EMPTY_SOURCES);
+    const retired = [{ pattern: 'old gate', issue: 999, note: 'Use the new gate' }];
+    // 作業の決まりの文書（英語）と、そのほかの文書の両方で見つける
+    const files = [
+      '.claude/agents/implementer.md',
+      'CLAUDE.md',
+      'GEMINI.md',
+      'docs/to-be/design.md',
+      'docs/to-be/rules/workflow.md',
+    ];
+    for (const f of files) writeFileSync(join(root, f), '# Title\n\nRun the old gate.\n');
+    const vs = checkRoot(root, rules, retired) as (V & { file: string })[];
+    expect(vs.map((v) => [v.file, v.line, v.rule]).sort()).toEqual(
+      files.map((f) => [f, 3, 'retired']),
+    );
+    expect(vs[0]!.message).toContain('#999');
+    expect(checkRoot(root, rules)).toEqual([]);
+  });
   it('checkRoot は CLAUDE.md と GEMINI.md に同じ決まりの文があれば duplicate-rule にする', () => {
     const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
     const dupLine =

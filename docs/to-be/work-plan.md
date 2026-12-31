@@ -3,7 +3,7 @@
 > 【新設計】作り直した後の姿についての文書。現行サイトの解析は `docs/as-is/` を見る。
 
 設計は `docs/to-be/design.md`、受け渡しは `docs/to-be/delivery-flow.md`、作業の決まりは `CLAUDE.md`。
-このワークプランは Claude Code のメインのセッション（Opus で起動）が上から順に進める。タスクの中身と状態は GitHub の Issue で管理する（§3 に対応を載せる）。
+このワークプランの順番と優先順位は判定役が決め、進行役か開発者が Issue を実装者に渡して進める。タスクの中身と状態は GitHub の Issue で管理する（§3 に対応を載せる）。
 
 ## 用語
 
@@ -67,7 +67,7 @@
 
 ### 1.1 役割とモデル
 
-決裁、判定役、進行役、実装者、レビュワー、第三者監査の役割は `CLAUDE.md` の「Roles & Authority」にある。開発者は Google アカウントと GitHub が要る作業を担い、Figma でのデザインをデザイナーに依頼する。デザイナーは開発者の依頼で、Figma でロゴ、アイコンセット、画面のデザインを作り、SVG を書き出す。デザインの採否は開発者が決め、採用した SVG を実装者がリポジトリに置く。
+決裁、判定役、進行役、実装者、レビュワー、第三者監査の役割は `docs/to-be/rules/roles.md` §1 にある。開発者は Google アカウントと GitHub が要る作業を担い、Figma でのデザインをデザイナーに依頼する。デザイナーは開発者の依頼で、Figma でロゴ、アイコンセット、画面のデザインを作り、SVG を書き出す。デザインの採否は開発者が決め、採用した SVG を実装者がリポジトリに置く。
 
 ### 1.2 1つのタスクの流れ
 
@@ -78,13 +78,13 @@ flowchart LR
   B --> C["レビュワー（基本は Claude）<br/>npm run review:pr"]
   C -->|"直してからマージ、設計の判断が要る"| B
   C -->|"マージしてよい（区分 reviewer-lite）"| E["実装者がマージ<br/>Issue が閉じる"]
-  C -->|"マージしてよい（区分 reviewer）"| F["Claude のメインのセッションがマージ<br/>Issue が閉じる"]
+  C -->|"マージしてよい（区分 reviewer）"| F["判定役（Claude）がマージ<br/>Issue が閉じる"]
 ```
 
 - 作業は Issue から始め、PR で閉じる（`docs/to-be/rules/workflow.md` §2）
 - レビューは PR を作った後に `npm run review:pr` で行う（`docs/to-be/rules/review.md` §1）
 - Claude が実装者のときは、メインのセッションが依頼文（`docs/to-be/rules/dispatch-template.md`）を書いて実行役に渡し、実行役の「論点」を決める
-- 小さな修正（誤字、1ファイルの数行）はメインのセッションが直接直してよい。その場合もレビュー役に通す
+- 振る舞いも決まりの意味も変わらない小さな修正（誤字など）と、設計書の変更は、メインのセッションが直接直す。その場合もレビュー役に通す
 - 独立したタスク（依存がなく、触るファイルが重ならない）は実行役を並行で動かしてよい
 - 文書と Issue の本文は `npm run check:docs` で確認する（Issue の本文は `gh issue view <番号> --repo yuk-wq/ouca --json title,body --jq '"# "+.title+"\n\n"+.body' | npm run check:issue`）
 

@@ -21,7 +21,7 @@ OUCA/
   .claude/agents/   実行役（Sonnet）、レビュー役（Sonnet と Opus）、調査役（Haiku）のエージェント定義
   .agents/skills/   Gemini（Antigravity）用のスキル（レビュー手順など）
   .github/    CI、Issue と PR のテンプレート
-  CLAUDE.md   作業の決まり（役割とモデル、テスト駆動、Issue・ブランチ・PR）
+  CLAUDE.md   毎回の作業で必須の決まりと、詳細（docs/to-be/rules/）を読む時期
   GEMINI.md   Gemini（Antigravity）で開発作業をするときの決まり（CLAUDE.md を正本とする）
 ```
 

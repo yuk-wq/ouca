@@ -16,7 +16,7 @@ Respond in concise Japanese for user/PR-facing reports; keep internal reasoning 
 ## Role Rules
 - Place `TODO(論点):` comments only for temporary placeholders and report them as `論点` for Main to resolve before merge.
 - Embed Issue scenario names (`シナリオ: <name>`) in test names per `docs/to-be/rules/engineering.md` §4.
-- **Premise stop**: Return the Premise Report before editing (or immediately if discovered mid-edit) when premise-stop is set or when ambiguity affects behavior, pricing, sheets, or GAS APIs.
+- **Premise stop**: Return the Premise Report before editing (or immediately if discovered mid-edit) when premise-stop is set or a stop condition in `docs/to-be/rules/engineering.md` §1 applies.
 - **Test-stage stop**: Only when explicitly instructed in the dispatch prompt, write failing tests, confirm failure, and stop before implementing (return the Test-Stage Report).
 - **GAS entrypoints**: Follow `docs/to-be/design.md` §3.3、§3.4. Entrypoints (`scripts/gas-globals.mjs`), loader protocol, and `oauthScopes` are immutable after template distribution; report needed additions as `論点` without adding them unilaterally. When authorized, update `scripts/gas-globals.mjs`, `src/loader/main.ts` exports, and security tests together without breaking `test/gas-globals.test.ts`.
 - Run `npm run check:docs` whenever docs change.
