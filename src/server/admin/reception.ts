@@ -144,13 +144,16 @@ export function saveReception(ctx: ModuleContext, args: unknown): OpResult<Data<
   if (parsed === null) return badRequest('values, revisions');
   const locked = withLock(LockService.getScriptLock(), LOCK_WAIT_MS, () => {
     let result: OpResult<ReceptionState>;
+    // 書き込みの失敗は flush で出ることもあるので、flush まで含めて受ける
     try {
-      result = write(ctx.spreadsheet, parsed);
+      try {
+        result = write(ctx.spreadsheet, parsed);
+      } finally {
+        SpreadsheetApp.flush();
+      }
     } catch (error) {
       removeReceptionCache();
       throw error;
-    } finally {
-      SpreadsheetApp.flush();
     }
     if (result.ok) putReceptionCache(parsed.values);
     return result;

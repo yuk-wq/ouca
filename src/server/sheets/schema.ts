@@ -560,7 +560,7 @@ export const PUBLISHED_DATA_CELLS: {
   menu: string;
   version: string;
   publishedAt: string;
-  /** 公開中のサーバー用の設定。今は置く値がなく、公開のたびに空にする。 */
+  /** 公開中のサーバー用の設定。公開中の受付の値（受付中、受付停止の文言、お知らせ）の JSON を置く。 */
   serverSettings: string;
   /** メニューが長いとき、2つ目以降を入れる先頭のセル。下に続ける。 */
   menuOverflowStart: string;

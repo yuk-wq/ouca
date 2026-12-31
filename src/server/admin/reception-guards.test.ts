@@ -1,7 +1,7 @@
 // #273
 // saveReception と getReception の引数、設定タブの行、ロック、書き込みの途中の例外、公開前の扱い。ダミーデータだけを使う。
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { removeRow } from '../../../test/helpers/menu-fixtures';
+import { patch, removeRow } from '../../../test/helpers/menu-fixtures';
 import { PUBLISHED_DATA } from '../../../test/helpers/publish-book';
 import {
   CLOSED,
@@ -13,6 +13,7 @@ import {
   order,
   reception,
   receptionBook,
+  rowOfSetting,
   settingCell,
   stop,
 } from '../../../test/helpers/reception';
@@ -129,6 +130,20 @@ describe('saveReception の保存先の行とロック', () => {
   });
 });
 
+describe('getReception の更新番号', () => {
+  it('設定タブの3行の更新番号を、行を取り違えずに返す', () => {
+    receptionBook({
+      publish: false,
+      edit: (s) => {
+        patch(s.settings, rowOfSetting('accepting'), { revision: 3 });
+        patch(s.settings, rowOfSetting('closedMessage'), { revision: 5 });
+        patch(s.settings, rowOfSetting('notice'), { revision: 7 });
+      },
+    });
+    expect(reception().revisions).toEqual({ accepting: 3, closedMessage: 5, notice: 7 });
+  });
+});
+
 describe('公開の前の受付', () => {
   it('getReception は設定タブの値を published: false で返し、D1 の値は見ない', () => {
     const gas = receptionBook({ publish: false });
@@ -138,6 +153,14 @@ describe('公開の前の受付', () => {
     expect(reception()).toMatchObject({ ...CLOSED, published: false });
     expect(getMenu()).toBeNull();
     expect(order('x')).toMatchObject({ ok: false, code: 'CLOSED' });
+  });
+
+  it('書式のない D1 も、書式を文字（@）にしてから書く', () => {
+    const gas = receptionBook({ publish: false });
+    const format = () => gas.tab(PUBLISHED_DATA)!.numberFormat(1, 4);
+    expect(format()).toBe('');
+    expect(stop().ok).toBe(true);
+    expect(format()).toBe('@');
   });
 
   it('初めての公開は設定タブの値を使う', () => {

@@ -243,17 +243,23 @@ export function commitPublish(
   const locked = withLock(lock, LOCK_WAIT_MS, (): CommitResult | 'CHANGED' => {
     let catalog: Catalog;
     let json: string;
+    // 書き込みの失敗は flush で出ることもあるので、flush まで含めて受ける
     try {
-      getSheet(spreadsheet, PUBLISHED_DATA);
-      if (!writeAssignedIds(spreadsheet, assigned, seen)) return 'CHANGED';
-      createMissingTabs(spreadsheet, [HISTORY, ERROR_LOG_TAB]);
-      const reception = receptionOf(spreadsheet);
-      catalog = withReception(prepared.catalog, reception);
-      json = JSON.stringify(catalog);
-      writeHistory(spreadsheet, catalog, json);
-      trimErrorLog(spreadsheet);
-      // `_公開データ` を最後に書く。書いた時点で公開が確定する
-      writePublishedData(spreadsheet, catalog, json);
+      try {
+        getSheet(spreadsheet, PUBLISHED_DATA);
+        if (!writeAssignedIds(spreadsheet, assigned, seen)) return 'CHANGED';
+        createMissingTabs(spreadsheet, [HISTORY, ERROR_LOG_TAB]);
+        const reception = receptionOf(spreadsheet);
+        catalog = withReception(prepared.catalog, reception);
+        json = JSON.stringify(catalog);
+        writeHistory(spreadsheet, catalog, json);
+        trimErrorLog(spreadsheet);
+        // `_公開データ` を最後に書く。書いた時点で公開が確定する
+        writePublishedData(spreadsheet, catalog, json);
+      } finally {
+        // 書く途中で例外になっても、ロックを外す前に確定させる（docs/to-be/spec/loader.md §9）
+        SpreadsheetApp.flush();
+      }
     } catch (error) {
       // 途中で失敗したときは、古いメニューのキャッシュを読まれないように、見出しを消す（消せなくても、元の例外を伝える）
       try {
@@ -263,9 +269,6 @@ export function commitPublish(
       }
       removeReceptionCache();
       throw error;
-    } finally {
-      // 書く途中で例外になっても、ロックを外す前に確定させる（docs/to-be/spec/loader.md §9）
-      SpreadsheetApp.flush();
     }
     try {
       PropertiesService.getScriptProperties().deleteProperty(NEEDS_REPUBLISH_PROPERTY);
