@@ -11,6 +11,7 @@ import {
 import { ctxOf } from '../../../test/helpers/sheet-book';
 import * as mod from '../module';
 import { CATALOG_CACHE, putCatalogCache, readCatalogCache } from '../publish/cache';
+import { putReceptionCache } from '../publish/reception';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -35,6 +36,7 @@ describe('シナリオ: キャッシュにあればシートを読まずに返�
     const json = sampleCatalogJson();
     const gas = installGas();
     putCatalogCache(cache(), json, catalogOf(json).version);
+    putReceptionCache({});
     gas.resetRecords();
     expect(getCatalog()).toEqual(catalogOf(json));
     expect(gas.sheetTouches).toEqual([]);
@@ -97,15 +99,19 @@ describe('シナリオ: 複数のセルに分けて保存されたメニュー�
 });
 
 describe('シナリオ: お客さんに出さない公開中の値は返さない', () => {
-  it('設定タブの通知先メールは、応答にもキャッシュにも入らず、設定タブと D1 を読まない', () => {
+  it('設定タブの通知先メールも、D1 に残った通知先メールも、応答とキャッシュに入らず、設定タブを読まない', () => {
     const json = sampleCatalogJson();
     const gas = gasWithPublished(json);
     expect(gas.tab('設定')!.display(2, 2)).toBe(NOTIFY_EMAIL);
+    SpreadsheetApp.getActive()!
+      .getSheetByName('_公開データ')!
+      .getRange('D1')
+      .setValue(JSON.stringify({ notifyEmail: NOTIFY_EMAIL }));
+    gas.resetRecords();
     const result = getCatalog();
     expect(JSON.stringify(result)).not.toContain(NOTIFY_EMAIL);
     expect(gas.cachePuts.some((p) => p.value.includes(NOTIFY_EMAIL))).toBe(false);
     expect(gas.events).not.toContain('read:設定');
-    expect(gas.rangeReads.some((r) => r.col <= 4 && r.col + r.numCols - 1 >= 4)).toBe(false);
   });
 });
 

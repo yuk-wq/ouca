@@ -8,17 +8,16 @@ import { readMenuSheets } from '../../shared/menu/read';
 import type { Catalog } from '../../shared/types';
 import { collectRawMenuSheets } from '../publish/collect';
 import { NEEDS_REPUBLISH_PROPERTY } from '../publish/needs-republish';
-import { commitPublish, preparePublish, type PublishClock } from '../publish/publish';
+import {
+  commitPublish,
+  inheritedReception,
+  preparePublish,
+  type PublishClock,
+} from '../publish/publish';
+import { currentReception, withReception } from '../publish/reception';
 import { formatPublishedAt, randomSuffix } from '../publish/version';
 import { readTable } from '../sheets/io';
-import {
-  ERROR_LOG_TAB,
-  MENU_TABS,
-  ORDERS_TAB,
-  SETTING_ROWS,
-  TABS,
-  normalizeHeader,
-} from '../sheets/schema';
+import { ERROR_LOG_TAB, MENU_TABS, ORDERS_TAB, TABS, normalizeHeader } from '../sheets/schema';
 import { LOCK_WAIT_MS, badRequest, busy, fillEmptyIdsLocked, invalid, type OpResult } from './base';
 import { homeCounts } from './home';
 import { writeLocked } from './locked-write';
@@ -93,11 +92,11 @@ export function getDraftCatalog(
   if (!fillEmptyIds(ctx.spreadsheet)) return busy();
   const prepared = preparePublish(ctx.spreadsheet, clockOf(now));
   if (prepared.type === 'invalid') return invalid(prepared.errors);
+  // 受付の値は公開で変わらないので、公開中の値で描く。公開の前は下書き（設定タブ）の値
+  const catalog = withReception(prepared.catalog, currentReception(ctx.spreadsheet) ?? {});
   return {
     ok: true,
-    data: {
-      catalog: { ...prepared.catalog, version: 'draft', publishedAt: formatPublishedAt(now) },
-    },
+    data: { catalog: { ...catalog, version: 'draft', publishedAt: formatPublishedAt(now) } },
   };
 }
 
@@ -112,7 +111,12 @@ export function publish(
   const prepared = preparePublish(ctx.spreadsheet, clockOf(now));
   if (prepared.type === 'invalid') return invalid(prepared.errors);
   if (hashOf(prepared.catalog) !== draftHash) return draftChanged();
-  const result = commitPublish(ctx.spreadsheet, prepared, LockService.getScriptLock());
+  const result = commitPublish(
+    ctx.spreadsheet,
+    prepared,
+    LockService.getScriptLock(),
+    inheritedReception,
+  );
   if (!result.ok) return result.code === 'BUSY' ? busy() : draftChanged();
   return {
     ok: true,
@@ -147,13 +151,6 @@ export function getHome(ctx: ModuleContext, now: Date = new Date()): OpResult<Da
   const spreadsheet = ctx.spreadsheet;
   const published = readPublished(spreadsheet);
   const prepared = preparePublish(spreadsheet, clockOf(now));
-  // 受付中は、検証の誤りがあっても下書きの設定から読む（下書きを読むのは1回）
-  const acceptingName = SETTING_ROWS.find((r) => r.field === 'accepting')?.name;
-  const draftAccepting =
-    prepared.type === 'ready'
-      ? prepared.catalog.settings.accepting
-      : readMenuSheets(prepared.raw).settings.rows.find((r) => r.name === acceptingName)?.value ===
-        true;
   const counts = homeCounts(
     {
       orders: rowsOf(spreadsheet, ORDERS_TAB).map((r) => ({
@@ -177,8 +174,7 @@ export function getHome(ctx: ModuleContext, now: Date = new Date()): OpResult<Da
     data: {
       systemVersion: ctx.systemVersion,
       needsRepublish: needsRepublish(),
-      draftAccepting,
-      publishedAccepting: published?.settings.accepting ?? null,
+      accepting: currentReception(spreadsheet)?.accepting ?? null,
       publishedAt: published?.publishedAt ?? null,
       ...unpublishedState(published, prepared.type === 'ready' ? prepared : null),
       ...counts,

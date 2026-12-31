@@ -34,11 +34,9 @@ export function changesOf(edit: Edit, base: Edit = none): PublishChanges {
 
 export const NO_CHANGES: PublishChanges = {
   firstPublish: false,
+  startsAccepting: false,
   count: 0,
   store: {
-    accepting: null,
-    closedMessage: null,
-    notice: null,
     settings: [],
     display: [],
   },

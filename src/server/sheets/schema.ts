@@ -304,7 +304,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     field: 'accepting',
     input: 'checkbox',
     description:
-      'オフにすると、アプリは豆を出さず、受付停止の文言を出す。切り替えは、公開を押したときにアプリに反映される',
+      'オフにすると、アプリは豆を出さず、受付停止の文言を出す。管理画面で変えると、すぐにアプリに反映される。このタブを直したときは、メニュー OUCA の「メニューを公開」で反映される',
     defaultValue: true,
     personal: false,
   },
@@ -312,7 +312,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     name: '受付停止の文言',
     field: 'closedMessage',
     input: 'multilineText',
-    description: '受付停止の画面に出す文',
+    description: '受付停止の画面に出す文。反映のしかたは「受付中」と同じ',
     defaultValue: '現在、ご注文の受付を停止しています。再開まで、しばらくお待ちください。',
     personal: false,
   },
@@ -320,7 +320,7 @@ export const SETTING_ROWS: SettingRowDef[] = [
     name: 'お知らせ',
     field: 'notice',
     input: 'multilineText',
-    description: '空なら出さない',
+    description: '空なら出さない。反映のしかたは「受付中」と同じ',
     defaultValue: '',
     personal: false,
   },
@@ -560,7 +560,7 @@ export const PUBLISHED_DATA_CELLS: {
   menu: string;
   version: string;
   publishedAt: string;
-  /** 公開中のサーバー用の設定。今は置く値がなく、公開のたびに空にする。 */
+  /** 公開中のサーバー用の設定。公開中の受付の値（受付中、受付停止の文言、お知らせ）の JSON を置く。 */
   serverSettings: string;
   /** メニューが長いとき、2つ目以降を入れる先頭のセル。下に続ける。 */
   menuOverflowStart: string;

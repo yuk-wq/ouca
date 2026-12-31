@@ -3,7 +3,6 @@ import type { ModuleContext } from '../../loader/contract';
 import { withLock } from '../../shared/lock';
 import { CLOSED_MESSAGE, parseOrder, validateOrder } from '../../shared/order-validation';
 import type {
-  Catalog,
   IsoDateTime,
   OrderLineRow,
   OrderRequest,
@@ -25,6 +24,7 @@ import {
   type TabName,
 } from '../sheets/schema';
 import { ensureRows } from '../publish/publish';
+import { readStoredReception, withReception } from '../publish/reception';
 import { formatPublishedAt } from '../publish/version';
 import { MAIL_NOT_SENT, buildNotifyMail, classifyMailFailure } from './notify';
 import { nextOrderNo } from './order-no';
@@ -198,9 +198,11 @@ function record(ctx: ModuleContext, order: OrderRequest, now: Date): Recorded {
   if (order.systemVersion !== ctx.systemVersion) {
     return { result: fail('OUTDATED', ORDER_TEXTS.outdated) };
   }
-  const catalog: Catalog | null = readCatalogWithoutLock(ctx.spreadsheet);
+  const menu = readCatalogWithoutLock(ctx.spreadsheet);
   // 公開済みのメニューがないときは、受付停止と同じ
-  if (catalog === null) return { result: { ok: false, code: 'CLOSED', message: CLOSED_MESSAGE } };
+  if (menu === null) return { result: { ok: false, code: 'CLOSED', message: CLOSED_MESSAGE } };
+  // 停止の直後の注文を受けないように、受付の値はキャッシュでなくシートから読む
+  const catalog = withReception(menu, readStoredReception(ctx.spreadsheet));
   const validated = validateOrder(order, catalog);
   if (!validated.ok) return { result: validated };
   if (order.catalogVersion !== catalog.version) {

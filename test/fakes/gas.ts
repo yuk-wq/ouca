@@ -27,7 +27,7 @@
 //   gas.setPointerCell(text)         _コード の C1 に直接置く（readPointerCell で読む）
 //   gas.setProperty(key, value) / gas.deleteProperty(key)
 //   gas.config.*                     呼ぶたびに読む設定（active、effective、所有アカウント、getActive、openById（openable: true は開ける、false は例外、'null' は null を返す）、例外にする呼び出し、ロック、トリガーの ID）
-//     新しい設定: throwOnTab（そのタブの getRange、deleteRows、insertRowsAfter が例外）、codeWriteMangles（_コード への書き込みが欠けて残る）、fetchResponse（UrlFetchApp.fetch の結果。'throw' は例外）、promptResult（ui.prompt の結果）
+//     新しい設定: throwOnTab（そのタブの getRange、deleteRows、insertRowsAfter が例外）、flushThrowsOnce（次の flush が1回だけ例外）、codeWriteMangles（_コード への書き込みが欠けて残る）、fetchResponse（UrlFetchApp.fetch の結果。'throw' は例外）、promptResult（ui.prompt の結果）
 //     T4-7（#32）の設定: alertAnswer（ui.alert(題名, 文, ボタンの組) で押されるボタン。YES、NO、CLOSE。既定は YES）、onAlert（alert(題名, 文, ボタンの組) を返す前に呼ぶ関数。ダイアログを出している間にほかの操作が進んだ状態を再現する）、lockExclusive（真のとき、ロックを持つ間の tryLock は偽。同じ実行の中の入れ子の呼び出しで「ほかの実行がロックを持っている」を再現する）
 //       alert の資料にある点: alert(文) と alert(題名, 文, ボタンの組) の2つの形（資料 ui-alert-buttons）。違い得る点（未確認。U-3（#72）で確認）: 閉じるボタンで返る値、ボタンの組に YES_NO を渡したときの見た目、テストダブルは押されるボタンを設定の1つに固定すること
 //       lock の違い得る点（未確認。U-3 と spikes/T4-7-lock/ で確認）: テストダブルは、同じ実行の中の tryLock を、持っていれば偽にするだけで、別の実行を待たない。待つ時間（tryLock の引数）は記録するだけで、待たない
@@ -119,6 +119,8 @@ type Config = {
   triggerIds: string[];
   /** この名前のタブの getRange が例外になるか（null は例外にしない。タブを作る途中の失敗を再現する） */
   throwOnTab: string | null;
+  /** true のとき、次の SpreadsheetApp.flush() を1回だけ例外にする（例外にしたら false に戻る。書き込みの失敗が flush で出る場合を再現する） */
+  flushThrowsOnce: boolean;
   /** _コード への書き込みが、最後の1字が欠けた値で残るか（書いて読み直すと合わない状態を再現する） */
   codeWriteMangles: boolean;
   /** UrlFetchApp.fetch の結果。'throw' は例外（通信の失敗）。code と body の既定は 200 と空 */
@@ -188,6 +190,7 @@ export function installGas(options: GasOptions = {}) {
     lockQueue: [],
     triggerIds: [],
     throwOnTab: null,
+    flushThrowsOnce: false,
     codeWriteMangles: false,
     fetchResponse: { code: 200, body: '' },
     promptResult: { button: 'CANCEL', text: '' },
@@ -366,6 +369,10 @@ export function installGas(options: GasOptions = {}) {
     /** 呼び出しの記録だけ（events の flush）。本物のように保留中の変更をまとめては持たない */
     flush() {
       events.push('flush');
+      if (config.flushThrowsOnce) {
+        config.flushThrowsOnce = false;
+        throw gasException('Service error: Spreadsheets (flush)');
+      }
     },
     ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' },
     newDataValidation: () => book.newValidationRule(),

@@ -1,7 +1,6 @@
 // 公開の前の変更点と件数、下書きを表すハッシュの入力（docs/to-be/spec/admin-api.md §2、§5.5「変更点の形」）。判断と変換だけの純粋関数。
 import type {
   CategoryChange,
-  ChangedTo,
   DeliveryChange,
   OptionChange,
   OrderChoiceChange,
@@ -11,9 +10,11 @@ import type {
   UnpublishedState,
 } from '../../shared/admin-api';
 import { calledOf } from '../../shared/menu/error-texts';
+import { RECEPTION_FIELDS, isReceptionField } from '../../shared/reception';
 import type {
   Catalog,
   CatalogProduct,
+  CatalogSettings,
   FilterTarget,
   Item,
   ItemValue,
@@ -40,10 +41,12 @@ function sortKeys(v: unknown): unknown {
   return v;
 }
 
-/** ハッシュの入力。Catalog から公開ごとに変わる version と publishedAt を除いた JSON。 */
+/** ハッシュの入力。Catalog から公開ごとに変わる version と publishedAt と、公開で変わらない受付の値を除いた JSON。 */
 export function draftHashInput(catalog: Catalog): string {
-  const { version: _version, publishedAt: _publishedAt, ...rest } = catalog;
-  return JSON.stringify(sortKeys(rest));
+  const { version: _version, publishedAt: _publishedAt, settings, ...rest } = catalog;
+  const others: Partial<CatalogSettings> = { ...settings };
+  for (const field of RECEPTION_FIELDS) delete others[field];
+  return JSON.stringify(sortKeys({ ...rest, settings: settings && others }));
 }
 
 const same = (a: unknown, b: unknown): boolean =>
@@ -106,13 +109,10 @@ function bandsChanged(before: Catalog, after: Catalog): boolean {
 }
 
 function storeChanges(b: Catalog, a: Catalog): StoreChanges {
-  const to = (from: string, value: string): ChangedTo<string> | null =>
-    from === value ? null : { after: value };
   const valuesOf = (c: Catalog): Record<string, unknown> => ({
     ...c.settings,
     ...c.settings.limits,
   });
-  const ownRows = ['accepting', 'closedMessage', 'notice'];
   const names = renamesOf(b, a);
   const display: [StoreChanges['display'][number], boolean][] = [
     [MENU_TABS.items, !same(itemDefs(b), itemDefs(a))],
@@ -134,14 +134,8 @@ function storeChanges(b: Catalog, a: Catalog): StoreChanges {
     [MENU_TABS.texts, !same(b.texts, a.texts)],
   ];
   return {
-    accepting:
-      b.settings.accepting === a.settings.accepting
-        ? null
-        : { before: b.settings.accepting, after: a.settings.accepting },
-    closedMessage: to(b.settings.closedMessage, a.settings.closedMessage),
-    notice: to(b.settings.notice, a.settings.notice),
     settings: SETTING_ROWS.filter(
-      (s) => !ownRows.includes(s.field) && valuesOf(b)[s.field] !== valuesOf(a)[s.field],
+      (s) => !isReceptionField(s.field) && valuesOf(b)[s.field] !== valuesOf(a)[s.field],
     ).map((s) => s.name),
     display: display.filter(([, changed]) => changed).map(([part]) => part),
   };
@@ -377,10 +371,8 @@ function productChanges(
 
 /** 変更内容の確認の画面の行の数。 */
 function countRows(c: Omit<PublishChanges, 'count'>): number {
-  const { settings, display, ...values } = c.store;
   return (
-    Object.values(values).filter((v) => v !== null).length +
-    [settings, display].filter((v) => v.length > 0).length +
+    [c.store.settings, c.store.display].filter((v) => v.length > 0).length +
     c.categories.length +
     c.deliveries.length +
     c.orderChoices.length +
@@ -394,10 +386,8 @@ function countRows(c: Omit<PublishChanges, 'count'>): number {
 
 const NO_CHANGES: Omit<PublishChanges, 'count'> = {
   firstPublish: false,
+  startsAccepting: false,
   store: {
-    accepting: null,
-    closedMessage: null,
-    notice: null,
     settings: [],
     display: [],
   },
@@ -429,7 +419,8 @@ export function publishChanges(
     return withCount({
       ...NO_CHANGES,
       firstPublish: true,
-      store: { ...NO_CHANGES.store, accepting: { before: null, after: after.settings.accepting } },
+      // 初めての公開の受付の値は、設定タブ（下書き）の値になる
+      startsAccepting: after.settings.accepting,
       products: after.products.map((p) => ({ ...refOf(p), state: 'shown' })),
     });
   }
@@ -445,6 +436,7 @@ export function publishChanges(
   ];
   const changes: PublishChanges = withCount({
     firstPublish: false,
+    startsAccepting: false,
     store: storeChanges(before, after),
     categories,
     deliveries: deliveryChanges(before, after),

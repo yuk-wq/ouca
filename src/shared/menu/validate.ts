@@ -14,7 +14,8 @@ import {
   type MenuTabKey,
 } from '../../server/sheets/schema';
 import { ADDED_ICON_LIMITS, ADDED_ICON_PREFIX, checkIconImage } from '../added-icons';
-import type { DisplayLabel, ItemKindLabel, ValidationError } from '../types';
+import { receptionFits, receptionTooLongError } from '../reception';
+import type { DisplayLabel, ItemKindLabel, Reception, ValidationError } from '../types';
 import { calledOf, isDisplayTab, rowHead, rowTarget, screenTarget } from './error-texts';
 import { parseItemValues } from './item-values';
 import { settingRowsByName } from './settings';
@@ -295,6 +296,7 @@ export function validateMenu(sheets: MenuSheets): ValidationError[] {
   checkOptions(out, sheets);
   checkTexts(out, sheets);
   checkSettings(out, sheets);
+  checkReceptionLength(out, sheets);
   checkZero(out, sheets);
   checkIdsAndNames(out, sheets);
   return out.result();
@@ -766,6 +768,33 @@ function checkTexts(out: Collector, sheets: MenuSheets): void {
 
 /** 通知先メールは公開の対象でないので、公開を止めないように見ない。形式は、設定の保存の操作が確認する（validation.md §3） */
 const CHECKED_SETTINGS = SETTING_ROWS.filter((s) => s.field !== 'notifyEmail');
+
+/** 受付停止の文言とお知らせが、D1 の1セルに入るか。行がないときは、別の誤りで公開を止める */
+function checkReceptionLength(out: Collector, sheets: MenuSheets): void {
+  const rowOf = (field: keyof Reception) =>
+    settingRowsByName(sheets.settings, SETTING_ROWS.find((s) => s.field === field)!.name)[0];
+  const accepting = rowOf('accepting');
+  const closed = rowOf('closedMessage');
+  const notice = rowOf('notice');
+  if (!closed || !notice) return;
+  const fits = receptionFits({
+    accepting: accepting?.value === true,
+    closedMessage: str(closed.value),
+    notice: str(notice.value),
+  });
+  if (fits) return;
+  const { places, column, message, target, content } = receptionTooLongError(
+    closed.row,
+    notice.row,
+  );
+  out.rows(
+    'settings',
+    places.map((p): Place => [p.row, p.rowId]),
+    column!,
+    message,
+    { target, content },
+  );
+}
 
 function checkSettings(out: Collector, sheets: MenuSheets): void {
   const key: Key = 'settings';

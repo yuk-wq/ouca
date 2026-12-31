@@ -64,8 +64,10 @@ describe('シナリオ: 新しいコードは、古い形式の公開データ�
   it(`${NAME}（getHome は、古い形式の公開中の内容を今の形式に直して読み、公開中の受付中を返し、下書きとの差を未公開の変更にしない）`, () => {
     CATALOG_UPGRADES[0] = upgrade0to1;
     publishedAsOld();
+    // D1 に受付の値がない公開データ（この版より前の公開）は、A列の値を今の形式に直して読む
+    SpreadsheetApp.getActive()!.getSheetByName(PUBLISHED_DATA)!.getRange('D1').setValue('');
     const home = dataOf<HomeData>('getHome');
-    expect(home.publishedAccepting).toBe(true);
+    expect(home.accepting).toBe(true);
     expect(home.hasUnpublishedChanges).toBe(false);
   });
 
