@@ -28,7 +28,7 @@ Full rules and assignment: `docs/to-be/rules/roles.md`.
 - Start from a GitHub Issue; one session per Issue. Read only the parent Issue's `次の一手` and `決定済み事項`, the child Issue, its unreflected decision comments, and its `参照範囲` (`design.md` by `§`).
 - Every changed line traces to the Issue. Write the failing test first. Never cite GAS behavior from memory.
 - Never touch production sheets or PII; use dummy data. Run `clasp push` only to the developer test script; never add a command that pushes to a production script. Ask the developer to do Google-account actions (`clasp login`, script approval/execution, sheet creation) with exact steps.
-- The owner is non-technical: usability beats implementation convenience.
+- The owner is non-technical: usability beats implementation convenience. Design screens from the business task and change specs or code to fit (`docs/to-be/rules/engineering.md` §2).
 - Keep progress reports brief. Final report: (1) what was done, (2) user/business outcome, (3) open blockers, (4) recommended next action.
 
 ## Read Before You Start
