@@ -244,8 +244,9 @@ export function checkCitations(text, { spikes, sourceIds: ids }) {
         }
       }
     }
-    for (const m of line.matchAll(BARE_SPIKE)) {
-      if (!BASIS_START.test(line.slice(0, m.index))) continue;
+    const plain = line.replace(/`[^`]*`/g, (s) => 'x'.repeat(s.length));
+    for (const m of plain.matchAll(BARE_SPIKE)) {
+      if (!BASIS_START.test(plain.slice(0, m.index))) continue;
       out.push({
         line: no,
         rule: 'spike-item-missing',
