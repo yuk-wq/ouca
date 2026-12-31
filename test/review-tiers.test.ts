@@ -90,6 +90,12 @@ describe('シナリオ: 迷ったら reviewer とする方針に沿った不足�
     ['注文の入力の状態', 'src/client/state/use-order-screen.ts'],
     ['注文の送信', 'src/client/state/use-order-submit.ts'],
     ['名前と端末ID の保存', 'src/client/state/storage.ts'],
+    ['注文の送信のテスト', 'src/client/view/order.test.tsx'],
+    ['注文の結果のテスト', 'src/client/view/order-results.test.tsx'],
+    ['量の選択と合計のテスト', 'src/client/view/selection.test.tsx'],
+    ['送信中に戻る操作のテスト', 'src/client/view/navigation.test.tsx'],
+    ['画面のテストの共通の準備', 'src/client/view/testing/app-harness.tsx'],
+    ['画面のテストの準備に後から足すファイル', 'src/client/view/testing/added-later.ts'],
     ['依存の固定', 'package-lock.json'],
     ['お客さんの画面のビルド', 'vite.config.ts'],
     ['型の点検の設定', 'tsconfig.base.json'],
@@ -106,6 +112,8 @@ describe('シナリオ: 迷ったら reviewer とする方針に沿った不足�
 describe('シナリオ: 追加後の区分判定がテストで確認される', () => {
   it.each([
     'src/client/view/app.css',
+    'src/client/view/OrderScreen.tsx',
+    'src/client/view/menu-card.test.tsx',
     'src/client/domain/sort.ts',
     'src/client/state/back-navigation.ts',
     'docs/to-be/glossary.md',

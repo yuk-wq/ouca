@@ -17,6 +17,12 @@ export const REVIEWER_PATHS = [
   'src/client/state/use-order-screen.ts',
   'src/client/state/use-order-submit.ts',
   'src/client/state/storage.ts',
+  // 上の注文の処理のテストは、隣ではなく画面のフォルダにある
+  'src/client/view/order.test.tsx',
+  'src/client/view/order-results.test.tsx',
+  'src/client/view/selection.test.tsx',
+  'src/client/view/navigation.test.tsx',
+  'src/client/view/testing/',
   'src/client/tsconfig.json',
   'src/client/tsconfig.test.json',
   'appsscript.json',

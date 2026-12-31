@@ -7,7 +7,7 @@ Canonical authority rules. `CLAUDE.md` keeps only a summary.
 - **Judge (判定役 / Claude Main or Judge worker)**: Issue order/priority, rule-change proposals, acceptance judgment including `reviewer`-tier merges, recording decisions, adopting Coordinator proposals, doubts escalated by Implementers, decisions that conflict with another Issue. Never prescribe implementation steps to Implementers.
 - **Coordinator (進行役 / Gemini)**: Developer communication, Issue breakdown/scope proposals, investigation, dispatch prompts, progress synthesis, question routing. Never finalize specs, priority, or acceptance criteria. (Kept separate from the Judge so that only one role holds final judgment.)
 - **Implementer (実装者 / Claude, or Gemini when appointed)**: Technical decisions (including Issue 論点), spec interpretation, updating `design.md`/`spec/`, TDD implementation, PR creation, fixing findings, merging `reviewer-lite` PRs.
-- **Reviewer**: Independent merge judgment via `npm run review:pr` without implementation history (`reviewer-lite` Sonnet / `reviewer` Opus, or `--by gemini` for `reviewer-lite`). Never fixes the diff.
+- **Reviewer (レビュワー)**: Independent merge judgment via `npm run review:pr` without implementation history (`reviewer-lite` Sonnet / `reviewer` Opus, or `--by gemini` for `reviewer-lite`). Never fixes the diff.
 - **Auditor (第三者監査 / Muse)**: On-demand investigation and proposals only.
 
 **Who interprets specs**
