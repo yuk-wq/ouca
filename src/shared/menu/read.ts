@@ -95,7 +95,8 @@ function readTable<R>(key: ReadKey, rawTab: unknown): SheetRows<R> {
   return out;
 }
 
-function readSettings(rawTab: unknown): SheetRows<SettingSheetRow> {
+/** 設定タブの表示の文字の2次元配列を読む。 */
+export function readSettings(rawTab: unknown): SheetRows<SettingSheetRow> {
   const rows = asRows(rawTab);
   const header = Array.isArray(rows[0]) ? Array.from(rows[0] as unknown[], (h) => text(h)) : [];
   const columns = tabDef('settings').columns;

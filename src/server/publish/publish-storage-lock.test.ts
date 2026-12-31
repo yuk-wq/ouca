@@ -24,7 +24,7 @@ import {
 import type { Catalog } from '../../shared/types';
 import { CELL_LIMITS } from '../sheets/schema';
 import { putCatalogCache, readCatalogCache } from './cache';
-import { commitPublish, preparePublish, type ReadyPublish } from './publish';
+import { commitPublish, preparePublish, settingTabReception, type ReadyPublish } from './publish';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -41,7 +41,9 @@ describe('シナリオ: ロックは書き込みの間だけ持ち、検証は�
     const release = events.indexOf('lock:releaseLock');
     expect(lock).toBeGreaterThanOrEqual(0);
     expect(release).toBeGreaterThan(lock);
-    expect(indexesOf(events, 'read:').every((i) => i < lock)).toBe(true);
+    // 受付の値は、停止を取り消さないように、ロックの中で読む。ほかの読みはロックの前に終わる
+    const lockedReads = indexesOf(events, 'read:').filter((i) => i > lock);
+    expect([...new Set(lockedReads.map((i) => events[i]))]).toEqual(['read:設定']);
     const writes = indexesOf(events, 'sheet:');
     expect(writes.length).toBeGreaterThan(0);
     expect(writes.every((i) => i > lock && i < release)).toBe(true);
@@ -126,10 +128,12 @@ describe('シナリオ: ロックは書き込みの間だけ持ち、検証は�
     const prepared = preparePublish(ss(), CLOCK) as ReadyPublish;
     gas.config.lockAcquired = false;
     gas.resetRecords();
-    expect(commitPublish(ss(), prepared, LockService.getScriptLock())).toEqual({
-      ok: false,
-      code: 'BUSY',
-    });
+    expect(commitPublish(ss(), prepared, LockService.getScriptLock(), settingTabReception)).toEqual(
+      {
+        ok: false,
+        code: 'BUSY',
+      },
+    );
     expect(gas.writtenValues).toEqual([]);
   });
 
@@ -139,10 +143,12 @@ describe('シナリオ: ロックは書き込みの間だけ持ち、検証は�
     const idCol = columnOfHeader(gas, '豆', 'ID');
     ss().getSheetByName('豆')!.getRange(6, idCol).setValue('b99999999');
     gas.resetRecords();
-    expect(commitPublish(ss(), prepared, LockService.getScriptLock())).toEqual({
-      ok: false,
-      code: 'CHANGED',
-    });
+    expect(commitPublish(ss(), prepared, LockService.getScriptLock(), settingTabReception)).toEqual(
+      {
+        ok: false,
+        code: 'CHANGED',
+      },
+    );
     expect(gas.writtenValues).toEqual([]);
     expect(gas.tab(PUBLISHED_DATA)!.lastRow()).toBe(0);
     expect(gas.tab(HISTORY)!.lastRow()).toBe(1);
@@ -158,10 +164,12 @@ describe('シナリオ: ロックは書き込みの間だけ持ち、検証は�
       .getRange(3, columnOfHeader(gas, '豆', '名前'))
       .setValue('別の豆');
     gas.resetRecords();
-    expect(commitPublish(ss(), prepared, LockService.getScriptLock())).toEqual({
-      ok: false,
-      code: 'CHANGED',
-    });
+    expect(commitPublish(ss(), prepared, LockService.getScriptLock(), settingTabReception)).toEqual(
+      {
+        ok: false,
+        code: 'CHANGED',
+      },
+    );
     expect(gas.writtenValues).toEqual([]);
     expect(gas.tab(PUBLISHED_DATA)!.lastRow()).toBe(0);
   });

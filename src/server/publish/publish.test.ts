@@ -39,7 +39,7 @@ import type { MenuSheets } from '../../shared/menu/types';
 import type { Catalog } from '../../shared/types';
 import { CELL_LIMITS, type IdTab } from '../sheets/schema';
 import { readCatalogCache } from './cache';
-import { commitPublish, preparePublish, type ReadyPublish } from './publish';
+import { commitPublish, preparePublish, settingTabReception, type ReadyPublish } from './publish';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -77,10 +77,20 @@ describe('シナリオ: 誤りがなければ公開され、画面に出す内�
     bookWith(eightBeans());
     const prepared = preparePublish(ss(), CLOCK);
     expect(prepared.type).toBe('ready');
-    const result = commitPublish(ss(), prepared as ReadyPublish, LockService.getScriptLock());
+    const result = commitPublish(
+      ss(),
+      prepared as ReadyPublish,
+      LockService.getScriptLock(),
+      settingTabReception,
+    );
     expect(result).toEqual({
       ok: true,
-      value: { catalogVersion: CLOCK_VERSION, publishedAt: CLOCK_PUBLISHED_AT, products: 8 },
+      value: {
+        catalogVersion: CLOCK_VERSION,
+        publishedAt: CLOCK_PUBLISHED_AT,
+        products: 8,
+        accepting: true,
+      },
     });
   });
 

@@ -1,5 +1,10 @@
 // A8（履歴と記録の古い行を消す）と A10（=NOW() のある豆の公開）。
-import { commitPublish, ensureRows, preparePublish } from '../../../src/server/publish/publish';
+import {
+  commitPublish,
+  ensureRows,
+  preparePublish,
+  settingTabReception,
+} from '../../../src/server/publish/publish';
 import { randomSuffix } from '../../../src/server/publish/version';
 import { inputText } from '../../../src/server/sheets/io';
 import { ERROR_LOG_TAB, PUBLISH_HISTORY_TAB } from '../../../src/server/sheets/schema';
@@ -135,7 +140,12 @@ export function stepA10(): Judgement {
         random: Math.random,
       });
       if (prepared.type !== 'ready') return 'invalid';
-      const outcome = commitPublish(book(), prepared, LockService.getScriptLock());
+      const outcome = commitPublish(
+        book(),
+        prepared,
+        LockService.getScriptLock(),
+        settingTabReception,
+      );
       return outcome.ok ? 'published' : outcome.code;
     });
     return judgeA10(attempts);

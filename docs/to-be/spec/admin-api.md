@@ -24,6 +24,10 @@
 | モジュールの操作 | `adminCall` が、モジュールを読み込んで呼ぶ操作。ローダーの処理以外のすべて。画面のバージョンの確認を行う |
 | 調査用エクスポート | メニュー OUCA の「調査用に書き出す」の操作と、それでできるスプレッドシートのコピー。不具合の相談のときに使い、名前、備考、端末ID はマスクする。メニュー OUCA の項目の名前は「調査用に書き出す」と書く |
 | マスク | 個人情報など、見せない値を別の文字（「お客さん1」「（伏せた）」など）に置き換えること |
+| 受付の停止・再開 | 管理画面の画面の名前。注文の受付を止める操作と再開する操作を行い、停止中の画面に出す文と注文アプリ上部に出す案内を直す画面。ホームの区分「お店の営業」から開く。変えた内容は即時反映する |
+| 停止中の画面に出す文 | 管理画面での呼び方で、設定タブの「受付停止の文言」を指す。受付を停止している間だけアプリに出る。空なら定型文を出す |
+| 注文アプリ上部に出す案内 | 管理画面での呼び方で、設定タブの「お知らせ」を指す。お休みや発送予定などの案内で、受付中も停止中もアプリの上部に出る。空なら出さない。即時反映する点が、公開したときにアプリに出る「案内文」（「ご注文の前に」のボタンで開く文）と違う |
+| 即時反映 | 公開を待たず、管理画面で操作した時点でアプリに出ること。対象は受付の停止と再開、停止中の画面に出す文、注文アプリ上部に出す案内だけ |
 
 ## 1. 型の置き場
 
@@ -33,6 +37,7 @@
 | 呼び出しの JSON（`adminCall` に渡す JSON の文字列の中身。`ModuleRequest`、`LoaderRequest`）と返り値（`ModuleResponse`、`LoaderResponse`） | 同上 |
 | 操作ごとの引数 `args` と成功の `data` | 同上の `ModuleOpMap`、`LoaderOpMap`（操作の名前から引ける対応表） |
 | 拒否する理由 | 同上の `AdminRejection`、`LoaderRejection`、`REJECTION_CODES` |
+| 公開中の受付の値（`Reception`）と、受付の停止・再開の画面に返す値（`ReceptionState`） | `Reception` は `src/shared/types.ts`、`ReceptionState` は `src/shared/admin-api.ts` |
 | 入力の誤り（`ValidationError`、`ValidatedTab`、`ErrorPlace`） | `src/shared/types.ts`（`docs/to-be/spec/validation.md` §1.1 の形。`validateMenu` が返し、`INVALID` が持つ。`ValidatedTab` は `schema.ts` の `VALIDATED_TABS`（13のタブ）の要素の型） |
 | doGet の引数、バンドルの管理画面の HTML の名前、`adminUpload` の入力欄の名前 | `DO_GET_PAGE`、`BUNDLE_ADMIN_HTML`、`UPLOAD_FIELDS`（同上） |
 | 手元の確認用のモック | `mock/admin/examples.ts`。操作ごとの呼び出しの JSON と成功の例、拒否の例、境界の例。`satisfies` で型に合わせ、`npm run typecheck` で確認する |
@@ -52,23 +57,30 @@
 | `OUTDATED` はモジュールの操作だけが返す。`LoaderRejection` には含めない | 画面のバージョンの確認の対象がモジュールの操作だけなので |
 | ローダーの処理だけに固有の失敗（更新の照合で違った、リリースを取得できない、バンドルの形が違う、戻す先がない、既に同じシステムのバージョン）は、共通の9つに混ぜず、その処理の `data` の `result` で表す。`result` の名前と細部は §5.1 | 共通の9つはモジュールの操作も使う。ローダーの処理にしかない失敗を混ぜると、モジュールの操作が返せない理由が増える |
 | 画面の文言は code から選ぶ。`validation.md` §5 の文言を使い、この文書には写さない。`detail` は画面に出さない。`INVALID` の誤りは、`validateMenu` などが作った `errors[].target`（対象の名前）と `errors[].content`（内容の文）を、画面にそのまま出す（`validation.md` §1.4）。`errors[].message`（タブと行の番号から始まる文）は、メニュー OUCA のダイアログとセルのメモ、開発者の調査に使い、管理画面には出さない。ただし、スプレッドシートで直す誤り（`validation.md` §1.4）は、`content` が `message` と同じ文で、行の番号を含む | 文言を1か所に保つ。サーバーのログと画面の文言を分ける。管理画面は行の番号でなく対象の名前で直す画面へ移るので、管理画面で直せる誤りには行の番号を出さない。管理画面で直せない誤りは、オーナーがスプレッドシートで直す行を探すのに行の番号が要る |
-| 下書きを表す値は、ハッシュ `draftHash` にする。入力は今の下書きから作る公開する内容（Catalog から、公開ごとに変わる `version` と `publishedAt` を除いたもの）を JSON にした文字列。SHA-256（GAS の `Utilities.computeDigest`）の結果を、小文字の16進の64字にする。JSON は、オブジェクトのキーを入れ子の中まで昇順に並べ、配列の並びは変えない。値が undefined のキーは `JSON.stringify` と同じく落とす。Catalog の日時は文字列（`IsoDateTime`）で持ち、Date を含まないので、日時を変換しない。`computeDigest` が返すバイトは符号つき（-128〜127）でも 0〜255 でも同じ16進になるように変換する（資料 utilities-computedigest-charset、資料 utilities-computedigest-return）。公開の対象でない通知先メールと集計の期間は、入力に含めない。公開中の内容のハッシュは `_公開データ` の A 列の Catalog をシートから読み、同じ規則で作る（T4-12、#163） | 更新番号の組にしない理由は2つある。並び替えは更新番号を上げない（設計書 §2.0）。シートを直接直したときも更新番号は変わらない（設計書 §2.0、`admin-requirements.md` §6）。更新番号の組では、確認の後の並び替えとシートの直接の編集を見逃し、確認していない内容を公開し得る。公開する内容そのもののハッシュなら、結果が変わる変更をすべて見つける |
-| 公開は変更点の確認 `previewPublish` と公開 `publish` の2つにする。確認はほかの読む操作と同じく、空の ID を短いロックで振ってから読む（ロックが取れなければ `BUSY`）。検証の誤りがあれば `INVALID` で返し、なければ変更点と `draftHash` を返す。公開は `draftHash` を受け取り、読む、検証（ロックの外。誤りがあれば `INVALID`）、Catalog を作る、ハッシュを照合（今の下書きと違えば `DRAFT_CHANGED`）、ロックを取る、照合に使った Catalog をそのまま書く、の順にする。ロックの中では、設計書 §2.14 のとおり空の ID を振るが、Catalog は作り直さない。公開のときに Catalog に ID が入る行（表示の豆、カテゴリと項目のすべての行、有効な受け取り方法、有効な注文時の選択肢の候補。`data-model.md` §3）の ID が空なら、確認のときの内容と違うので、照合で `DRAFT_CHANGED` になり、確認からやり直す。非表示の豆、無効な受け取り方法と注文時の選択肢の候補、区分け、絞り込み、並べ替え、アイコンなど、Catalog に ID が入らない行の空の ID はハッシュを変えずに、ロックの中で振る | 設計書 §2.14 の2回の呼び出し。公開の直前に、確認の後に変わった下書きを見つける。検証を照合より先にするのは、誤りのある下書きから Catalog を作れるとは限らないため。照合に使った Catalog をそのまま書くので、照合の後に下書きが変わっても、確認していない内容を公開しない |
+| 下書きを表す値は、ハッシュ `draftHash` にする。入力は今の下書きから作る公開する内容（Catalog から、公開ごとに変わる `version` と `publishedAt` を除いたもの）を JSON にした文字列。`settings` の受付の3項目も除く。SHA-256（GAS の `Utilities.computeDigest`）の結果を、小文字の16進の64字にする。JSON は、オブジェクトのキーを入れ子の中まで昇順に並べ、配列の並びは変えない。値が undefined のキーは `JSON.stringify` と同じく落とす。Catalog の日時は文字列（`IsoDateTime`）で持ち、Date を含まないので、日時を変換しない。`computeDigest` が返すバイトは符号つき（-128〜127）でも 0〜255 でも同じ16進になるように変換する（資料 utilities-computedigest-charset、資料 utilities-computedigest-return）。公開の対象でない受付の3項目、通知先メール、集計の期間は、入力に含めない。公開中の内容のハッシュは `_公開データ` の A 列の Catalog をシートから読み、同じ規則で作る（T4-12、#163） | 更新番号の組にしない理由は2つある。並び替えは更新番号を上げない（設計書 §2.0）。シートを直接直したときも更新番号は変わらない（設計書 §2.0、`admin-requirements.md` §6）。更新番号の組では、確認の後の並び替えとシートの直接の編集を見逃し、確認していない内容を公開し得る。公開する内容そのもののハッシュなら、結果が変わる変更をすべて見つける。受付の3項目を除くのは、確認の後の停止や再開で、公開をやり直させないため。公開中の内容のハッシュも同じ関数で作るので、受付の違いは未公開の変更にならない |
+| 公開は変更点の確認 `previewPublish` と公開 `publish` の2つにする。確認はほかの読む操作と同じく、空の ID を短いロックで振ってから読む（ロックが取れなければ `BUSY`）。検証の誤りがあれば `INVALID` で返し、なければ変更点と `draftHash` を返す。公開は `draftHash` を受け取り、読む、検証（ロックの外。誤りがあれば `INVALID`）、Catalog を作る、ハッシュを照合（今の下書きと違えば `DRAFT_CHANGED`）、ロックを取る、照合に使った Catalog に受付の3項目（受付中、受付停止の文言、お知らせ）の値を重ねて書く（下の受付の行）、の順にする。ロックの中では、設計書 §2.14 のとおり空の ID を振るが、Catalog は作り直さない。公開のときに Catalog に ID が入る行（表示の豆、カテゴリと項目のすべての行、有効な受け取り方法、有効な注文時の選択肢の候補。`data-model.md` §3）の ID が空なら、確認のときの内容と違うので、照合で `DRAFT_CHANGED` になり、確認からやり直す。非表示の豆、無効な受け取り方法と注文時の選択肢の候補、区分け、絞り込み、並べ替え、アイコンなど、Catalog に ID が入らない行の空の ID はハッシュを変えずに、ロックの中で振る | 設計書 §2.14 の2回の呼び出し。公開の直前に、確認の後に変わった下書きを見つける。検証を照合より先にするのは、誤りのある下書きから Catalog を作れるとは限らないため。受付の3項目のほかは照合に使った Catalog を書くので、照合の後に下書きが変わっても、確認していない内容を公開しない |
 | 公開の書き込み `commitPublish`（T4-2）が返す `CHANGED`（準備の後に、空の ID を振る先の行が変わっていた）は、`DRAFT_CHANGED` にまとめる | 準備の後に下書きが変わったことに変わりはなく、オーナーが取る次の操作（確認からやり直す）も同じ。画面が出し分ける理由を増やさない |
-| 下書きのメニューを返す `getDraftCatalog` は、変更点の確認 `previewPublish` と分ける。`Catalog` の `version` は固定の文字列 `'draft'`、`publishedAt` は作った日時にする。通知先メールは返さない | プレビューは公開するつもりがなくても編集の途中で開き、返す内容も違う（`Catalog` の全体と、変更点と `draftHash`）。`version` を公開の値と区別でき、通知先メールを画面に渡さない |
-| 変更点 `PublishChanges` は、変更内容の確認の画面（`admin-requirements.md` §5.5）の1行を、そのまま作れる形にする。形は §5.5 の「変更点の形」。店舗設定（受付中、受付停止の文言、お知らせ、そのほかの設定、表示設定）、豆ごとの状態と価格と変えた欄、カテゴリ、受け取り方法、注文時の選択肢、選択式の項目の候補、足したアイコンの画像、豆と行の並びを、別々の欄で返す。`otherChanged` は保険として残し、下書きと公開中の内容のハッシュが違うのに、ほかの欄がすべて空のときだけ true にする。前の形（表示になる豆、表示でなくなる豆、売り切れの変化、価格の変更 `PriceChange` の並び、受付中と、それ以外をまとめた `otherChanged`）はやめる | 前の形では、文言、説明、名前、項目の値の変更が `otherChanged` の真偽にまとまり、画面が何が変わったかを出せなかった。カテゴリと受け取り方法を名前で突き合わせていたので、名前を変えると価格の変更を取りこぼした。豆の削除と非表示も区別できなかった。`otherChanged` をなくすと、`Catalog` の欄が後のリリースで増えたときに、ハッシュは違うのに行が0件になり、件数とホームの「未公開の変更あり」が食い違うので、保険として残す。保険の行が出るのは、変更点の計算が新しい欄に追いついていないときだけ |
-| 変更点は、公開中のメニューと下書きのメニュー（どちらも `Catalog`）を、豆、カテゴリ、受け取り方法、項目、注文時の選択肢の候補の ID で突き合わせて作る（`Catalog` の ID は `data-model.md` §3）。通知先メールは公開の対象でないので、比べない（`admin-requirements.md` R-20）。公開中のメニューにあった豆が下書きのメニューにないときは、豆タブにその ID の行があれば非表示（`hidden`）、なければ削除（`deleted`）とする | 名前を変えても、同じ行として価格の変化を出せる。下書きのメニューには非表示の豆が入らないので、豆タブを見ないと削除と非表示を分けられない。豆タブは下書きのメニューを作るときに読んでいるので、読み込みは増えない |
+| 下書きのメニューを返す `getDraftCatalog` は、変更点の確認 `previewPublish` と分ける。`Catalog` の `version` は固定の文字列 `'draft'`、`publishedAt` は作った日時にする。受付の3項目は公開中の受付の値（一度も公開していないときは設定タブの値）にする。通知先メールは返さない | プレビューは公開するつもりがなくても編集の途中で開き、返す内容も違う（`Catalog` の全体と、変更点と `draftHash`）。`version` を公開の値と区別でき、通知先メールを画面に渡さない。管理画面の公開は受付を変えないので、プレビューは公開の後にアプリに出る受付の値で描く |
+| 変更点 `PublishChanges` は、変更内容の確認の画面（`admin-requirements.md` §5.5）の1行を、そのまま作れる形にする。形は §5.5 の「変更点の形」。店舗設定（受付の3項目を除く設定と、表示設定）、初めての公開で注文の受付が始まるか（`startsAccepting`）、豆ごとの状態と価格と変えた欄、カテゴリ、受け取り方法、注文時の選択肢、選択式の項目の候補、足したアイコンの画像、豆と行の並びを、別々の欄で返す。`otherChanged` は保険として残し、下書きと公開中の内容のハッシュが違うのに、ほかの欄がすべて空のときだけ true にする。前の形（表示になる豆、表示でなくなる豆、売り切れの変化、価格の変更 `PriceChange` の並び、受付中と、それ以外をまとめた `otherChanged`）はやめる | 前の形では、文言、説明、名前、項目の値の変更が `otherChanged` の真偽にまとまり、画面が何が変わったかを出せなかった。カテゴリと受け取り方法を名前で突き合わせていたので、名前を変えると価格の変更を取りこぼした。豆の削除と非表示も区別できなかった。`otherChanged` をなくすと、`Catalog` の欄が後のリリースで増えたときに、ハッシュは違うのに行が0件になり、件数とホームの「未公開の変更あり」が食い違うので、保険として残す。保険の行が出るのは、変更点の計算が新しい欄に追いついていないときだけ |
+| 変更点は、公開中のメニューと下書きのメニュー（どちらも `Catalog`）を、豆、カテゴリ、受け取り方法、項目、注文時の選択肢の候補の ID で突き合わせて作る（`Catalog` の ID は `data-model.md` §3）。受付の3項目と通知先メールは公開の対象でないので、比べない（`admin-requirements.md` R-6、R-20）。公開中のメニューにあった豆が下書きのメニューにないときは、豆タブにその ID の行があれば非表示（`hidden`）、なければ削除（`deleted`）とする | 名前を変えても、同じ行として価格の変化を出せる。下書きのメニューには非表示の豆が入らないので、豆タブを見ないと削除と非表示を分けられない。豆タブは下書きのメニューを作るときに読んでいるので、読み込みは増えない |
 | 未公開の変更の件数は、変更点から作った画面の行の数（`PublishChanges.count`。数え方は §5.5）にする。ホーム（`getHome`）、豆の一覧（`listProducts`、`getUnpublishedCount`）、変更内容の確認（`previewPublish`）が、同じ関数で数える。下書きから `Catalog` を作れないとき（検証の誤りがあるとき）は、件数を null にし、未公開の変更の有無は true にする | 画面ごとに数が違うと、オーナーがどちらが正しいかで迷う（`admin-requirements.md` R-15）。検証の誤りがあると変更点を作れないので、件数を出さない |
 | 注文の一覧の明細 `AdminOrder.lines` は、豆の名前、量、100g価格、小計に加えて、`choices`（お客さんが初期値から変えた候補だけの、選択肢の名前から候補への対応。初期値のままは `{}`）と、`choicesFee`（初期値の候補を含む、選択肢の料金の和）を持つ。小計は選択肢の料金を含む。画面は、`choices` の候補を、豆の名前と量の後ろの括弧に「・」で区切って出し（`data-model.md` §2）、`choicesFee` が 0 より大きいときだけ料金を出す。書き出しは T4-8（#60）、画面は T5-4（#62） | 設計書 §2.16。オーナーが LINE で返事をするとき、お客さんが変えた中身と料金を、通知メールと同じ形で見られる |
-| 保存は操作ごと（豆1つ、設定の1画面、カテゴリ1行、受け取り方法1行、注文時の選択肢1行、足したアイコン1行、項目1行、区分け1行、絞り込み1行、並べ替え1行、選択肢の1列、文言1行）にする。読む操作は画面ごとに必要な行をまとめて1回で返す | `admin-requirements.md` §9。保存の途中で閉じても、ほかのデータは壊れない。1回の通信に0.6〜0.9秒かかるので、読むときは通信を減らす |
-| 設定の保存 `saveSettings` は変えた設定だけを、読んだときの更新番号つきで送る。`CONFLICT` の `currentRevisions` の鍵は欄名（`SettingName`。例 `accepting`）にする | 設定は行ごとに更新番号を持つ（設計書 §2.0）。画面が変えていない設定の更新番号で、ほかの画面の保存を止めない |
+| 保存は操作ごと（豆1つ、設定の1画面、受付の停止・再開、カテゴリ1行、受け取り方法1行、注文時の選択肢1行、足したアイコン1行、項目1行、区分け1行、絞り込み1行、並べ替え1行、選択肢の1列、文言1行）にする。読む操作は画面ごとに必要な行をまとめて1回で返す | `admin-requirements.md` §9。保存の途中で閉じても、ほかのデータは壊れない。1回の通信に0.6〜0.9秒かかるので、読むときは通信を減らす |
+| 設定の保存 `saveSettings` は変えた設定だけを、読んだときの更新番号つきで送る。`CONFLICT` の `currentRevisions` の鍵は欄名（`SettingName`。例 `guide`）にする | 設定は行ごとに更新番号を持つ（設計書 §2.0）。画面が変えていない設定の更新番号で、ほかの画面の保存を止めない |
+| 公開中の受付の値（今アプリに出ている受付中、受付停止の文言、お知らせ。この3つを受付の3項目と呼ぶ）は公開の対象にせず、読み書きを `getReception` と `saveReception` に分ける。`saveSettings`（`SettingName`）、`getHome` の下書きの値、変更点、`draftHash` には入れない。`saveSettings` の `changes` に3つのどれかの鍵があれば、知らない鍵と同じく `BAD_REQUEST` にし、何も書かない。`getSettings` が返すのは設定タブの値で、受付の今の値は `getReception` で読む | `admin-requirements.md` §5.4、R-6。受付は操作した時点でアプリに出す（即時反映）ので、下書きを持たない。`saveSettings` で書けると、設定タブだけが変わり、アプリに出ている値と食い違う |
+| `saveReception` は切り替えの指示でなく、目的の状態を受け取る。`values` に受付の3項目をすべて送り、`revisions` に読んだときの3つの更新番号を添える | 同じ停止が2回届いても、停止のままになる。画面は停止と再開で入力中の文も一緒に反映する（§5.4）。設定タブの3行を、反映した値とすべて同じにできる |
+| `saveReception` が確認するのは、引数の形、文の字数（`validation.md` §2.11）、設定タブの3行の有無、更新番号だけにする。下書きの検証（`validateMenu`）を動かさず、下書きのほかのタブを読まない。`_公開データ` の A 列、B1、C1、`_公開の履歴`、メニューのキャッシュ、`OUCA_M_NEEDS_REPUBLISH` は変えない | 下書きの途中の変更、無関係な豆の誤り、公開中のメニューの破損、公開を押し直す必要がある状態で、停止を止めない。メニューのバージョンが変わらないので、メニューを開いているお客さんの注文は `CHANGED` にならない |
+| `saveReception` はロックの中で、`_公開データ` タブがあることと、設定タブの行と更新番号を確認し、設定タブの3行（値と、1増やした更新番号）、`_公開データ` の D1 の順に書く。D1 を書いた時点で反映が確定する。ロックを外す前に flush し、受付のキャッシュを置き直す（`loader.md` §3.6）。ロックが取れなければ、何も書かずに `BUSY` | アプリと注文の判定は D1 の値を先に使う（`loader.md` §15.5）ので、D1 を書く前に失敗しても、アプリに出る値は変わらない。設定タブだけが変わった場合も、画面は読み直した更新番号で、同じ操作を送り直せる |
+| `saveReception` は、設定タブの受付の3行も D1 と同じ値にする | メニュー OUCA の「メニューを公開」は設定タブの値を使うので、管理画面で停止した後に押しても、停止中のまま変わらない。シートを直接直すときに、今の値が分かる |
+| 公開した後の受付の3項目は、公開の入口で決め方を分ける（設計書 §2.14）。管理画面の `publish` は公開中の受付の値を引き継ぎ（初めての公開では引き継ぐ値がないので、設定タブの値）、メニュー OUCA の「メニューを公開」は設定タブの値を使う | 管理画面の公開の対象は下書きだけなので、シートを直接直した値で受付が再開しないようにする。メニュー OUCA は管理画面が開けないときの備えなので、シートを直して受付を止められるようにする（`admin-requirements.md` §5.5） |
+| 公開で書く受付の3項目は、どちらの入口も、書き込みのロックの中で読む。準備（`preparePublish`）で作った `Catalog` の3項目は使わず、ロックの中で読んだ値を重ねて、`_公開データ` の A 列と D1、`_公開の履歴`、キャッシュに書く | 準備の後、ロックを取るまでの間に停止した場合に、公開が停止を取り消さないようにする |
 | 並び替えの保存 `reorderRows` は読んだときの並びの行の ID と更新番号の組をすべて（`before`）と、新しい並びの行の ID（`after`）を送る。今の並びと更新番号がすべて一致するときだけ並び替え、更新番号は上げない | 設計書 §2.0、`validation.md` §5。非表示の豆も含める |
 | 保存の手順は新しい行のときだけ行の ID を作る（ロックの外）、検証（ロックの外）、ロックを取る、ロックの中で更新番号と行の ID だけを確認（新しい行は、作った ID が既存の行と重ならないことも確認）、書く、ロックを外す。作った ID が重なっていれば、ID を作り直して確認し直す。ロックが取れなければ `BUSY` | `validation.md` §3、`admin-requirements.md` §9。ロックを長く持つと、お客さんの注文が拒否される。ID が検証の前にないと、新しい行の誤りが「保存する行」に当たらず、保存を止められない |
 | 新しい行を足す位置は、チェックボックスのオフを除いて、メモなどのオーナーが足した列を含むいずれかの列に値がある最後の行のすぐ下にする。メモの列だけに値がある行には重ねない。保存前の検証で新しい行に仮で付ける行番号も同じ規則で決める | チェックボックスの列があるタブでは `getLastRow()` が 1000 を返し得て、そのまま足すと 1001 行目に入る（`docs/to-be/spec/loader.md` §11）。空の行とメモだけの行をその位置に残す並び替えの規則（§5.9）ともそろえる |
-| 保存先の行が0行、2行以上のときは、`INVALID` で返す。`errors` の1件は `validation.md` §3 の形（0行は `places` が空、`column` が null。2行以上は重なる行すべてと `column` が ID）。0行のときは画面が再読み込みを促す。保存の操作の `INVALID` はタブ全体の誤りで保存を止めない（`validation.md` §3）ので、`places` が空の誤りが入るのは0行のときだけ。画面は保存の操作の `INVALID` に `places` が空の誤りがあれば、再読み込みのボタンを出す。欄は足さない。設定名、文言の場所、選択肢タブの1行目の項目名で探す保存（`saveSettings`、`saveText`、`saveOptions`）も、0行と2行以上を `INVALID` で返す。お客さんの注文の名前で探す `confirmCustomer` は、2行以上を `INVALID`、0行を `BAD_REQUEST`（`setOrderStatus` と同じ）で返す | `validation.md` §3 が `ValidationError` と同じ形と決めている |
+| 保存先の行が0行、2行以上のときは、`INVALID` で返す。`errors` の1件は `validation.md` §3 の形（0行は `places` が空、`column` が null。2行以上は重なる行すべてと `column` が ID）。0行のときは画面が再読み込みを促す。保存の操作の `INVALID` はタブ全体の誤りで保存を止めない（`validation.md` §3）ので、`places` が空の誤りが入るのは0行のときだけ。画面は保存の操作の `INVALID` に `places` が空の誤りがあれば、再読み込みのボタンを出す。欄は足さない。設定名、文言の場所、選択肢タブの1行目の項目名で探す保存（`saveSettings`、`saveReception`、`saveText`、`saveOptions`）も、0行と2行以上を `INVALID` で返す。お客さんの注文の名前で探す `confirmCustomer` は、2行以上を `INVALID`、0行を `BAD_REQUEST`（`setOrderStatus` と同じ）で返す | `validation.md` §3 が `ValidationError` と同じ形と決めている |
 | 注文の状態の変更 `setOrderStatus` は受付番号で探し、更新番号を持たない。受付番号が見つからないときは、`BAD_REQUEST` で返す | `data-model.md` §2。見つからないのは画面の古さの誤りだが、拒否する理由の9つに専用の code を足さない |
 | 新しく足した豆は表示しない状態で保存する。`saveProduct` は `id` が null のとき、`fields.visible` を無視して false で保存し、豆の ID を振って、新しい `id` と `revision` を返す | `admin-requirements.md` R-13。ID の振り方は `data-model.md` §2 |
-| `CONFLICT` の `currentRevisions` の鍵は設定は欄名（`SettingName`）、文言は場所、選択肢は項目名、そのほかは行の ID にする。`INVALID` の `column` は `validation.md` のとおり、設定は設定名のまま | 画面が保存の引数と同じ鍵で、どの行が変わったかを見つけられる。`column` は入力欄を探す名前で、validation.md §1.1 が決めている |
+| `CONFLICT` の `currentRevisions` の鍵は設定は欄名（`SettingName`。受付の停止・再開は `accepting`、`closedMessage`、`notice` の3つをすべて返す）、文言は場所、選択肢は項目名、そのほかは行の ID にする。`INVALID` の `column` は `validation.md` のとおり、設定は設定名のまま | 画面が保存の引数と同じ鍵で、どの行が変わったかを見つけられる。`column` は入力欄を探す名前で、validation.md §1.1 が決めている |
 | 名前を変えた保存は、その名前を使っている行も書き換え、更新番号を上げる。書き換えたタブを `rewrittenTabs` で返し、画面はそのタブを読み直す。項目名の変更は選択肢、区分け、絞り込み、並べ替え（豆タブの項目の値は項目の ID で持つので、豆は書き換えない。設計書 §2.3）。カテゴリ名の変更は豆。グループ名の変更は項目と絞り込み（絞り込みの対象はグループの名前を書ける。`data-model.md` §4）。候補の名前の変更と削除は豆。項目を足す保存は、選択式の項目なら選択肢。`rewrittenTabs` には実際に書き換えたタブだけを、選択肢、区分け、絞り込み、並べ替え、豆の順に入れる。選択肢タブの1行目を書き換えたときは、その列の2行目（更新番号）を1上げる。項目を足す保存で作る選択肢の列の更新番号は 1 にする。絞り込みの名前（`label`）はオーナーが書いた文なので書き換えず、対象（`target`）だけを書き換える | 設計書 §2.0。画面が持つ古い更新番号で、次の保存が `CONFLICT` にならないように、読み直しを促す |
 | 読む操作が、空の ID を振るために短いロックを取る場合（設計書 §2.0）、ロックが取れなければ `BUSY` を返す | 空の ID を振らずに読むと、保存の時点で ID がない行が出る |
 | 管理画面の HTML にシートの値を埋め込まない。値はすべて `adminCall` で取る。返り値は文字として描画する前提で HTML を返さない | 設計書 §3.3、`admin-requirements.md` §9 |
@@ -139,16 +151,17 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 |---|---|---|---|
 | `NOT_OWNER` | 所有アカウント認証が通らない | 「所有アカウント認証が通らない」の見出しと、3つの案内 | なし |
 | `NOT_SET_UP` | 保存した ID がない、ID で開けない、稼働バンドルの指定がない | 「初期設定が済んでいない」 | なし |
-| `CONFLICT` | 保存しようとした行の更新番号が、読んだときと違う | 「先に別の保存があった」（再読み込みを促す） | `currentRevisions`（保存しようとした行ごとの今の更新番号。鍵は行の ID、設定は欄名、文言は場所、選択肢は項目名） |
+| `CONFLICT` | 保存しようとした行の更新番号が、読んだときと違う | 「先に別の保存があった」（再読み込みを促す） | `currentRevisions`（保存しようとした行ごとの今の更新番号。鍵は行の ID、設定と受付の3項目は欄名、文言は場所、選択肢は項目名） |
 | `BUSY` | ロックが取れない | 「ロックが取れない」 | なし |
 | `DRAFT_CHANGED` | 公開の `draftHash` が、今の下書きのハッシュと違う | 「公開の確認の後に下書きが変わった」 | なし |
 | `OUTDATED` | 画面のシステムのバージョンが違う。モジュールの操作だけ | 「システムのバージョンが違う」（再読み込みを促す） | なし |
-| `INVALID` | 入力の誤り。公開の検証の誤り、保存前の検証の誤り、保存先の行が0行、2行以上（名前で探す保存を含む）、`renameGroup` の `to` が項目名か組み込みの候補と同じ | 「公開の検証で誤りがある」、「保存先の行がない、重なっている」。保存前の検証の誤りは `errors[].message` をそのまま出す。保存の操作では、`places` が空の誤りがあれば保存先の行が0行なので、再読み込みのボタンを出す | `errors: ValidationError[]`（入力欄へ移れる。`tab`、`places[].rowId`、`column`） |
+| `INVALID` | 入力の誤り。公開の検証の誤り、保存前の検証の誤り、保存先の行が0行、2行以上（名前で探す保存を含む）、受付の文が長すぎる（`saveReception`）、`renameGroup` の `to` が項目名か組み込みの候補と同じ | 「公開の検証で誤りがある」、「保存先の行がない、重なっている」。保存前の検証の誤りは `errors[].message` をそのまま出す。保存の操作では、`places` が空の誤りがあれば保存先の行が0行なので、再読み込みのボタンを出す | `errors: ValidationError[]`（入力欄へ移れる。`tab`、`places[].rowId`、`column`） |
 | `UNKNOWN_OP` | 知らない操作の名前 | 「操作の拒否」（再読み込みを促す） | なし |
 | `BAD_REQUEST` | 引数の形の誤り | 「操作の拒否」（再読み込みを促す） | なし |
 | `FAILED` | モジュールかローダーの処理が例外を出した、モジュールを読み込めない。`detail` は固定の短い英文（例外の種類と止まった操作の名前だけ。例外の文を入れない） | 「操作を実行できなかった」（モジュールかローダーの処理の例外、モジュールを読み込めない。再読み込みを促す） | なし |
 
 - 「保存の失敗」（通信に失敗した、応答が JSON として読めない）はサーバーが返す拒否ではなく、画面が作る。操作の拒否とは別に、画面で扱う
+- `saveReception` の `BUSY`、`CONFLICT`、`FAILED` と通信の失敗は、`validation.md` §5 の受付の停止・再開の行の文言を使い、上の表の行の文言は使わない（§5.4）
 - `detail` はサーバーのログと開発者の調査に使う。画面に出さない。所有アカウントのメールアドレスも、呼んだ人のメールアドレスも含めない（設計書 §3.3）
 
 ## 5. 操作の一覧
@@ -188,9 +201,9 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
-| `getHome` | ホームの表示 | なし | 受付中（下書きと公開中。受付状況の札は公開中を出す）、最終公開日時、未公開の変更の有無（`hasUnpublishedChanges`）と件数（`unpublishedCount`。数えられないときは null）、今週の注文の件数と金額、新しい注文の件数、システムのバージョン、直近7日の通知メールの失敗の件数、名寄せの確認待ちの件数、公開を押し直す必要があるか（`needsRepublish`。`OUCA_M_NEEDS_REPUBLISH` があるとき真。`docs/to-be/spec/loader.md` §15.5） | |
+| `getHome` | ホームの表示 | なし | 受付中（`accepting`。今アプリに出ている値で、受付の札に出す）、最終公開日時、未公開の変更の有無（`hasUnpublishedChanges`）と件数（`unpublishedCount`。数えられないときは null）、今週の注文の件数と金額、新しい注文の件数、システムのバージョン、直近7日の通知メールの失敗の件数、名寄せの確認待ちの件数、公開を押し直す必要があるか（`needsRepublish`。`OUCA_M_NEEDS_REPUBLISH` があるとき真。`docs/to-be/spec/loader.md` §15.5） | |
 
-- 公開したことがなければ、公開中の受付中と最終公開日時は null
+- 公開したことがなければ、`accepting` と最終公開日時は null
 - 今週は月曜を初日とする。初日を `weekStartedOn` で返す。今週の注文の件数と金額から、キャンセルの注文を除く
 - 名寄せの確認待ちの件数はダッシュボードにも出す（`admin-requirements.md` §5.2、§5.7）
 - 未公開の変更の有無は下書きから作った公開する内容のハッシュと、公開中の内容のハッシュが違うかで決める（§2）。下書きから Catalog を作れないときは true
@@ -217,21 +230,43 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
 | `getSettings` | 設定の画面に要るものを1回で返す | なし | 設定の行（設定ごとの `revisions` を含む）、カテゴリ、受け取り方法 | `BUSY`（空の ID を振るとき） |
-| `saveSettings` | 設定の1画面の保存 | `changes`（変えた設定だけ。設定ごとに `value` と読んだときの `revision`） | 変えた設定の新しい `revisions` | `CONFLICT`（鍵は欄名）、`BUSY`、`INVALID`（最小が上限より大きい、通知先メールの形式が正しくないなど） |
+| `saveSettings` | 設定の1画面の保存。受付の3項目は受け付けない（§2） | `changes`（変えた設定だけ。設定ごとに `value` と読んだときの `revision`） | 変えた設定の新しい `revisions` | `CONFLICT`（鍵は欄名）、`BUSY`、`INVALID`（最小が上限より大きい、通知先メールの形式が正しくないなど）、`BAD_REQUEST`（受付の3項目の鍵がある） |
+| `getReception` | 受付の停止・再開の画面に要る値を返す。下書きの誤りや、公開中のメニュー（A 列）の破損に影響されずに読める | なし | `ReceptionState`。`accepting`、`closedMessage`、`notice`（公開中の受付の値。一度も公開していないときは設定タブの値）、`published`、`revisions`（設定タブの3行の更新番号） | |
+| `saveReception` | 受付の停止と再開、停止中の画面に出す文と注文アプリ上部に出す案内の反映（§2） | `values`（`accepting`、`closedMessage`、`notice` の3つとも）、`revisions`（読んだときの3つの更新番号） | `ReceptionState`（書いた後の値と、新しい更新番号） | `CONFLICT`、`BUSY`、`INVALID`（文が長すぎる、設定タブの受付の行が0行、2行以上）、`BAD_REQUEST`（引数の形） |
 | `saveCategory` | カテゴリ（価格カテゴリ）1行の追加と編集 | `id`、`revision`（新しい行は両方 null）、`fields` | `id`、`revision`、`rewrittenTabs`（名前を変えると `豆`） | `CONFLICT`、`BUSY`、`INVALID` |
 | `deleteCategory` | カテゴリ（価格カテゴリ）1行の削除。§2 の決めたこと | `id`、`revision` | `id` | `CONFLICT`、`BUSY`、`INVALID`（保存先の行が0行、2行以上。豆が使っている） |
 | `saveDelivery` | 受け取り方法1行の追加と編集。「有効」を外すも含む | 同上 | 同上 | 同上 |
 | `reorderRows`（`tab` は `カテゴリ`、`受け取り方法`） | 並び替え | §5.9 | §5.9 | §5.9 |
+
+受付の停止・再開の操作
+
+- `published` は一度でも公開したか（`_公開データ` の A1 が空でない）。false の間は注文を受け付けないので、画面は「受付を停止」「受付を再開」を出さない（`admin-requirements.md` §11）
+- 一度も公開していないときも `saveReception` は書ける（設定タブと D1 の両方）。初めての公開は設定タブの値を使う
+- `saveReception` の引数は、`accepting` が真偽、`closedMessage` と `notice` が文字、`revisions` の3つが0以上の整数でなければ `BAD_REQUEST`。2つの文は、設定タブを読むときと同じく、前後の空白を取り除いてから使う
+
+停止、再開、文の反映の応答を受け取れないときと、先に別の保存があったとき（画面の決まり）
+
+- 通信の失敗、`FAILED`、`CONFLICT` のとき、画面は `getReception` を1回呼ぶ。書き込みが済んでいても応答が届かないことと、同じ操作が先に反映されていることがあるので、今の値で結果を判定する
+- 読み直した値を、オーナーが変えようとしたものと比べる。停止と再開では受付中を、文を入力していればその文（前後の空白を取り除いたもの）も比べる。入力していない文は比べない
+  - すべて同じなら、成功として扱う。別の端末が先に停止していて、文だけが違うときも、文を入力していなければ成功になる
+  - 受付中が違えば、停止か再開の失敗の帯を出す
+  - 受付中は同じか比べる対象でなく、入力した文が違えば、文の反映の失敗の帯を出す。停止できているのに「受付を停止できませんでした」と出さないため
+- どの場合も、受付の札、更新番号、入力していない文を読み直した値にし、入力中の文は残す。同じボタンでやり直せる
+- 読み直しにも失敗したときは、停止できたとも、できなかったとも出さず、受付の状態を確認できないことと「再読み込み」のボタンを出す
+- `BUSY` は何も書いていないので、読み直さずに失敗の帯を出す
+- `INVALID` の帯の本文は `errors[].content` をそのまま出す
+- 失敗の帯の文言は `validation.md` §5
 
 ### 5.5 公開（`admin-requirements.md` §5.5）
 
 | 操作 | 意味 | 引数 | 返り値の要点 | 拒否 |
 |---|---|---|---|---|
 | `previewPublish` | 変更内容の確認の画面を開いたときに呼ぶ。検証し、誤りがなければ変更点と下書きを表す値を返す。空の ID を振るほかは何も書かない | なし | `draftHash`、`changes`（`PublishChanges`。形は下の「変更点の形」）、`needsRepublish`（`getHome` と同じ。変更が0件のときの空の案内と、通信の失敗の後に公開が済んだかの判定に使う） | `INVALID`（誤りの一覧、場所つき）、`BUSY`（空の ID を振るとき） |
-| `getDraftCatalog` | 公開前のプレビュー用に、下書きから作ったメニューを返す。空の ID を振るほかは何も書かない | なし | `catalog`（`Catalog`。`version` は `'draft'`、`publishedAt` は作った日時） | `INVALID`（誤りの一覧、場所つき）、`BUSY`（空の ID を振るとき） |
-| `publish` | 公開。読む、検証、Catalog を作る、下書きの照合、ロックを取る、照合に使った Catalog を書く、の順。公開の履歴を残す | `draftHash` | `publishedAt`、`catalogVersion`、公開した豆の数 | `DRAFT_CHANGED`、`INVALID`、`BUSY` |
+| `getDraftCatalog` | 公開前のプレビュー用に、下書きから作ったメニューを返す。空の ID を振るほかは何も書かない | なし | `catalog`（`Catalog`。`version` は `'draft'`、`publishedAt` は作った日時。受付の3項目は公開中の受付の値で、一度も公開していないときは設定タブの値） | `INVALID`（誤りの一覧、場所つき）、`BUSY`（空の ID を振るとき） |
+| `publish` | 公開。読む、検証、Catalog を作る、下書きの照合、ロックを取る、公開中の受付の値を重ねて照合に使った Catalog を書く、の順。公開の履歴を残す | `draftHash` | `publishedAt`、`catalogVersion`、公開した豆の数 | `DRAFT_CHANGED`、`INVALID`、`BUSY` |
 
 - メニュー OUCA の「メニューを公開」はこの2つの操作を使わず、下書きの照合を行わない（設計書 §2.14）
+- `publish` は受付の状態と2つの文を変えない。停止中に公開すると、停止中のままメニューが新しくなる。メニュー OUCA の「メニューを公開」のトーストは、書いた受付中で出し分ける（`validation.md` §1.5）
 - プレビューから注文を送らないこと（`doPost` を呼ばない）は、画面の側で守る（設計書 §4.6）
 - 公開の履歴から戻す操作は後（`admin-requirements.md` §7）。足すときは `MODULE_OPS` に足す
 
@@ -241,12 +276,10 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 
 | 欄 | 中身 | 画面の行（上段 / 下段） |
 |---|---|---|
-| `firstPublish` | 公開中のメニューがないか。true のときは、`store.accepting`（`before` は null）と、表示の豆すべての `products`（`state` は `shown`）だけを入れ、ほかの欄は空にする | 欄そのものは行にしない |
+| `firstPublish` | 公開中のメニューがないか。true のときは、表示の豆すべての `products`（`state` は `shown`）だけを入れ、ほかの欄は空にする（`count` は豆の数） | 欄そのものは行にしない |
+| `startsAccepting` | この公開で注文の受付が始まるか。初めての公開で、設定タブの受付中がオンのときだけ true。`count` に数えない | 行にしない。true のときは「公開すると注文の受付を始めます」を出す |
 | `count` | 下の欄から作る行の数。未公開の変更の件数（§2）。画面の区分の見出しの件数の和と、下部のボタン「{件数}件の変更を公開」に同じ数を出す | 行にしない |
-| `store.accepting` | 受付中の前と後（`{ before: boolean \| null; after: boolean }`）。変わらなければ null | 受付状況 / 受付中 → 停止中（後を太字）。店舗設定の最上段 |
-| `store.closedMessage` | 受付停止の文言の公開後の文（`{ after: string }`）。変わらなければ null | 受付停止の文言 / 公開後の文の先頭2行 |
-| `store.notice` | お知らせの公開後の文（`{ after: string }`）。変わらなければ null | お知らせ / 公開後の文の先頭2行。空なら「お知らせを外す」 |
-| `store.settings` | 上の3つのほかに、`Catalog` の `settings` に入る設定（案内文、量の上限の5つ、1杯あたりg、お気に入りを使う）のうち、変わった設定の設定名（`SETTING_ROWS` の順）。なければ空 | 店舗の設定 / 「{設定名}、{設定名}を変更」 |
+| `store.settings` | `Catalog` の `settings` に入る、受付の3項目を除く設定（案内文、量の上限の5つ、1杯あたりg、お気に入りを使う）のうち、変わった設定の設定名（`SETTING_ROWS` の順）。なければ空 | 店舗の設定 / 「{設定名}、{設定名}を変更」 |
 | `store.display` | 表示設定のうち変わった部分。`項目`（候補を除く項目の定義と並び）、`区分け`、`絞り込み`、`並べ替え`、`文言` の順。なければ空 | 注文アプリの表示設定 / 「{部分}、{部分}を変更」 |
 | `categories` | カテゴリごとの変更（下の「行の変更」）。下書きのメニューの順、その後に削除したカテゴリを公開中のメニューの順に | 価格カテゴリ {名前} / 状態か価格か変えた欄 |
 | `deliveries` | 受け取り方法ごとの変更（下の「行の変更」）。並びは `categories` と同じ | 受け取り方法 {名前} / 同上 |
@@ -378,8 +411,9 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 |---|---|
 | 豆 `b7k2m9q4x`（読んだときの `revision` 3）の売り切れを切り替える。保存の前に、PC で別の保存があり `revision` が 4 | 保存しない。`CONFLICT`、`currentRevisions` は `{ b7k2m9q4x: 4 }` |
 | 同じ入力で `revision` が 3 のまま | 保存する。新しい `revision` は 4 |
-| 設定の「受付中」を `revision` 1 で保存。別の画面で先に変えられ、`revision` が 2 | `CONFLICT`、`currentRevisions` は `{ accepting: 2 }` |
-| 設定の「受付中」と「お知らせ」を変え、`notice`（お知らせ）だけ先に変えられていた | `CONFLICT`、`currentRevisions` は `notice` の今の更新番号を含む。1つも保存しない |
+| 設定の「案内文」を `revision` 1 で保存。別の画面で先に変えられ、`revision` が 2 | `CONFLICT`、`currentRevisions` は `{ guide: 2 }` |
+| 設定の「案内文」と「合計の上限g」を変え、`maxTotalGrams`（合計の上限g）だけ先に変えられていた | `CONFLICT`、`currentRevisions` は `maxTotalGrams` の今の更新番号を含む。1つも保存しない |
+| `saveSettings` の `changes` に `accepting` を入れる | `BAD_REQUEST`。何も書かない |
 | 新しい豆（`id` と `revision` が null）を保存。`fields.visible` が true | 表示しない状態で保存する。振った `id` と `revision` 1 を返す |
 | 新しい豆を、説明と100g価格が空欄で保存。段階評価の項目の値は入っている | 保存する（100g価格が空欄ならカテゴリの価格を使う） |
 | 新しい豆を、段階評価の項目の値が空で保存 | 保存する。新しい豆は非表示で保存し、段階評価の項目の値は表示にする豆だけに必須（`validation.md` §2.1） |
@@ -477,8 +511,14 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `previewPublish`。公開中のメニューにあった豆 A を下書きで非表示にし、豆 B を削除した | `products` に A の `{ state: 'hidden' }` と B の `{ state: 'deleted' }`（この順。A は豆タブに行があり、B はない）。`count` は 2 |
 | `previewPublish`。非表示の豆を足し、別の非表示の豆の説明を直し、さらに別の非表示の豆を削除した（どれも公開中のメニューにない） | どの欄にも入らない。`count` は 0、`draftHash` は公開中の内容と同じ |
 | `previewPublish`。表示の豆 `b7k2m9q4x` を売り切れにし、NEW を外し、名前とタグを変えた | `products` に `{ state: 'changed', soldOut: true, isNew: false, price: null, fields: ['名前', 'タグ'] }` |
-| `previewPublish`。受付中を true から false に、通知先メールを変えた | `store.accepting` は `{ before: true, after: false }`。通知先メールはどの欄にも入らず、`count` は 1 |
+| `previewPublish`。公開の後に、受付の停止・再開で停止して2つの文を変え、通知先メールも変えた | 受付の3項目と通知先メールはどの欄にも入らない。`count` は 0、`otherChanged` は false |
 | `previewPublish` の後に、別の端末で通知先メールを保存し、受け取った `draftHash` で `publish` | 公開する（通知先メールは `draftHash` の入力に含まれないので、`DRAFT_CHANGED` にならない） |
+| `previewPublish` の後に、別の端末で `saveReception` で停止し、受け取った `draftHash` で `publish` | 公開する（`DRAFT_CHANGED` にならない）。受付は停止のまま |
+| `publish` の準備が済んで書き込みの前に、`saveReception` で停止した | 停止のまま公開する。A 列、`_公開の履歴`、D1 の受付中は false |
+| `publish`。公開中は停止で、設定タブの受付中を直接オンにした | 停止のまま公開する |
+| メニュー OUCA の「メニューを公開」。公開中は受付中で、設定タブの受付中を直接オフにした。表示の豆は8件 | 停止になる。トースト「8種類を公開しました。受付は停止中です。」 |
+| 管理画面で停止した後に、設定タブを直さず、メニュー OUCA の「メニューを公開」を押す | 停止のまま（`saveReception` が設定タブも同じ値にしている） |
+| `getDraftCatalog`。公開中は停止で、設定タブの受付中はオン | `catalog.settings.accepting` は false |
 | `previewPublish`。案内文と合計の上限g を変え、絞り込みの行の名前を変えた | `store.settings` は `['案内文', '合計の上限g']`、`store.display` は `['絞り込み']`。行は2つ（店舗の設定、注文アプリの表示設定） |
 | `previewPublish`。候補 中挽き の料金が 50 から 80 に、郵送の送料無料になる豆代が 3000 から 4000 に変わった | `deliveries` に郵送の `{ state: 'changed', prices: [{ kind: 'freeShippingFrom', before: 3000, after: 4000 }] }`、`orderChoices` に挽き方の `{ values: [{ value: '中挽き', state: 'changed', fee: { before: 50, after: 80 } }], reordered: false }` |
 | `previewPublish`。郵送の送料無料になる豆代が、空から 3000 に変わった | `{ kind: 'freeShippingFrom', before: null, after: 3000 }` |
@@ -488,8 +528,9 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `previewPublish`。候補 細挽き を有効にして、新しく足した | `orderChoices` の挽き方の `values` に `{ value: '細挽き', state: 'enabled', fee: null }` |
 | `previewPublish`。タグの候補「キャラメル」を足し、「ベリー」を消した | `options` に `{ item: 'タグ', added: ['キャラメル'], removed: ['ベリー'], reordered: false }` |
 | `previewPublish`。選択式の項目「産地」（候補 ブラジル、ペルー）を足した。どの豆にも値を入れていない | `store.display` は `['項目']`、`options` に `{ item: '産地', added: ['ブラジル', 'ペルー'], removed: [], reordered: false }`。豆の `values` には空の値が増えるが、キーがない値と同じとみなすので `products` には入らない。`count` は 2 |
-| `previewPublish`。公開中のメニューがない（初めての公開） | `changes.firstPublish` が true。`store.accepting` は `{ before: null, after: true }`。`products` に表示の豆すべて（`state` は `shown`）。ほかの欄は空 |
-| `previewPublish`。前回から何も変えていない | 変更点がすべて空で `store.accepting` が null、`otherChanged` が false、`count` が 0。`draftHash` は返す |
+| `previewPublish`。公開中のメニューがない（初めての公開）。設定タブの受付中はオン | `changes.firstPublish` と `changes.startsAccepting` が true。`products` に表示の豆すべて（`state` は `shown`）。ほかの欄は空で、`count` は表示の豆の数 |
+| `previewPublish`。初めての公開で、設定タブの受付中がオフ | `changes.startsAccepting` は false |
+| `previewPublish`。前回から何も変えていない | 変更点がすべて空で `startsAccepting` と `otherChanged` が false、`count` が 0。`draftHash` は返す |
 | 変更が0件で `needsRepublish` が true のとき、「公開し直す」で送った `publish` の通信が失敗した | 画面は `previewPublish` で読み直す。変更は0件のままだが `needsRepublish` が true なら、公開は届いていないので、失敗の帯（通信の失敗）を出す。`needsRepublish` が false になっていれば、成功としてホームへ移る |
 | `previewPublish`。ハッシュは公開中と違うが、ほかの欄がすべて空（変更点の計算が知らない欄が変わった） | `otherChanged` が true、`count` が 1 |
 | `previewPublish`。表示中の豆が0件 | `INVALID`、`errors` に「表示中の豆が0件です」（`places` が空） |
@@ -518,6 +559,8 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `setOrderStatus`。存在しない受付番号 | `BAD_REQUEST` |
 | `listProducts`。豆が0件 | `products` が空の配列。`items`、`optionColumns`、`categories` も、シートにあるとおり返す |
 | `listProducts`。下書きに公開時の検証の誤りがある | `hasUnpublishedChanges` は true、`unpublishedCount` は null。一覧は返す |
+| `getHome`。一度も公開していない | `accepting` と `publishedAt` は null |
+| `getHome`。受付を停止した後で、公開していない | `accepting` は false |
 | `getHome`。未公開の変更点の行が5つ | `hasUnpublishedChanges` は true、`unpublishedCount` は 5（豆の一覧の `listProducts` と `getUnpublishedCount`、変更内容の確認の `count` と同じ数） |
 | `refreshDashboard`。注文が0件 | 3つの表が空の配列。`pendingMergeCount` は0 |
 
@@ -568,6 +611,35 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `adminUpload` で、`op` が空の文字列（今は操作がない） | `UNKNOWN_OP` |
 | `adminUpload` で、form に `systemVersion` がない | `BAD_REQUEST` |
 
+### 6.6 受付の停止と再開
+
+前提は、公開済みで受付中、2つの文は空、受付の3行の更新番号はどれも 1。特に書かない限り、`saveReception` の `values` は `{ accepting: false, closedMessage: '1月3日まで休みます。', notice: '' }`、`revisions` はどれも 1。
+
+| 入力 | 期待する結果 |
+|---|---|
+| `getReception` | `{ accepting: true, closedMessage: '', notice: '', published: true, revisions: { accepting: 1, closedMessage: 1, notice: 1 } }` |
+| `saveReception` | 設定タブの3行と D1 に同じ値を書き、`revisions` はどれも 2。メニューのバージョン、最終公開日時、公開の履歴は変わらない |
+| 同じ引数の `saveReception` がもう一度届く | `CONFLICT`、`currentRevisions` は `{ accepting: 2, closedMessage: 2, notice: 2 }`。停止のまま。画面は `getReception` で読み直し、停止中で文も同じなので成功として扱う |
+| 別の端末で受付中のままお知らせを反映した後に、古い更新番号で停止する | `CONFLICT`。何も書かない。画面は読み直し、受付中のままなので、失敗の帯「受付を停止できませんでした」を出す |
+| 別の端末が違う文で停止した後に、文を入力せずに古い更新番号で停止する | `CONFLICT`。画面は読み直し、停止中なので成功として扱う。文は別の端末が反映したものを出す |
+| 別の端末が違う文で停止した後に、文を入力して古い更新番号で停止する | `CONFLICT`。画面は読み直し、停止中の札と、失敗の帯「文の変更を反映できませんでした」を出す。入力した文は残る |
+| 表示の豆のカテゴリが空の状態で、停止して、続けて再開する | どちらも成功する |
+| `_公開データ` の A 列が JSON として読めない状態で停止する | 停止できる。`getReception` は `accepting: false` を返す |
+| 公開を押し直す必要がある（`OUCA_M_NEEDS_REPUBLISH` がある）状態で停止する | 停止できる。`OUCA_M_NEEDS_REPUBLISH` は残る |
+| 一度も公開していない状態の `getReception` | `published` は false。3つの値は設定タブの値 |
+| `closedMessage` の前後に全角の空白がある `　お休みです。　` | `お休みです。` を書いて返す |
+| `closedMessage` と `notice` がどちらも空 | 保存する（境界）。D1 は `{"accepting":false,"closedMessage":"","notice":""}` |
+| D1 の JSON がちょうど 50,000 字 | 保存する（境界。例は `validation.md` §2.11） |
+| D1 の JSON が 50,001 字 | 保存しない。`INVALID`。設定タブと D1 は変わらない |
+| 設定タブに「お知らせ」の行がない | `INVALID`（`places` が空）。何も書かない。画面は再読み込みのボタンを出す |
+| 設定タブに「受付中」の行が2行ある | `INVALID`（重なる行すべて）。何も書かない |
+| `revisions` がどれも 0（シートで直接足した行） | 保存する（境界）。新しい `revisions` はどれも 1 |
+| `values.accepting` が文字の `'false'`、`revisions.notice` が -1 か 1.5、`values.notice` がない | `BAD_REQUEST` |
+| ロックが取れない | `BUSY`。何も書かない。画面は読み直さずに失敗の帯を出す |
+| 停止の応答が届かず、読み直すと停止中で、入力した文も同じ | 成功として扱う |
+| 停止の応答が届かず、読み直すと受付中のまま | 失敗の帯「受付を停止できませんでした」と「通信状態を確認して、もう一度停止してください」 |
+| 停止の応答が届かず、`getReception` も失敗する | 「受付の状態を確認できません」と「再読み込み」のボタンを出す |
+
 ## 7. 後のタスクに渡すこと
 
 | 内容 | 決めるところ |
@@ -578,4 +650,6 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | 管理画面の呼び出しの層（呼び出しの JSON を作る、返り値を読む、拒否の code から文言を選ぶ） | T5-4（管理画面の土台と毎週の操作。#62）、T5-5（管理画面の編集の画面。#63）、T5-6（管理画面のダッシュボード、名寄せ、システムの更新の画面。#64）、T5-7（公開前のプレビュー。#107。`getDraftCatalog` を呼ぶ画面） |
 | 変更点（`PublishChanges`）の新しい形と件数の計算（§5.5 の「変更点の形」）、`getHome` と `listProducts` の件数、`getUnpublishedCount`、`deleteProducts`、`deleteCategory`、`deleteAddedIcon` の判定の変更、`ValidationError` の `target` と `content` | #259 |
 | 変更内容の確認の画面、豆の一覧の選択モードと削除、豆フォームの候補の追加と保存の順序、ホームと豆の一覧の下部の通知 | T5-4（#62）、T5-5（#63） |
+| 受付の停止・再開の画面（停止と再開の確認、応答を受け取れないときの読み直し、失敗の帯。§5.4） | T5-5（#63） |
+| 変更内容の確認の「公開すると注文の受付を始めます」（`startsAccepting`。§5.5） | T5-4（#62） |
 | 豆の写真のアップロード操作（`UPLOAD_OPS` に足す） | 写真を足すとき |

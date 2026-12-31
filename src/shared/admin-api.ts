@@ -18,6 +18,7 @@ import type {
   OrderRow,
   OrderStatus,
   ProductRow,
+  Reception,
   SettingsRow,
   SortRow,
   TextRow,
@@ -50,6 +51,8 @@ export const MODULE_OPS = [
   // 設定、カテゴリ、受け取り方法
   'getSettings',
   'saveSettings',
+  'getReception',
+  'saveReception',
   'saveCategory',
   'deleteCategory',
   'saveDelivery',
@@ -157,7 +160,7 @@ export type AdminRejection =
   | { ok: false; code: 'NOT_OWNER'; detail: string }
   /** 初期設定が済んでいない（保存した ID がない、ID で開けない、稼働バンドルの指定がない）。所有アカウント認証のうち、active が空でなく effective と同じことを確認した後だけ返す。 */
   | { ok: false; code: 'NOT_SET_UP'; detail: string }
-  /** 先に別の保存があった。保存しようとした行ごとの今の更新番号を返す。キーは行の ID（設定は欄名 SettingName、文言は場所、選択肢は項目名）。 */
+  /** 先に別の保存があった。保存しようとした行ごとの今の更新番号を返す。キーは行の ID（設定は欄名 SettingName、受付は Reception の欄名、文言は場所、選択肢は項目名）。 */
   | { ok: false; code: 'CONFLICT'; detail: string; currentRevisions: Record<string, number> }
   /** ロックが取れない。 */
   | { ok: false; code: 'BUSY'; detail: string }
@@ -300,8 +303,16 @@ export type ProductFields = RowFields<ProductRow>;
 /** 足したアイコンの保存の欄。name は頭のない名前（サーバーが頭を付けて書く）。 */
 export type AddedIconFields = Pick<AddedIconRow, 'name' | 'image'>;
 
-export type SettingsFields = Omit<SettingsRow, 'revisions'>;
+/** saveSettings で変えられる設定。受付の値は saveReception で変える。 */
+export type SettingsFields = Omit<SettingsRow, 'revisions' | keyof Reception>;
 export type SettingName = keyof SettingsFields;
+
+/** 受付の画面に要る値。値は今アプリに出ているもの（公開の前は設定タブの値）で、更新番号は設定タブの行のもの。 */
+export type ReceptionState = Reception & {
+  /** 一度でも公開したか。false なら画面は停止と再開のボタンを出さない。 */
+  published: boolean;
+  revisions: Record<keyof Reception, number>;
+};
 
 /** 並び替えの対象のタブ。行の ID を持つ9つのタブ（schema.ts の IdTab と同じ）。 */
 export type ReorderableTab = IdTab;
@@ -312,17 +323,9 @@ type MenuTab<K extends keyof typeof MENU_TABS> = (typeof MENU_TABS)[K];
 /** 前と後の値。 */
 export type Change<T> = { before: T; after: T };
 
-/** 変えた後の値だけを出す変更。 */
-export type ChangedTo<T> = { after: T };
-
-/** 店舗設定の変更。変わらない欄は null か空。 */
+/** 店舗設定の変更。変わらない欄は空。受付の値は公開せずに反映するので入れない。 */
 export type StoreChanges = {
-  /** 受付中。初めての公開では before が null。 */
-  accepting: { before: boolean | null; after: boolean } | null;
-  closedMessage: ChangedTo<string> | null;
-  /** お知らせ。空の文字は、お知らせを外す。 */
-  notice: ChangedTo<string> | null;
-  /** そのほかの設定のうち、変わった設定の設定名（SETTING_ROWS の順）。 */
+  /** 変わった設定の設定名（SETTING_ROWS の順）。 */
   settings: string[];
   /** 表示設定のうち、変わった部分（項目、区分け、絞り込み、並べ替え、文言の順）。 */
   display: MenuTab<'items' | 'bands' | 'filters' | 'sorts' | 'texts'>[];
@@ -395,11 +398,13 @@ export type OptionChange = {
 
 /**
  * 前回の公開からの変更点（仕様 admin-api.md §5.5「変更点の形」）。1つの欄の1件が、変更内容の確認の画面の1行になる。
- * 初めての公開では、店舗設定の受付中と、表示の豆すべてだけを入れる。
+ * 初めての公開では、表示の豆すべてだけを入れる。
  */
 export type PublishChanges = {
   /** 公開中のメニューがないか。 */
   firstPublish: boolean;
+  /** この公開で注文の受付が始まるか（初めての公開で、設定タブの受付中がオン）。件数には数えない。 */
+  startsAccepting: boolean;
   /** 未公開の変更の件数。画面の行の数。 */
   count: number;
   store: StoreChanges;
@@ -426,10 +431,8 @@ export type UnpublishedState = {
 export type HomeData = UnpublishedState & {
   systemVersion: string;
   needsRepublish: boolean;
-  /** 下書きの受付中。 */
-  draftAccepting: boolean;
-  /** 公開中の受付中。公開したことがなければ null。 */
-  publishedAccepting: boolean | null;
+  /** 今アプリに出ている受付中。公開したことがなければ null。 */
+  accepting: boolean | null;
   /** 最終公開日時。公開したことがなければ null。 */
   publishedAt: IsoDateTime | null;
   /** 今週の初日（YYYY-MM-DD。月曜）。 */
@@ -523,6 +526,13 @@ export type ModuleOpMap = {
       changes: { [K in SettingName]?: { value: SettingsFields[K]; revision: number } };
     };
     data: { revisions: Partial<Record<SettingName, number>> };
+  };
+  /** 受付の画面の値。下書きの誤りや公開中のメニューの破損に影響されずに読める。 */
+  getReception: { args: Record<string, never>; data: ReceptionState };
+  /** 受付の値を、切り替えでなく目的の状態で3つとも送る。公開せずにアプリに反映する。 */
+  saveReception: {
+    args: { values: Reception; revisions: Record<keyof Reception, number> };
+    data: ReceptionState;
   };
   saveCategory: { args: SaveRowArgs<RowFields<CategoryRow>>; data: SaveRowData };
   /** カテゴリ1行の削除。豆（表示と非表示の両方）が使っているときは、消さずに INVALID を返す。 */

@@ -96,6 +96,9 @@ export type CatalogSettings = {
   favoritesEnabled: boolean;
 };
 
+/** 公開中の受付の値。公開せずに反映するので、メニューの JSON と別に `_公開データ` の D1 に置く。 */
+export type Reception = Pick<CatalogSettings, 'accepting' | 'closedMessage' | 'notice'>;
+
 export type CatalogCategory = {
   /** 行の ID。公開の変更点を、名前でなく ID で突き合わせるために持つ。 */
   id: string;

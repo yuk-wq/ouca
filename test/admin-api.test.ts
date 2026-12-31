@@ -169,6 +169,11 @@ describe('シナリオ: 保存の操作が更新番号を受け取る', () => {
     for (const op of saveOps) expect(hasKey(moduleRequests[op].args, 'revision'), op).toBe(true);
   });
 
+  it('受付の保存は、目的の状態の3つと、読んだときの更新番号の3つを受け取る', () => {
+    const { values, revisions } = moduleRequests.saveReception.args;
+    expect(Object.keys(revisions)).toEqual(Object.keys(values));
+  });
+
   it('並び替えの保存は、読んだときの並びの行の ID と更新番号の組をすべて受け取る', () => {
     const { before, after } = moduleRequests.reorderRows.args;
     expect(before.map((b) => b.id)).toEqual([...after].reverse());
@@ -289,7 +294,7 @@ describe('シナリオ: 公開の操作が、検証の誤りと変更点を返�
 
   it('初めての公開（公開中のメニューがない）と、変更点が何もない確認の例がある', () => {
     expect(boundaries.firstPublish.data.changes.firstPublish).toBe(true);
-    expect(boundaries.firstPublish.data.changes.store.accepting?.before).toBeNull();
+    expect(boundaries.firstPublish.data.changes.startsAccepting).toBe(true);
     expect(boundaries.noChanges.data.changes.count).toBe(0);
     expect(boundaries.republishOnly.data).toMatchObject({
       changes: { count: 0 },

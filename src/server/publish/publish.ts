@@ -7,7 +7,14 @@ import { readMenuSheets } from '../../shared/menu/read';
 import type { RawMenuSheets } from '../../shared/menu/types';
 import { validateMenu } from '../../shared/menu/validate';
 import { withLock, type LockLike } from '../../shared/lock';
-import type { Catalog, IsoDateTime, ValidatedTab, ValidationError } from '../../shared/types';
+import { receptionJson } from '../../shared/reception';
+import type {
+  Catalog,
+  IsoDateTime,
+  Reception,
+  ValidatedTab,
+  ValidationError,
+} from '../../shared/types';
 import { createMissingTabs } from '../sheets/align';
 import { inputText } from '../sheets/io';
 import {
@@ -29,6 +36,13 @@ import { CATALOG_CACHE, putCatalogCache } from './cache';
 import { collectRawMenuSheets } from './collect';
 import { historyRow } from './history';
 import { planNotes, withoutOucaNotes } from './notes';
+import {
+  currentReception,
+  putReceptionCache,
+  readSheetReception,
+  removeReceptionCache,
+  withReception,
+} from './reception';
 import { PUBLISH_TEXTS } from './texts';
 import { formatMenuVersion, formatPublishedAt, randomSuffix } from './version';
 
@@ -66,7 +80,20 @@ export type CommitResult = {
   publishedAt: IsoDateTime;
   /** 公開した豆の数（Catalog の products の数） */
   products: number;
+  /** 書いた受付中 */
+  accepting: boolean;
 };
+
+/** 公開で書く受付の値の決め方。停止を取り消さないように、ロックの中で呼ぶ。 */
+export type ReceptionSource = (spreadsheet: Spreadsheet) => Reception;
+
+/** 今の受付の値を引き継ぐ（管理画面の公開）。初めての公開は設定タブの値。 */
+export const inheritedReception: ReceptionSource = (spreadsheet) =>
+  currentReception(spreadsheet) ?? readSheetReception(spreadsheet).values;
+
+/** 設定タブの値を使う（メニュー OUCA の「メニューを公開」）。 */
+export const settingTabReception: ReceptionSource = (spreadsheet) =>
+  readSheetReception(spreadsheet).values;
 
 /** 読む、検証する、誤りがなければ空の ID を振った内容から Catalog を作る。シートに書かない。 */
 export function preparePublish(spreadsheet: Spreadsheet, clock: PublishClock): Prepared {
@@ -161,11 +188,14 @@ export function writePublishedJson(sheet: GoogleAppsScript.Spreadsheet.Sheet, js
     .setValues(Array.from({ length: rows }, (_, i) => [inputText(parts[i] ?? '')]));
 }
 
-/** `_公開データ` を書く。D1 は、前に書いた通知先メールが残らないように空にする。 */
+/** `_公開データ` を書く。D1 は受付の値で、A列と同じ値にする。 */
 function writePublishedData(spreadsheet: Spreadsheet, catalog: Catalog, json: string): void {
   const sheet = getSheet(spreadsheet, PUBLISHED_DATA);
   writePublishedJson(sheet, json);
-  sheet.getRange(1, 2, 1, 3).setValues([[catalog.version, catalog.publishedAt, '']]);
+  // D1 の JSON は { で始まるので、数式にならない
+  sheet
+    .getRange(1, 2, 1, 3)
+    .setValues([[catalog.version, catalog.publishedAt, receptionJson(catalog.settings)]]);
 }
 
 /** `_公開の履歴` に1行足し、50回を超えた古い行を消す。内容の列が足りなければ見出しを右へ足す。 */
@@ -207,14 +237,19 @@ export function commitPublish(
   spreadsheet: Spreadsheet,
   prepared: ReadyPublish,
   lock: LockLike,
+  receptionOf: ReceptionSource,
 ): CommitOutcome {
-  const { catalog, assigned, seen } = prepared;
-  const json = JSON.stringify(catalog);
+  const { assigned, seen } = prepared;
   const locked = withLock(lock, LOCK_WAIT_MS, (): CommitResult | 'CHANGED' => {
+    let catalog: Catalog;
+    let json: string;
     try {
       getSheet(spreadsheet, PUBLISHED_DATA);
       if (!writeAssignedIds(spreadsheet, assigned, seen)) return 'CHANGED';
       createMissingTabs(spreadsheet, [HISTORY, ERROR_LOG_TAB]);
+      const reception = receptionOf(spreadsheet);
+      catalog = withReception(prepared.catalog, reception);
+      json = JSON.stringify(catalog);
       writeHistory(spreadsheet, catalog, json);
       trimErrorLog(spreadsheet);
       // `_公開データ` を最後に書く。書いた時点で公開が確定する
@@ -226,6 +261,7 @@ export function commitPublish(
       } catch {
         // 何もしない
       }
+      removeReceptionCache();
       throw error;
     } finally {
       // 書く途中で例外になっても、ロックを外す前に確定させる（docs/to-be/spec/loader.md §9）
@@ -241,10 +277,13 @@ export function commitPublish(
     } catch {
       // シートへの書き込みは済んでいるので、公開は成功として扱う。読む側はシートから読む
     }
+    const { accepting, closedMessage, notice } = catalog.settings;
+    putReceptionCache({ accepting, closedMessage, notice });
     return {
       catalogVersion: catalog.version,
       publishedAt: catalog.publishedAt,
       products: catalog.products.length,
+      accepting,
     };
   });
   if (!locked.ok) return locked;
@@ -304,14 +343,17 @@ export function publishMenu(ctx: ModuleContext, clock: PublishClock = defaultClo
     );
     return;
   }
-  const result = commitPublish(spreadsheet, prepared, LockService.getScriptLock());
+  const result = commitPublish(
+    spreadsheet,
+    prepared,
+    LockService.getScriptLock(),
+    settingTabReception,
+  );
   if (!result.ok) {
     SpreadsheetApp.getUi().alert(
       result.code === 'BUSY' ? PUBLISH_TEXTS.busy : PUBLISH_TEXTS.changed,
     );
     return;
   }
-  spreadsheet.toast(
-    PUBLISH_TEXTS.published(result.value.products, prepared.catalog.settings.accepting),
-  );
+  spreadsheet.toast(PUBLISH_TEXTS.published(result.value.products, result.value.accepting));
 }

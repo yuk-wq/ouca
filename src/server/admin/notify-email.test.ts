@@ -194,15 +194,19 @@ describe('シナリオ: シートに直接入れた誤った送り先は、メ�
 });
 
 describe('シナリオ: 公開しても、通知先メールを公開データに書かない', () => {
-  it('`_公開データ` の D1 が空になり、前の公開で書いた通知先メールも残らない', () => {
+  it('`_公開データ` の D1 が受付の値だけになり、前の公開で書いた通知先メールも残らない', () => {
     const gas = published(A);
-    expect(cellOf(gas, PUBLISHED_DATA, 1, 4)).toBe('');
+    expect(cellOf(gas, PUBLISHED_DATA, 1, 4)).not.toContain(A);
     SpreadsheetApp.getActive()!
       .getSheetByName(PUBLISHED_DATA)!
       .getRange('D1')
       .setValue(JSON.stringify({ notifyEmail: A }));
     expect(call('publish', { draftHash: preview().draftHash }).ok).toBe(true);
-    expect(cellOf(gas, PUBLISHED_DATA, 1, 4)).toBe('');
+    expect(Object.keys(JSON.parse(cellOf(gas, PUBLISHED_DATA, 1, 4)))).toEqual([
+      'accepting',
+      'closedMessage',
+      'notice',
+    ]);
     const written = [PUBLISHED_DATA, '_公開の履歴'].flatMap((tab) => rowsOf(gas, tab));
     expect(JSON.stringify(written)).not.toContain(A);
   });

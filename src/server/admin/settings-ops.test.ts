@@ -177,15 +177,15 @@ describe('シナリオ: 設定を保存すると、値の矛盾は拒否され�
 
   it('今の設定に送った変更を重ねた全体で見る。シートに前からある矛盾を直す保存は通り、矛盾を残したまま別の設定を保存する保存も通る', () => {
     const gas = setup((s) => patch(s.settings, rowOf('minGrams'), { value: 350 }));
-    expect(save({ notice: at('休みます') }).ok).toBe(true);
-    expect(valueCell(gas, 'notice')).toBe('休みます');
+    expect(save({ guide: at('新しい案内') }).ok).toBe(true);
+    expect(valueCell(gas, 'guide')).toBe('新しい案内');
     expect(save({ maxGramsPerItem: at(400) }).ok).toBe(true);
   });
 
   it('変えていない設定の誤り（刻みg が空など）は、保存を止めない', () => {
     const gas = setup((s) => patch(s.settings, rowOf('stepGrams'), { value: null }));
-    expect(save({ accepting: at(false) }).ok).toBe(true);
-    expect(valueCell(gas, 'accepting')).toBe(false);
+    expect(save({ favoritesEnabled: at(false) }).ok).toBe(true);
+    expect(valueCell(gas, 'favoritesEnabled')).toBe(false);
   });
 
   it.each([
@@ -212,26 +212,28 @@ describe('シナリオ: 設定を保存すると、値の矛盾は拒否され�
 });
 
 describe('シナリオ: 設定は、行ごとの更新番号で保存する', () => {
-  it('受付中の更新番号が読んだときから変わっていれば、保存せず CONFLICT。currentRevisions の鍵は欄名で、何も書かない', () => {
-    const gas = setup((s) => patch(s.settings, rowOf('accepting'), { revision: 3 }));
-    const res = save({ accepting: at(false, 2) });
+  it('「お気に入りを使う」の更新番号が読んだときから変わっていれば、保存せず CONFLICT。currentRevisions の鍵は欄名で、何も書かない', () => {
+    const gas = setup((s) => patch(s.settings, rowOf('favoritesEnabled'), { revision: 3 }));
+    const res = save({ favoritesEnabled: at(false, 2) });
     expect(res).toMatchObject({ ok: false, code: 'CONFLICT' });
-    expect((res as { currentRevisions: unknown }).currentRevisions).toEqual({ accepting: 3 });
+    expect((res as { currentRevisions: unknown }).currentRevisions).toEqual({
+      favoritesEnabled: 3,
+    });
     expect(writes(gas)).toEqual([]);
-    expect(shownValue(gas, 'accepting')).toBe('TRUE');
+    expect(shownValue(gas, 'favoritesEnabled')).toBe('TRUE');
   });
 
   it('1つでも違えば全部を保存しない。currentRevisions には送った設定すべての今の更新番号を入れる', () => {
-    const gas = setup((s) => patch(s.settings, rowOf('accepting'), { revision: 3 }));
+    const gas = setup((s) => patch(s.settings, rowOf('favoritesEnabled'), { revision: 3 }));
     const res = save({
-      accepting: at(false, 2),
+      favoritesEnabled: at(false, 2),
       guide: at('新しい案内', 0),
-      notice: at('休み', 0),
+      aggregationPeriod: at('直近4週', 0),
     });
     expect((res as { currentRevisions: unknown }).currentRevisions).toEqual({
-      accepting: 3,
+      favoritesEnabled: 3,
       guide: 0,
-      notice: 0,
+      aggregationPeriod: 0,
     });
     expect(writes(gas)).toEqual([]);
     expect(valueCell(gas, 'guide')).toBe('注文の前にお読みください');
@@ -239,18 +241,18 @@ describe('シナリオ: 設定は、行ごとの更新番号で保存する', ()
   });
 
   it('送っていない設定の更新番号は照合せず、書かない。変わっていない設定の行は保存できる', () => {
-    const gas = setup((s) => patch(s.settings, rowOf('notice'), { revision: 9 }));
-    const res = save({ accepting: at(false) });
-    expect(res).toEqual({ ok: true, data: { revisions: { accepting: 1 } } });
-    expect(valueCell(gas, 'accepting')).toBe(false);
-    expect(revisionCell(gas, 'accepting')).toBe('1');
-    expect(revisionCell(gas, 'notice')).toBe('9');
+    const gas = setup((s) => patch(s.settings, rowOf('guide'), { revision: 9 }));
+    const res = save({ favoritesEnabled: at(false) });
+    expect(res).toEqual({ ok: true, data: { revisions: { favoritesEnabled: 1 } } });
+    expect(valueCell(gas, 'favoritesEnabled')).toBe(false);
+    expect(revisionCell(gas, 'favoritesEnabled')).toBe('1');
+    expect(revisionCell(gas, 'guide')).toBe('9');
     expect(gas.writtenValues.every((w) => w.tab === TAB)).toBe(true);
   });
 
-  it('受付中の行だけが変わっているとき、同じ画面で変えたほかの設定は、それぞれの更新番号で別の保存として通る', () => {
-    const gas = setup((s) => patch(s.settings, rowOf('accepting'), { revision: 3 }));
-    expect(save({ accepting: at(false, 2) })).toMatchObject({ code: 'CONFLICT' });
+  it('「お気に入りを使う」の行だけが変わっているとき、同じ画面で変えたほかの設定は、それぞれの更新番号で別の保存として通る', () => {
+    const gas = setup((s) => patch(s.settings, rowOf('favoritesEnabled'), { revision: 3 }));
+    expect(save({ favoritesEnabled: at(false, 2) })).toMatchObject({ code: 'CONFLICT' });
     expect(save({ guide: at('新しい案内', 0) })).toEqual({
       ok: true,
       data: { revisions: { guide: 1 } },
@@ -297,17 +299,18 @@ describe('シナリオ: 設定は、行ごとの更新番号で保存する', ()
     const gas = setup();
     SpreadsheetApp.getActive()!
       .getSheetByName(TAB)!
-      .getRange(rowOf('notice'), col(gas, '更新番号'))
+      .getRange(rowOf('guide'), col(gas, '更新番号'))
       .setValue('');
-    expect(save({ notice: at('休み', 0) })).toMatchObject({
+    expect(save({ guide: at('案内', 0) })).toMatchObject({
       ok: true,
-      data: { revisions: { notice: 1 } },
+      data: { revisions: { guide: 1 } },
     });
   });
 
   it("文字の設定は、先頭に ' を付けて数式にならない文字として書き、数とチェックボックスは数と真偽で書く", () => {
     const gas = setup();
-    expect(save({ guide: at('=1+1'), notice: at('2026/11/28'), maxTypes: at(4) }).ok).toBe(true);
+    expect(save({ guide: at('=1+1'), maxTypes: at(4) }).ok).toBe(true);
+    expect(save({ guide: at('2026/11/28', 1) }).ok).toBe(true);
     const sent = gas.writtenValues.flatMap((w) => w.values.flat());
     expect(sent).toContain("'=1+1");
     expect(sent).toContain("'2026/11/28");
@@ -316,15 +319,15 @@ describe('シナリオ: 設定は、行ごとの更新番号で保存する', ()
     expect(gas.tab(TAB)!.formula(rowOf('guide'), col(gas, '値'))).toBe('');
   });
 
-  it('空の文字の設定（お知らせを空にする）は、空のまま書く', () => {
-    const gas = setup((s) => patch(s.settings, rowOf('notice'), { value: 'あった' }));
-    expect(save({ notice: at('') }).ok).toBe(true);
-    expect(valueCell(gas, 'notice') ?? '').toBe('');
+  it('空の文字の設定（案内文を空にする）は、空のまま書く', () => {
+    const gas = setup((s) => patch(s.settings, rowOf('guide'), { value: 'あった' }));
+    expect(save({ guide: at('') }).ok).toBe(true);
+    expect(valueCell(gas, 'guide') ?? '').toBe('');
   });
 
   it('検証はロックの外、更新番号の読み直しと書き込みはロックの中で1回。flush してからロックを外す', () => {
     const gas = setup();
-    expect(save({ accepting: at(false), guide: at('案内') }).ok).toBe(true);
+    expect(save({ favoritesEnabled: at(false), guide: at('案内') }).ok).toBe(true);
     const ev = gas.events;
     const lockAt = ev.indexOf('lock:tryLock');
     const releaseAt = ev.indexOf('lock:releaseLock');
@@ -346,15 +349,15 @@ describe('シナリオ: 設定は、行ごとの更新番号で保存する', ()
     vi.spyOn(lock, 'tryLock').mockImplementation((ms: number) => {
       SpreadsheetApp.getActive()!
         .getSheetByName(TAB)!
-        .getRange(rowOf('accepting'), col(gas, '更新番号'))
+        .getRange(rowOf('favoritesEnabled'), col(gas, '更新番号'))
         .setValue(5);
       return real(ms);
     });
     vi.spyOn(LockService, 'getScriptLock').mockReturnValue(lock);
     gas.resetRecords();
-    const res = save({ accepting: at(false, 0), guide: at('案内', 0) });
+    const res = save({ favoritesEnabled: at(false, 0), guide: at('案内', 0) });
     expect((res as { currentRevisions: unknown }).currentRevisions).toEqual({
-      accepting: 5,
+      favoritesEnabled: 5,
       guide: 0,
     });
     expect(valueCell(gas, 'guide')).toBe('注文の前にお読みください');
@@ -363,7 +366,7 @@ describe('シナリオ: 設定は、行ごとの更新番号で保存する', ()
   it('ロックが取れなければ、何も書かずに BUSY', () => {
     const gas = setup();
     gas.config.lockAcquired = false;
-    expect(save({ accepting: at(false) })).toMatchObject({ ok: false, code: 'BUSY' });
+    expect(save({ favoritesEnabled: at(false) })).toMatchObject({ ok: false, code: 'BUSY' });
     expect(writes(gas)).toEqual([]);
   });
 });
@@ -414,9 +417,9 @@ describe('保存先の設定の行が0行か2行以上なら、保存せずに�
       s.settings.rows.push({ name: '案内文', value: '複写', revision: 0 });
       s.settings.rowNumbers.push(15);
     });
-    expect(save({ guide: at('案内'), notice: at('休み') })).toMatchObject({ code: 'INVALID' });
+    expect(save({ guide: at('案内'), maxTypes: at(4) })).toMatchObject({ code: 'INVALID' });
     expect(gas.sheetWrites).toEqual([]);
-    expect(valueCell(gas, 'notice') ?? '').toBe('');
+    expect(shownValue(gas, 'maxTypes')).toBe('3');
   });
 });
 
@@ -431,18 +434,18 @@ describe('入力の形（admin(ctx, request) の args）', () => {
     ['知らない設定名', { changes: { nothing: { value: 1, revision: 0 } } }],
     ['設定名が __proto__', JSON.parse('{"changes":{"__proto__":{"value":1,"revision":0}}}')],
     ['設定名が toString', { changes: { toString: { value: 1, revision: 0 } } }],
-    ['1つの変更が null', { changes: { accepting: null } }],
-    ['値の欄がない', { changes: { accepting: { revision: 0 } } }],
-    ['更新番号の欄がない', { changes: { accepting: { value: true } } }],
-    ['真偽の設定に文字', { changes: { accepting: { value: 'yes', revision: 0 } } }],
+    ['1つの変更が null', { changes: { favoritesEnabled: null } }],
+    ['値の欄がない', { changes: { favoritesEnabled: { revision: 0 } } }],
+    ['更新番号の欄がない', { changes: { favoritesEnabled: { value: true } } }],
+    ['真偽の設定に文字', { changes: { favoritesEnabled: { value: 'yes', revision: 0 } } }],
     ['文字の設定に数', { changes: { guide: { value: 5, revision: 0 } } }],
     ['数の設定に文字', { changes: { maxTypes: { value: '3', revision: 0 } } }],
     ['数の設定に NaN', { changes: { maxTypes: { value: NaN, revision: 0 } } }],
-    ['文字の設定に null', { changes: { notice: { value: null, revision: 0 } } }],
-    ['更新番号が負', { changes: { accepting: { value: true, revision: -1 } } }],
-    ['更新番号が小数', { changes: { accepting: { value: true, revision: 1.5 } } }],
-    ['更新番号が文字', { changes: { accepting: { value: true, revision: '0' } } }],
-    ['更新番号が null', { changes: { accepting: { value: true, revision: null } } }],
+    ['文字の設定に null', { changes: { guide: { value: null, revision: 0 } } }],
+    ['更新番号が負', { changes: { favoritesEnabled: { value: true, revision: -1 } } }],
+    ['更新番号が小数', { changes: { favoritesEnabled: { value: true, revision: 1.5 } } }],
+    ['更新番号が文字', { changes: { favoritesEnabled: { value: true, revision: '0' } } }],
+    ['更新番号が null', { changes: { favoritesEnabled: { value: true, revision: null } } }],
   ])('%s の保存は、書かずに BAD_REQUEST', (_name, args) => {
     const gas = setup();
     expect(call('saveSettings', args)).toMatchObject({ ok: false, code: 'BAD_REQUEST' });

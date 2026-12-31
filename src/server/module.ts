@@ -22,6 +22,7 @@ import {
   listAddedIcons,
   saveAddedIcon,
 } from './admin/order-choices-icons';
+import { getReception, saveReception } from './admin/reception';
 import { getSettings, saveSettings } from './admin/settings';
 import {
   deleteProducts,
@@ -80,6 +81,8 @@ export const adminOps: readonly string[] = [
   'reorderRows',
   'getSettings',
   'saveSettings',
+  'getReception',
+  'saveReception',
   'saveCategory',
   'deleteCategory',
   'saveDelivery',
@@ -128,6 +131,10 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return getSettings(ctx);
     case 'saveSettings':
       return saveSettings(ctx, request.args);
+    case 'getReception':
+      return getReception(ctx);
+    case 'saveReception':
+      return saveReception(ctx, request.args);
     case 'saveCategory':
       return saveCategory(ctx, request.args);
     case 'deleteCategory':

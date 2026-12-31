@@ -166,7 +166,7 @@ describe('シナリオ: ホーム、豆の一覧、変更内容の確認で、�
 
   it(`${NAME}（変更内容の確認の行が5つのとき、どれも5）`, () => {
     const gas = published(withGrind);
-    edit(gas, '設定', 2, '値', false);
+    edit(gas, '設定', 5, '値', '新しい案内');
     edit(gas, 'カテゴリ', 3, '100g価格', 650);
     edit(gas, '注文時の選択肢', 3, '料金', 80);
     edit(gas, '豆', 3, '売り切れ', true);
@@ -186,10 +186,10 @@ describe('シナリオ: ホーム、豆の一覧、変更内容の確認で、�
     }
   });
 
-  it(`${NAME}（まだ公開していないときは、受付中と表示の豆の数の行）`, () => {
+  it(`${NAME}（まだ公開していないときは、表示の豆の数の行）`, () => {
     bookWith(eightBeans());
-    expect(changesOf().count).toBe(9);
-    for (const op of OPS) expect(unpublishedOf(op).unpublishedCount, op).toBe(9);
+    expect(changesOf().count).toBe(8);
+    for (const op of OPS) expect(unpublishedOf(op).unpublishedCount, op).toBe(8);
   });
 
   it(`${NAME}（検証の誤りがあるときは、件数は null、有無は true。豆の一覧は返す）`, () => {

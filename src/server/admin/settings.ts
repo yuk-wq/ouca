@@ -8,6 +8,7 @@ import { assignMissingIds } from '../../shared/menu/ids';
 import { readMenuSheets } from '../../shared/menu/read';
 import type { MenuSheets, SettingSheetRow, SheetRows } from '../../shared/menu/types';
 import { validateMenu } from '../../shared/menu/validate';
+import { isReceptionField } from '../../shared/reception';
 import type { AggregationPeriod, CategoryRow, DeliveryRow, SettingsRow } from '../../shared/types';
 import type { ValidationError } from '../../shared/types';
 import { collectRawMenuSheets } from '../publish/collect';
@@ -44,9 +45,9 @@ const header = (field: string): string => {
   if (h === undefined) throw new Error(`${TAB}タブの定義に ${field} の列がありません`);
   return h;
 };
-const NAME_HEADER = header('name');
-const VALUE_HEADER = header('value');
-const REVISION_HEADER = header('revision');
+export const NAME_HEADER = header('name');
+export const VALUE_HEADER = header('value');
+export const REVISION_HEADER = header('revision');
 
 const lockOf = (): GoogleAppsScript.Lock.Lock => LockService.getScriptLock();
 
@@ -183,7 +184,8 @@ function readChanges(args: unknown): Change[] | null {
   if (!isObject(args) || !isObject(args.changes)) return null;
   const changes: Change[] = [];
   for (const key of Object.keys(args.changes)) {
-    const def = SETTING_ROWS.find((s) => s.field === key);
+    // 受付の値は saveReception で変える。知らない鍵と同じに扱う
+    const def = isReceptionField(key) ? undefined : SETTING_ROWS.find((s) => s.field === key);
     const c = (args.changes as Record<string, unknown>)[key];
     if (def === undefined || !isObject(c) || !validValue(def, c.value) || !isRevision(c.revision)) {
       return null;
@@ -193,7 +195,7 @@ function readChanges(args: unknown): Change[] | null {
   return changes.length === 0 ? null : changes;
 }
 
-function cellOf(def: SettingRowDef, value: SettingSheetRow['value']): unknown {
+export function cellOf(def: SettingRowDef, value: SettingSheetRow['value']): unknown {
   if (def.input === 'checkbox') return value === true;
   if (def.input === 'integer') return typeof value === 'number' ? value : '';
   return inputText(String(value ?? ''));

@@ -12,6 +12,7 @@ import type {
   ModuleRequest,
   ProductFields,
   PublishChanges,
+  ReceptionState,
   RejectionCode,
 } from '../../src/shared/admin-api';
 import type {
@@ -26,6 +27,7 @@ import type {
   OptionColumn,
   OrderChoiceRow,
   ProductRow,
+  Reception,
   SettingsRow,
   SortRow,
   TextRow,
@@ -179,8 +181,7 @@ const unpublished = { hasUnpublishedChanges: true, unpublishedCount: 2 };
 const home: HomeData = {
   systemVersion: V,
   needsRepublish: false,
-  draftAccepting: true,
-  publishedAccepting: true,
+  accepting: true,
   publishedAt: '2026-11-21T09:00:00+09:00',
   ...unpublished,
   weekStartedOn: '2026-11-30',
@@ -193,11 +194,9 @@ const home: HomeData = {
 /** 変更点が何もない形。変わる欄だけを差し替えて使う。 */
 const noChanges: PublishChanges = {
   firstPublish: false,
+  startsAccepting: false,
   count: 0,
   store: {
-    accepting: null,
-    closedMessage: null,
-    notice: null,
     settings: [],
     display: [],
   },
@@ -224,6 +223,21 @@ const changes: PublishChanges = {
     },
   ],
   products: [{ id: 'b7k2m9q4x', name: 'ケニア', state: 'shown' }],
+};
+const receptionValues: Reception = {
+  accepting: true,
+  closedMessage: '現在、ご注文の受付を停止しています。',
+  notice: '',
+};
+const reception: ReceptionState = {
+  ...receptionValues,
+  published: true,
+  revisions: { accepting: 1, closedMessage: 1, notice: 1 },
+};
+const stopped: ReceptionState = {
+  ...reception,
+  accepting: false,
+  revisions: { accepting: 2, closedMessage: 2, notice: 2 },
 };
 const dashboard = {
   updatedAt: '2026-12-06T09:00:00+09:00',
@@ -358,7 +372,16 @@ export const moduleRequests = {
   saveSettings: {
     op: 'saveSettings',
     systemVersion: V,
-    args: { changes: { accepting: { value: false, revision: 1 } } },
+    args: { changes: { favoritesEnabled: { value: false, revision: 1 } } },
+  },
+  getReception: { op: 'getReception', systemVersion: V, args: none },
+  saveReception: {
+    op: 'saveReception',
+    systemVersion: V,
+    args: {
+      values: { ...receptionValues, accepting: false },
+      revisions: reception.revisions,
+    },
   },
   saveCategory: {
     op: 'saveCategory',
@@ -528,7 +551,9 @@ export const moduleData = {
   deleteProducts: { ids: ['b7k2m9q4x', 'b3n8x1c5d'] },
   getUnpublishedCount: unpublished,
   getSettings: { settings, categories, deliveries },
-  saveSettings: { revisions: { accepting: 2 } },
+  saveSettings: { revisions: { favoritesEnabled: 2 } },
+  getReception: reception,
+  saveReception: stopped,
   saveCategory: { id: 'c3h8k2m5p', revision: 2, rewrittenTabs: ['豆'] },
   deleteCategory: { id: 'c3h8k2m5p' },
   saveDelivery: { id: 'd5k8p2s7t', revision: 1, rewrittenTabs: [] },
@@ -586,7 +611,13 @@ export const rejections: { [C in RejectionCode]: (AdminRejection & { code: C })[
       ok: false,
       code: 'CONFLICT',
       detail: 'setting revision changed before save',
-      currentRevisions: { accepting: 2 },
+      currentRevisions: { favoritesEnabled: 2 },
+    },
+    {
+      ok: false,
+      code: 'CONFLICT',
+      detail: 'reception revision changed before save',
+      currentRevisions: stopped.revisions,
     },
   ],
   BUSY: [{ ok: false, code: 'BUSY', detail: 'lock not acquired' }],
@@ -719,8 +750,8 @@ export const boundaries = {
       changes: {
         ...noChanges,
         firstPublish: true,
-        count: 2,
-        store: { ...noChanges.store, accepting: { before: null, after: true } },
+        startsAccepting: true,
+        count: 1,
         products: [{ id: 'b7k2m9q4x', name: 'ケニア', state: 'shown' }],
       },
       needsRepublish: false,
@@ -743,11 +774,9 @@ export const boundaries = {
       draftHash: HASH,
       changes: {
         firstPublish: false,
-        count: 21,
+        startsAccepting: false,
+        count: 18,
         store: {
-          accepting: { before: true, after: false },
-          closedMessage: { after: '年末年始はお休みします。' },
-          notice: { after: '' },
           settings: ['案内文', '合計の上限g'],
           display: ['項目', '絞り込み'],
         },

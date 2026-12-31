@@ -358,14 +358,14 @@ describe('シナリオ: 公開の変更点が返る', () => {
     });
   });
 
-  it('公開中のメニューがない（初めての公開）ときは firstPublish が true で、表示の豆すべてが shown、受付中は { before: null, after: true }', () => {
+  it('公開中のメニューがない（初めての公開）ときは firstPublish が true で、表示の豆すべてが shown、startsAccepting は true', () => {
     book();
     const { changes } = previewOf();
     expect(changes.firstPublish).toBe(true);
     expect(changes.products.map((p) => [p.id, p.state])).toEqual(
       Array.from({ length: 8 }, (_, i) => [beanId(i + 1), 'shown']),
     );
-    expect(changes.store.accepting).toEqual({ before: null, after: true });
+    expect(changes.startsAccepting).toBe(true);
   });
 
   it('前回から何も変えていなければ、変更点がすべて空で、件数は 0。draftHash は返す', () => {
@@ -674,15 +674,14 @@ const CUSTOMERS = [
 const homeOf = (): HomeData => ok(call('getHome'));
 
 describe('シナリオ: ホームの状態が返る', () => {
-  it('公開中と下書きの受付中、最終公開日時、未公開の変更の有無、今週の注文、新しい注文、通知メールの失敗、名寄せの確認待ち、システムのバージョンを返す', () => {
+  it('公開中の受付中、最終公開日時、未公開の変更の有無、今週の注文、新しい注文、通知メールの失敗、名寄せの確認待ち、システムのバージョンを返す', () => {
     fixedNow();
     published(eightBeans(), { dbRows: DB_ROWS, errorLog: LOG_ROWS, customerRows: CUSTOMERS });
     fixedNow();
     expect(homeOf()).toEqual({
       systemVersion: V,
       needsRepublish: false,
-      draftAccepting: true,
-      publishedAccepting: true,
+      accepting: true,
       publishedAt: CLOCK_PUBLISHED_AT,
       hasUnpublishedChanges: false,
       unpublishedCount: 0,
@@ -713,17 +712,16 @@ describe('シナリオ: ホームの状態が返る', () => {
     };
     putCatalogCache(CacheService.getScriptCache()!, JSON.stringify(stale), catalog.version);
     const data = homeOf();
-    expect(data.publishedAccepting).toBe(true);
+    expect(data.accepting).toBe(true);
     expect(data.publishedAt).toBe(CLOCK_PUBLISHED_AT);
   });
 
-  it('公開前は、publishedAccepting と publishedAt が null で、hasUnpublishedChanges が true', () => {
+  it('公開前は、accepting と publishedAt が null で、hasUnpublishedChanges が true', () => {
     book();
     const data = homeOf();
-    expect(data.publishedAccepting).toBeNull();
+    expect(data.accepting).toBeNull();
     expect(data.publishedAt).toBeNull();
     expect(data.hasUnpublishedChanges).toBe(true);
-    expect(data.draftAccepting).toBe(true);
   });
 
   it('_記録 タブがなければ、通知メールの失敗の件数は 0', () => {
@@ -745,7 +743,7 @@ describe('シナリオ: ホームの状態が返る', () => {
   it.each([
     ['説明を直接直した', (gas: Gas) => editBean(gas, 2, '説明', '説明を変えた')],
     ['豆を非表示にした', (gas: Gas) => editBean(gas, 2, '表示', false)],
-    ['受付中を下書きで止めた', (gas: Gas) => edit(gas, '設定', 2, '値', false)],
+    ['案内文を直接直した', (gas: Gas) => edit(gas, '設定', 5, '値', '新しい案内')],
   ])('公開の後に %s と、hasUnpublishedChanges が true になる', (_label, change) => {
     const gas = published();
     expect(homeOf().hasUnpublishedChanges).toBe(false);
@@ -763,13 +761,12 @@ describe('シナリオ: ホームの状態が返る', () => {
     expect(homeOf().hasUnpublishedChanges).toBe(true);
   });
 
-  it('下書きの受付中は、検証の誤りがあっても下書きの設定から読み、hasUnpublishedChanges は true', () => {
+  it('公開中の受付中は、下書きの受付中と検証の誤りに影響されず、hasUnpublishedChanges は true', () => {
     const gas = published();
     edit(gas, '設定', 2, '値', false);
     editBean(gas, 4, '項目の値', JSON.stringify({ [ITEM.acid]: 3 }));
     const data = homeOf();
-    expect(data.draftAccepting).toBe(false);
-    expect(data.publishedAccepting).toBe(true);
+    expect(data.accepting).toBe(true);
     expect(data.hasUnpublishedChanges).toBe(true);
   });
 

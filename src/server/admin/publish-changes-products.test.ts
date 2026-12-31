@@ -338,8 +338,8 @@ describe('変更点の計算（publishChanges。ほかの欄に出ない変更�
   it('ハッシュの入力は違うのに、ほかの欄がすべて空のときだけ、otherChanged を true にして1件と数える', () => {
     const later = { ...built, addedLater: 1 } as unknown as Catalog;
     expect(publishChanges(built, later, ids)).toEqual(only({ count: 1, otherChanged: true }));
-    const withNotice = { ...later, settings: { ...later.settings, notice: 'お知らせ' } };
-    expect(publishChanges(built, withNotice, ids)).toMatchObject({ count: 1, otherChanged: false });
+    const withGuide = { ...later, settings: { ...later.settings, guide: '新しい案内' } };
+    expect(publishChanges(built, withGuide, ids)).toMatchObject({ count: 1, otherChanged: false });
   });
 
   it('行の ID を持たない前の形の公開中のメニューとも、例外にせずに比べる', () => {
