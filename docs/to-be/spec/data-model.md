@@ -303,9 +303,8 @@
 | `mock/variants/empty.json` | 豆が0件。画面の確認用で、公開できる内容ではない（公開時の検証が止める） |
 | `mock/variants/long-text.json` | お知らせ、案内文、受付停止の文言、豆の名前と説明、絞り込みの名前、候補の名前、文言が長い。お知らせ、案内文、受付停止の文言、豆の説明は、改行、`<b>`、`=SUM(A1)`、先頭の `'` を含む。画面が文字として出すか（タグや数式にならないか）を、手元で確認するため |
 | `mock/variants/item-kinds.json` | 単一選択（産地）と有無（オーガニック）の項目がある |
-| `mock/variants/discontinued.json` | 取扱終了をやめたので、なくす。中にあった「キーがない項目を持つ豆」の組の例は、`hidden.json` に移す（#259） |
 | `mock/variants/order-options.json` | 注文時の選択肢、送料無料の条件、足したアイコンがある。組の形で、`orderChoiceRows`（OrderChoiceRow。挽き方の豆のまま（料金は空）、中挽き（50）、細挽き（50、有効がオフ）、袋の袋なし（空）、袋あり（30））、`addedIconRows`（AddedIconRow。`追加_ゲイシャ`、`追加_季節`、どの豆もカテゴリも使わない `追加_限定`）、`deliveryRows`（DeliveryRow。手渡しは送料無料になる豆代が空、郵送は 3000）、`categories`、`products`、そこから作った `catalog`。豆1件が `追加_ゲイシャ`、カテゴリ1件が `追加_季節` を使う。`catalog.addedIcons` は2つだけ。画像は、形だけを合わせた短い値 |
-| `mock/variants/hidden.json` | 非表示の豆がある。同じ組の形（`items` を含む。`products[].values` のキーは項目の ID。項目タブにない ID のキーを持つ豆が1件ある） |
+| `mock/variants/hidden.json` | 非表示の豆があり、うち1件は段階評価の値が空の作りかけの豆。`categories`（CategoryRow）、`items`（ItemRow）、`products`（ProductRow）、そこから作った `catalog` の組。`products[].values` のキーは項目の ID。項目タブにない ID のキーを持つ豆と、キーがない項目を持つ表示の豆（`catalog` では種類ごとの空の値）が1件ずつある |
 
 - 上のすべてのモックの `Catalog` は、新しい欄を持つ。`orderChoices` は `[]`、`addedIcons` は `{}`、`deliveries` の各行の `freeShippingFrom` は null。現行メニューのモック（`mock/catalog.json`）は、現行のデータと比べるので、新しい欄は空のままにする。注文時の選択肢と足したアイコンを画面で確認するときは `order-options.json` の `catalog` を使う
 - タグの候補は、ベリー、チョコ、ナッツ、はちみつ、やきいも、フローラル、バターの7つ（設計書 §2.4。`docs/to-be/admin-requirements.md` R-18）。豆のタグの値は、現行の自由記述の `tags` の語のうち、7つの候補と同じ語か、同じものを指す語（ダークチョコはチョコ、焼き芋はやきいも）だけを選び、ほかの語（柑橘、フルーティー、爽やか、甘い余韻、濃厚、ほろ苦、キャラメル、グレープフルーツ、チェリーなど）は落とす。バターに当たる豆はない

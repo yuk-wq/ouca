@@ -54,7 +54,7 @@ describe('シナリオ: 選択式の項目（単一選択）を追加すると�
     expect(shown(gas, ITEM_TAB, row!, 'kind')).toBe('選択式（単一選択）');
     expect(shown(gas, ITEM_TAB, row!, 'revision')).toBe('1');
     expect(optionCol(gas, '産地')).toBeGreaterThan(0);
-    expect(optionValues(gas, '味わい')).toEqual(['ナッツ', 'ベリー']);
+    expect(optionValues(gas, 'タグ')).toEqual(['ナッツ', 'ベリー']);
   });
 
   it('足した列は、候補が空で、更新番号が数として読める', () => {
@@ -186,7 +186,7 @@ describe('シナリオ: すでにある項目名では追加できない', () =>
 
   it('選択式の項目が重複で拒否されたときは、選択肢タブにも列を作らない', () => {
     const gas = setup();
-    newItem({ name: '味わい', kind: '選択式（複数選択）' });
+    newItem({ name: 'タグ', kind: '選択式（複数選択）' });
     expect(gas.sheetWrites).toEqual([]);
   });
 });
@@ -263,7 +263,7 @@ describe('既にある項目の種類が選択式のとき、その項目名の�
   it('列が既にある選択式の項目を保存しても、列は増えず、rewrittenTabs は空', () => {
     const gas = setup();
     const before = gas.tab(OPTION_TAB)!.displayRow(1, 30);
-    expect(saveItem(ITEM.taste, { onCard: true })).toMatchObject({
+    expect(saveItem(ITEM.tag, { onCard: true })).toMatchObject({
       ok: true,
       data: { rewrittenTabs: [] },
     });

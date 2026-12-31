@@ -100,20 +100,6 @@ describe('シナリオ: セルの表示の文字が、行の型に直る（検�
     expect(run(raw)).toStrictEqual([err('設定', [], null, '設定『通知先メール』の行がありません')]);
   });
 
-  it('取扱終了のチェックボックスが TRUE で、表示もオンの豆: 取扱終了の誤りになる', () => {
-    const raw = toRaw(baseSheets());
-    const header = headerRowOf('products');
-    rowsOf(raw, 'products')[4]![header.indexOf('取扱終了')] = 'TRUE';
-    expect(run(raw)).toStrictEqual([
-      err(
-        '豆',
-        [[5, BEAN.kenya]],
-        '表示',
-        '豆 5行目『ケニア』は取扱終了なのに、表示になっています',
-      ),
-    ]);
-  });
-
   it('項目の値のセルが JSON として読めない: その誤りだけが返る', () => {
     const raw = toRaw(baseSheets());
     rowsOf(raw, 'products')[4]![headerRowOf('products').indexOf('項目の値')] = '{"i2r4t6y8u":4,';
@@ -127,11 +113,11 @@ describe('シナリオ: セルの表示の文字が、行の型に直る（検�
     ]);
   });
 
-  it('選択肢タブの味わいの2行目が数でない文字: 更新番号が数ではありません', () => {
+  it('選択肢タブのタグの2行目が数でない文字: 更新番号が数ではありません', () => {
     const raw = toRaw(baseSheets());
     rowsOf(raw, 'options')[1]![0] = 'ナッツ';
     expect(run(raw)).toStrictEqual([
-      err('選択肢', [[2, null]], '味わい', '選択肢 2行目『味わい』の更新番号が数ではありません'),
+      err('選択肢', [[2, null]], 'タグ', '選択肢 2行目『タグ』の更新番号が数ではありません'),
     ]);
   });
 
@@ -145,8 +131,8 @@ describe('シナリオ: セルの表示の文字が、行の型に直る（検�
           [3, null],
           [4, null],
         ],
-        '味わい',
-        '選択肢 3行目と4行目の『味わい』の候補『ナッツ』が重なっています',
+        'タグ',
+        '選択肢 3行目と4行目の『タグ』の候補『ナッツ』が重なっています',
       ),
     ]);
   });

@@ -1,10 +1,9 @@
-// T4-10（#161）。カテゴリの名前変更・例外・取扱終了制限（categories-ops.test.ts から分割）。
+// T4-10（#161）。カテゴリの名前変更と例外（categories-ops.test.ts から分割）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BEAN_TAB,
   CATEGORY_TAB,
   col,
-  raw,
   saveCategory,
   setup,
   shown,
@@ -42,17 +41,17 @@ describe('シナリオ: カテゴリの名前を変えると、そのカテゴ�
     }
   });
 
-  it('豆の更新番号は照合せず、今の更新番号に1を足す。表示、取扱終了の豆も書き換える。豆のほかの欄は変えない', () => {
+  it('豆の更新番号は照合せず、今の更新番号に1を足す。非表示の豆も書き換える。豆のほかの欄は変えない', () => {
     const gas = setup((s) => {
       three(s);
       patch(s.products, 4, { revision: 5 });
-      patch(s.products, 6, { discontinued: true, visible: false });
+      patch(s.products, 6, { visible: false });
     });
     const before = shown(gas, BEAN_TAB, 4, '名前');
     expect(saveCategory(CATEGORY.standard, { name: '定番' }).ok).toBe(true);
     expect(shown(gas, BEAN_TAB, 4, '更新番号')).toBe('6');
     expect(shown(gas, BEAN_TAB, 6, 'カテゴリ')).toBe('定番');
-    expect(shown(gas, BEAN_TAB, 6, '取扱終了')).toBe('TRUE');
+    expect(shown(gas, BEAN_TAB, 6, '表示')).toBe('FALSE');
     expect(shown(gas, BEAN_TAB, 4, '名前')).toBe(before);
     expect(shown(gas, BEAN_TAB, 4, '項目の値')).toContain('i2r4t6y8u');
   });
@@ -229,98 +228,16 @@ describe('カテゴリの名前の変更の例外（レビューの指摘）', (
   });
 });
 
-describe('シナリオ: 取扱終了にしていない豆が使っているカテゴリは、取扱終了にできない', () => {
-  it('そのカテゴリを取扱終了にして保存すると、使っている豆ごとの入力の誤りとして拒否し、書かず、ロックも取らない', () => {
-    const gas = setup(usesStandard([5, 7]));
-    const res = saveCategory(CATEGORY.standard, { discontinued: true });
-    expect(res).toMatchObject({
-      ok: false,
-      code: 'INVALID',
-      errors: [
-        {
-          tab: '豆',
-          places: [{ row: 5, rowId: beanId(4) }],
-          column: 'カテゴリ',
-          message: '豆 5行目『ケニア』カテゴリ『STANDARD』は取扱終了です',
-        },
-        {
-          tab: '豆',
-          places: [{ row: 7, rowId: beanId(6) }],
-          column: 'カテゴリ',
-          message: '豆 7行目『ルワンダ』カテゴリ『STANDARD』は取扱終了です',
-        },
-      ],
-    });
-    expect(gas.sheetWrites).toEqual([]);
-    expect(gas.lockCalls).toEqual([]);
-  });
-
-  it('使っている豆がすべて取扱終了なら、取扱終了にできる（取扱終了の豆は取扱終了のカテゴリを使ってよい）', () => {
+describe('カテゴリの保存を止める誤りは、保存するカテゴリの行の誤りだけ', () => {
+  it.each([
+    ['ほかのカテゴリを使う豆の、項目の値の誤り', { valuesText: '{}' }],
+    ['カテゴリにない名前を指す豆の誤り', { category: '存在しない' }],
+  ])('%s があっても、カテゴリの保存は止めない', (_label, over) => {
     const gas = setup((s) => {
       usesStandard([5])(s);
-      patch(s.products, 5, { discontinued: true, visible: false });
-    });
-    expect(saveCategory(CATEGORY.standard, { discontinued: true }).ok).toBe(true);
-    expect(raw(gas, CATEGORY_TAB, 2, '取扱終了')).toBe(true);
-  });
-
-  it('使う豆がないカテゴリは取扱終了にでき、取扱終了を外すこともできる', () => {
-    const gas = setup(usesStandard([]));
-    expect(saveCategory(CATEGORY.standard, { discontinued: true }).ok).toBe(true);
-    expect(raw(gas, CATEGORY_TAB, 2, '取扱終了')).toBe(true);
-    expect(saveCategory(CATEGORY.limited, { discontinued: false }).ok).toBe(true);
-    expect(raw(gas, CATEGORY_TAB, 4, '取扱終了')).toBe(false);
-  });
-
-  it('名前を変えながら取扱終了にする保存も、名前を変えた後の豆で見て、取扱終了にしていない豆が使っていれば拒否する', () => {
-    const gas = setup(usesStandard([5]));
-    const res = saveCategory(CATEGORY.standard, { name: '定番', discontinued: true });
-    expect(res).toMatchObject({
-      ok: false,
-      code: 'INVALID',
-      errors: [{ tab: '豆', message: '豆 5行目『ケニア』カテゴリ『定番』は取扱終了です' }],
-    });
-    expect(gas.sheetWrites).toEqual([]);
-  });
-
-  it('名前だけを変える保存は、豆の行も同じ名前に書き換わるので、豆のカテゴリの誤りで止まらない', () => {
-    setup(usesStandard([5]));
-    expect(saveCategory(CATEGORY.standard, { name: '定番' }).ok).toBe(true);
-  });
-
-  it('保存するカテゴリの名前を指さない豆の誤り（別のカテゴリを使う豆の誤りなど）は、保存を止めない', () => {
-    const gas = setup((s) => {
-      usesStandard([5])(s);
-      patch(s.products, 3, { valuesText: '{}' });
+      patch(s.products, 3, over);
     });
     expect(saveCategory(CATEGORY.special, { price100g: 610 }).ok).toBe(true);
     expect(shown(gas, CATEGORY_TAB, 3, '100g価格')).toBe('610');
-  });
-});
-
-describe('取扱終了の誤りで保存を止める条件（errorsToStop の判定）', () => {
-  it('取扱終了にしていないカテゴリを使う豆に、カテゴリの列の誤り（カテゴリにない名前）があっても、別のカテゴリの保存は止めない', () => {
-    const gas = setup((s) => {
-      usesStandard([])(s);
-      patch(s.products, 3, { category: '存在しない' });
-    });
-    expect(saveCategory(CATEGORY.special, { price100g: 610 }).ok).toBe(true);
-    expect(shown(gas, CATEGORY_TAB, 3, '100g価格')).toBe('610');
-  });
-
-  it('取扱終了にするカテゴリを使う取扱終了の豆に、カテゴリの列でない誤り（取扱終了なのに表示になっている）があっても、止めない', () => {
-    const gas = setup((s) => {
-      usesStandard([5])(s);
-      patch(s.products, 5, { discontinued: true, visible: true });
-    });
-    expect(saveCategory(CATEGORY.standard, { discontinued: true }).ok).toBe(true);
-    expect(raw(gas, CATEGORY_TAB, 2, '取扱終了')).toBe(true);
-  });
-
-  it('取扱終了にするカテゴリを使う、取扱終了にしていない豆の誤りは止める（比較用）', () => {
-    setup(usesStandard([5]));
-    expect(saveCategory(CATEGORY.standard, { discontinued: true })).toMatchObject({
-      code: 'INVALID',
-    });
   });
 });

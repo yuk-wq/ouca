@@ -80,11 +80,11 @@ export const sheetsNow = (): MenuSheets =>
   readMenuSheets(collectRawMenuSheets(SpreadsheetApp.getActive()!));
 
 // 豆は 2〜9 行目（beanId(1)〜beanId(8)。5行目が「ケニア」）。カテゴリは STANDARD（2行目）、SPECIAL（3行目）、LIMITED（4行目）
-// 追加_ゲイシャを、豆の2行目と、取扱終了の豆の5行目と、カテゴリの3行目が使う。追加_季節を、豆の6行目と、取扱終了のカテゴリの4行目が使う
+// 追加_ゲイシャを、豆の2行目と、非表示の豆の5行目と、カテゴリの3行目が使う。追加_季節を、豆の6行目と、カテゴリの4行目が使う
 export const usesGesha = (s: MenuSheets) => {
   patch(s.products, 2, { icon: '追加_ゲイシャ' });
-  patch(s.products, 5, { icon: '追加_ゲイシャ', discontinued: true, visible: false, revision: 7 });
+  patch(s.products, 5, { icon: '追加_ゲイシャ', visible: false, revision: 7 });
   patch(s.categories, 3, { icon: '追加_ゲイシャ', revision: 2 });
   patch(s.products, 6, { icon: '追加_季節', revision: 5 });
-  patch(s.categories, 4, { icon: '追加_季節', discontinued: true });
+  patch(s.categories, 4, { icon: '追加_季節' });
 };

@@ -74,9 +74,9 @@ describe('validation.md §2.2 の例', () => {
     expect(validateMenu(s)).toStrictEqual([]);
   });
 
-  it('豆 5行目の味わい、産地が空: 誤りなし（選択式は必須でない）', () => {
+  it('豆 5行目のタグ、産地が空: 誤りなし（選択式は必須でない）', () => {
     const s = baseSheets();
-    setValues(s, 5, withValues({ [ITEM.taste]: [], [ITEM.origin]: [] }));
+    setValues(s, 5, withValues({ [ITEM.tag]: [], [ITEM.origin]: [] }));
     expect(validateMenu(s)).toStrictEqual([]);
   });
 
@@ -86,9 +86,9 @@ describe('validation.md §2.2 の例', () => {
     expect(validateMenu(s)).toStrictEqual([]);
   });
 
-  it('豆 5行目が取扱終了オン、表示オフで、焙煎度が空: 誤りなし（豆の値の規則の対象外）', () => {
+  it('豆 5行目が表示オフで、焙煎度が空: 誤りなし（非表示の豆は項目の値の規則の対象外）', () => {
     const s = baseSheets();
-    patch(s.products, 5, { discontinued: true, visible: false });
+    patch(s.products, 5, { visible: false });
     setValues(s, 5, { [ITEM.acid]: 3 });
     expect(validateMenu(s)).toStrictEqual([]);
   });
@@ -134,7 +134,7 @@ describe('validation.md §2.2 の例', () => {
     ]);
   });
 
-  it('項目 4行目（味わい）の段階の数が空: 誤りなし（種類が段階評価でない）', () => {
+  it('項目 4行目（タグ）の段階の数が空: 誤りなし（種類が段階評価でない）', () => {
     const s = baseSheets();
     patch(s.items, 4, { levels: null });
     expect(validateMenu(s)).toStrictEqual([]);

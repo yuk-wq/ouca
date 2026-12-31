@@ -28,10 +28,10 @@ describe('シナリオアウトライン: 管理画面から書く文字の欄�
     "豆の名前に %s を入れて保存すると、先頭に ' を付けた文字として書かれる",
     (input) => {
       const gas = setup();
-      const res = save(1, { name: input, tags: input, description: input });
+      const res = save(1, { name: input, description: input });
       expect(res.ok).toBe(true);
       const sent = gas.writtenValues.flatMap((w) => w.values.flat());
-      expect(sent.filter((v) => v === `'${input}`)).toHaveLength(3);
+      expect(sent.filter((v) => v === `'${input}`)).toHaveLength(2);
       expect(sent).not.toContain(input);
       expect(gas.tab(PRODUCT_TAB)!.formula(rowOfBean(1), col(gas, '名前'))).toBe('');
     },
@@ -63,7 +63,7 @@ describe('シナリオ: 数の欄とチェックボックスの欄は、数と�
     });
     expect(res.ok).toBe(true);
     expect(rawCell(gas, 1, '100g価格')).toBe(1200);
-    for (const header of ['表示', '取扱終了', '売り切れ', 'NEW']) {
+    for (const header of ['表示', '売り切れ', 'NEW']) {
       expect(typeof rawCell(gas, 1, header), header).toBe('boolean');
     }
     expect(valuesInSheet(gas, 1)).toEqual({
@@ -81,32 +81,32 @@ describe('シナリオ: 数の欄とチェックボックスの欄は、数と�
 });
 
 describe('シナリオ: 豆の保存は送った項目の値だけを書き換える', () => {
-  it('焙煎度の値だけを送ると、焙煎度は書き換わり、味わいは残る', () => {
+  it('焙煎度の値だけを送ると、焙煎度は書き換わり、タグは残る', () => {
     const gas = setup((s) =>
       patch(s.products, 2, {
-        valuesText: JSON.stringify({ [ITEM.roast]: 3, [ITEM.acid]: 3, [ITEM.taste]: ['ナッツ'] }),
+        valuesText: JSON.stringify({ [ITEM.roast]: 3, [ITEM.acid]: 3, [ITEM.tag]: ['ナッツ'] }),
       }),
     );
     expect(save(1, { values: { [ITEM.roast]: 5 } }).ok).toBe(true);
     expect(valuesInSheet(gas, 1)).toEqual({
       [ITEM.roast]: 5,
       [ITEM.acid]: 3,
-      [ITEM.taste]: ['ナッツ'],
+      [ITEM.tag]: ['ナッツ'],
     });
   });
 });
 
 describe('シナリオ: null を送った項目の値は消える', () => {
-  it('味わいに null を送ると、項目の値から味わいのキーが消える', () => {
+  it('タグに null を送ると、項目の値からタグのキーが消える', () => {
     const gas = setup((s) =>
       patch(s.products, 2, {
-        valuesText: JSON.stringify({ [ITEM.roast]: 3, [ITEM.acid]: 3, [ITEM.taste]: ['ナッツ'] }),
+        valuesText: JSON.stringify({ [ITEM.roast]: 3, [ITEM.acid]: 3, [ITEM.tag]: ['ナッツ'] }),
       }),
     );
-    expect(save(1, { values: { [ITEM.taste]: null } }).ok).toBe(true);
+    expect(save(1, { values: { [ITEM.tag]: null } }).ok).toBe(true);
     const values = valuesInSheet(gas, 1);
     expect(values).toEqual({ [ITEM.roast]: 3, [ITEM.acid]: 3 });
-    expect(ITEM.taste in values).toBe(false);
+    expect(ITEM.tag in values).toBe(false);
   });
 });
 

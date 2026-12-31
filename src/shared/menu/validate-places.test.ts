@@ -54,18 +54,18 @@ const cases: Case[] = [
   ],
   [
     '複数選択の項目の値に、候補にない値がある',
-    (s) => setValues(s, 5, withValues({ [ITEM.taste]: ['チョコ'] })),
+    (s) => setValues(s, 5, withValues({ [ITEM.tag]: ['チョコ'] })),
     { tab: '豆', column: '項目の値', rows: [5], message: '候補にない値『チョコ』があります' },
   ],
   [
-    '取扱終了の豆が表示になっている',
-    (s) => patch(s.products, 2, { discontinued: true }),
-    { tab: '豆', column: '表示', rows: [2], message: '取扱終了なのに、表示になっています' },
-  ],
-  [
-    '取扱終了にしていない豆が使っているカテゴリが、取扱終了になっている',
-    (s) => patch(s.products, 2, { category: 'LIMITED' }),
-    { tab: '豆', column: 'カテゴリ', rows: [2], message: 'カテゴリ『LIMITED』は取扱終了です' },
+    '豆のカテゴリが、カテゴリタブにない（消したカテゴリを指す）',
+    (s) => patch(s.products, 2, { category: 'LIMITED2' }),
+    {
+      tab: '豆',
+      column: 'カテゴリ',
+      rows: [2],
+      message: 'カテゴリ『LIMITED2』がカテゴリタブにありません',
+    },
   ],
   [
     '段階評価の項目を絞り込みに使っているのに区分けがない',
@@ -77,8 +77,8 @@ const cases: Case[] = [
   ],
   [
     '並べ替えの対象が段階評価の項目でない',
-    (s) => patch(s.sorts, 3, { target: '味わい' }),
-    { tab: '並べ替え', column: '対象', rows: [3], message: '対象『味わい』が' },
+    (s) => patch(s.sorts, 3, { target: 'タグ' }),
+    { tab: '並べ替え', column: '対象', rows: [3], message: '対象『タグ』が' },
   ],
   [
     '表示中の豆が0件',

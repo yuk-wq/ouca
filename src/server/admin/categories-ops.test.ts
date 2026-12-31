@@ -1,5 +1,5 @@
 // T4-10（#161）。カテゴリと受け取り方法の保存・並び替え・送料無料になる豆代・保存の検証と書き方・T4-0 の枠組み。
-// 名前変更・取扱終了は categories-rename-retire.test.ts、エラー経路・入力の形は categories-ops-guards.test.ts に分けている。
+// 名前変更は categories-rename.test.ts、削除は categories-delete.test.ts、エラー経路・入力の形は categories-ops-guards.test.ts に分けている。
 // テストダブルの違い得る点: 先頭が ' の文字を、テストダブルは ' を除いて残す（本物は未確認）。本物の確認は U-4（#73）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -45,7 +45,6 @@ describe('シナリオ: カテゴリと受け取り方法を保存し、並び�
     });
     expect(raw(gas, CATEGORY_TAB, 3, '100g価格')).toBe(650);
     expect(raw(gas, CATEGORY_TAB, 3, 'デカフェ')).toBe(true);
-    expect(raw(gas, CATEGORY_TAB, 3, '取扱終了')).toBe(false);
     expect(shown(gas, CATEGORY_TAB, 3, '説明')).toBe('特別な豆');
     expect(shown(gas, CATEGORY_TAB, 3, '更新番号')).toBe('1');
     expect(shown(gas, CATEGORY_TAB, 2, '更新番号')).toBe('0');
@@ -220,7 +219,6 @@ describe('シナリオ: カテゴリと受け取り方法を保存し、並び�
         '0',
       ]);
       expect(shown(gas, CATEGORY_TAB, 2, '名前')).toBe('LIMITED');
-      expect(shown(gas, CATEGORY_TAB, 2, '取扱終了')).toBe('TRUE');
       expect(writtenTabs(gas)).toEqual([CATEGORY_TAB]);
     });
 

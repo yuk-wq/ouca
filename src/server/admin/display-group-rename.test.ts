@@ -189,13 +189,13 @@ describe('ロックの中で読み直していること（読んだ後、ロッ�
     onBeforeLock(() => {
       SpreadsheetApp.getActive()!.getSheetByName(OPTION_TAB)!.getRange(2, 1).setValue(3);
     });
-    const res = saveOptions('味わい', [
+    const res = saveOptions('タグ', [
       { name: '香ばしい', previousName: 'ナッツ' },
       ...keep('フルーティ', 'ビター'),
     ]);
     expect(res).toMatchObject({ ok: false, code: 'CONFLICT' });
-    expect((res as { currentRevisions: unknown }).currentRevisions).toEqual({ 味わい: 3 });
-    expect(optionValues(gas, '味わい')).toEqual(['ナッツ', 'フルーティ', 'ビター']);
+    expect((res as { currentRevisions: unknown }).currentRevisions).toEqual({ タグ: 3 });
+    expect(optionValues(gas, 'タグ')).toEqual(['ナッツ', 'フルーティ', 'ビター']);
     expect(shown(gas, BEAN_TAB, 2, 'revision')).toBe('0');
   });
 

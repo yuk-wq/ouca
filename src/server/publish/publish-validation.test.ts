@@ -214,15 +214,14 @@ describe('シナリオアウトライン: 検証が誤りとして止める内�
     ],
     ['1種類の最小g が 1種類の上限g より大きい', (s) => setSetting(s, '1種類の最小g', 400)],
     ['合計の上限g が 1種類の最小g より小さい', (s) => setSetting(s, '合計の上限g', 50)],
-    ['取扱終了の豆が表示になっている', (s) => patch(s.products, 5, { discontinued: true })],
     [
-      '取扱終了にしていない豆が、取扱終了のカテゴリを使っている',
-      (s) => patch(s.products, 5, { category: 'LIMITED' }),
+      '豆が、カテゴリタブにないカテゴリを使っている',
+      (s) => patch(s.products, 5, { category: 'ない' }),
     ],
     ['同じタブの ID が重なっている', (s) => patch(s.products, 6, { id: beanId(4) })],
     [
       '複数選択の項目の値に、候補にない値がある',
-      (s) => setValues(s, 5, withValues({ [ITEM.taste]: ['存在しない味'] })),
+      (s) => setValues(s, 5, withValues({ [ITEM.tag]: ['存在しない味'] })),
     ],
   ];
 

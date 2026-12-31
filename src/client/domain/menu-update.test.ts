@@ -14,7 +14,7 @@ const mock = (): Catalog =>
 
 const grind = (...values: string[]) => ({
   name: '挽き方',
-  values: values.map((value) => ({ value, fee: 0 })),
+  values: values.map((value, i) => ({ id: `o0000000${i}`, value, fee: 0 })),
 });
 
 const oldMenu = (): Catalog => ({ ...mock(), orderChoices: [grind('豆のまま', '中挽き')] });
@@ -143,7 +143,7 @@ describe('applyNewMenu: 選択肢、受け取り方法、絞り込み、並べ�
   });
 
   it('増えた選択肢は先頭を入れて知らせず、消えた選択肢は外して知らせる', () => {
-    const bag = { name: '袋', values: [{ value: '紙', fee: 0 }] };
+    const bag = { name: '袋', values: [{ id: 'o00000001', value: '紙', fee: 0 }] };
     const added = applyNewMenu(state({ [A]: line(100, '中挽き') }), oldMenu(), {
       ...oldMenu(),
       orderChoices: [...oldMenu().orderChoices, bag],
@@ -170,24 +170,24 @@ describe('applyNewMenu: 選択肢、受け取り方法、絞り込み、並べ�
   });
 
   it('なくなった絞り込みの候補だけを外し、知らせない', () => {
+    const menu = withProduct(oldMenu(), A, {
+      values: { ...oldMenu().products[0]!.values, タグ: ['ベリー'] },
+    });
     const before = state(
       {},
       {
         filters: {
           decaf: true,
-          'item:味わい': ['柑橘', 'チョコ・ナッツ'],
+          'item:タグ': ['ベリー', 'チョコ'],
           'item:焙煎度': ['深め'],
           'item:ない': ['x'],
         },
       },
     );
-    // B だけが チョコ・ナッツ で深めなので、B を除くと両方の候補がなくなる
-    const next = {
-      ...oldMenu(),
-      products: oldMenu().products.filter((p) => p.id === A),
-    };
-    const r = applyNewMenu(before, oldMenu(), next);
-    expect(r.state.filters).toEqual({ 'item:味わい': ['柑橘'] });
+    // B だけが チョコ で深めなので、B を除くと両方の候補がなくなる
+    const next = { ...menu, products: menu.products.filter((p) => p.id === A) };
+    const r = applyNewMenu(before, menu, next);
+    expect(r.state.filters).toEqual({ 'item:タグ': ['ベリー'] });
     expect(r.changes).toEqual([]);
   });
 

@@ -59,7 +59,7 @@ const CATALOG_VARIANTS = [
   'item-kinds',
 ] as const;
 /** 行のモックと Catalog の組。 */
-const ROWS_VARIANTS = ['discontinued', 'hidden'] as const;
+const ROWS_VARIANTS = ['hidden'] as const;
 
 const catalogVariant = (name: string) => load(`mock/variants/${name}.json`);
 const allCatalogs = (): [string, Catalog][] => [
@@ -81,16 +81,14 @@ const emptyValue = (kind: ItemRow['kind']) =>
 function expectedProducts(m: RowsMock) {
   const price = new Map(m.categories.map((c) => [c.name, c.price100g]));
   return m.products
-    .filter((r) => r.visible && !r.discontinued)
+    .filter((r) => r.visible)
     .map((r) => ({
       id: r.id,
       category: r.category,
       name: r.name,
       icon: r.icon === '' ? null : r.icon,
-      emoji: r.emoji,
       isNew: r.isNew,
       soldOut: r.soldOut,
-      tags: r.tags,
       description: r.description,
       price100g: r.price100g ?? price.get(r.category),
       values: Object.fromEntries(
@@ -186,7 +184,6 @@ describe('シナリオ: 型が設計書の API と一致する', () => {
       decaf: false,
       icon: '',
       description: '',
-      discontinued: false,
       revision: 1,
     };
     expect(row.revision).toBe(1);
@@ -252,8 +249,6 @@ describe('シナリオ: 現行メニューから作ったモックが型に合�
       expect(p.category).toBe(r.cat);
       expect(p.price100g).toBe(r.price);
       expect(p.isNew).toBe(r.isNew);
-      expect(p.emoji).toBe(r.emoji);
-      expect(p.tags).toBe(r.tags);
       expect(p.description).toBe(r.desc);
       for (const [key, name] of [
         ['roast', '焙煎度'],
@@ -294,16 +289,16 @@ describe('シナリオ: 現行メニューから作ったモックが型に合�
       ['酸味', 'scale', 5],
       ['コク', 'scale', 5],
       ['香り', 'scale', 5],
-      ['味わい', 'multi', 0],
+      ['タグ', 'multi', 0],
     ]);
   });
 
-  it('味わいの値は、その項目の候補だけ', () => {
-    const flavor = mock.items.find((i) => i.name === '味わい');
+  it('タグの値は、その項目の候補だけ', () => {
+    const flavor = mock.items.find((i) => i.name === 'タグ');
     expect(flavor?.kind).toBe('multi');
     const options = flavor?.kind === 'multi' ? flavor.options : [];
     for (const p of mock.products) {
-      for (const v of p.values['味わい'] as string[]) expect(options).toContain(v);
+      for (const v of p.values['タグ'] as string[]) expect(options).toContain(v);
     }
   });
 });
@@ -388,15 +383,9 @@ describe('シナリオアウトライン: 変化をつけたモックが型に�
     }
   });
 
-  it('取扱終了の豆と取扱終了のカテゴリがある', () => {
-    const m = loadRows('mock/variants/discontinued.json');
-    expect(m.products.some((p) => p.discontinued)).toBe(true);
-    expect(m.categories.some((c) => c.discontinued)).toBe(true);
-  });
-
   it('非表示の豆がある', () => {
     const m = loadRows('mock/variants/hidden.json');
-    expect(m.products.some((p) => !p.visible && !p.discontinued)).toBe(true);
+    expect(m.products.some((p) => !p.visible)).toBe(true);
   });
 });
 
@@ -469,8 +458,8 @@ describe('シナリオ: モックの段階の値はすべて 1 から levels の
   });
 });
 
-describe('シナリオ: products は、おすすめ順で並び、非表示の豆と取扱終了の豆を含まない', () => {
-  it.each(ROWS_VARIANTS)('%s: 行の順に並び、非表示と取扱終了を除く', (name) => {
+describe('シナリオ: products は、おすすめ順で並び、非表示の豆を含まない', () => {
+  it.each(ROWS_VARIANTS)('%s: 行の順に並び、非表示を除く', (name) => {
     const m = loadRows(`mock/variants/${name}.json`);
     const got = m.catalog.products;
     expect(got).toEqual(expectedProducts(m));
@@ -488,53 +477,28 @@ describe('シナリオ: products は、おすすめ順で並び、非表示の�
     }
   });
 
-  it('discontinued: キーがない項目は、種類ごとの空の値になる', () => {
-    const m = loadRows('mock/variants/discontinued.json');
+  it('hidden: キーがない項目は、種類ごとの空の値になる', () => {
+    const m = loadRows('mock/variants/hidden.json');
     const missing = m.products.filter(
-      (r) => r.visible && !r.discontinued && m.items.some((it) => !(it.id in r.values)),
+      (r) => r.visible && m.items.some((it) => !(it.id in r.values)),
     );
     expect(missing.length).toBeGreaterThan(0);
   });
 
-  it('取扱終了の豆と非表示の豆の ID は products にない', () => {
+  it('非表示の豆の ID は products にない', () => {
     for (const name of ROWS_VARIANTS) {
       const m = loadRows(`mock/variants/${name}.json`);
       const ids = new Set(m.catalog.products.map((p) => p.id));
-      for (const r of m.products.filter((r) => !r.visible || r.discontinued)) {
+      for (const r of m.products.filter((r) => !r.visible)) {
         expect(ids.has(r.id), `${name} ${r.name}`).toBe(false);
       }
     }
   });
 
-  it('discontinued: 取扱終了のカテゴリは categories にも、products の category にもない', () => {
-    const m = loadRows('mock/variants/discontinued.json');
-    const gone = m.categories.filter((c) => c.discontinued).map((c) => c.name);
-    expect(gone.length).toBeGreaterThan(0);
-    expect(m.catalog.categories.map((c) => c.name)).toEqual(
-      m.categories.filter((c) => !c.discontinued).map((c) => c.name),
-    );
-    for (const p of m.catalog.products) expect(gone).not.toContain(p.category);
-  });
-
-  it('取扱終了にしていない豆が使っているカテゴリは、取扱終了でない', () => {
-    for (const name of ROWS_VARIANTS) {
-      const m = loadRows(`mock/variants/${name}.json`);
-      const gone = new Set(m.categories.filter((c) => c.discontinued).map((c) => c.name));
-      for (const r of m.products.filter((r) => !r.discontinued)) {
-        expect(gone.has(r.category), `${name} ${r.name}`).toBe(false);
-      }
-    }
-  });
-
-  it('取扱終了の豆は表示にならない（visible が false）', () => {
-    const m = loadRows('mock/variants/discontinued.json');
-    for (const r of m.products.filter((r) => r.discontinued)) expect(r.visible).toBe(false);
-  });
-
   it('行の icon が空なら null、あれば同じ名前になる（両方の行がある）', () => {
     for (const name of ROWS_VARIANTS) {
       const m = loadRows(`mock/variants/${name}.json`);
-      const shown = m.products.filter((r) => r.visible && !r.discontinued);
+      const shown = m.products.filter((r) => r.visible);
       expect(
         shown.some((r) => r.icon === ''),
         name,
@@ -547,22 +511,24 @@ describe('シナリオ: products は、おすすめ順で並び、非表示の�
   });
 
   it('100g価格が空（null）なら、カテゴリの価格になる。値があればその値', () => {
-    const m = loadRows('mock/variants/discontinued.json');
-    expect(m.products.some((r) => r.price100g === null && r.visible && !r.discontinued)).toBe(true);
-    expect(m.products.some((r) => r.price100g !== null && r.visible && !r.discontinued)).toBe(true);
+    const m = loadRows('mock/variants/hidden.json');
+    expect(m.products.some((r) => r.price100g === null && r.visible)).toBe(true);
+    expect(m.products.some((r) => r.price100g !== null && r.visible)).toBe(true);
   });
 });
 
-describe('シナリオ: 豆とカテゴリに取扱終了の欄がある', () => {
-  it('どちらにも discontinued: boolean がある', () => {
-    expectTypeOf<ProductRow['discontinued']>().toEqualTypeOf<boolean>();
-    expectTypeOf<CategoryRow['discontinued']>().toEqualTypeOf<boolean>();
-    expect(true).toBe(true);
-  });
-
-  it('Catalog の豆とカテゴリには取扱終了の欄がない（含めないので不要）', () => {
-    expectTypeOf<Catalog['products'][number]>().not.toHaveProperty('discontinued');
-    expectTypeOf<Catalog['categories'][number]>().not.toHaveProperty('discontinued');
+// #259
+describe('豆とカテゴリの行と Catalog に、やめた欄がない', () => {
+  it('取扱終了、絵文字、自由記述のタグの欄がない', () => {
+    expectTypeOf<
+      Extract<
+        | keyof ProductRow
+        | keyof CategoryRow
+        | keyof Catalog['products'][number]
+        | keyof Catalog['categories'][number],
+        'discontinued' | 'emoji' | 'tags'
+      >
+    >().toBeNever();
     expect(true).toBe(true);
   });
 });
@@ -714,7 +680,7 @@ describe('豆の ID の形式', () => {
     }
   });
 
-  it('モックの ID は形式に合い、行のモックでは取扱終了を含めて重ならない', () => {
+  it('モックの ID は形式に合い、行のモックでは非表示の豆を含めて重ならない', () => {
     for (const [name, c] of allCatalogs()) {
       for (const p of c.products) expect(p.id, `${name} ${p.name}`).toMatch(PRODUCT_ID);
       expect(new Set(c.products.map((p) => p.id)).size).toBe(c.products.length);
@@ -812,12 +778,9 @@ describe('確認の関数そのもの', () => {
     expect(checkCatalog({ ...c, publishedAt: '2026-11-21' }, 'c')).not.toEqual([]);
   });
 
-  it('取扱終了の欄のない豆の行は誤りにする', () => {
-    const row = { ...loadRows('mock/variants/discontinued.json').products[0] } as Record<
-      string,
-      unknown
-    >;
-    delete row.discontinued;
+  it('表示の欄のない豆の行は誤りにする', () => {
+    const row = { ...loadRows('mock/variants/hidden.json').products[0] } as Record<string, unknown>;
+    delete row.visible;
     expect(checkProductRow(row, 'row')).not.toEqual([]);
     expect(checkCategoryRow({}, 'row')).not.toEqual([]);
     expect(obj<{ a: string }>({ a: str })({ a: 1 }, 'x')).not.toEqual([]);

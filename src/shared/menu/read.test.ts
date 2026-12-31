@@ -22,14 +22,11 @@ describe('シナリオ: セルの表示の文字が、行の型に直る', () =>
       rawRowOf('products', {
         id: 'b3n8x1c5d',
         visible: 'TRUE',
-        discontinued: 'FALSE',
         soldOut: 'true',
         isNew: '',
         category: 'STANDARD',
         name: '　ケニア　',
         icon: '',
-        emoji: '☕',
-        tags: 'フルーティー',
         description: '1行目\n2行目',
         price100g: '500',
         values: '{"i2r4t6y8u":4}',
@@ -41,14 +38,11 @@ describe('シナリオ: セルの表示の文字が、行の型に直る', () =>
       {
         id: 'b3n8x1c5d',
         visible: true,
-        discontinued: false,
         soldOut: true,
         isNew: false,
         category: 'STANDARD',
         name: 'ケニア',
         icon: '',
-        emoji: '☕',
-        tags: 'フルーティー',
         description: '1行目\n2行目',
         price100g: 500,
         valuesText: '{"i2r4t6y8u":4}',
@@ -210,8 +204,8 @@ describe('シナリオ: セルの表示の文字が、行の型に直る', () =>
         headerRowOf('filters'),
         rawRowOf('filters', {
           id: 'f1a2j3w4i',
-          label: '味わい',
-          target: '味わい',
+          label: 'タグ',
+          target: 'タグ',
           enabled: 'TRUE',
         }),
       ],
@@ -261,7 +255,7 @@ describe('シナリオ: セルの表示の文字が、行の型に直る', () =>
       { id: 'r1a2s3a4m', item: '焙煎度', name: '浅め', from: 1, to: 2, revision: 0 },
     ]);
     expect(r.filters.rows).toStrictEqual([
-      { id: 'f1a2j3w4i', label: '味わい', target: '味わい', enabled: true, revision: 0 },
+      { id: 'f1a2j3w4i', label: 'タグ', target: 'タグ', enabled: true, revision: 0 },
     ]);
     expect(r.sorts.rows).toStrictEqual([
       {
@@ -390,7 +384,6 @@ describe('見出しが見つからない列、見出しの順、行の長さ', (
       decaf: false,
       icon: '',
       description: '',
-      discontinued: false,
       revision: 0,
     });
   });
@@ -404,7 +397,6 @@ describe('見出しが見つからない列、見出しの順、行の長さ', (
         decaf: true,
         icon: undefined,
         description: { a: 1 },
-        discontinued: false,
         revision: 2,
       }),
     );
@@ -414,7 +406,6 @@ describe('見出しが見つからない列、見出しの順、行の長さ', (
       price100g: 500,
       decaf: true,
       icon: '',
-      discontinued: false,
       revision: 2,
     });
     expect(typeof r.rows[0]?.description).toBe('string');
@@ -520,7 +511,7 @@ describe('選択肢タブの読み取り', () => {
 
   it('列ごとに、1行目を項目名、2行目を更新番号、3行目から下を候補として読む。空のセルは飛ばし、行の番号は保つ', () => {
     const r = optionsRaw([
-      ['味わい', '産地', '', '焙煎'],
+      ['タグ', '産地', '', '焙煎'],
       ['3', '', '5', ''],
       ['ナッツ', 'ブラジル', 'x', ''],
       ['　ベリー ', '', '', ''],
@@ -528,7 +519,7 @@ describe('選択肢タブの読み取り', () => {
     ]);
     expect(r).toStrictEqual([
       {
-        item: '味わい',
+        item: 'タグ',
         columnNumber: 1,
         options: [
           { value: 'ナッツ', row: 3 },
@@ -559,11 +550,11 @@ describe('選択肢タブの読み取り', () => {
 
   it('項目名が空の列は、候補があっても飛ばす', () => {
     const r = optionsRaw([
-      ['', '味わい'],
+      ['', 'タグ'],
       ['', '1'],
       ['x', 'ナッツ'],
     ]);
-    expect(r.map((c) => [c.item, c.columnNumber])).toEqual([['味わい', 2]]);
+    expect(r.map((c) => [c.item, c.columnNumber])).toEqual([['タグ', 2]]);
   });
 
   it.each([
@@ -576,7 +567,7 @@ describe('選択肢タブの読み取り', () => {
   ])(
     '2行目が %j のとき、更新番号は %j で、数でない文字だったかは %j',
     (text, revision, notNumber) => {
-      const c = optionsRaw([['味わい'], [text]])[0];
+      const c = optionsRaw([['タグ'], [text]])[0];
       expect(c?.revision).toBe(revision);
       expect(c?.revisionNotNumber).toBe(notNumber);
     },
@@ -584,7 +575,7 @@ describe('選択肢タブの読み取り', () => {
 
   it('見出しだけ、2行目までのタブ、空の配列は、候補なしの列、または列なしとして読む', () => {
     expect(optionsRaw([])).toEqual([]);
-    expect(optionsRaw([['味わい']])[0]?.options).toEqual([]);
-    expect(optionsRaw([['味わい'], ['2']])[0]?.options).toEqual([]);
+    expect(optionsRaw([['タグ']])[0]?.options).toEqual([]);
+    expect(optionsRaw([['タグ'], ['2']])[0]?.options).toEqual([]);
   });
 });

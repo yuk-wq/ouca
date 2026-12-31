@@ -4,6 +4,7 @@
 import type { ModuleContext } from '../../loader/contract';
 import type { ModuleOpMap } from '../../shared/admin-api';
 import { withAddedIconPrefix } from '../../shared/added-icons';
+import { inUseError } from '../../shared/menu/error-texts';
 import { assignMissingIds } from '../../shared/menu/ids';
 import { readMenuSheets } from '../../shared/menu/read';
 import type { AddedIconSheetRow, MenuSheets, SheetRows } from '../../shared/menu/types';
@@ -52,47 +53,32 @@ const isRevision = (v: unknown): v is number =>
 // 純粋関数
 // ---------------------------------------------------------------------------
 
-export type IconUse = { tab: UsingTab; row: number; id: string; discontinued: boolean };
-
-/** そのアイコンの名前を使う豆とカテゴリの行（豆、カテゴリの順に、行の順）。名前の前後の空白は読み取りと同じに無視し、名前が空なら空 */
-export function rowsUsingIcon(
+/** 削除を止める誤り。そのアイコンの名前を使う豆（表示と非表示の両方）とカテゴリの行ごとに1件（validation.md §3）。名前の前後の空白は読み取りと同じに無視する */
+export function iconInUseErrors(
   sheets: Pick<MenuSheets, 'products' | 'categories'>,
   name: string,
-): IconUse[] {
+): ValidationError[] {
   const wanted = normalizeHeader(name);
   if (wanted === '') return [];
-  const uses = (
-    tab: UsingTab,
-    rows: SheetRows<{ id: string; icon: string; discontinued: boolean }>,
-  ) =>
-    rows.rows.flatMap((r, i) =>
+  const uses = (tab: UsingTab, sheet: SheetRows<{ id: string; name: string; icon: string }>) =>
+    sheet.rows.flatMap((r, i) =>
       normalizeHeader(r.icon) === wanted
-        ? [{ tab, row: rows.rowNumbers[i]!, id: r.id, discontinued: r.discontinued }]
+        ? [
+            inUseError({
+              tab,
+              row: sheet.rowNumbers[i]!,
+              id: r.id,
+              name: r.name,
+              column: ICON_HEADER[tab],
+              value: wanted,
+            }),
+          ]
         : [],
     );
   return [
     ...uses(MENU_TABS.products, sheets.products),
     ...uses(MENU_TABS.categories, sheets.categories),
   ];
-}
-
-/** 削除を止める誤り。取扱終了にしていない豆とカテゴリが使っているとき、使っている行ごとに1件（validation.md §3） */
-export function iconInUseErrors(
-  sheets: Pick<MenuSheets, 'products' | 'categories'>,
-  name: string,
-): ValidationError[] {
-  const nameOf = (u: IconUse): string => {
-    const rows = u.tab === MENU_TABS.products ? sheets.products : sheets.categories;
-    return rows.rows[rows.rowNumbers.indexOf(u.row)]?.name ?? '';
-  };
-  return rowsUsingIcon(sheets, name)
-    .filter((u) => !u.discontinued)
-    .map((u) => ({
-      tab: u.tab,
-      places: [{ row: u.row, rowId: u.id }],
-      column: ICON_HEADER[u.tab],
-      message: `${u.tab} ${u.row}行目『${nameOf(u)}』がアイコン『${normalizeHeader(name)}』を使っているので、消せません。${u.tab}のアイコンを変えてから、もう一度消してください`,
-    }));
 }
 
 /**

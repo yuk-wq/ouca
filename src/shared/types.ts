@@ -22,6 +22,8 @@ export type ItemValue = number | string[] | boolean | null;
 
 /** 段階評価の項目。1〜levels の数で表す（焙煎度 1〜7 など）。 */
 export type ScaleItem = {
+  /** 項目タブの行の ID。 */
+  id: string;
   name: string;
   kind: 'scale';
   /** 段階の数（3〜10）。 */
@@ -39,6 +41,8 @@ export type ScaleItem = {
 
 /** 選択式の項目。single は1つ、multi は複数選ぶ。 */
 export type ChoiceItem = {
+  /** 項目タブの行の ID。 */
+  id: string;
   name: string;
   kind: 'single' | 'multi';
   /** 候補。上からの順が表示順。 */
@@ -50,6 +54,8 @@ export type ChoiceItem = {
 
 /** 有無の項目。チェックボックスで表す。 */
 export type FlagItem = {
+  /** 項目タブの行の ID。 */
+  id: string;
   name: string;
   kind: 'flag';
   onCard: boolean;
@@ -91,6 +97,8 @@ export type CatalogSettings = {
 };
 
 export type CatalogCategory = {
+  /** 行の ID。公開の変更点を、名前でなく ID で突き合わせるために持つ。 */
+  id: string;
   name: string;
   price100g: number;
   decaf: boolean;
@@ -100,6 +108,8 @@ export type CatalogCategory = {
 };
 
 export type CatalogDelivery = {
+  /** 行の ID。 */
+  id: string;
   name: string;
   fee: number;
   /** 送料無料になる豆代。豆代がこの値以上なら送料は 0。0 は常に送料 0。null は条件なし。 */
@@ -110,7 +120,8 @@ export type CatalogDelivery = {
 /** 注文時の選択肢の1つの名前（挽き方など）と、その有効な候補。先頭の候補が初期値。 */
 export type CatalogOrderChoice = {
   name: string;
-  values: { value: string; fee: number }[];
+  /** id は注文時の選択肢タブの行の ID。 */
+  values: { id: string; value: string; fee: number }[];
 };
 
 export type CatalogFilter = { label: string; target: FilterTarget };
@@ -125,10 +136,8 @@ export type CatalogProduct = {
   name: string;
   /** アイコンセットの名前。空は null（既定のアイコン）。 */
   icon: string | null;
-  emoji: string;
   isNew: boolean;
   soldOut: boolean;
-  tags: string;
   description: string;
   /** 100g の価格。豆の価格が空ならカテゴリの価格を入れて渡す。 */
   price100g: number;
@@ -145,7 +154,7 @@ export type Catalog = {
   settings: CatalogSettings;
   /** 文言（場所 → 文）。空の行は含めない。 */
   texts: Record<string, string>;
-  /** 取扱終了のカテゴリを含めない。行の順。 */
+  /** カテゴリタブのすべての行。行の順。 */
   categories: CatalogCategory[];
   /** 有効な受け取り方法だけ。行の順。 */
   deliveries: CatalogDelivery[];
@@ -155,7 +164,7 @@ export type Catalog = {
   filters: CatalogFilter[];
   /** 使う並べ替えだけ。先頭が初期の並び。 */
   sorts: CatalogSort[];
-  /** おすすめ順（豆の表の行の順）。非表示の豆と取扱終了の豆を含まない。受付停止中も含む。 */
+  /** おすすめ順（豆の表の行の順）。非表示の豆を含まない。受付停止中も含む。 */
   products: CatalogProduct[];
   /** 注文時の選択肢。名前の並びは、タブで最初に出てくる行の順。有効な候補がない名前は含めない。なければ []。 */
   orderChoices: CatalogOrderChoice[];
@@ -242,8 +251,6 @@ export type CategoryRow = {
   /** アイコンセットの名前。空は ''。 */
   icon: string;
   description: string;
-  /** もう扱わないカテゴリ。取扱終了にしていない豆が使っているカテゴリは取扱終了にできない。 */
-  discontinued: boolean;
   revision: number;
 };
 
@@ -252,16 +259,12 @@ export type ProductRow = {
   id: string;
   /** 表示。オフならメニューに出さない。 */
   visible: boolean;
-  /** もう扱わない豆。取扱終了の豆は表示にできない。 */
-  discontinued: boolean;
   soldOut: boolean;
   isNew: boolean;
   category: string;
   name: string;
   /** アイコンセットの名前。空は ''。 */
   icon: string;
-  emoji: string;
-  tags: string;
   description: string;
   /** 100g価格。空なら null（カテゴリの価格を使う）。 */
   price100g: number | null;
@@ -501,6 +504,10 @@ export type ValidationError = {
   column: string | null;
   /** 豆の「項目の値」の誤りのときだけ入れる項目の ID。管理画面が入力欄へ移るために使う。 */
   itemId?: string;
-  /** オーナー向けの文言。文言も検証の関数が作る。 */
+  /** タブと行の番号から始まる文言。メニュー OUCA のダイアログとセルのメモに出す。文言も検証の関数が作る。 */
   message: string;
+  /** 管理画面の誤りの一覧の上段に出す、対象の名前（仕様 validation.md §1.4）。 */
+  target: string;
+  /** 管理画面の誤りの一覧の下段と、入力欄の横に出す、内容の文。シートで直す誤りを除き、行の番号を含まない。 */
+  content: string;
 };

@@ -147,18 +147,9 @@ describe('validation.md §1.4 の例（行の名前の省略）', () => {
 });
 
 describe('validation.md §2.1 の判定の原則', () => {
-  it('表示がオフで取扱終了でない豆は、すべての規則で検証する', () => {
+  it('非表示の豆にも、ID の重なりと名前の重複は適用する', () => {
     const s = baseSheets();
-    patch(s.products, 5, { visible: false });
-    setValues(s, 5, { [ITEM.acid]: 3 });
-    expect(validateMenu(s)).toStrictEqual([
-      err('豆', [[5, BEAN.kenya]], '項目の値', '豆 5行目『ケニア』焙煎度が空です', ITEM.roast),
-    ]);
-  });
-
-  it('取扱終了の豆にも、ID の重なりと名前の重複は適用する', () => {
-    const s = baseSheets();
-    patch(s.products, 5, { discontinued: true, visible: false, name: 'エチオピア' });
+    patch(s.products, 5, { visible: false, name: 'エチオピア' });
     expect(validateMenu(s)).toStrictEqual([
       err(
         '豆',
@@ -180,34 +171,33 @@ describe('validation.md §2.1 の判定の原則', () => {
   });
 });
 
-describe('取扱終了の豆に当てる規則（validation.md §2.1。2026-12-09 決定）', () => {
-  const discontinued = (over: Partial<ReturnType<typeof extraBean>>) => {
-    const s = baseSheets();
-    patch(s.products, 5, { discontinued: true, visible: false, ...over });
-    return s;
-  };
-
+// #259
+describe('非表示の豆に当てる規則（validation.md §2.1）', () => {
   it.each([
-    ['名前が空', { name: '' }],
-    ['カテゴリが空', { category: '' }],
-    ['カテゴリが「STANDRD」', { category: 'STANDRD' }],
-    ['100g価格が「abc」', { price100g: 'abc' }],
-    ['アイコンがある', { icon: 'cup' }],
-    ['項目の値が壊れた JSON', { valuesText: '{"i2r4t6y8u":' }],
-    ['項目の値の焙煎度が範囲外', { valuesText: '{"i2r4t6y8u":99,"i3q5w7e9r":3}' }],
-  ] as const)('取扱終了で表示オフの豆は、%s でも誤りにしない', (_label, over) => {
-    expect(validateMenu(discontinued(over))).toStrictEqual([]);
-  });
-
-  it('取扱終了の豆の ID の形が誤っているときは、形の誤りだけが返る', () => {
-    expect(validateMenu(discontinued({ id: 'zzz', category: '', name: 'ケニア' }))).toStrictEqual([
-      err(
-        '豆',
-        [[5, 'zzz']],
-        'ID',
-        '豆 5行目『ケニア』ID『zzz』の形が正しくありません。ID を消してから、管理画面を開き直してください（空の ID は管理画面が振り直します）',
-      ),
-    ]);
+    ['名前が空', { name: '' }, '名前', '豆 5行目 名前が空です'],
+    ['カテゴリが空', { category: '' }, 'カテゴリ', '豆 5行目『ケニア』カテゴリが空です'],
+    [
+      'カテゴリが「STANDRD」',
+      { category: 'STANDRD' },
+      'カテゴリ',
+      '豆 5行目『ケニア』カテゴリ『STANDRD』がカテゴリタブにありません',
+    ],
+    [
+      '100g価格が「abc」',
+      { price100g: 'abc' },
+      '100g価格',
+      '豆 5行目『ケニア』100g価格が0以上の整数ではありません',
+    ],
+    [
+      'アイコンが一覧にない',
+      { icon: 'cup' },
+      'アイコン',
+      '豆 5行目『ケニア』アイコン『cup』が一覧にありません',
+    ],
+  ] as const)('%s は、非表示の豆でも誤りにする', (_label, over, column, message) => {
+    const s = baseSheets();
+    patch(s.products, 5, { visible: false, valuesText: '', ...over });
+    expect(validateMenu(s)).toStrictEqual([err('豆', [[5, BEAN.kenya]], column, message)]);
   });
 });
 
@@ -248,7 +238,7 @@ describe('シナリオ: 区分けのない段階評価の項目を絞り込み�
     expect(validateMenu(s)).toStrictEqual([]);
   });
 
-  it('絞り込みの対象が味わい（選択式）で、区分けがない: 誤りなし（区分けは段階評価の項目だけに要る）', () => {
+  it('絞り込みの対象がタグ（選択式）で、区分けがない: 誤りなし（区分けは段階評価の項目だけに要る）', () => {
     const s = noBands();
     patch(s.filters, 4, { enabled: false });
     expect(validateMenu(s)).toStrictEqual([]);
@@ -256,47 +246,32 @@ describe('シナリオ: 区分けのない段階評価の項目を絞り込み�
 });
 
 describe('シナリオ: 並べ替えの対象が段階評価の項目でないと誤りになる', () => {
-  it('並べ替えの対象が、選択式の項目「味わい」になっている', () => {
+  it('並べ替えの対象が、選択式の項目「タグ」になっている', () => {
     const s = baseSheets();
-    patch(s.sorts, 3, { target: '味わい' });
+    patch(s.sorts, 3, { target: 'タグ' });
     expect(validateMenu(s)).toStrictEqual([
       err(
         '並べ替え',
         [[3, SORT.light]],
         '対象',
-        '並べ替え 3行目『浅煎りから』対象『味わい』が、おすすめ順、価格、新着、段階評価の項目のどれでもありません',
+        '並べ替え 3行目『浅煎りから』対象『タグ』が、おすすめ順、価格、新着、段階評価の項目のどれでもありません',
       ),
     ]);
   });
 });
 
 describe('シナリオアウトライン: 0件は誤りになる', () => {
-  it('表示中で取扱終了でない豆が0件（豆が3行で、すべて表示オフ）', () => {
+  it('表示中の豆が0件（豆が3行で、すべて表示オフ）', () => {
     const s = baseSheets();
     addRow(s.products, 3, extraBean('b5a1b2c3d', 'コロンビア'));
     for (const r of s.products.rows) r.visible = false;
     expect(validateMenu(s)).toStrictEqual([err('豆', [], null, '表示中の豆が0件です')]);
   });
 
-  it('豆が1行で、表示オン、取扱終了オフ: 誤りなし（境界）', () => {
+  it('豆が1行で、表示オン: 誤りなし（境界）', () => {
     const s = baseSheets();
     removeRow(s.products, 5);
     expect(validateMenu(s)).toStrictEqual([]);
-  });
-
-  it('豆が1行で、表示オン、取扱終了オン: 「表示中の豆が0件です」と取扱終了の誤り（この順）', () => {
-    const s = baseSheets();
-    removeRow(s.products, 5);
-    patch(s.products, 2, { name: 'ケニア', discontinued: true });
-    expect(validateMenu(s)).toStrictEqual([
-      err('豆', [], null, '表示中の豆が0件です'),
-      err(
-        '豆',
-        [[2, BEAN.ethiopia]],
-        '表示',
-        '豆 2行目『ケニア』は取扱終了なのに、表示になっています',
-      ),
-    ]);
   });
 
   it('豆の行が0行', () => {

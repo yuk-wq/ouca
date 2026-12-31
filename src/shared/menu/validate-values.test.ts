@@ -34,18 +34,6 @@ describe('シナリオ: プルダウンにない値は誤りになる', () => {
     ]);
   });
 
-  it('取扱終了のカテゴリも、カテゴリタブにある名前として通る（豆は取扱終了）', () => {
-    const s = baseSheets();
-    patch(s.products, 5, { category: 'LIMITED', discontinued: true, visible: false });
-    expect(validateMenu(s)).toStrictEqual([]);
-  });
-
-  it('取扱終了の豆は、カテゴリタブにない名前でも誤りにしない（豆の値の規則の対象外）', () => {
-    const s = baseSheets();
-    patch(s.products, 5, { category: 'STANDRD', discontinued: true, visible: false });
-    expect(validateMenu(s)).toStrictEqual([]);
-  });
-
   it('カテゴリの前後の空白（全角を含む）を取り除いて、カテゴリタブの名前と比べる', () => {
     const s = baseSheets();
     patch(s.products, 5, { category: '　STANDARD ' });
@@ -97,15 +85,15 @@ describe('validation.md §2.3 の例（プルダウンにない値）', () => {
     ]);
   });
 
-  it('項目 4行目（味わい、選択式）の表示のしかたが「バー」', () => {
+  it('項目 4行目（タグ、選択式）の表示のしかたが「バー」', () => {
     const s = baseSheets();
     patch(s.items, 4, { display: 'バー' });
     expect(validateMenu(s)).toStrictEqual([
       err(
         '項目',
-        [[4, ITEM.taste]],
+        [[4, ITEM.tag]],
         '表示のしかた',
-        '項目 4行目『味わい』表示のしかた『バー』は種類に使えません',
+        '項目 4行目『タグ』表示のしかた『バー』は種類に使えません',
       ),
     ]);
   });
@@ -149,15 +137,15 @@ describe('validation.md §2.3 の例（プルダウンにない値）', () => {
     },
   );
 
-  it('区分け 3行目の項目が「味わい」（選択式）', () => {
+  it('区分け 3行目の項目が「タグ」（選択式）', () => {
     const s = baseSheets();
-    patch(s.bands, 3, { item: '味わい' });
+    patch(s.bands, 3, { item: 'タグ' });
     expect(validateMenu(s)).toStrictEqual([
       err(
         '区分け',
         [[3, BAND.light]],
         '項目',
-        '区分け 3行目『浅め』項目『味わい』は段階評価の項目ではありません',
+        '区分け 3行目『浅め』項目『タグ』は段階評価の項目ではありません',
       ),
     ]);
   });
@@ -181,36 +169,31 @@ describe('validation.md §2.3 の例（プルダウンにない値）', () => {
     expect(validateMenu(s)).toStrictEqual([
       err(
         '絞り込み',
-        [[2, FILTER.taste]],
+        [[2, FILTER.tag]],
         '対象',
-        '絞り込み 2行目『味わい』対象『焙煎』が見つかりません',
+        '絞り込み 2行目『タグ』対象『焙煎』が見つかりません',
       ),
     ]);
   });
 
-  it.each([
-    '味わい',
-    '味のバランス',
-    'カテゴリ',
-    'デカフェ',
-    'お気に入り',
-    '焙煎度',
-    'オーガニック',
-  ])('絞り込み 2行目の対象が「%s」: 誤りなし（組み込み、項目名、グループの名前）', (target) => {
-    const s = baseSheets();
-    patch(s.filters, 2, { target });
-    expect(validateMenu(s)).toStrictEqual([]);
-  });
+  it.each(['タグ', '味のバランス', 'カテゴリ', 'デカフェ', 'お気に入り', '焙煎度', 'オーガニック'])(
+    '絞り込み 2行目の対象が「%s」: 誤りなし（組み込み、項目名、グループの名前）',
+    (target) => {
+      const s = baseSheets();
+      patch(s.filters, 2, { target });
+      expect(validateMenu(s)).toStrictEqual([]);
+    },
+  );
 
-  it('並べ替え 3行目の対象が「味わい」（段階評価でない項目）', () => {
+  it('並べ替え 3行目の対象が「タグ」（段階評価でない項目）', () => {
     const s = baseSheets();
-    patch(s.sorts, 3, { target: '味わい' });
+    patch(s.sorts, 3, { target: 'タグ' });
     expect(validateMenu(s)).toStrictEqual([
       err(
         '並べ替え',
         [[3, SORT.light]],
         '対象',
-        '並べ替え 3行目『浅煎りから』対象『味わい』が、おすすめ順、価格、新着、段階評価の項目のどれでもありません',
+        '並べ替え 3行目『浅煎りから』対象『タグ』が、おすすめ順、価格、新着、段階評価の項目のどれでもありません',
       ),
     ]);
   });

@@ -176,7 +176,7 @@ describe('T2-2 タブの性質・公開履歴・ダッシュボード・個別�
       const fixed = people()?.headers.length ?? 0;
       const tables = dashboardTables([
         mkItem({ name: '焙煎度' }),
-        mkItem({ name: '味わい', kind: '選択式（複数選択）', levels: null }),
+        mkItem({ name: 'タグ', kind: '選択式（複数選択）', levels: null }),
         mkItem({ name: '産地', kind: '選択式（単一選択）', levels: null }),
         mkItem({ name: 'デカフェ風', kind: '有無', levels: null }),
       ]);

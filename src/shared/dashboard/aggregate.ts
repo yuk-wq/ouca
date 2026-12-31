@@ -48,7 +48,10 @@ function periodStart(period: DashboardInput['period'], today: string): string | 
   return dayText(mondayOf(dayNumber(today)) - 7 * (Number(weeks) - 1));
 }
 
-const isNewer = (a: OrderRow, b: OrderRow): boolean =>
+const isNewer = (
+  a: Pick<OrderRow, 'receivedAt' | 'orderNo'>,
+  b: Pick<OrderRow, 'receivedAt' | 'orderNo'>,
+): boolean =>
   a.receivedAt > b.receivedAt || (a.receivedAt === b.receivedAt && a.orderNo > b.orderNo);
 
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
@@ -70,13 +73,12 @@ export function aggregateDashboard(input: DashboardInput): DashboardTables {
   };
 
   // 豆名: 豆タブの今の名前、なければ一番新しい明細の豆名、なければ ID。
+  // 削除した豆は、期間の中にハートだけがあることもあるので、明細は期間とキャンセルで絞らずに探す。
   const productNames = new Map(input.products.map((p) => [p.id, p.name]));
   const newestLine = new Map<string, OrderLineRow>();
-  for (const l of lines) {
+  for (const l of input.lines) {
     const cur = newestLine.get(l.productId);
-    const o = orderByNo.get(l.orderNo);
-    const c = cur && orderByNo.get(cur.orderNo);
-    if (!cur || (o && c && isNewer(o, c))) newestLine.set(l.productId, l);
+    if (!cur || isNewer(l, cur)) newestLine.set(l.productId, l);
   }
   const nameOf = (id: string): string =>
     productNames.get(id) ?? newestLine.get(id)?.productName ?? id;

@@ -24,10 +24,8 @@ function makeProduct(
     category: 'STANDARD',
     name: `豆-${id}`,
     icon: null,
-    emoji: '',
     isNew: false,
     soldOut: false,
-    tags: '',
     description: '',
     price100g: 500,
     values,
@@ -137,12 +135,12 @@ describe('filterProducts: 段階評価の区分けと組み合わせ', () => {
   it('シナリオ: 同じ絞り込みの中で複数選ぶと、どれかに当てはまる豆が出る', () => {
     const catalog = baseCatalog();
     catalog.products = [
-      makeProduct('r1', { 焙煎度: 1, 味わい: ['柑橘'] }),
-      makeProduct('r3', { 焙煎度: 3, 味わい: ['フローラル'] }),
-      makeProduct('r6', { 焙煎度: 6, 味わい: ['チョコ・ナッツ'] }),
+      makeProduct('r1', { 焙煎度: 1, タグ: ['ナッツ'] }),
+      makeProduct('r3', { 焙煎度: 3, タグ: ['フローラル'] }),
+      makeProduct('r6', { 焙煎度: 6, タグ: ['チョコ'] }),
     ];
     expect(ids(filterProducts(catalog, { 'item:焙煎度': ['浅め', '深め'] }))).toEqual(['r1', 'r6']);
-    expect(ids(filterProducts(catalog, { 'item:味わい': ['柑橘', 'チョコ・ナッツ'] }))).toEqual([
+    expect(ids(filterProducts(catalog, { 'item:タグ': ['ナッツ', 'チョコ'] }))).toEqual([
       'r1',
       'r6',
     ]);
@@ -155,7 +153,7 @@ describe('filterProducts: 段階評価の区分けと組み合わせ', () => {
     ]);
     expect(
       ids(
-        filterProducts(catalog, { decaf: true, 'item:焙煎度': ['深め'], 'item:味わい': ['柑橘'] }),
+        filterProducts(catalog, { decaf: true, 'item:焙煎度': ['深め'], 'item:タグ': ['ベリー'] }),
       ),
     ).toEqual([]);
   });
@@ -181,11 +179,11 @@ describe('filterProducts: 選択式と有無', () => {
   it('シナリオ: 選択式の項目は、選んだ候補のどれかを含む豆が出る', () => {
     const catalog = baseCatalog();
     catalog.products = [
-      makeProduct('a', { 味わい: ['フルーティー', '柑橘'] }),
-      makeProduct('b', { 味わい: ['チョコ・ナッツ'] }),
-      makeProduct('c', { 味わい: [] }),
+      makeProduct('a', { タグ: ['ベリー', 'ナッツ'] }),
+      makeProduct('b', { タグ: ['チョコ'] }),
+      makeProduct('c', { タグ: [] }),
     ];
-    expect(ids(filterProducts(catalog, { 'item:味わい': ['柑橘'] }))).toEqual(['a']);
+    expect(ids(filterProducts(catalog, { 'item:タグ': ['ナッツ'] }))).toEqual(['a']);
 
     // 単一選択の項目（item-kinds.json の「産地」）でも同じ判定で絞り込める
     const kinds = itemKindsCatalog();
@@ -218,6 +216,7 @@ describe('filterProducts: グループ', () => {
     const c3 = baseCatalog();
     c3.items = [
       {
+        id: 'i00000001',
         name: '甘味',
         kind: 'scale',
         levels: 3,
@@ -229,6 +228,7 @@ describe('filterProducts: グループ', () => {
         bands: [],
       },
       {
+        id: 'i00000002',
         name: '酸味',
         kind: 'scale',
         levels: 3,
@@ -251,6 +251,7 @@ describe('filterProducts: グループ', () => {
     const c10 = baseCatalog();
     c10.items = [
       {
+        id: 'i00000003',
         name: '甘味',
         kind: 'scale',
         levels: 10,
@@ -262,6 +263,7 @@ describe('filterProducts: グループ', () => {
         bands: [],
       },
       {
+        id: 'i00000004',
         name: '酸味',
         kind: 'scale',
         levels: 10,
@@ -307,6 +309,7 @@ describe('filterProducts: グループ', () => {
     const catalog = baseCatalog();
     catalog.items = [
       {
+        id: 'i00000005',
         name: '項目3',
         kind: 'scale',
         levels: 3,
@@ -318,6 +321,7 @@ describe('filterProducts: グループ', () => {
         bands: [],
       },
       {
+        id: 'i00000006',
         name: '項目10',
         kind: 'scale',
         levels: 10,

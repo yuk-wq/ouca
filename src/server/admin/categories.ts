@@ -1,7 +1,8 @@
-// カテゴリと受け取り方法の操作（T4-10。#161。docs/to-be/spec/admin-api.md §5.4、validation.md §2.8、§3）。保存の土台は base.ts と rows.ts に置く。
+// カテゴリと受け取り方法の操作（T4-10。#161。docs/to-be/spec/admin-api.md §5.4、validation.md §3）。保存の土台は base.ts と rows.ts に置く。
 // カテゴリの名前を変えた保存は、同じロックの中で、その名前を使う豆の行（カテゴリの列と更新番号）も書き換える（設計書 §2.0）。
 import type { ModuleContext } from '../../loader/contract';
 import type { ModuleOpMap } from '../../shared/admin-api';
+import { inUseError } from '../../shared/menu/error-texts';
 import { readMenuSheets } from '../../shared/menu/read';
 import type {
   CategorySheetRow,
@@ -22,6 +23,7 @@ import {
   badRequest,
   busy,
   columnOf,
+  deleteRowsLocked,
   getSheet,
   invalid,
   newId,
@@ -73,34 +75,28 @@ function renamedProducts(
   };
 }
 
-const productHeader = (field: string): string =>
-  TABS.find((t) => t.name === MENU_TABS.products)!.columns.find((c) => c.field === field)!.header;
+/** 豆タブのカテゴリの列の見出し */
+const CATEGORY_HEADER = TABS.find((t) => t.name === MENU_TABS.products)!.columns.find(
+  (c) => c.field === 'category',
+)!.header;
 
-/**
- * 保存を止める誤りに絞る（validation.md §3）。保存する行の ID が places にある誤りと、
- * カテゴリを保存するときは、取扱終了にしていない豆が使っているカテゴリが取扱終了の誤り（豆タブのカテゴリの列の誤りで、
- * その豆のカテゴリが保存するカテゴリの新しい名前。保存するカテゴリは存在するので、その豆の誤りは取扱終了だけ）。
- */
-function errorsToStop(
-  errors: readonly ValidationError[],
-  tab: string,
-  id: string,
-  category: { after: MenuSheets; name: string } | null,
+/** 削除を止める誤り。そのカテゴリの名前を使う豆（表示と非表示の両方）ごとに1件（validation.md §3）。名前が空なら、使っている豆はない */
+export function categoryInUseErrors(
+  products: SheetRows<ProductSheetRow>,
+  name: string,
 ): ValidationError[] {
-  const beanUses = (row: number): boolean => {
-    const products = category!.after.products;
-    const i = products.rowNumbers.indexOf(row);
-    return i >= 0 && normalizeHeader(products.rows[i]!.category) === category!.name;
-  };
-  return errors.filter(
-    (e) =>
-      (e.tab === tab && e.places.some((p) => p.rowId === id)) ||
-      (category !== null &&
-        category.name !== '' &&
-        e.tab === MENU_TABS.products &&
-        e.column === productHeader('category') &&
-        e.places.some((p) => beanUses(p.row))),
-  );
+  if (normalizeHeader(name) === '') return [];
+  return rowsUsingCategory(products, name).map((row) => {
+    const bean = products.rows[products.rowNumbers.indexOf(row)]!;
+    return inUseError({
+      tab: MENU_TABS.products,
+      row,
+      id: bean.id,
+      name: bean.name,
+      column: CATEGORY_HEADER,
+      value: name,
+    });
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -156,8 +152,7 @@ const CATEGORY_KIND: Kind = {
     const ok =
       ['name', 'icon', 'description'].every((k) => typeof v[k] === 'string') &&
       isNumberOrNull(v.price100g) &&
-      typeof v.decaf === 'boolean' &&
-      typeof v.discontinued === 'boolean';
+      typeof v.decaf === 'boolean';
     return ok ? v : null;
   },
 };
@@ -289,11 +284,9 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Data<'
     [kind.key]: { rows, rowNumbers },
     products: renamed ? renamedProducts(sheets.products, oldName, newName) : sheets.products,
   };
-  const errors = errorsToStop(
-    validateMenu(after),
-    kind.tab,
-    id,
-    isCategory ? { after, name: newName } : null,
+  // 保存を止めるのは、保存する行の ID が places にある誤りだけ（validation.md §3）
+  const errors = validateMenu(after).filter(
+    (e) => e.tab === kind.tab && e.places.some((p) => p.rowId === id),
   );
   if (errors.length > 0) return invalid(errors);
 
@@ -341,3 +334,34 @@ export const saveOrderChoice = (
   ctx: ModuleContext,
   args: unknown,
 ): OpResult<Data<'saveOrderChoice'>> => saveRow(ctx, args, ORDER_CHOICE_KIND);
+
+/** カテゴリ1行の削除。豆が使っていれば消さない。同じ名前のカテゴリの行がほかにもあれば、豆の参照はそちらに残るので消す */
+export function deleteCategory(
+  ctx: ModuleContext,
+  args: unknown,
+): OpResult<Data<'deleteCategory'>> {
+  if (!isObject(args) || typeof args.id !== 'string' || !isRevision(args.revision)) {
+    return badRequest('id and revision');
+  }
+  const { id, revision } = args;
+  const spreadsheet = ctx.spreadsheet;
+  const { categories, products } = readMenuSheets(collectRawMenuSheets(spreadsheet));
+  const found = locateRow(
+    CATEGORY_KIND.tab,
+    categories.rows.map((r) => r.id),
+    categories.rowNumbers,
+    id,
+  );
+  if (found.type === 'invalid') return invalid(found.errors);
+  const name = normalizeHeader(categories.rows[found.index]!.name);
+  const shared = categories.rows.some(
+    (r, i) => i !== found.index && normalizeHeader(r.name) === name,
+  );
+  const inUse = shared ? [] : categoryInUseErrors(products, name);
+  if (inUse.length > 0) return invalid(inUse);
+  const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () =>
+    deleteRowsLocked(spreadsheet, CATEGORY_KIND.spec, [{ id, revision }]),
+  );
+  if (!locked.ok) return busy();
+  return locked.value.ok ? { ok: true, data: { id } } : locked.value;
+}

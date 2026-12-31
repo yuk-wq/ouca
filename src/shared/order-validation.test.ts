@@ -138,7 +138,9 @@ describe('シナリオ: 注文時の検証は、検証規則の仕様の例と�
       makeOrder({ delivery: '郵送' }),
       {
         ...makeCatalog(),
-        deliveries: [{ name: '手渡し', fee: 0, freeShippingFrom: null, description: '' }],
+        deliveries: [
+          { id: 'd00000001', name: '手渡し', fee: 0, freeShippingFrom: null, description: '' },
+        ],
       },
       fail('INVALID', MSG.delivery),
     ],

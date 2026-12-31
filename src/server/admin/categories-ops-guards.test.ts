@@ -122,7 +122,6 @@ describe('入力の形（admin(ctx, request) の args）', () => {
     decaf: false,
     icon: '',
     description: '',
-    discontinued: false,
   };
   const delFields = { name: 'X', fee: 100, freeShippingFrom: null, description: '', enabled: true };
 
@@ -144,10 +143,6 @@ describe('入力の形（admin(ctx, request) の args）', () => {
     [
       'デカフェが文字',
       { id: CATEGORY.special, revision: 0, fields: { ...catFields, decaf: 'yes' } },
-    ],
-    [
-      '取扱終了がない',
-      { id: CATEGORY.special, revision: 0, fields: { ...catFields, discontinued: undefined } },
     ],
   ])('saveCategory: %s は、書かずに BAD_REQUEST', (_name, args) => {
     const gas = setup();

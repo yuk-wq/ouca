@@ -1,7 +1,7 @@
 // 管理画面の操作の型。`adminCall`、`adminUpload` の引数と返り値、拒否する理由（設計書 §3.3）。
 // 型の定義はここだけに書く。仕様の文書 docs/to-be/spec/admin-api.md は意味、例、決めたことを書く。
 // 画面（T5-4〜T5-6）とサーバー（T4-8、T4-9）が同じ型を前提にする。
-import type { IdTab } from '../server/sheets/schema';
+import type { IdTab, MENU_TABS } from '../server/sheets/schema';
 import type {
   AddedIconRow,
   BandRow,
@@ -45,10 +45,13 @@ export const MODULE_OPS = [
   'listProducts',
   'saveProduct',
   'setProductFlags',
+  'deleteProducts',
+  'getUnpublishedCount',
   // 設定、カテゴリ、受け取り方法
   'getSettings',
   'saveSettings',
   'saveCategory',
+  'deleteCategory',
   'saveDelivery',
   // 注文時の選択肢と足したアイコン
   'getOrderChoices',
@@ -303,41 +306,126 @@ export type SettingName = keyof SettingsFields;
 /** 並び替えの対象のタブ。行の ID を持つ9つのタブ（schema.ts の IdTab と同じ）。 */
 export type ReorderableTab = IdTab;
 
-export type ProductRef = { id: string; name: string };
+/** 変更点の部分を表す、タブの名前。 */
+type MenuTab<K extends keyof typeof MENU_TABS> = (typeof MENU_TABS)[K];
 
-export type PriceChange =
+/** 前と後の値。 */
+export type Change<T> = { before: T; after: T };
+
+/** 変えた後の値だけを出す変更。 */
+export type ChangedTo<T> = { after: T };
+
+/** 店舗設定の変更。変わらない欄は null か空。 */
+export type StoreChanges = {
+  /** 受付中。初めての公開では before が null。 */
+  accepting: { before: boolean | null; after: boolean } | null;
+  closedMessage: ChangedTo<string> | null;
+  /** お知らせ。空の文字は、お知らせを外す。 */
+  notice: ChangedTo<string> | null;
+  /** 通知先メール。空の文字は、通知メールを送らない。 */
+  notifyEmail: ChangedTo<string> | null;
+  /** そのほかの設定のうち、変わった設定の設定名（SETTING_ROWS の順）。 */
+  settings: string[];
+  /** 表示設定のうち、変わった部分（項目、区分け、絞り込み、並べ替え、文言の順）。 */
+  display: MenuTab<'items' | 'bands' | 'filters' | 'sorts' | 'texts'>[];
+};
+
+/** 豆の変更。名前は下書きのメニューの名前で、非表示にする豆と削除する豆は公開中のメニューの名前。 */
+export type ProductChange = { id: string; name: string } & (
+  | { state: 'shown' | 'hidden' | 'deleted' }
   | {
-      kind: 'product' | 'category' | 'delivery';
-      name: string;
-      before: number;
-      after: number;
+      state: 'changed';
+      /** 売り切れと NEW の、変わったときの後の値。 */
+      soldOut: boolean | null;
+      isNew: boolean | null;
+      /** 100g価格。カテゴリの価格を使う豆で、カテゴリの変更に同じ価格の変更が出ているときは null。 */
+      price: Change<number> | null;
+      /** 売り切れ、NEW、価格のほかに変えた欄（豆フォームの並び。項目の値は項目名）。 */
+      fields: string[];
     }
-  /** 注文時の選択肢の候補の料金。name は選択肢の名前、value は候補。シートの空は 0。 */
-  | { kind: 'orderChoiceFee'; name: string; value: string; before: number; after: number }
-  /** 送料無料になる豆代。name は受け取り方法の名前。null は条件なし（0 は常に送料無料で、null とは別）。 */
-  | { kind: 'freeShippingFrom'; name: string; before: number | null; after: number | null };
+);
 
-/** 前回の公開からの変更点。初めての公開（公開中のメニューがない）では、before を持つ欄は空になる。 */
+/** 名前か、価格か、ほかの欄を変えた行。 */
+type ChangedRow<Price> = {
+  state: 'changed';
+  /** 名前を変えたときの、公開中の名前。 */
+  renamedFrom: string | null;
+  prices: Price[];
+  /** 名前と価格のほかに変えた欄。 */
+  fields: string[];
+};
+
+export type CategoryChange = { id: string; name: string } & (
+  { state: 'added' | 'deleted' } | ChangedRow<{ kind: 'price100g' } & Change<number>>
+);
+
+export type DeliveryChange = { id: string; name: string } & (
+  | { state: 'enabled' | 'disabled' }
+  | ChangedRow<
+      | ({ kind: 'fee' } & Change<number>)
+      /** 送料無料になる豆代。null は条件なし（0 は常に送料無料で、null とは別）。 */
+      | ({ kind: 'freeShippingFrom' } & Change<number | null>)
+    >
+);
+
+/** 注文時の選択肢の、名前1つの変更。 */
+export type OrderChoiceChange = {
+  name: string;
+  /** 候補ごとの変更。id は注文時の選択肢タブの行の ID。 */
+  values: ({ id: string; value: string } & (
+    | { state: 'enabled' | 'disabled' }
+    | {
+        state: 'changed';
+        /** 選択肢の名前か候補を変えたときの、公開中の名前と候補。 */
+        renamedFrom: { name: string; value: string } | null;
+        /** 料金。シートの空は 0 として比べる。 */
+        fee: Change<number> | null;
+      }
+  ))[];
+  /** 両方のメニューにある候補の並びが変わったか。 */
+  reordered: boolean;
+};
+
+/** 選択式の項目1つの、候補の変更。候補の名前の変更は、消した候補と足した候補として出す。 */
+export type OptionChange = {
+  itemId: string;
+  item: string;
+  added: string[];
+  removed: string[];
+  reordered: boolean;
+};
+
+/**
+ * 前回の公開からの変更点（仕様 admin-api.md §5.5「変更点の形」）。1つの欄の1件が、変更内容の確認の画面の1行になる。
+ * 初めての公開では、店舗設定の受付中と、表示の豆すべてだけを入れる。
+ */
 export type PublishChanges = {
   /** 公開中のメニューがないか。 */
   firstPublish: boolean;
-  /** 表示になる豆。 */
-  nowVisible: ProductRef[];
-  /** 表示でなくなる豆（取扱終了を含む）。 */
-  nowHidden: ProductRef[];
-  /** 売り切れになる豆。 */
-  nowSoldOut: ProductRef[];
-  /** 売り切れが外れる豆。 */
-  noLongerSoldOut: ProductRef[];
-  /** 価格の変更（豆の100g価格、カテゴリの100g価格、受け取り方法の料金）。 */
-  priceChanges: PriceChange[];
-  /** 受付中の変更。変わらないときは null。 */
-  accepting: { before: boolean | null; after: boolean } | null;
-  /** 上の欄に出ない変更（文言、説明、項目、並びなど）があるか。上の欄に出る変更があっても、出ない変更が別にあれば true。 */
+  /** 未公開の変更の件数。画面の行の数。 */
+  count: number;
+  store: StoreChanges;
+  categories: CategoryChange[];
+  deliveries: DeliveryChange[];
+  orderChoices: OrderChoiceChange[];
+  options: OptionChange[];
+  /** 画像を変えた足したアイコンの名前。 */
+  iconImages: string[];
+  /** 並びが変わったもの（豆、カテゴリ、受け取り方法、注文時の選択肢の順）。 */
+  orderChanged: MenuTab<'products' | 'categories' | 'deliveries' | 'orderChoices'>[];
+  products: ProductChange[];
+  /** 公開する内容は違うのに、ほかの欄がすべて空か。変更点の計算が、メニューの新しい欄に追いついていないときの保険。 */
   otherChanged: boolean;
 };
 
-export type HomeData = {
+/** 未公開の変更の有無と件数。ホーム、豆の一覧、変更内容の確認で同じ数になる。 */
+export type UnpublishedState = {
+  hasUnpublishedChanges: boolean;
+  /** 変更内容の確認の画面の行の数。検証の誤りがあって数えられないときは null（有無は true）。 */
+  unpublishedCount: number | null;
+};
+
+export type HomeData = UnpublishedState & {
   systemVersion: string;
   needsRepublish: boolean;
   /** 下書きの受付中。 */
@@ -346,7 +434,6 @@ export type HomeData = {
   publishedAccepting: boolean | null;
   /** 最終公開日時。公開したことがなければ null。 */
   publishedAt: IsoDateTime | null;
-  hasUnpublishedChanges: boolean;
   /** 今週の初日（YYYY-MM-DD。月曜）。 */
   weekStartedOn: string;
   /** 今週の注文の件数。キャンセルの注文を除く。 */
@@ -404,8 +491,8 @@ export type ModuleOpMap = {
 
   listProducts: {
     args: Record<string, never>;
-    data: {
-      /** 取扱終了を含む、豆の表の行の順（おすすめ順）。画面は取扱終了を初期の表示から外す。 */
+    data: UnpublishedState & {
+      /** 表示と非表示の両方。豆の表の行の順（おすすめ順）。 */
       products: ProductRow[];
       items: ItemRow[];
       optionColumns: OptionColumn[];
@@ -423,6 +510,10 @@ export type ModuleOpMap = {
     };
     data: SaveRowData;
   };
+  /** 選んだ豆をまとめて消す。1つでも更新番号が違うか、行が1つに決まらなければ、1つも消さない。 */
+  deleteProducts: { args: { targets: RowTarget[] }; data: { ids: string[] } };
+  /** 未公開の変更の有無と件数だけを返す。豆の一覧が、保存の後に件数を読み直すために呼ぶ。 */
+  getUnpublishedCount: { args: Record<string, never>; data: UnpublishedState };
 
   getSettings: {
     args: Record<string, never>;
@@ -436,6 +527,8 @@ export type ModuleOpMap = {
     data: { revisions: Partial<Record<SettingName, number>> };
   };
   saveCategory: { args: SaveRowArgs<RowFields<CategoryRow>>; data: SaveRowData };
+  /** カテゴリ1行の削除。豆（表示と非表示の両方）が使っているときは、消さずに INVALID を返す。 */
+  deleteCategory: { args: RowTarget; data: { id: string } };
   saveDelivery: { args: SaveRowArgs<RowFields<DeliveryRow>>; data: SaveRowData };
 
   /** 注文時の選択肢の全行（行の順）。空の ID を振るとき BUSY。 */
@@ -450,11 +543,11 @@ export type ModuleOpMap = {
   listAddedIcons: { args: Record<string, never>; data: { icons: AddedIconRow[] } };
   /**
    * 足したアイコン1行の追加と編集。fields.name はオーナーが入力した、頭のない名前。サーバーが保存のとき withAddedIconPrefix で頭を付けて書く。
-   * 名前を変えると、旧い名前を使う豆とカテゴリ（取扱終了を含む）のアイコンの欄も書き換える。rewrittenTabs は書き換えた分だけ `豆`、`カテゴリ`。
+   * 名前を変えると、旧い名前を使う豆（表示と非表示の両方）とカテゴリのアイコンの欄も書き換える。rewrittenTabs は書き換えた分だけ `豆`、`カテゴリ`。
    */
   saveAddedIcon: { args: SaveRowArgs<AddedIconFields>; data: SaveRowData };
   /**
-   * 足したアイコン1行の削除。取扱終了にしていない豆かカテゴリが使っているときは、消さずに INVALID を返す。
+   * 足したアイコン1行の削除。豆（表示と非表示の両方）かカテゴリが使っているときは、消さずに INVALID を返す。
    */
   deleteAddedIcon: { args: RowTarget; data: { id: string } };
 
@@ -470,7 +563,12 @@ export type ModuleOpMap = {
   /** 変更点の確認。検証の誤りがあれば INVALID で返す。 */
   previewPublish: {
     args: Record<string, never>;
-    data: { draftHash: string; changes: PublishChanges };
+    data: {
+      draftHash: string;
+      changes: PublishChanges;
+      /** 公開を押し直す必要があるか（getHome と同じ）。 */
+      needsRepublish: boolean;
+    };
   };
   /** 公開前のプレビュー用に、下書きから作ったメニューを返す。空の ID を振るほかは何も書かない。version は 'draft'、publishedAt は作った日時。検証の誤りがあれば INVALID で返す。 */
   getDraftCatalog: {

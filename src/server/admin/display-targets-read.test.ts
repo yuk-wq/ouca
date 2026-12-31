@@ -26,7 +26,7 @@ describe('シナリオ: 絞り込みに、対象の候補にない値は指定�
     const gas = setup();
     for (const args of [
       { id: null, revision: null, fields: { label: 'x', target: '焙煎', enabled: true } },
-      { id: FILTER.taste, revision: 0, fields: { label: '味わい', target: '焙煎', enabled: true } },
+      { id: FILTER.tag, revision: 0, fields: { label: 'タグ', target: '焙煎', enabled: true } },
     ]) {
       const res = call('saveFilter', args);
       expect(res).toMatchObject({ ok: false, code: 'INVALID', errors: [{ tab: '絞り込み' }] });
@@ -78,17 +78,15 @@ describe('シナリオ: 並べ替えに、対象の候補にない値は指定�
     noChange(gas);
   });
 
-  it('段階評価でない項目（味わい）も、対象にできない', () => {
+  it('段階評価でない項目（タグ）も、対象にできない', () => {
     const gas = setup();
     const res = call('saveSort', {
       id: SORT.light,
       revision: 0,
-      fields: { label: '浅煎りから', target: '味わい', direction: '小さい順', enabled: true },
+      fields: { label: '浅煎りから', target: 'タグ', direction: '小さい順', enabled: true },
     });
     expect(res).toMatchObject({ ok: false, code: 'INVALID', errors: [{ tab: '並べ替え' }] });
-    expect((res as { errors: { message: string }[] }).errors[0]!.message).toContain(
-      '対象『味わい』',
-    );
+    expect((res as { errors: { message: string }[] }).errors[0]!.message).toContain('対象『タグ』');
     noChange(gas);
   });
 });
@@ -160,7 +158,7 @@ describe('getDisplaySettings', () => {
     expect(data.items.map((i) => i.name)).toEqual([
       '焙煎度',
       '酸味',
-      '味わい',
+      'タグ',
       '産地',
       'オーガニック',
     ]);
@@ -171,11 +169,11 @@ describe('getDisplaySettings', () => {
       revision: 0,
     });
     expect(data.optionColumns).toEqual([
-      { item: '味わい', options: ['ナッツ', 'ベリー'], revision: 0 },
+      { item: 'タグ', options: ['ナッツ', 'ベリー'], revision: 0 },
       { item: '産地', options: ['ブラジル'], revision: 0 },
     ]);
     expect(data.bands.map((b) => b.id)).toEqual([BAND.light, BAND.dark]);
-    expect(data.filters.map((f) => f.id)).toEqual([FILTER.taste, FILTER.roast]);
+    expect(data.filters.map((f) => f.id)).toEqual([FILTER.tag, FILTER.roast]);
     expect(data.sorts.map((s) => s.id)).toEqual([SORT.recommended, SORT.light, SORT.cheap]);
     expect(data.texts.map((t) => t.place)).toEqual(['見出し', 'タグライン', '注文ボタン']);
   });

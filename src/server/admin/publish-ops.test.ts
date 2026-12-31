@@ -347,51 +347,44 @@ describe('シナリオ: 公開の変更点が返る', () => {
     expectNoErrors();
     const data = previewOf();
     expect(data.draftHash).toMatch(HASH64);
-    expect(data.changes).toEqual({
+    const unchanged = { state: 'changed', soldOut: null, isNew: null, price: null, fields: [] };
+    expect(data.changes).toMatchObject({
       firstPublish: false,
-      nowVisible: [],
-      nowHidden: [],
-      nowSoldOut: [{ id: beanId(2), name: 'ブラジル' }],
-      noLongerSoldOut: [],
-      priceChanges: [{ kind: 'product', name: 'コロンビア', before: 500, after: 800 }],
-      accepting: null,
+      count: 2,
+      products: [
+        { id: beanId(2), name: 'ブラジル', ...unchanged, soldOut: true },
+        { id: beanId(3), name: 'コロンビア', ...unchanged, price: { before: 500, after: 800 } },
+      ],
       otherChanged: false,
     });
   });
 
-  it('公開中のメニューがない（初めての公開）ときは firstPublish が true で、表示の豆すべてが nowVisible、accepting は { before: null, after: true }', () => {
+  it('公開中のメニューがない（初めての公開）ときは firstPublish が true で、表示の豆すべてが shown、受付中は { before: null, after: true }', () => {
     book();
     const { changes } = previewOf();
     expect(changes.firstPublish).toBe(true);
-    expect(changes.nowVisible.map((p) => p.id)).toEqual(
-      Array.from({ length: 8 }, (_, i) => beanId(i + 1)),
+    expect(changes.products.map((p) => [p.id, p.state])).toEqual(
+      Array.from({ length: 8 }, (_, i) => [beanId(i + 1), 'shown']),
     );
-    expect(changes.accepting).toEqual({ before: null, after: true });
+    expect(changes.store.accepting).toEqual({ before: null, after: true });
   });
 
-  it('前回から何も変えていなければ、変更点がすべて空で accepting が null、otherChanged が false。draftHash は返す', () => {
+  it('前回から何も変えていなければ、変更点がすべて空で、件数は 0。draftHash は返す', () => {
     published();
     const { changes, draftHash } = previewOf();
-    expect(changes).toEqual({
-      firstPublish: false,
-      nowVisible: [],
-      nowHidden: [],
-      nowSoldOut: [],
-      noLongerSoldOut: [],
-      priceChanges: [],
-      accepting: null,
-      otherChanged: false,
-    });
+    expect(changes).toMatchObject({ firstPublish: false, count: 0, otherChanged: false });
     expect(draftHash).toMatch(HASH64);
   });
 
-  it('説明だけを直接直すと、変更点の欄は空で otherChanged が true', () => {
+  it('説明だけを直接直すと、その豆の、説明文の変更になる', () => {
     const gas = published();
     editBean(gas, 2, '説明', '説明を変えた');
     const { changes } = previewOf();
-    expect(changes.otherChanged).toBe(true);
-    expect(changes.nowVisible).toEqual([]);
-    expect(changes.priceChanges).toEqual([]);
+    expect(changes).toMatchObject({
+      count: 1,
+      products: [{ id: beanId(2), state: 'changed', fields: ['説明文'] }],
+      otherChanged: false,
+    });
   });
 
   it('draftHash は、GAS の computeDigest（SHA-256、UTF-8）に、下書きから作ったハッシュの入力を渡した結果の16進で、公開中の内容と同じ下書きなら、公開中の内容から同じ規則で作ったハッシュと同じ', () => {
@@ -443,7 +436,7 @@ describe('シナリオ: 公開の変更点が返る', () => {
     const { changes } = previewOf();
     const id = cellOf(gas, '豆', 4, columnOfHeader(gas, '豆', 'ID'));
     expect(id).toMatch(idPattern);
-    expect(changes.nowVisible.map((p) => p.id)).toContain(id);
+    expect(changes.products.map((p) => p.id)).toContain(id);
   });
 
   it('空の ID がなければ、ロックを取らない', () => {
@@ -454,35 +447,28 @@ describe('シナリオ: 公開の変更点が返る', () => {
 });
 
 describe('シナリオ: 公開の前の変更点に、候補の料金と送料無料になる豆代の変更が入る', () => {
-  it('候補 中挽き の料金が 50円から 80円に、郵送の送料無料になる豆代が 3000円から 4000円に変わっているとき、それぞれの種類で入る', () => {
+  it('候補 中挽き の料金が 50円から 80円に、郵送の送料無料になる豆代が 3000円から 4000円に変わっているとき、候補と受け取り方法の変更にそれぞれ入る', () => {
     const sheets = withGrind(eightBeans());
     patch(sheets.deliveries, 3, { freeShippingFrom: 3000 });
     const gas = published(sheets);
     edit(gas, '注文時の選択肢', 3, '料金', 80);
     edit(gas, '受け取り方法', 3, '送料無料になる豆代', 4000);
     expectNoErrors();
-    const { priceChanges } = previewOf().changes;
-    expect(priceChanges).toHaveLength(2);
-    expect(priceChanges).toContainEqual({
-      kind: 'orderChoiceFee',
-      name: '挽き方',
-      value: '中挽き',
-      before: 50,
-      after: 80,
-    });
-    expect(priceChanges).toContainEqual({
-      kind: 'freeShippingFrom',
-      name: '郵送',
-      before: 3000,
-      after: 4000,
-    });
+    const { changes } = previewOf();
+    expect(changes.count).toBe(2);
+    expect(changes.orderChoices).toMatchObject([
+      { name: '挽き方', values: [{ value: '中挽き', fee: { before: 50, after: 80 } }] },
+    ]);
+    expect(changes.deliveries).toMatchObject([
+      { name: '郵送', prices: [{ kind: 'freeShippingFrom', before: 3000, after: 4000 }] },
+    ]);
   });
 
   it('送料無料になる豆代が空から 0 に変わったときは、null と 0 を区別して返す', () => {
     const gas = published();
     edit(gas, '受け取り方法', 3, '送料無料になる豆代', 0);
-    expect(previewOf().changes.priceChanges).toEqual([
-      { kind: 'freeShippingFrom', name: '郵送', before: null, after: 0 },
+    expect(previewOf().changes.deliveries).toMatchObject([
+      { name: '郵送', prices: [{ kind: 'freeShippingFrom', before: null, after: 0 }] },
     ]);
   });
 });
@@ -703,6 +689,7 @@ describe('シナリオ: ホームの状態が返る', () => {
       publishedAccepting: true,
       publishedAt: CLOCK_PUBLISHED_AT,
       hasUnpublishedChanges: false,
+      unpublishedCount: 0,
       weekStartedOn: '2026-12-14',
       weekOrderCount: 2,
       weekTotal: 2000,

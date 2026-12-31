@@ -16,7 +16,7 @@ import {
   tableFromValues,
 } from '../sheets/io';
 import { ID_PREFIXES, TABS, findHeaderIndex, normalizeHeader, type IdTab } from '../sheets/schema';
-import { checkReorder, duplicateIdErrors, locateRow } from './rows';
+import { checkReorder, duplicateIdErrors, locateRow, type RowLookup } from './rows';
 
 type Sheet = GoogleAppsScript.Spreadsheet.Sheet;
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
@@ -163,6 +163,40 @@ export function updateRowLocked(
   const next = now + 1;
   write(sheet, found.row, table.headers, next);
   return { ok: true, data: { id, revision: next, rewrittenTabs: [] } };
+}
+
+/**
+ * 行をまとめて消す。すべての行が1行ずつあり、更新番号が一致するときだけ消し、1つでも違えば1つも消さない。
+ * 下の行から、続いた範囲ごとに消す（消した後に、残りの行の番号が変わらない）。ロックの中で呼ぶ
+ */
+export function deleteRowsLocked(
+  spreadsheet: Spreadsheet,
+  spec: TabSpec,
+  targets: readonly RowTarget[],
+): OpResult<{ ids: string[] }> {
+  const sheet = getSheet(spreadsheet, spec.tab);
+  const { table, ids, revisions } = readIdTable(sheet, spec);
+  const found = targets.map((t) => ({
+    ...t,
+    at: locateRow(spec.tab, ids, table.rowNumbers, t.id),
+  }));
+  const errors = found.flatMap((f) => (f.at.type === 'invalid' ? f.at.errors : []));
+  if (errors.length > 0) return invalid(errors);
+  const now = found.map((f) => {
+    const at = f.at as Extract<RowLookup, { type: 'found' }>;
+    return { id: f.id, sent: f.revision, row: at.row, revision: revisions[at.index] as number };
+  });
+  const changed = now.filter((n) => n.revision !== n.sent);
+  if (changed.length > 0)
+    return conflict(Object.fromEntries(changed.map((n) => [n.id, n.revision])));
+  const rows = now.map((n) => n.row).sort((a, b) => b - a);
+  for (let i = 0; i < rows.length;) {
+    let j = i;
+    while (rows[j + 1] === (rows[j] as number) - 1) j++;
+    sheet.deleteRows(rows[j] as number, j - i + 1);
+    i = j + 1;
+  }
+  return { ok: true, data: { ids: targets.map((t) => t.id) } };
 }
 
 /** 表示の値（1行目が見出しの2次元配列）から、新しい行を足す行番号を返す（チェックボックスのオフを除き、メモの列を含むいずれかの列に値がある最後の行のすぐ下。データがないときは 2） */

@@ -7,11 +7,11 @@ const choices: CatalogOrderChoice[] = [
   {
     name: '挽き方',
     values: [
-      { value: '豆のまま', fee: 0 },
-      { value: '中挽き', fee: 50 },
+      { id: 'o00000001', value: '豆のまま', fee: 0 },
+      { id: 'o00000002', value: '中挽き', fee: 50 },
     ],
   },
-  { name: '袋', values: [{ value: '紙', fee: 0 }] },
+  { name: '袋', values: [{ id: 'o00000003', value: '紙', fee: 0 }] },
 ];
 
 describe('setGrams', () => {

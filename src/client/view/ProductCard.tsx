@@ -43,7 +43,6 @@ export function ProductCard({
       <Badges product={product} flags={flagBadges(catalog.items, product)} />
       {showCategory ? <p class="ouca-app__meta">{product.category}</p> : null}
       <p class="ouca-app__price">{price100g(product.price100g)}</p>
-      {product.tags !== '' ? <p class="ouca-app__meta">{product.tags}</p> : null}
       <ItemBlocks blocks={itemBlocks(catalog.items, product, 'card')} />
       <button
         type="button"

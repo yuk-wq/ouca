@@ -363,6 +363,9 @@ function buildTab(spreadsheet: Spreadsheet, d: TabDef, seeds: Seeder): void {
     INITIAL_ROWS.options.forEach((o, i) => {
       sheet.getRange(OPTIONS_TAB.headerRow, i + 1).setValue(o.item);
       sheet.getRange(OPTIONS_TAB.revisionRow, i + 1).setValue(0);
+      sheet
+        .getRange(OPTIONS_TAB.firstOptionRow, i + 1, o.options.length, 1)
+        .setValues(o.options.map((option) => [option]));
     });
   } else if (width > 0) {
     sheet.getRange(1, 1, 1, width).setValues([headers]);
@@ -508,13 +511,7 @@ function writeLists(spreadsheet: Spreadsheet): void {
       if (source.where) {
         const w = findHeaderIndex(headers, source.where.header);
         if (w < 0) continue;
-        const cond =
-          source.where.equals === false
-            ? `NOT(${range(w + 1)}=TRUE)`
-            : source.where.equals === true
-              ? `${range(w + 1)}=TRUE`
-              : `${range(w + 1)}="${source.where.equals}"`;
-        values = `IFERROR(FILTER(${values},${cond}),"")`;
+        values = `IFERROR(FILTER(${values},${range(w + 1)}="${source.where.equals}"),"")`;
       }
       parts.push(values);
     }
@@ -581,20 +578,17 @@ function writeBeans(spreadsheet: Spreadsheet, defs: readonly TabDef[], seeds: Se
     readTable(items).rows.map((r) => [r[header(itemsDef, 'name')], r[header(itemsDef, 'id')]]),
   );
   const names = INITIAL_ROWS.items.map((i) => i.name);
-  const [roast, sweet, acid, body, aroma] = names.slice(0, 5).map((n) => idByName[n]!);
+  const [roast, sweet, acid, body, aroma, tags] = names.map((n) => idByName[n]!);
   const headers = beansDef.columns.map((c) => c.header);
   beans.getRange(2, 1, INITIAL_BEANS.length, headers.length).setValues(
     INITIAL_BEANS.map((b) =>
       rowFor(headers, beansDef, {
         id: seeds.id(MENU_TABS.products),
         visible: true,
-        discontinued: false,
         soldOut: false,
         isNew: b.isNew,
         category: b.category,
         name: b.name,
-        emoji: b.emoji,
-        tags: b.tags,
         description: b.description,
         values: JSON.stringify({
           [roast!]: b.scales.roast,
@@ -602,6 +596,7 @@ function writeBeans(spreadsheet: Spreadsheet, defs: readonly TabDef[], seeds: Se
           [acid!]: b.scales.acid,
           [body!]: b.scales.body,
           [aroma!]: b.scales.aroma,
+          [tags!]: b.tags,
         }),
         revision: 0,
       }),

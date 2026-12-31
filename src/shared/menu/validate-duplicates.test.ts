@@ -27,7 +27,6 @@ const newCategory = (id: string, name: string) => ({
   decaf: false,
   icon: '',
   description: '',
-  discontinued: false,
   revision: 0,
 });
 
@@ -177,9 +176,9 @@ describe('validation.md §2.5 の例（名前の重複）', () => {
     ]);
   });
 
-  it('豆タブの3行目の名前が「ケニア」、5行目が「ケニア」の取扱終了（取扱終了の行も含める）', () => {
+  it('豆タブの3行目の名前が「ケニア」、5行目が「ケニア」の非表示の豆（非表示の行も含める）', () => {
     const s = kenyaAt3();
-    patch(s.products, 5, { discontinued: true, visible: false });
+    patch(s.products, 5, { visible: false });
     expect(validateMenu(s)).toStrictEqual([
       err(
         '豆',
@@ -219,7 +218,7 @@ describe('validation.md §2.5 の例（名前の重複）', () => {
 
   it('カテゴリ 2行目と4行目の名前が「STANDARD」', () => {
     const s = baseSheets();
-    patch(s.categories, 4, { name: 'STANDARD', discontinued: false });
+    patch(s.categories, 4, { name: 'STANDARD' });
     expect(validateMenu(s)).toStrictEqual([
       err(
         'カテゴリ',
@@ -236,7 +235,7 @@ describe('validation.md §2.5 の例（名前の重複）', () => {
   it('受け取り方法、絞り込み、並べ替えの名前も、同じタブで重なると誤りになる', () => {
     const s = baseSheets();
     patch(s.deliveries, 3, { name: '手渡し' });
-    patch(s.filters, 4, { label: '味わい' });
+    patch(s.filters, 4, { label: 'タグ' });
     patch(s.sorts, 3, { label: 'おすすめ順' });
     expect(validateMenu(s)).toStrictEqual([
       err(
@@ -251,11 +250,11 @@ describe('validation.md §2.5 の例（名前の重複）', () => {
       err(
         '絞り込み',
         [
-          [2, FILTER.taste],
+          [2, FILTER.tag],
           [4, FILTER.roast],
         ],
         '名前',
-        '絞り込み 2行目と4行目の名前『味わい』が重なっています',
+        '絞り込み 2行目と4行目の名前『タグ』が重なっています',
       ),
       err(
         '並べ替え',
@@ -309,7 +308,7 @@ describe('validation.md §2.5 の例（名前の重複）', () => {
     ]);
   });
 
-  it('味わいの候補が3行目と5行目で「ナッツ」（選択肢タブは rowId が null）', () => {
+  it('タグの候補が3行目と5行目で「ナッツ」（選択肢タブは rowId が null）', () => {
     const s = baseSheets();
     s.options[0]?.options.push({ value: 'ナッツ', row: 5 });
     expect(validateMenu(s)).toStrictEqual([
@@ -319,8 +318,8 @@ describe('validation.md §2.5 の例（名前の重複）', () => {
           [3, null],
           [5, null],
         ],
-        '味わい',
-        '選択肢 3行目と5行目の『味わい』の候補『ナッツ』が重なっています',
+        'タグ',
+        '選択肢 3行目と5行目の『タグ』の候補『ナッツ』が重なっています',
       ),
     ]);
   });
@@ -388,20 +387,20 @@ describe('validation.md §2.5 の例（グループ、組み込みの候補）',
     ]);
   });
 
-  it('項目 4行目（味わい、選択式）のグループが「味のバランス」（段階評価でない項目のグループ）', () => {
+  it('項目 4行目（タグ、選択式）のグループが「味のバランス」（段階評価でない項目のグループ）', () => {
     const s = baseSheets();
     patch(s.items, 4, { group: '味のバランス' });
     expect(validateMenu(s)).toStrictEqual([
       err(
         '項目',
-        [[4, ITEM.taste]],
+        [[4, ITEM.tag]],
         'グループ',
-        '項目 4行目『味わい』段階評価でない項目にグループ『味のバランス』があります',
+        '項目 4行目『タグ』段階評価でない項目にグループ『味のバランス』があります',
       ),
     ]);
   });
 
-  it('項目 4行目（味わい、選択式）のグループが空: 誤りなし', () => {
+  it('項目 4行目（タグ、選択式）のグループが空: 誤りなし', () => {
     const s = baseSheets();
     patch(s.items, 4, { group: '' });
     expect(validateMenu(s)).toStrictEqual([]);
@@ -427,9 +426,9 @@ describe('validation.md §2.5 の例（設定名、選択肢の見出し、文�
     ]);
   });
 
-  it('選択肢タブの1行目に「味わい」が2列ある（places は重なる列の1行目、行の番号は1）', () => {
+  it('選択肢タブの1行目に「タグ」が2列ある（places は重なる列の1行目、行の番号は1）', () => {
     const s = baseSheets();
-    if (s.options[1]) s.options[1].item = '味わい';
+    if (s.options[1]) s.options[1].item = 'タグ';
     expect(validateMenu(s)).toStrictEqual([
       err(
         '選択肢',
@@ -437,8 +436,8 @@ describe('validation.md §2.5 の例（設定名、選択肢の見出し、文�
           [1, null],
           [1, null],
         ],
-        '味わい',
-        '選択肢 1行目の項目名『味わい』が重なっています',
+        'タグ',
+        '選択肢 1行目の項目名『タグ』が重なっています',
       ),
     ]);
   });
@@ -497,7 +496,7 @@ describe('validation.md §2.5 の例（行の ID の形の誤り）', () => {
     ['受け取り方法', 'deliveries', 3, '郵送'],
     ['項目', 'items', 2, '焙煎度'],
     ['区分け', 'bands', 3, '浅め'],
-    ['絞り込み', 'filters', 2, '味わい'],
+    ['絞り込み', 'filters', 2, 'タグ'],
     ['並べ替え', 'sorts', 3, '浅煎りから'],
   ] as const)(
     '%s タブの ID が形に合わないとき、行の名前つきの誤りになる',

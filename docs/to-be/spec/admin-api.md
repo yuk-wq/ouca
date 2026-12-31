@@ -261,10 +261,12 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 - 区分は、店舗設定が `store` の欄、商品管理がほかの欄。画面の行の並びは、店舗設定が表の順、商品管理が `categories`、`deliveries`、`orderChoices`、`options`、`iconImages`、`orderChanged`、`products`、`otherChanged` の順
 - 行を押すと、その対象を直す画面へ移る。削除した豆とカテゴリ、`otherChanged` の行は押せない
 - 非表示の豆は `Catalog` に入らないので、非表示のまま足した豆、直した豆、消した豆は、どの欄にも入らない
+- 公開中のサーバー用の設定（`_公開データ` の D1）が読めないときは、公開中の通知先メールを空とみなして比べる。下書きの通知先メールも空なら、`otherChanged` を true にする（ハッシュを比べられないので、違うとみなす）
 - 値の比べ方
   - 豆の項目の値は、それぞれのメニューの項目名を項目の ID に置き換えて、ID で突き合わせる。キーがない値と、種類ごとの空の値（選択式の `[]`、有無の false、段階評価の null）は同じとみなす。項目を足しただけでは、豆の変更に入らない（足した項目は `store.display` の `項目` と、選択式なら `options` に出る）
   - 豆のカテゴリは、それぞれのメニューのカテゴリの名前をカテゴリの ID に置き換えて比べる。`fields` の `価格カテゴリ` は、豆のカテゴリの ID が変わったときだけ入れる。カテゴリの名前を変えただけのときは入れない（名前の変更は `categories` の `renamedFrom` に出る）。`price` の「豆のカテゴリが変わらず」も ID で比べる
   - 公開中のメニューにない選択式の項目を足したときは、`options` の `added` にその項目のすべての候補を入れる
+  - 絞り込みと並べ替えの対象は、公開中の項目名とグループの名前を、下書きの名前に置き換えて比べる。項目名かグループの名前を変えると対象の欄も書き換わる（設計書 §2.0）が、オーナーが変えたのは項目だけなので、`store.display` には `項目` だけを入れる
 
 豆の変更（`products` の1件）
 
@@ -285,7 +287,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 |---|---|
 | `id`、`name` | 行の ID と名前。名前は下書きのメニューの名前。削除したカテゴリと使わなくした受け取り方法は、公開中のメニューの名前 |
 | `state` | カテゴリは `added`（追加する）、`deleted`（削除する）、`changed`。受け取り方法は `enabled`（使う。足したか、有効にした）、`disabled`（使わない。有効を外したか、シートで消した）、`changed` |
-| `renamedFrom` | 名前を変えたときの公開中の名前。変えなければ null |
+| `renamedFrom` | `changed` のときだけ。名前を変えたときの公開中の名前。変えなければ null |
 | `prices` | `changed` のときだけ。価格の変更の並び。カテゴリは `{ kind: 'price100g', before, after }`。受け取り方法は `{ kind: 'fee', before, after }` と `{ kind: 'freeShippingFrom', before, after }`（null は条件なし。0 は常に送料無料で、null とは別） |
 | `fields` | `changed` のときだけ。名前と価格のほかに変えた欄（カテゴリは説明、デカフェ、アイコン。受け取り方法は説明） |
 
@@ -298,6 +300,8 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 | `name` | 選択肢の名前（下書きのメニューの名前。すべての候補を使わなくしたときは公開中のメニューの名前） |
 | `values` | 候補ごとの変更。`id`（注文時の選択肢タブの行の ID）、`value`（候補）、`state`（`enabled`、`disabled`、`changed`）、`renamedFrom`（選択肢の名前か候補を変えたときの公開中の `{ name, value }`。変えなければ null）、`fee`（料金の前と後。シートの空は 0 として比べる。変わらなければ null） |
 | `reordered` | 両方のメニューにある候補の並びが変わったか。先頭の候補が初期値なので、並びの変更もお客さんの注文に関わる |
+
+- 選択肢の名前を変えて、元の名前が下書きに残っていないときは、残った候補の下書きでの名前の1件にまとめる（使わなくした候補も同じ1件に入れる）。元の名前が残っているとき（一部の候補だけを別の名前に移したとき）は、使わなくした候補を元の名前の1件に入れる。選択肢の名前の並び（`orderChanged`）も、下書きの名前に置き換えて比べる
 
 - 下段は、候補ごとに1行（「粉 50円 → 100円」「細挽き を使う」「細挽き を使わない」「中挽き の名前を変更」）と、`reordered` のときの「候補の並びを変更」
 

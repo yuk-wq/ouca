@@ -37,17 +37,14 @@ const V = '1.3.0';
 const product: ProductRow = {
   id: 'b7k2m9q4x',
   visible: true,
-  discontinued: false,
   soldOut: false,
   isNew: true,
   category: 'STANDARD',
   name: 'ケニア',
   icon: '',
-  emoji: '',
-  tags: '',
   description: 'ベリーのような酸味',
   price100g: null,
-  values: { 焙煎度: 5, 味わい: ['柑橘'] },
+  values: { i2k9m4p7s: 5, i4m6n8b1v: ['ベリー'] },
   revision: 3,
 };
 const { id: _id, revision: _rev, ...productFields } = product;
@@ -61,7 +58,6 @@ const categories: CategoryRow[] = [
     decaf: false,
     icon: '',
     description: '',
-    discontinued: false,
     revision: 1,
   },
 ];
@@ -106,12 +102,25 @@ const items: ItemRow[] = [
     onDetail: true,
     revision: 1,
   },
+  {
+    id: 'i4m6n8b1v',
+    name: 'タグ',
+    kind: '選択式（複数選択）',
+    levels: null,
+    endLow: '',
+    endHigh: '',
+    display: 'チップ',
+    group: '',
+    onCard: true,
+    onDetail: true,
+    revision: 1,
+  },
 ];
 const optionColumns: OptionColumn[] = [
-  { item: '味わい', options: ['柑橘', 'ナッツ'], revision: 2 },
+  { item: 'タグ', options: ['ベリー', 'ナッツ'], revision: 2 },
 ];
 const bands: BandRow[] = [
-  { id: 'a5m8q2t6w', item: '焙煎度', name: '浅め', from: 1, to: 2, revision: 1 },
+  { id: 'r5m8q2t6w', item: '焙煎度', name: '浅め', from: 1, to: 2, revision: 1 },
 ];
 const filters: FilterRow[] = [
   { id: 'f6n3r9u2x', label: 'デカフェのみ', target: 'デカフェ', enabled: true, revision: 1 },
@@ -165,13 +174,15 @@ const customer: CustomerRow = {
   firstOrderedAt: '2026-12-05T10:00:00+09:00',
   orderCount: 1,
 };
+/** 未公開の変更の有無と件数。ホーム、豆の一覧、変更内容の確認で同じ数にする（changes.count）。 */
+const unpublished = { hasUnpublishedChanges: true, unpublishedCount: 2 };
 const home: HomeData = {
   systemVersion: V,
   needsRepublish: false,
   draftAccepting: true,
   publishedAccepting: true,
   publishedAt: '2026-11-21T09:00:00+09:00',
-  hasUnpublishedChanges: true,
+  ...unpublished,
   weekStartedOn: '2026-11-30',
   weekOrderCount: 4,
   weekTotal: 6200,
@@ -179,15 +190,41 @@ const home: HomeData = {
   notifyFailures7d: 0,
   pendingMergeCount: 1,
 };
-const changes: PublishChanges = {
+/** 変更点が何もない形。変わる欄だけを差し替えて使う。 */
+const noChanges: PublishChanges = {
   firstPublish: false,
-  nowVisible: [{ id: 'b7k2m9q4x', name: 'ケニア' }],
-  nowHidden: [],
-  nowSoldOut: [],
-  noLongerSoldOut: [],
-  priceChanges: [{ kind: 'category', name: 'STANDARD', before: 500, after: 550 }],
-  accepting: null,
+  count: 0,
+  store: {
+    accepting: null,
+    closedMessage: null,
+    notice: null,
+    notifyEmail: null,
+    settings: [],
+    display: [],
+  },
+  categories: [],
+  deliveries: [],
+  orderChoices: [],
+  options: [],
+  iconImages: [],
+  orderChanged: [],
+  products: [],
   otherChanged: false,
+};
+const changes: PublishChanges = {
+  ...noChanges,
+  count: unpublished.unpublishedCount,
+  categories: [
+    {
+      id: 'c3h8k2m5p',
+      name: 'STANDARD',
+      state: 'changed',
+      renamedFrom: null,
+      prices: [{ kind: 'price100g', before: 500, after: 550 }],
+      fields: [],
+    },
+  ],
+  products: [{ id: 'b7k2m9q4x', name: 'ケニア', state: 'shown' }],
 };
 const dashboard = {
   updatedAt: '2026-12-06T09:00:00+09:00',
@@ -307,6 +344,17 @@ export const moduleRequests = {
     systemVersion: V,
     args: { id: 'b7k2m9q4x', revision: 3, flags: { soldOut: true } },
   },
+  deleteProducts: {
+    op: 'deleteProducts',
+    systemVersion: V,
+    args: {
+      targets: [
+        { id: 'b7k2m9q4x', revision: 3 },
+        { id: 'b3n8x1c5d', revision: 1 },
+      ],
+    },
+  },
+  getUnpublishedCount: { op: 'getUnpublishedCount', systemVersion: V, args: none },
   getSettings: { op: 'getSettings', systemVersion: V, args: none },
   saveSettings: {
     op: 'saveSettings',
@@ -325,9 +373,13 @@ export const moduleRequests = {
         decaf: false,
         icon: '',
         description: '',
-        discontinued: false,
       },
     },
+  },
+  deleteCategory: {
+    op: 'deleteCategory',
+    systemVersion: V,
+    args: { id: 'c3h8k2m5p', revision: 1 },
   },
   saveDelivery: {
     op: 'saveDelivery',
@@ -420,10 +472,10 @@ export const moduleRequests = {
     op: 'saveOptions',
     systemVersion: V,
     args: {
-      item: '味わい',
+      item: 'タグ',
       revision: 2,
       options: [
-        { name: '柑橘', previousName: '柑橘' },
+        { name: 'ベリー', previousName: 'ベリー' },
         { name: 'ナッツ類', previousName: 'ナッツ' },
         { name: 'チョコ', previousName: null },
       ],
@@ -432,18 +484,18 @@ export const moduleRequests = {
   renameGroup: {
     op: 'renameGroup',
     systemVersion: V,
-    args: { from: '味のバランス', to: '味わいバランス', items: [{ id: 'i2k9m4p7s', revision: 1 }] },
+    args: { from: '味のバランス', to: '味の特徴', items: [{ id: 'i2k9m4p7s', revision: 1 }] },
   },
   saveBand: {
     op: 'saveBand',
     systemVersion: V,
     args: {
-      id: 'a5m8q2t6w',
+      id: 'r5m8q2t6w',
       revision: 1,
       fields: { item: '焙煎度', name: '浅め', from: 1, to: 3 },
     },
   },
-  deleteBand: { op: 'deleteBand', systemVersion: V, args: { id: 'a5m8q2t6w', revision: 1 } },
+  deleteBand: { op: 'deleteBand', systemVersion: V, args: { id: 'r5m8q2t6w', revision: 1 } },
   saveFilter: {
     op: 'saveFilter',
     systemVersion: V,
@@ -471,12 +523,15 @@ export const moduleRequests = {
 
 export const moduleData = {
   getHome: home,
-  listProducts: { products: [product], items, optionColumns, categories },
+  listProducts: { products: [product], items, optionColumns, categories, ...unpublished },
   saveProduct: saved,
   setProductFlags: { ...saved, revision: 4 },
+  deleteProducts: { ids: ['b7k2m9q4x', 'b3n8x1c5d'] },
+  getUnpublishedCount: unpublished,
   getSettings: { settings, categories, deliveries },
   saveSettings: { revisions: { accepting: 2 } },
   saveCategory: { id: 'c3h8k2m5p', revision: 2, rewrittenTabs: ['豆'] },
+  deleteCategory: { id: 'c3h8k2m5p' },
   saveDelivery: { id: 'd5k8p2s7t', revision: 1, rewrittenTabs: [] },
   getOrderChoices: { orderChoices: [orderChoiceRow] },
   saveOrderChoice: { id: 'o3k7m1p5s', revision: 1, rewrittenTabs: [] },
@@ -484,7 +539,7 @@ export const moduleData = {
   saveAddedIcon: { id: 'a3k5m7n9p', revision: 2, rewrittenTabs: ['豆', 'カテゴリ'] },
   deleteAddedIcon: { id: 'a3k5m7n9p' },
   reorderRows: { order: ['b3n8x1c5d', 'b7k2m9q4x'] },
-  previewPublish: { draftHash: HASH, changes },
+  previewPublish: { draftHash: HASH, changes, needsRepublish: false },
   getDraftCatalog: {
     catalog: {
       ...(catalogJson as Catalog),
@@ -507,8 +562,8 @@ export const moduleData = {
   saveItem: { id: 'i8q3t6w9z', revision: 1, rewrittenTabs: [] },
   saveOptions: { revision: 3, rewrittenTabs: ['豆'] },
   renameGroup: { revisions: { i2k9m4p7s: 2 }, rewrittenTabs: ['項目', '絞り込み'] },
-  saveBand: { id: 'a5m8q2t6w', revision: 2, rewrittenTabs: [] },
-  deleteBand: { id: 'a5m8q2t6w' },
+  saveBand: { id: 'r5m8q2t6w', revision: 2, rewrittenTabs: [] },
+  deleteBand: { id: 'r5m8q2t6w' },
   saveFilter: { id: 'f6n3r9u2x', revision: 2, rewrittenTabs: [] },
   saveSort: { id: 's9r2v5y8b', revision: 1, rewrittenTabs: [] },
   saveText: { revision: 2 },
@@ -547,8 +602,11 @@ export const rejections: { [C in RejectionCode]: (AdminRejection & { code: C })[
         {
           tab: '豆',
           places: [{ row: 5, rowId: 'b7k2m9q4x' }],
-          column: '焙煎度',
+          column: '項目の値',
+          itemId: 'i2k9m4p7s',
           message: '豆 5行目『ケニア』焙煎度が空です',
+          target: 'ケニア',
+          content: '焙煎度が空です',
         },
       ],
     },
@@ -562,6 +620,9 @@ export const rejections: { [C in RejectionCode]: (AdminRejection & { code: C })[
           places: [],
           column: null,
           message:
+            '保存できませんでした。保存先の行が豆タブに見つかりません。画面を再読み込みして、もう一度操作してください。',
+          target: '豆の追加・編集',
+          content:
             '保存できませんでした。保存先の行が豆タブに見つかりません。画面を再読み込みして、もう一度操作してください。',
         },
       ],
@@ -577,6 +638,26 @@ export const rejections: { [C in RejectionCode]: (AdminRejection & { code: C })[
           column: 'アイコン',
           message:
             '豆 5行目『ケニア』がアイコン『追加_ゲイシャ』を使っているので、消せません。豆のアイコンを変えてから、もう一度消してください',
+          target: 'ケニア',
+          content:
+            'アイコン『追加_ゲイシャ』を使っているので、消せません。豆のアイコンを変えてから、もう一度消してください',
+        },
+      ],
+    },
+    {
+      ok: false,
+      code: 'INVALID',
+      detail: 'category is in use',
+      errors: [
+        {
+          tab: '豆',
+          places: [{ row: 5, rowId: 'b7k2m9q4x' }],
+          column: 'カテゴリ',
+          message:
+            '豆 5行目『ケニア』がカテゴリ『STANDARD』を使っているので、消せません。豆のカテゴリを変えるか、豆を削除してから、もう一度消してください',
+          target: 'ケニア',
+          content:
+            '価格カテゴリ『STANDARD』を使っているので、消せません。豆の価格カテゴリを変えるか、豆を削除してから、もう一度消してください',
         },
       ],
     },
@@ -597,7 +678,14 @@ export const boundaries = {
   /** 豆が0件。 */
   noProducts: {
     ok: true,
-    data: { products: [], items: [], optionColumns: [], categories: [] },
+    data: {
+      products: [],
+      items: [],
+      optionColumns: [],
+      categories: [],
+      hasUnpublishedChanges: true,
+      unpublishedCount: null,
+    },
   } satisfies { ok: true; data: ModuleOpMap['listProducts']['data'] },
   /** 空欄。説明と100g価格が空の豆を保存する。価格の空欄はカテゴリの価格を使う。 */
   blankFields: {
@@ -606,7 +694,7 @@ export const boundaries = {
     args: {
       id: null,
       revision: null,
-      fields: { ...newProductFields, description: '', tags: '', price100g: null, values: {} },
+      fields: { ...newProductFields, description: '', price100g: null, values: {} },
     },
   } satisfies ModuleRequest<'saveProduct'>,
   /** 新しい豆の保存。表示しない状態で保存され、豆の ID と更新番号を返す。 */
@@ -630,59 +718,117 @@ export const boundaries = {
     data: {
       draftHash: HASH,
       changes: {
+        ...noChanges,
         firstPublish: true,
-        nowVisible: [{ id: 'b7k2m9q4x', name: 'ケニア' }],
-        nowHidden: [],
-        nowSoldOut: [],
-        noLongerSoldOut: [],
-        priceChanges: [],
-        accepting: { before: null, after: true },
-        otherChanged: true,
+        count: 2,
+        store: { ...noChanges.store, accepting: { before: null, after: true } },
+        products: [{ id: 'b7k2m9q4x', name: 'ケニア', state: 'shown' }],
       },
+      needsRepublish: false,
     },
   } satisfies { ok: true; data: ModuleOpMap['previewPublish']['data'] },
   /** 変更点が何もない確認。 */
   noChanges: {
     ok: true,
-    data: {
-      draftHash: HASH,
-      changes: {
-        firstPublish: false,
-        nowVisible: [],
-        nowHidden: [],
-        nowSoldOut: [],
-        noLongerSoldOut: [],
-        priceChanges: [],
-        accepting: null,
-        otherChanged: false,
-      },
-    },
+    data: { draftHash: HASH, changes: noChanges, needsRepublish: false },
   } satisfies { ok: true; data: ModuleOpMap['previewPublish']['data'] },
-  /** 注文時の選択肢の候補の料金と、送料無料になる豆代の変更。送料無料になる豆代の「空（条件なし）」と 0 は別。 */
-  optionPriceChanges: {
+  /** 変更は何もないが、システムの更新の後に公開を押し直す必要がある確認。 */
+  republishOnly: {
+    ok: true,
+    data: { draftHash: HASH, changes: noChanges, needsRepublish: true },
+  } satisfies { ok: true; data: ModuleOpMap['previewPublish']['data'] },
+  /** すべての欄に変更がある確認。画面の行の形を手元で確認するため。 */
+  manyChanges: {
     ok: true,
     data: {
       draftHash: HASH,
       changes: {
         firstPublish: false,
-        nowVisible: [],
-        nowHidden: [],
-        nowSoldOut: [],
-        noLongerSoldOut: [],
-        priceChanges: [
-          { kind: 'freeShippingFrom', name: '郵送', before: 3000, after: 4000 },
-          { kind: 'orderChoiceFee', name: '挽き方', value: '中挽き', before: 50, after: 80 },
-          { kind: 'freeShippingFrom', name: '手渡し', before: null, after: 3000 },
-          { kind: 'freeShippingFrom', name: '宅配', before: 3000, after: null },
-          { kind: 'freeShippingFrom', name: '店頭', before: null, after: 0 },
+        count: 22,
+        store: {
+          accepting: { before: true, after: false },
+          closedMessage: { after: '年末年始はお休みします。' },
+          notice: { after: '' },
+          notifyEmail: { after: '' },
+          settings: ['案内文', '合計の上限g'],
+          display: ['項目', '絞り込み'],
+        },
+        categories: [
+          {
+            id: 'c3h8k2m5p',
+            name: 'BASIC',
+            state: 'changed',
+            renamedFrom: 'STANDARD',
+            prices: [{ kind: 'price100g', before: 500, after: 550 }],
+            fields: ['説明'],
+          },
+          { id: 'c7n2q5s8v', name: 'NEW', state: 'added' },
+          { id: 'c5l1m4t7d', name: 'LIMITED', state: 'deleted' },
         ],
-        accepting: null,
+        deliveries: [
+          {
+            id: 'd5k8p2s7t',
+            name: '郵送',
+            state: 'changed',
+            renamedFrom: null,
+            prices: [
+              { kind: 'fee', before: 300, after: 400 },
+              { kind: 'freeShippingFrom', before: null, after: 0 },
+            ],
+            fields: [],
+          },
+          { id: 'd4j7n1q6r', name: '手渡し', state: 'disabled' },
+        ],
+        orderChoices: [
+          {
+            name: '挽き方',
+            values: [
+              {
+                id: 'o3k7m1p5s',
+                value: '中挽き',
+                state: 'changed',
+                renamedFrom: null,
+                fee: { before: 50, after: 80 },
+              },
+              { id: 'o5m9q3s7v', value: '細挽き', state: 'enabled' },
+            ],
+            reordered: true,
+          },
+        ],
+        options: [
+          {
+            itemId: 'i4m6n8b1v',
+            item: 'タグ',
+            added: ['キャラメル'],
+            removed: ['ベリー'],
+            reordered: false,
+          },
+        ],
+        iconImages: ['追加_ゲイシャ'],
+        orderChanged: ['豆', 'カテゴリ', '受け取り方法', '注文時の選択肢'],
+        products: [
+          { id: 'b4h7k1n6q', name: '新しい豆', state: 'shown' },
+          {
+            id: 'b7k2m9q4x',
+            name: 'ケニア',
+            state: 'changed',
+            soldOut: true,
+            isNew: false,
+            price: { before: 600, after: 650 },
+            fields: ['名前', '説明文', 'タグ'],
+          },
+          { id: 'b3n8x1c5d', name: 'エチオピア', state: 'hidden' },
+          { id: 'b6p1r8t3w', name: 'ブラジル', state: 'deleted' },
+        ],
         otherChanged: false,
       },
+      needsRepublish: false,
     },
   } satisfies { ok: true; data: ModuleOpMap['previewPublish']['data'] },
   /** 使われている足したアイコンの削除。消さずに、使っている豆を知らせる。 */
   addedIconInUse: rejections.INVALID[2]!,
+  /** 豆が使っているカテゴリの削除。消さずに、使っている豆を知らせる。 */
+  categoryInUse: rejections.INVALID[3]!,
   /** 足したアイコンの名前を変える保存。豆とカテゴリのアイコンの欄も書き換え、読み直しを促す。 */
   renamedAddedIcon: {
     ok: true,

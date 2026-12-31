@@ -31,9 +31,9 @@ const EMPTY_OPTION_MOCKS = [
 ];
 
 describe('型: 注文時の選択肢、送料無料になる豆代、足したアイコン', () => {
-  it('Catalog の orderChoices は、選択肢の名前ごとの候補の配列。候補は value と fee（円の整数）', () => {
+  it('Catalog の orderChoices は、選択肢の名前ごとの候補の配列。候補は id（行の ID）と value と fee（円の整数）', () => {
     expectTypeOf<Catalog['orderChoices']>().toEqualTypeOf<
-      { name: string; values: { value: string; fee: number }[] }[]
+      { name: string; values: { id: string; value: string; fee: number }[] }[]
     >();
     expect(true).toBe(true);
   });
@@ -114,15 +114,15 @@ describe('mock/variants/order-options.json: 注文時の選択肢、送料無料
       {
         name: '挽き方',
         values: [
-          { value: '豆のまま', fee: 0 },
-          { value: '中挽き', fee: 50 },
+          { id: 'o00000001', value: '豆のまま', fee: 0 },
+          { id: 'o00000002', value: '中挽き', fee: 50 },
         ],
       },
       {
         name: '袋',
         values: [
-          { value: '袋なし', fee: 0 },
-          { value: '袋あり', fee: 30 },
+          { id: 'o00000004', value: '袋なし', fee: 0 },
+          { id: 'o00000005', value: '袋あり', fee: 30 },
         ],
       },
     ]);

@@ -26,6 +26,7 @@
   },
   "categories": [
     {
+      "id": "c00000000",
       "name": "STANDARD",
       "price100g": 500,
       "decaf": false,
@@ -33,6 +34,7 @@
       "description": ""
     },
     {
+      "id": "c00000001",
       "name": "SPECIAL",
       "price100g": 600,
       "decaf": false,
@@ -40,6 +42,7 @@
       "description": ""
     },
     {
+      "id": "c00000002",
       "name": "DECAF カフェインレス",
       "price100g": 650,
       "decaf": true,
@@ -49,12 +52,14 @@
   ],
   "deliveries": [
     {
+      "id": "d00000000",
       "name": "手渡し",
       "fee": 0,
       "freeShippingFrom": null,
       "description": ""
     },
     {
+      "id": "d00000001",
       "name": "郵送",
       "fee": 300,
       "freeShippingFrom": null,
@@ -63,6 +68,7 @@
   ],
   "items": [
     {
+      "id": "i00000001",
       "name": "焙煎度",
       "kind": "scale",
       "levels": 7,
@@ -89,6 +95,7 @@
       ]
     },
     {
+      "id": "i00000002",
       "name": "甘味",
       "kind": "scale",
       "levels": 5,
@@ -100,6 +107,7 @@
       "bands": []
     },
     {
+      "id": "i00000003",
       "name": "酸味",
       "kind": "scale",
       "levels": 5,
@@ -111,6 +119,7 @@
       "bands": []
     },
     {
+      "id": "i00000004",
       "name": "コク",
       "kind": "scale",
       "levels": 5,
@@ -122,6 +131,7 @@
       "bands": []
     },
     {
+      "id": "i00000005",
       "name": "香り",
       "kind": "scale",
       "levels": 5,
@@ -133,11 +143,12 @@
       "bands": []
     },
     {
-      "name": "味わい",
+      "id": "i00000006",
+      "name": "タグ",
       "kind": "multi",
-      "options": ["フルーティー", "柑橘", "フローラル", "チョコ・ナッツ", "はちみつ・キャラメル"],
+      "options": ["ベリー", "チョコ", "ナッツ", "はちみつ", "やきいも", "フローラル", "バター"],
       "display": "chips",
-      "onCard": false,
+      "onCard": true,
       "onDetail": true
     }
   ],
@@ -169,10 +180,10 @@
       }
     },
     {
-      "label": "味わい",
+      "label": "タグ",
       "target": {
         "type": "item",
-        "item": "味わい"
+        "item": "タグ"
       }
     }
   ],

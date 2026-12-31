@@ -56,7 +56,7 @@ export function orderCatalog(options: CatalogOptions = {}): Catalog {
     category: categoryOf[p.id]!,
     // カテゴリの価格は STANDARD 500円、SPECIAL 600円。コロンビアは豆ごとの価格（700円）を持つ
     price100g: p.id === D ? 700 : categoryOf[p.id] === 'SPECIAL' ? 600 : 500,
-    values: { 焙煎度: 4, 味わい: ['柑橘'] },
+    values: { 焙煎度: 4, タグ: ['ナッツ'] },
   }));
   const extra = Array.from({ length: options.extraProducts ?? 0 }, (_, i) => ({
     ...products[0]!,

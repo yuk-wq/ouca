@@ -16,6 +16,7 @@ const shape = (blocks: ItemBlock[]) =>
   );
 
 const flag = (name: string, onCard = true, onDetail = true): Item => ({
+  id: `item-${name}`,
   name,
   kind: 'flag',
   onCard,
@@ -29,22 +30,24 @@ const product = (values: CatalogProduct['values']): CatalogProduct => ({
 
 describe('itemBlocks', () => {
   const { items, products } = mock();
-  const bean = products[0]!;
+  /** タグが付いた豆（エチオピア イルガチェフェ ハルスケ ナチュラル） */
+  const bean = products[2]!;
 
-  it('シナリオ: 豆カードに名前と、カードに出す項目が出る: カードは焙煎度だけで、甘味は出ない', () => {
-    expect(shape(itemBlocks(items, bean, 'card'))).toEqual(['焙煎度']);
+  it('シナリオ: 豆カードに名前と、カードに出す項目が出る: カードは焙煎度とタグだけで、甘味は出ない', () => {
+    expect(shape(itemBlocks(items, bean, 'card'))).toEqual(['焙煎度', 'タグ']);
   });
 
   it('シナリオ: 同じグループの名前の段階評価の項目は、1つのブロックで並ぶ: 味のバランスの4項目', () => {
     expect(shape(itemBlocks(items, bean, 'detail'))).toEqual([
       '焙煎度',
       ['味のバランス', ['甘味', '酸味', 'コク', '香り']],
-      '味わい',
+      'タグ',
     ]);
   });
 
   it('グループの位置は、出す項目のうち最初の項目の位置', () => {
     const scale = (name: string, onDetail: boolean, group?: string): Item => ({
+      id: `item-${name}`,
       name,
       kind: 'scale',
       levels: 3,
@@ -63,11 +66,11 @@ describe('itemBlocks', () => {
   });
 
   it('シナリオ: 選択式の項目はチップで出る: 値を持ち、候補が空の項目は除く', () => {
-    const choice = items.find((i) => i.name === '味わい')!;
-    expect(itemBlocks([choice], product({ 味わい: ['フルーティー', '柑橘'] }), 'detail')).toEqual([
-      { kind: 'single', entry: { item: choice, value: ['フルーティー', '柑橘'] } },
+    const choice = items.find((i) => i.name === 'タグ')!;
+    expect(itemBlocks([choice], product({ タグ: ['ベリー', 'ナッツ'] }), 'detail')).toEqual([
+      { kind: 'single', entry: { item: choice, value: ['ベリー', 'ナッツ'] } },
     ]);
-    expect(itemBlocks([choice], product({ 味わい: [] }), 'detail')).toEqual([]);
+    expect(itemBlocks([choice], product({ タグ: [] }), 'detail')).toEqual([]);
     expect(itemBlocks([choice], product({}), 'detail')).toEqual([]);
   });
 
