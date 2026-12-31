@@ -17,15 +17,15 @@ Standard flow for running screen production and the resulting spec/code updates 
 1. **Design**: Workers propose the screen designs.
 2. **Agreement**: Agree with the developer one screen at a time. Do not build a screen that is not agreed.
 3. **Investigation & Figma**: Workers investigate the impact and reflect the agreed design into Figma, in parallel.
-4. **Fresh-eyes pass**: A worker that is not given the design documents reviews the Figma screens and improves them directly, within the UI rules in `docs/to-be/rules/engineering.md` §2. This is not the PR Reviewer.
-5. **Visual check**: The Coordinator opens and views every exported PNG; a worker report does not substitute.
+4. **Fresh-eyes pass**: A worker that is not given the design documents reviews the Figma screens and improves them directly, within the UI rules in `docs/to-be/rules/engineering.md` §2. It reports every change it made. This is not the PR Reviewer.
+5. **Visual check**: The Coordinator opens and views every exported PNG; a worker report does not substitute. Show the developer every change that step 4 made to an agreed screen and get agreement before step 6; revert what is not agreed and update the impact investigation for what is.
 6. **Internal update**: Implement in a dedicated worktree, run `npm run review:pr`, and merge per `docs/to-be/rules/roles.md` §1.
 
 Model choice example, which also spreads usage limits: Opus (High or Medium) for design, impact investigation, the fresh-eyes pass, and the Judge; Sonnet (High) for routine implementation and Figma reflection. Set it with `worker-start --model <id> --effort <level>`.
 
 ## Defects and Scope
 - **Real defects**: Filing an Issue is not the end for a real defect found during the work. Fix, review, and merge it within the same Coordinator session (merge authority per `docs/to-be/rules/roles.md` §1).
-- **Derived work**: Absorb a matter that can be decided together with screen production into an existing parent task instead of opening a new Issue. Changes to priority or acceptance criteria still follow `docs/to-be/rules/roles.md` §1.
+- **Derived work**: Absorb a matter that can be decided together with screen production into the existing task Issue that covers the screen (add the requirement to that child Issue's body) instead of opening a new Issue. Changes to priority or acceptance criteria still follow `docs/to-be/rules/roles.md` §1.
 - **Final report**: Keep required open items apart from `提案のみ` items and reference notes, so that optional matters do not inflate what remains.
 
 ## Kickoff Text for the Developer
