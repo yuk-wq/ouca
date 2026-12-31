@@ -36,11 +36,11 @@ export const NO_CHANGES: PublishChanges = {
   firstPublish: false,
   startsAccepting: false,
   count: 0,
-  store: {
-    settings: [],
-    display: [],
-  },
   categories: [],
+  items: [],
+  amounts: [],
+  guideChanged: false,
+  display: [],
   deliveries: [],
   orderChoices: [],
   options: [],
@@ -49,7 +49,6 @@ export const NO_CHANGES: PublishChanges = {
   products: [],
   otherChanged: false,
 };
-export const STORE = NO_CHANGES.store;
 /** 変わる欄だけを書いた、期待する変更点 */
 export const only = (over: Partial<PublishChanges>): PublishChanges => ({ ...NO_CHANGES, ...over });
 export const kenya = { id: beanId(4), name: 'ケニア' };

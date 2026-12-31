@@ -203,6 +203,7 @@ describe('シナリオ: 長すぎる文は保存しない', () => {
             { row: 4, rowId: null },
           ],
           column: '受付停止の文言',
+          setting: 'closedMessage',
           message:
             '設定 3行目『受付停止の文言』と4行目『お知らせ』の文が長すぎます。短くしてください',
           target: '受付の停止・再開',

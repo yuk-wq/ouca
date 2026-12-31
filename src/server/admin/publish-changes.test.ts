@@ -1,10 +1,11 @@
 // #259
-// 公開の前の変更点（PublishChanges。docs/to-be/spec/admin-api.md §5.5「変更点の形」）の計算の、純粋関数のテスト。店舗設定、カテゴリ、受け取り方法。ほかは publish-changes-products.test.ts。
+// 公開の前の変更点（PublishChanges。docs/to-be/spec/admin-api.md §5.5「変更点の形」）の計算の、純粋関数のテスト。設定、項目、表示設定、カテゴリ、受け取り方法。ほかは publish-changes-products.test.ts。
 import { describe, expect, it } from 'vitest';
 import {
   rowOf,
   CATEGORY,
   DELIVERY,
+  ITEM,
   addRow,
   patch,
   removeRow,
@@ -12,7 +13,6 @@ import {
   withAddedIcons,
 } from '../../../test/helpers/menu-fixtures';
 import {
-  STORE,
   META,
   type Edit,
   none,
@@ -21,10 +21,11 @@ import {
   NO_CHANGES,
   only,
 } from '../../../test/helpers/publish-changes';
+import type { DisplayPart } from '../../shared/admin-api';
 import { buildCatalog } from '../../shared/menu/catalog';
 import { publishChanges } from './publish-changes';
 
-describe('変更点の計算（publishChanges。店舗設定）', () => {
+describe('変更点の計算（publishChanges。設定と表示設定）', () => {
   it('何も変えていなければ、すべての欄が空で、件数は 0', () => {
     expect(changesOf(none)).toEqual(NO_CHANGES);
   });
@@ -52,7 +53,7 @@ describe('変更点の計算（publishChanges。店舗設定）', () => {
     expect(changes).toEqual(only({}));
   });
 
-  it('そのほかの設定は、変わった設定名を設定タブの順に並べ、1行にまとめる。メニューに入らない集計の期間は出さない', () => {
+  it('そのほかの設定は、注文できる量（設定タブの順の設定名）、案内文、表示設定のお気に入りに分ける。メニューに入らない集計の期間は出さない', () => {
     const changes = changesOf((s) => {
       setSetting(s, '合計の上限g', 500);
       setSetting(s, '案内文', '案内文を変えた');
@@ -62,21 +63,25 @@ describe('変更点の計算（publishChanges。店舗設定）', () => {
     });
     expect(changes).toEqual(
       only({
-        count: 1,
-        store: { ...STORE, settings: ['案内文', '合計の上限g', '1杯あたりg', 'お気に入りを使う'] },
+        count: 3,
+        amounts: ['合計の上限g', '1杯あたりg'],
+        guideChanged: true,
+        display: ['お気に入り'],
       }),
     );
   });
 
-  it.each<[string, Edit, string[]]>([
-    ['項目の段階の両端の名前', (s) => patch(s.items, 2, { endLow: '浅い' }), ['項目']],
-    ['項目のカードに出す', (s) => patch(s.items, 4, { onCard: true }), ['項目']],
+  it.each<[string, Edit, DisplayPart[]]>([
+    ['項目のカードに出す', (s) => patch(s.items, 4, { onCard: true }), ['項目の出し方']],
+    ['項目の詳細に出す', (s) => patch(s.items, 4, { onDetail: false }), ['項目の出し方']],
+    ['項目の表示のしかた', (s) => patch(s.items, 2, { display: 'バー' }), ['項目の出し方']],
+    ['項目のグループ', (s) => patch(s.items, 2, { group: '味のバランス' }), ['項目の出し方']],
     [
       '項目の並び',
       (s) => {
         s.items.rows.reverse();
       },
-      ['項目'],
+      ['項目の出し方'],
     ],
     ['区分けの範囲', (s) => patch(s.bands, 3, { to: 3 }), ['区分け']],
     ['絞り込みの名前', (s) => patch(s.filters, 2, { label: '風味' }), ['絞り込み']],
@@ -84,43 +89,105 @@ describe('変更点の計算（publishChanges。店舗設定）', () => {
     ['並べ替えの向き', (s) => patch(s.sorts, 4, { direction: '大きい順' }), ['並べ替え']],
     ['文言', (s) => patch(s.texts, 2, { text: '今週の豆' }), ['文言']],
     [
-      '5つの部分のすべて',
+      '6つの部分のすべて',
       (s) => {
+        setSetting(s, 'お気に入りを使う', false);
         patch(s.texts, 2, { text: '今週の豆' });
         patch(s.sorts, 4, { direction: '大きい順' });
         patch(s.filters, 2, { label: '風味' });
         patch(s.bands, 3, { to: 3 });
-        patch(s.items, 2, { endLow: '浅い' });
+        patch(s.items, 4, { onCard: true });
       },
-      ['項目', '区分け', '絞り込み', '並べ替え', '文言'],
+      ['項目の出し方', '区分け', '絞り込み', '並べ替え', '文言', 'お気に入り'],
     ],
   ])(
     '表示設定（%s）は、変わった部分の名前を決まった順に並べ、1行にまとめる',
     (_n, edit, display) => {
-      expect(changesOf(edit)).toEqual(only({ count: 1, store: { ...STORE, display } as never }));
+      expect(changesOf(edit)).toEqual(only({ count: 1, display }));
     },
   );
 
-  it('項目の名前を変えたとき、豆の値と、書き換えた区分け、絞り込み、並べ替えの対象を、変更に数えない', () => {
+  it.each<[string, Edit, string[]]>([
+    ['両端の名前', (s) => patch(s.items, 2, { endLow: '浅い' }), ['小さい側の名前']],
+    ['段階の数', (s) => patch(s.items, 2, { levels: 8 }), ['段階の数']],
+    [
+      '段階の数と両端の名前',
+      (s) => patch(s.items, 2, { levels: 8, endLow: '浅い', endHigh: '深い' }),
+      ['段階の数', '小さい側の名前', '大きい側の名前'],
+    ],
+  ])('項目の定義（%s）は、項目ごとの1件で、変えた欄を返す', (_n, edit, fields) => {
+    expect(changesOf(edit)).toEqual(
+      only({
+        count: 1,
+        items: [{ id: ITEM.roast, name: '焙煎度', state: 'changed', renamedFrom: null, fields }],
+      }),
+    );
+  });
+
+  it('項目の種類を変えたときは、項目の1件の変えた欄に「種類」が出る', () => {
+    const changes = changesOf((s) =>
+      patch(s.items, 6, { kind: '選択式（単一選択）', display: 'チップ' }),
+    );
+    expect(changes.items).toEqual([
+      {
+        id: ITEM.organic,
+        name: 'オーガニック',
+        state: 'changed',
+        renamedFrom: null,
+        fields: ['種類'],
+      },
+    ]);
+  });
+
+  it('項目の追加と削除を、下書きの順、その後に削除した項目の順で返す。項目の出し方には入れない', () => {
+    const changes = changesOf((s) => {
+      removeRow(s.items, 6);
+      addRow(s.items, 7, {
+        ...rowOf(s.items, 5),
+        id: 'i7n8e9w1a',
+        name: '精製',
+        kind: '有無',
+        display: '',
+      });
+    });
+    expect(changes).toEqual(
+      only({
+        count: 2,
+        items: [
+          { id: 'i7n8e9w1a', name: '精製', state: 'added' },
+          { id: ITEM.organic, name: 'オーガニック', state: 'deleted' },
+        ],
+      }),
+    );
+  });
+
+  it('項目の名前を変えたときは、項目の1件だけ。豆の値と、書き換えた区分け、絞り込み、並べ替えの対象を、変更に数えない', () => {
     const changes = changesOf((s) => {
       patch(s.items, 2, { name: '煎り' });
       for (const row of [3, 4]) patch(s.bands, row, { item: '煎り' });
       patch(s.filters, 4, { target: '煎り' });
       patch(s.sorts, 3, { target: '煎り' });
     });
-    expect(changes).toEqual(only({ count: 1, store: { ...STORE, display: ['項目'] } }));
+    expect(changes).toEqual(
+      only({
+        count: 1,
+        items: [
+          { id: ITEM.roast, name: '煎り', state: 'changed', renamedFrom: '焙煎度', fields: [] },
+        ],
+      }),
+    );
   });
 
-  it('グループの名前を変えたとき、書き換えた絞り込みの対象を、変更に数えない。対象を別のものに変えたときは数える', () => {
+  it('グループの名前を変えたときは、項目の出し方だけ。書き換えた絞り込みの対象を、変更に数えない。対象を別のものに変えたときは数える', () => {
     const base: Edit = (s) => patch(s.filters, 2, { target: '味のバランス' });
     const renamed = changesOf((s) => {
       patch(s.items, 3, { group: '味' });
       patch(s.filters, 2, { target: '味' });
     }, base);
-    expect(renamed.store.display).toEqual(['項目']);
-    expect(
-      changesOf((s) => patch(s.filters, 2, { target: 'カテゴリ' }), base).store.display,
-    ).toEqual(['絞り込み']);
+    expect(renamed).toEqual(only({ count: 1, display: ['項目の出し方'] }));
+    expect(changesOf((s) => patch(s.filters, 2, { target: 'カテゴリ' }), base).display).toEqual([
+      '絞り込み',
+    ]);
   });
 });
 

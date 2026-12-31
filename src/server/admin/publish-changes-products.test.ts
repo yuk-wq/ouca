@@ -18,7 +18,6 @@ import {
 } from '../../../test/helpers/menu-fixtures';
 import { beanId } from '../../../test/helpers/publish-book';
 import {
-  STORE,
   changedBean,
   META,
   type Edit,
@@ -29,6 +28,7 @@ import {
 } from '../../../test/helpers/publish-changes';
 import { buildCatalog } from '../../shared/menu/catalog';
 import type { Catalog } from '../../shared/types';
+import { isReceptionField } from '../../shared/reception';
 import { publishChanges } from './publish-changes';
 
 describe('変更点の計算（publishChanges。注文時の選択肢、候補、アイコン、並び）', () => {
@@ -189,7 +189,7 @@ describe('変更点の計算（publishChanges。注文時の選択肢、候補�
     ]);
   });
 
-  it('選択式の項目を足すと、表示設定の項目と、すべての候補の追加の2行になり、豆の変更には入らない', () => {
+  it('選択式の項目を足すと、項目の追加と、すべての候補の追加の2行になり、豆の変更には入らない', () => {
     const changes = changesOf((s) => {
       addRow(s.items, 7, { ...rowOf(s.items, 5), id: 'i7n8e9w1a', name: '精製' });
       s.options.push({
@@ -206,7 +206,7 @@ describe('変更点の計算（publishChanges。注文時の選択肢、候補�
     expect(changes).toEqual(
       only({
         count: 2,
-        store: { ...STORE, display: ['項目'] },
+        items: [{ id: 'i7n8e9w1a', name: '精製', state: 'added' }],
         options: [
           {
             itemId: 'i7n8e9w1a',
@@ -341,6 +341,26 @@ describe('変更点の計算（publishChanges。ほかの欄に出ない変更�
     const withGuide = { ...later, settings: { ...later.settings, guide: '新しい案内' } };
     expect(publishChanges(built, withGuide, ids)).toMatchObject({ count: 1, otherChanged: false });
   });
+
+  // 設定を足したときに行を作り忘れると、ほかの変更と一緒に公開される回で、件数にも一覧にも出なくなる
+  const { limits, ...settings } = built.settings;
+  it.each([...Object.keys(settings), ...Object.keys(limits)].filter((k) => !isReceptionField(k)))(
+    'メニューに入る設定 %s の変更は、受付の3項目を除いて、otherChanged でない1行になる',
+    (key) => {
+      const changed = (v: unknown) =>
+        typeof v === 'number' ? v + 1 : typeof v === 'boolean' ? !v : `${String(v)}。`;
+      const flat: Record<string, unknown> = { ...settings, ...limits };
+      const next = { [key]: changed(flat[key]) };
+      const after = {
+        ...built,
+        settings: {
+          ...built.settings,
+          ...(key in limits ? { limits: { ...limits, ...next } } : next),
+        },
+      } as Catalog;
+      expect(publishChanges(built, after, ids)).toMatchObject({ count: 1, otherChanged: false });
+    },
+  );
 
   it('行の ID を持たない前の形の公開中のメニューとも、例外にせずに比べる', () => {
     const old = JSON.parse(JSON.stringify(built)) as typeof built;

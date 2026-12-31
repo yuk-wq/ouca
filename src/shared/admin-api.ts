@@ -323,13 +323,21 @@ type MenuTab<K extends keyof typeof MENU_TABS> = (typeof MENU_TABS)[K];
 /** 前と後の値。 */
 export type Change<T> = { before: T; after: T };
 
-/** 店舗設定の変更。変わらない欄は空。受付の値は公開せずに反映するので入れない。 */
-export type StoreChanges = {
-  /** 変わった設定の設定名（SETTING_ROWS の順）。 */
-  settings: string[];
-  /** 表示設定のうち、変わった部分（項目、区分け、絞り込み、並べ替え、文言の順）。 */
-  display: MenuTab<'items' | 'bands' | 'filters' | 'sorts' | 'texts'>[];
-};
+/** 表示設定のうち、変わった部分の名前。 */
+export type DisplayPart =
+  '項目の出し方' | MenuTab<'bands' | 'filters' | 'sorts' | 'texts'> | 'お気に入り';
+
+/** 項目の定義の変更。出し方（表示のしかた、グループ、カードと詳細に出すか、並び）は表示設定に入れる。 */
+export type ItemChange = { id: string; name: string } & (
+  | { state: 'added' | 'deleted' }
+  | {
+      state: 'changed';
+      /** 名前を変えたときの、公開中の名前。 */
+      renamedFrom: string | null;
+      /** 種類、段階の数、小さい側の名前、大きい側の名前のうち、変えた欄。 */
+      fields: string[];
+    }
+);
 
 /** 豆の変更。名前は下書きのメニューの名前で、非表示にする豆と削除する豆は公開中のメニューの名前。 */
 export type ProductChange = { id: string; name: string } & (
@@ -397,7 +405,8 @@ export type OptionChange = {
 };
 
 /**
- * 前回の公開からの変更点（仕様 admin-api.md §5.5「変更点の形」）。1つの欄の1件が、変更内容の確認の画面の1行になる。
+ * 前回の公開からの変更点（仕様 admin-api.md §5.5「変更点の形」）。画面の行の並びは changeRows（admin-destinations.ts）で作る。
+ * 配列の欄は1件が1行（amounts と display は、空でなければ全体で1行）。
  * 初めての公開では、表示の豆すべてだけを入れる。
  */
 export type PublishChanges = {
@@ -407,8 +416,14 @@ export type PublishChanges = {
   startsAccepting: boolean;
   /** 未公開の変更の件数。画面の行の数。 */
   count: number;
-  store: StoreChanges;
   categories: CategoryChange[];
+  items: ItemChange[];
+  /** 注文できる量のうち、変わった設定名（量の5つの上限と1杯あたりg。SETTING_ROWS の順）。 */
+  amounts: string[];
+  /** 案内文が変わったか。 */
+  guideChanged: boolean;
+  /** 表示設定のうち、変わった部分（項目の出し方、区分け、絞り込み、並べ替え、文言、お気に入りの順）。 */
+  display: DisplayPart[];
   deliveries: DeliveryChange[];
   orderChoices: OrderChoiceChange[];
   options: OptionChange[];

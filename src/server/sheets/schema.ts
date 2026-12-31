@@ -9,6 +9,7 @@ import type {
   ItemRow,
   OptionColumn,
   OrderStatus,
+  SettingField,
   SortRow,
 } from '../../shared/types';
 
@@ -289,7 +290,7 @@ export type SettingRowDef = {
   /** 設定名（設定タブの1列目の文字）。 */
   name: string;
   /** SettingsRow の欄名。 */
-  field: string;
+  field: SettingField;
   input: SettingInput;
   options?: readonly string[];
   description: string;

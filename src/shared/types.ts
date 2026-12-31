@@ -240,8 +240,11 @@ export type SettingsRow = {
   /** 注文の通知メールの宛先。空なら送らない。公開の対象にせず、注文のたびに設定タブから読む。 */
   notifyEmail: string;
   /** 更新番号。設定の行ごとに持つ（設計書 §2.0）。キーは、この型の値の欄名。 */
-  revisions: Record<Exclude<keyof SettingsRow, 'revisions'>, number>;
+  revisions: Record<SettingField, number>;
 };
+
+/** 設定の欄名。 */
+export type SettingField = Exclude<keyof SettingsRow, 'revisions'>;
 
 export type AggregationPeriod = '全期間' | '直近4週' | '直近12週' | '直近52週';
 
@@ -492,6 +495,8 @@ export type ValidationError = {
    * 選択肢タブは項目名（1行目の見出し）。タブ全体の誤りは null。
    */
   column: string | null;
+  /** 設定タブの誤りのときだけ入れる設定の欄名。column は、設定名の重複やタブ全体の誤りで、どの設定かを表せない。 */
+  setting?: SettingField;
   /** 豆の「項目の値」の誤りのときだけ入れる項目の ID。管理画面が入力欄へ移るために使う。 */
   itemId?: string;
   /** タブと行の番号から始まる文言。メニュー OUCA のダイアログとセルのメモに出す。文言も検証の関数が作る。 */

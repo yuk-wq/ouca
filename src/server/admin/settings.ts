@@ -106,8 +106,9 @@ export function notifyEmailErrors(value: string, row: number): ValidationError[]
       tab: TAB,
       places: [{ row, rowId: null }],
       column: name,
+      setting: 'notifyEmail',
       message: `${rowHead(TAB, row, name)}${content}`,
-      target: rowTarget(TAB, name),
+      target: rowTarget(TAB, name, name),
       content,
     },
   ];

@@ -53,7 +53,8 @@ describe('saveReception の保存先の行とロック', () => {
     expect(res).toMatchObject({ ok: false, code: 'INVALID' });
     expect(res.ok === false && res.code === 'INVALID' && res.errors[0]).toMatchObject({
       places: [],
-      target: 'お知らせ',
+      setting: 'notice',
+      target: '注文アプリ上部に出す案内',
     });
     expect(gas.sheetWrites).toEqual([]);
   });

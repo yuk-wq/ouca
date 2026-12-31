@@ -2,15 +2,17 @@
 import type {
   CategoryChange,
   DeliveryChange,
+  DisplayPart,
+  ItemChange,
   OptionChange,
   OrderChoiceChange,
   ProductChange,
   PublishChanges,
-  StoreChanges,
   UnpublishedState,
 } from '../../shared/admin-api';
+import { changeRows, isAmountSetting } from '../../shared/admin-destinations';
 import { calledOf } from '../../shared/menu/error-texts';
-import { RECEPTION_FIELDS, isReceptionField } from '../../shared/reception';
+import { RECEPTION_FIELDS } from '../../shared/reception';
 import type {
   Catalog,
   CatalogProduct,
@@ -70,7 +72,7 @@ function reordered(before: readonly string[], after: readonly string[]): boolean
 }
 const ids = (rows: readonly WithId[]): string[] => rows.map((r) => r.id);
 
-// --- 店舗設定 ---
+// --- 設定と表示設定 ---
 
 /** 下書きの項目名とグループの名前に直す関数。名前の変更で書き換えた対象を、絞り込みと並べ替えの変更に数えないため。 */
 function renamesOf(before: Catalog, after: Catalog) {
@@ -94,9 +96,22 @@ function renamesOf(before: Catalog, after: Catalog) {
   };
 }
 
-/** 項目の定義。候補と区分けは、別の欄で比べる。 */
-const itemDefs = (c: Catalog) =>
-  c.items.map((i) => ({ ...i, ...('options' in i ? { options: [] } : { bands: [] }) }));
+/** 項目の出し方が変わったか。両方のメニューにある項目だけで比べる。 */
+function layoutChanged(before: Catalog, after: Catalog): boolean {
+  const layout = (i: Item) => ({
+    display: 'display' in i ? i.display : null,
+    group: i.kind === 'scale' ? (i.group ?? null) : null,
+    onCard: i.onCard,
+    onDetail: i.onDetail,
+  });
+  const olds = byId(before.items);
+  return (
+    after.items.some((now) => {
+      const old = olds.get(now.id);
+      return old !== undefined && !same(layout(old), layout(now));
+    }) || reordered(ids(before.items), ids(after.items))
+  );
+}
 
 function bandsChanged(before: Catalog, after: Catalog): boolean {
   const bandsOf = (c: Catalog, id: string): ScaleItem['bands'] => {
@@ -108,14 +123,18 @@ function bandsChanged(before: Catalog, after: Catalog): boolean {
   );
 }
 
-function storeChanges(b: Catalog, a: Catalog): StoreChanges {
+/** 注文できる量、案内文、表示設定の変更。受付の値は公開せずに反映するので見ない。 */
+function settingChanges(
+  b: Catalog,
+  a: Catalog,
+): Pick<PublishChanges, 'amounts' | 'guideChanged' | 'display'> {
   const valuesOf = (c: Catalog): Record<string, unknown> => ({
     ...c.settings,
     ...c.settings.limits,
   });
   const names = renamesOf(b, a);
-  const display: [StoreChanges['display'][number], boolean][] = [
-    [MENU_TABS.items, !same(itemDefs(b), itemDefs(a))],
+  const display: [DisplayPart, boolean][] = [
+    ['項目の出し方', layoutChanged(b, a)],
     [MENU_TABS.bands, bandsChanged(b, a)],
     [
       MENU_TABS.filters,
@@ -132,11 +151,13 @@ function storeChanges(b: Catalog, a: Catalog): StoreChanges {
       ),
     ],
     [MENU_TABS.texts, !same(b.texts, a.texts)],
+    ['お気に入り', b.settings.favoritesEnabled !== a.settings.favoritesEnabled],
   ];
   return {
-    settings: SETTING_ROWS.filter(
-      (s) => !isReceptionField(s.field) && valuesOf(b)[s.field] !== valuesOf(a)[s.field],
+    amounts: SETTING_ROWS.filter(
+      (s) => isAmountSetting(s.field) && valuesOf(b)[s.field] !== valuesOf(a)[s.field],
     ).map((s) => s.name),
+    guideChanged: b.settings.guide !== a.settings.guide,
     display: display.filter(([, changed]) => changed).map(([part]) => part),
   };
 }
@@ -223,6 +244,35 @@ const deliveryChanges = (before: Catalog, after: Catalog): DeliveryChange[] =>
         ],
         changedFields(MENU_TABS.deliveries, old, now, ['description']),
       ),
+  );
+
+// --- 項目の定義 ---
+
+/** 定義の欄。段階評価でない項目には、段階の数と両端の名前がない。 */
+const definitionOf = (i: Item) => ({
+  kind: i.kind,
+  levels: i.kind === 'scale' ? i.levels : null,
+  endLow: i.kind === 'scale' ? i.ends[0] : null,
+  endHigh: i.kind === 'scale' ? i.ends[1] : null,
+});
+
+const itemChanges = (before: Catalog, after: Catalog): ItemChange[] =>
+  rowChanges<Item, ItemChange>(
+    before.items,
+    after.items,
+    (i) => ({ ...refOf(i), state: 'added' }),
+    (i) => ({ ...refOf(i), state: 'deleted' }),
+    (old, now) => {
+      const renamedFrom = old.name === now.name ? null : old.name;
+      const fields = changedFields(MENU_TABS.items, definitionOf(old), definitionOf(now), [
+        'kind',
+        'levels',
+        'endLow',
+        'endHigh',
+      ]);
+      if (renamedFrom === null && fields.length === 0) return null;
+      return { ...refOf(now), state: 'changed', renamedFrom, fields };
+    },
   );
 
 // --- 注文時の選択肢 ---
@@ -369,29 +419,14 @@ function productChanges(
 
 // --- まとめ ---
 
-/** 変更内容の確認の画面の行の数。 */
-function countRows(c: Omit<PublishChanges, 'count'>): number {
-  return (
-    [c.store.settings, c.store.display].filter((v) => v.length > 0).length +
-    c.categories.length +
-    c.deliveries.length +
-    c.orderChoices.length +
-    c.options.length +
-    c.iconImages.length +
-    c.orderChanged.length +
-    c.products.length +
-    (c.otherChanged ? 1 : 0)
-  );
-}
-
 const NO_CHANGES: Omit<PublishChanges, 'count'> = {
   firstPublish: false,
   startsAccepting: false,
-  store: {
-    settings: [],
-    display: [],
-  },
   categories: [],
+  items: [],
+  amounts: [],
+  guideChanged: false,
+  display: [],
   deliveries: [],
   orderChoices: [],
   options: [],
@@ -403,7 +438,7 @@ const NO_CHANGES: Omit<PublishChanges, 'count'> = {
 
 const withCount = (changes: Omit<PublishChanges, 'count'>): PublishChanges => ({
   ...changes,
-  count: countRows(changes),
+  count: changeRows(changes).length,
 });
 
 /**
@@ -437,8 +472,9 @@ export function publishChanges(
   const changes: PublishChanges = withCount({
     firstPublish: false,
     startsAccepting: false,
-    store: storeChanges(before, after),
+    ...settingChanges(before, after),
     categories,
+    items: itemChanges(before, after),
     deliveries: deliveryChanges(before, after),
     orderChoices: orderChoices.changes,
     options: optionChanges(before, after),

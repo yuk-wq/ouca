@@ -16,7 +16,7 @@ import {
 import { ADDED_ICON_LIMITS, ADDED_ICON_PREFIX, checkIconImage } from '../added-icons';
 import { receptionFits, receptionTooLongError } from '../reception';
 import type { DisplayLabel, ItemKindLabel, Reception, ValidationError } from '../types';
-import { calledOf, isDisplayTab, rowHead, rowTarget, screenTarget } from './error-texts';
+import { calledOf, isDisplayRow, rowHead, rowTarget, screenTarget, settingOf } from './error-texts';
 import { parseItemValues } from './item-values';
 import { settingRowsByName } from './settings';
 import type { ItemSheetRow, MenuSheets, ProductSheetRow, SheetRows } from './types';
@@ -111,7 +111,7 @@ function joinRows(rows: readonly number[]): string {
 type Entry = { error: ValidationError; tab: number; first: number; col: number; seq: number };
 type Place = readonly [row: number, rowId: string | null];
 /** 管理画面に出す文言（validation.md §1.4）。 */
-type ScreenTexts = Pick<ValidationError, 'target' | 'content'>;
+type ScreenTexts = Pick<ValidationError, 'setting' | 'target' | 'content'>;
 /** 1行の誤りの行。 */
 type RowSubject = {
   key: Key;
@@ -148,14 +148,15 @@ class Collector {
     const message = `${rowHead(tab, at.row, name)}${name === '' ? ' ' : ''}${body}`;
     // 助詞の「の」で始まる文は設定だけ。ほかのタブの「の」は、オーナーが付けた項目名の1文字目であり得る
     const plain = at.key === 'settings' ? body.replace(/^の/, '') : body;
-    const content = isDisplayTab(tab) ? displayContent(at, body) : plain;
+    const content = isDisplayRow(tab, column) ? displayContent(at, body) : plain;
     this.push(
       at.key,
       [[at.row, at.id]],
       column,
       message,
       {
-        target: rowTarget(tab, name),
+        ...(at.key === 'settings' ? settingOf(name) : {}),
+        target: rowTarget(tab, name, column),
         content: options.sheetOnly ? message : (options.content ?? content),
       },
       options.itemId,
@@ -176,6 +177,7 @@ class Collector {
   /** タブ全体の誤り。content は message と同じ。 */
   tab(key: Key, message: string, settingName?: string): void {
     this.push(key, [], null, message, {
+      ...(settingName === undefined ? {} : settingOf(settingName)),
       target: screenTarget(MENU_TABS[key], settingName),
       content: message,
     });
@@ -365,7 +367,7 @@ function checkOrderChoices(out: Collector, sheets: MenuSheets): void {
       group.map((g): Place => [g.row, g.id]),
       valueH,
       `${MENU_TABS[key]} ${joinRows(group.map((g) => g.row))}の『${name}』の${duplicated}`,
-      { target: rowTarget(MENU_TABS[key], name), content: duplicated },
+      { target: rowTarget(MENU_TABS[key], name, valueH), content: duplicated },
     );
   }
 }
@@ -710,7 +712,7 @@ function checkOptions(out: Collector, sheets: MenuSheets): void {
   for (const c of columns) {
     const name = str(c.item);
     if (name === '') continue;
-    const target = rowTarget(MENU_TABS[key], name);
+    const target = rowTarget(MENU_TABS[key], name, name);
     if ((byName.get(name) ?? 0) > 1 && !reported.has(name)) {
       reported.add(name);
       const places = columns.filter((x) => str(x.item) === name).map((): Place => [1, null]);
@@ -759,7 +761,7 @@ function checkTexts(out: Collector, sheets: MenuSheets): void {
       rows.map((r): Place => [r, null]),
       column,
       message,
-      { target: rowTarget(MENU_TABS[key], p), content: message },
+      { target: rowTarget(MENU_TABS[key], p, column), content: message },
     );
   }
 }
@@ -783,7 +785,7 @@ function checkReceptionLength(out: Collector, sheets: MenuSheets): void {
     notice: str(notice.value),
   });
   if (fits) return;
-  const { places, column, message, target, content } = receptionTooLongError(
+  const { places, column, setting, message, target, content } = receptionTooLongError(
     closed.row,
     notice.row,
   );
@@ -792,7 +794,7 @@ function checkReceptionLength(out: Collector, sheets: MenuSheets): void {
     places.map((p): Place => [p.row, p.rowId]),
     column!,
     message,
-    { target, content },
+    { setting, target, content },
   );
 }
 
@@ -834,7 +836,7 @@ function checkSettings(out: Collector, sheets: MenuSheets): void {
       rows.map((r): Place => [r, null]),
       nameH,
       message,
-      { target: rowTarget(MENU_TABS[key], n), content: message },
+      { ...settingOf(n), target: rowTarget(MENU_TABS[key], n, nameH), content: message },
     );
   }
   // 数の矛盾
@@ -862,9 +864,12 @@ function checkSettings(out: Collector, sheets: MenuSheets): void {
       ],
       an,
       `${MENU_TABS.settings} ${a.row}行目『${an}』が、${b.row}行目『${bn}』より${relation}です`,
-      a.row < b.row
-        ? { target: an, content: `『${bn}』より${relation}です` }
-        : { target: bn, content: `『${an}』より${reversed}です` },
+      {
+        ...settingOf(an),
+        ...(a.row < b.row
+          ? { target: rowTarget(MENU_TABS[key], an, an), content: `『${bn}』より${relation}です` }
+          : { target: rowTarget(MENU_TABS[key], bn, an), content: `『${an}』より${reversed}です` }),
+      },
     );
   };
   if (min && max && min.value > max.value) contradict(min, max, '大きい', '小さい');
@@ -925,7 +930,7 @@ function checkIdsAndNames(out: Collector, sheets: MenuSheets): void {
         group.map((r): Place => [r.row, r.id]),
         idH,
         message,
-        { target: rowTarget(tab, str(group[0]?.name)), content: message },
+        { target: rowTarget(tab, str(group[0]?.name), idH), content: message },
       );
     }
     if (key === 'orderChoices') continue; // 同じ選択肢の名前の行は、候補を並べるために重ねて書く
@@ -951,7 +956,7 @@ function checkIdsAndNames(out: Collector, sheets: MenuSheets): void {
         nameH,
         `${tab} ${joinRows(group.map((r) => r.row))}の${nameH}『${name}』が重なっています`,
         {
-          target: rowTarget(tab, name),
+          target: rowTarget(tab, name, nameH),
           content: `${nameH}『${name}』が、ほかの${calledOf(tab)}と重なっています`,
         },
       );

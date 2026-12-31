@@ -9,7 +9,7 @@ import type {
   RawMenuSheets,
   SheetRows,
 } from '../../src/shared/menu/types';
-import type { ValidatedTab, ValidationError } from '../../src/shared/types';
+import type { SettingField, ValidatedTab, ValidationError } from '../../src/shared/types';
 
 export const BEAN = { ethiopia: 'b3n8x1c5d', kenya: 'b7k2m9q4x' } as const;
 export const ITEM = {
@@ -394,6 +394,7 @@ export function err(
     column,
     ...(itemId === undefined ? {} : { itemId }),
     message,
+    ...(tab === '設定' ? { setting: expect.any(String) as SettingField } : {}),
     target: expect.any(String) as string,
     content: expect.any(String) as string,
   };
