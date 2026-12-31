@@ -764,12 +764,15 @@ function checkTexts(out: Collector, sheets: MenuSheets): void {
 
 // --- 設定 ---
 
+/** 通知先メールは公開の対象でないので、公開を止めないように見ない。形式は、設定の保存の操作が確認する（validation.md §3） */
+const CHECKED_SETTINGS = SETTING_ROWS.filter((s) => s.field !== 'notifyEmail');
+
 function checkSettings(out: Collector, sheets: MenuSheets): void {
   const key: Key = 'settings';
   const nameH = head(key, 'name');
   const rowsOf = (name: string) => settingRowsByName(sheets.settings, name);
   const rowOf = new Map<string, { row: number; value: unknown }>();
-  for (const def of SETTING_ROWS) {
+  for (const def of CHECKED_SETTINGS) {
     const found = rowsOf(def.name);
     const first = found[0];
     if (!first) {
@@ -786,16 +789,13 @@ function checkSettings(out: Collector, sheets: MenuSheets): void {
       if (v !== '' && !(def.options ?? []).includes(v)) {
         out.row(at, def.name, `の値『${v}』は選べません`);
       }
-    } else if (def.field === 'notifyEmail') {
-      const v = str(first.value);
-      if (v !== '' && !v.includes('@')) out.row(at, def.name, `の値『${v}』に @ がありません`);
     }
   }
   // 設定名の重なり
   const byName = new Map<string, number[]>();
   each(sheets.settings, (s, row) => {
     const n = str(s.name);
-    if (n !== '') byName.set(n, [...(byName.get(n) ?? []), row]);
+    if (CHECKED_SETTINGS.some((d) => d.name === n)) byName.set(n, [...(byName.get(n) ?? []), row]);
   });
   for (const [n, rows] of byName) {
     if (rows.length < 2) continue;

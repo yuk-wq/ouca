@@ -17,7 +17,6 @@ import type {
   FilterTarget,
   Item,
   ItemValue,
-  PublishedServerSettings,
   ScaleItem,
   SortKey,
 } from '../../shared/types';
@@ -41,13 +40,10 @@ function sortKeys(v: unknown): unknown {
   return v;
 }
 
-/** ハッシュの入力。Catalog から公開ごとに変わる version と publishedAt を除き、serverSettings と並べた JSON。 */
-export function draftHashInput(
-  catalog: Catalog,
-  serverSettings: PublishedServerSettings | null,
-): string {
+/** ハッシュの入力。Catalog から公開ごとに変わる version と publishedAt を除いた JSON。 */
+export function draftHashInput(catalog: Catalog): string {
   const { version: _version, publishedAt: _publishedAt, ...rest } = catalog;
-  return JSON.stringify(sortKeys({ catalog: rest, serverSettings }));
+  return JSON.stringify(sortKeys(rest));
 }
 
 const same = (a: unknown, b: unknown): boolean =>
@@ -56,14 +52,6 @@ const same = (a: unknown, b: unknown): boolean =>
 // ---------------------------------------------------------------------------
 // 変更点
 // ---------------------------------------------------------------------------
-
-/** 公開中の内容。serverSettings は、読めないとき null。 */
-export type PublishedContent = {
-  catalog: Catalog;
-  serverSettings: PublishedServerSettings | null;
-};
-/** 下書きから作った、公開する内容。 */
-export type DraftContent = { catalog: Catalog; serverSettings: PublishedServerSettings };
 
 type WithId = { id: string };
 const byId = <T extends WithId>(rows: readonly T[]): Map<string, T> =>
@@ -117,8 +105,7 @@ function bandsChanged(before: Catalog, after: Catalog): boolean {
   );
 }
 
-function storeChanges(before: PublishedContent, after: DraftContent): StoreChanges {
-  const [b, a] = [before.catalog, after.catalog];
+function storeChanges(b: Catalog, a: Catalog): StoreChanges {
   const to = (from: string, value: string): ChangedTo<string> | null =>
     from === value ? null : { after: value };
   const valuesOf = (c: Catalog): Record<string, unknown> => ({
@@ -153,7 +140,6 @@ function storeChanges(before: PublishedContent, after: DraftContent): StoreChang
         : { before: b.settings.accepting, after: a.settings.accepting },
     closedMessage: to(b.settings.closedMessage, a.settings.closedMessage),
     notice: to(b.settings.notice, a.settings.notice),
-    notifyEmail: to(before.serverSettings?.notifyEmail ?? '', after.serverSettings.notifyEmail),
     settings: SETTING_ROWS.filter(
       (s) => !ownRows.includes(s.field) && valuesOf(b)[s.field] !== valuesOf(a)[s.field],
     ).map((s) => s.name),
@@ -412,7 +398,6 @@ const NO_CHANGES: Omit<PublishChanges, 'count'> = {
     accepting: null,
     closedMessage: null,
     notice: null,
-    notifyEmail: null,
     settings: [],
     display: [],
   },
@@ -432,16 +417,15 @@ const withCount = (changes: Omit<PublishChanges, 'count'>): PublishChanges => ({
 });
 
 /**
- * 公開中の内容（なければ null）から、下書きの内容への変更点。
+ * 公開中のメニュー（なければ null）から、下書きのメニューへの変更点。
  * draftProductIds は、豆タブのすべての行（表示と非表示の両方）の ID。非表示にした豆と削除した豆を見分ける。
  */
 export function publishChanges(
-  published: PublishedContent | null,
-  draft: DraftContent,
+  before: Catalog | null,
+  after: Catalog,
   draftProductIds: ReadonlySet<string>,
 ): PublishChanges {
-  const after = draft.catalog;
-  if (published === null) {
+  if (before === null) {
     return withCount({
       ...NO_CHANGES,
       firstPublish: true,
@@ -449,12 +433,7 @@ export function publishChanges(
       products: after.products.map((p) => ({ ...refOf(p), state: 'shown' })),
     });
   }
-  const before = published.catalog;
-  if (
-    draftHashInput(before, published.serverSettings) === draftHashInput(after, draft.serverSettings)
-  ) {
-    return withCount(NO_CHANGES);
-  }
+  if (draftHashInput(before) === draftHashInput(after)) return withCount(NO_CHANGES);
 
   const categories = categoryChanges(before, after);
   const orderChoices = orderChoiceChanges(before, after);
@@ -466,7 +445,7 @@ export function publishChanges(
   ];
   const changes: PublishChanges = withCount({
     firstPublish: false,
-    store: storeChanges(published, draft),
+    store: storeChanges(before, after),
     categories,
     deliveries: deliveryChanges(before, after),
     orderChoices: orderChoices.changes,
@@ -481,12 +460,12 @@ export function publishChanges(
   return changes.count > 0 ? changes : withCount({ ...NO_CHANGES, otherChanged: true });
 }
 
+/** 下書きから作ったメニューと、豆タブのすべての行の ID。 */
+export type Draft = { catalog: Catalog; productIds: ReadonlySet<string> };
+
 /** 未公開の変更の有無と件数。下書きから公開する内容を作れないとき（検証の誤りがあるとき。null）は、数えずに「あり」とする。 */
-export function unpublishedState(
-  published: PublishedContent | null,
-  draft: (DraftContent & { productIds: ReadonlySet<string> }) | null,
-): UnpublishedState {
+export function unpublishedState(published: Catalog | null, draft: Draft | null): UnpublishedState {
   if (draft === null) return { hasUnpublishedChanges: true, unpublishedCount: null };
-  const { count } = publishChanges(published, draft, draft.productIds);
+  const { count } = publishChanges(published, draft.catalog, draft.productIds);
   return { hasUnpublishedChanges: count > 0, unpublishedCount: count };
 }

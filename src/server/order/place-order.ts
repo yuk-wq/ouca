@@ -12,20 +12,21 @@ import type {
 } from '../../shared/types';
 import { readCatalogWithoutLock } from '../catalog/get-catalog';
 import { createMissingTabs } from '../sheets/align';
-import { inputText } from '../sheets/io';
+import { inputText, readTable } from '../sheets/io';
 import {
   ERROR_LOG_TAB,
+  MENU_TABS,
   ORDERS_TAB,
   ORDER_LINES_TAB,
-  PUBLISHED_DATA_CELLS,
-  PUBLISHED_DATA_TAB,
+  SETTING_ROWS,
   TABS,
   findHeaderIndex,
+  normalizeHeader,
   type TabName,
 } from '../sheets/schema';
 import { ensureRows } from '../publish/publish';
 import { formatPublishedAt } from '../publish/version';
-import { buildNotifyMail, classifyMailFailure } from './notify';
+import { MAIL_NOT_SENT, buildNotifyMail, classifyMailFailure } from './notify';
 import { nextOrderNo } from './order-no';
 import { buildOrderRows } from './rows';
 import { ORDER_TEXTS } from './texts';
@@ -174,22 +175,20 @@ function putResultCache(requestId: string, result: OrderResult): void {
   }
 }
 
-/** 公開中のサーバー用の設定（`_公開データ` の D1）の通知先メール。読めなければ空（送らない） */
+/** 設定タブの通知先メール。空は送らない設定。タブ、列、行のどれかがなければ例外 */
 function readNotifyEmail(spreadsheet: Spreadsheet): string {
-  try {
-    const cell = getSheet(spreadsheet, PUBLISHED_DATA_TAB)
-      .getRange(PUBLISHED_DATA_CELLS.serverSettings)
-      .getValue();
-    const v: unknown = JSON.parse(String(cell));
-    const email =
-      typeof v === 'object' && v !== null ? (v as { notifyEmail?: unknown }).notifyEmail : '';
-    return typeof email === 'string' ? email.trim() : '';
-  } catch {
-    return '';
-  }
+  const headerOf = (field: string) =>
+    TABS.find((t) => t.name === MENU_TABS.settings)!.columns.find((c) => c.field === field)!.header;
+  const name = SETTING_ROWS.find((s) => s.field === 'notifyEmail')!.name;
+  const value = readTable(getSheet(spreadsheet, MENU_TABS.settings)).rows.find(
+    (r) => normalizeHeader(r[headerOf('name')] ?? '') === name,
+  )?.[headerOf('value')];
+  if (value === undefined) throw new Error(`設定タブの『${name}』を読めません`);
+  return value.trim();
 }
 
-type Recorded = { result: OrderResult; mail?: { order: OrderRow; lines: OrderLineRow[] } };
+type NewOrder = { order: OrderRow; lines: OrderLineRow[] };
+type Recorded = { result: OrderResult; mail?: NewOrder };
 
 /** ロックの中の処理。キャッシュにない前回の結果の探し、画面のバージョンの確認、検証、金額、書き込み */
 function record(ctx: ModuleContext, order: OrderRequest, now: Date): Recorded {
@@ -254,6 +253,28 @@ function recordMailFailure(
   }
 }
 
+/** オーナーに注文の通知メールを送る。送れなければ理由を `_記録` に残し、例外は投げない（注文は成功のまま） */
+function notifyOwner(spreadsheet: Spreadsheet, { order, lines }: NewOrder): void {
+  const recordFailure = (reason: string) =>
+    recordMailFailure(spreadsheet, order.orderNo, reason, order.receivedAt);
+  let to: string;
+  try {
+    to = readNotifyEmail(spreadsheet);
+  } catch {
+    // 送らない設定かどうか分からないので、オーナーが通知のない注文に気づけるように残す
+    recordFailure(MAIL_NOT_SENT);
+    return;
+  }
+  if (to === '') return;
+  const { subject, body } = buildNotifyMail(order, lines);
+  try {
+    MailApp.sendEmail(to, subject, body);
+  } catch {
+    // 例外の文は言語で変わり得るので見ない。記録もしない（validation.md §6.2）
+    recordFailure(classifyMailFailure(to, () => MailApp.getRemainingDailyQuota()));
+  }
+}
+
 /** input は doPost の本文の order（オブジェクトか JSON の文字列）。now は受け付けた時刻（受付番号の日付と受付日時に使う） */
 export function placeOrder(ctx: ModuleContext, input: unknown, now: Date): OrderResult {
   const parsed = parseOrder(input);
@@ -274,22 +295,6 @@ export function placeOrder(ctx: ModuleContext, input: unknown, now: Date): Order
   const { result, mail } = locked.value;
   if (!result.ok) return result;
   putResultCache(order.requestId, result);
-  if (mail) {
-    const to = readNotifyEmail(ctx.spreadsheet);
-    if (to !== '') {
-      const { subject, body } = buildNotifyMail(mail.order, mail.lines);
-      try {
-        MailApp.sendEmail(to, subject, body);
-      } catch {
-        // 例外の文は言語で変わり得るので見ない。記録もしない（validation.md §6.2）
-        recordMailFailure(
-          ctx.spreadsheet,
-          result.orderNo,
-          classifyMailFailure(to, () => MailApp.getRemainingDailyQuota()),
-          formatPublishedAt(now),
-        );
-      }
-    }
-  }
+  if (mail) notifyOwner(ctx.spreadsheet, mail);
   return result;
 }

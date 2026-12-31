@@ -18,7 +18,7 @@ const own = at(2, 11, 'U-2 の確認のメモ');
 
 describe('シナリオ: 初期設定から注文の記録までが GAS の上で通る（A6、A10、B1）', () => {
   const a6: A6Input = {
-    dataCells: ['{"a":1}', 'v1', '2026-11-21T00:00:00+09:00', '{}'],
+    dataCells: ['{"a":1}', 'v1', '2026-11-21T00:00:00+09:00'],
     firstPublished: true,
     historyBefore: 0,
     historyAfterFirst: 1,
@@ -36,7 +36,7 @@ describe('シナリオ: 初期設定から注文の記録までが GAS の上で
   });
   it.each<[string, Partial<A6Input>]>([
     ['1回目が公開されない', { firstPublished: false }],
-    ['D1 が空', { dataCells: ['{}', 'v1', 't', ''] }],
+    ['C1 が空', { dataCells: ['{}', 'v1', ''] }],
     ['履歴が入らない', { historyAfterFirst: 0 }],
     ['2回目で公開データが変わる', { dataAfterSecond: 'y' }],
     ['2回目で履歴が増える', { historyAfterSecond: 2 }],

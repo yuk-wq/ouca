@@ -30,7 +30,7 @@ import { validateMenu } from './validate';
 
 const META = { version: 'v-test-1', publishedAt: '2026-12-01T10:00:00+09:00' };
 const build = (s: MenuSheets) => buildCatalog(s, META);
-const productOf = (s: MenuSheets, id: string) => build(s).catalog.products.find((p) => p.id === id);
+const productOf = (s: MenuSheets, id: string) => build(s).products.find((p) => p.id === id);
 
 /** 豆の行を足す（既存の2行の間や後ろ）。基準の1行目を元に、変える欄だけ指定する。 */
 function addBean(s: MenuSheets, row: number, over: Partial<ProductSheetRow>) {
@@ -38,23 +38,22 @@ function addBean(s: MenuSheets, row: number, over: Partial<ProductSheetRow>) {
 }
 
 describe('シナリオ: 誤りがなければ、公開用のメニューができる', () => {
-  it('検証を通る入力から、型に合うメニューと、通知先メールの設定が返る', () => {
+  it('検証を通る入力から、型に合うメニューが返る', () => {
     const s = baseSheets();
     expect(validateMenu(s)).toStrictEqual([]);
-    const { catalog, serverSettings } = build(s);
+    const catalog = build(s);
     expect(checkCatalog(catalog, 'catalog')).toStrictEqual([]);
-    expect(serverSettings).toStrictEqual({ notifyEmail: '' });
   });
 
   it('形式のバージョンは SCHEMA_VERSION、バージョンと公開日時は引数のとおり', () => {
-    const { catalog } = build(baseSheets());
+    const catalog = build(baseSheets());
     expect(catalog.schemaVersion).toBe(SCHEMA_VERSION);
     expect(catalog.version).toBe(META.version);
     expect(catalog.publishedAt).toBe(META.publishedAt);
   });
 
   it('基準の入力の全体が、写し方の表のとおりのメニューになる', () => {
-    const { catalog } = build(baseSheets());
+    const catalog = build(baseSheets());
     const { schemaVersion, version, publishedAt, ...rest } = catalog;
     void schemaVersion;
     void version;
@@ -184,7 +183,7 @@ describe('シナリオ: 項目タブにない ID の値は無視する', () => {
     const p = productOf(s, BEAN.ethiopia);
     expect(Object.keys(p!.values).sort()).toStrictEqual(
       build(s)
-        .catalog.items.map((i) => i.name)
+        .items.map((i) => i.name)
         .sort(),
     );
     expect(JSON.stringify(p)).not.toContain('i9z9z9z9z');
@@ -201,7 +200,7 @@ describe('シナリオ: 項目の名前を変えると、公開したメニュ�
     for (const f of s.filters.rows) if (f.target === from) f.target = to;
     for (const o of s.sorts.rows) if (o.target === from) o.target = to;
     expect(validateMenu(s)).toStrictEqual([]);
-    const { catalog } = build(s);
+    const catalog = build(s);
     expect(catalog.products[0]!.values[to]).toBe(4);
     expect(Object.keys(catalog.products[0]!.values)).not.toContain(from);
     expect(catalog.items[0]!.name).toBe(to);
@@ -215,21 +214,21 @@ describe('シナリオ: 表示がオフの豆は、公開用のメニューに�
     addBean(s, 3, { id: 'b1h1d1d1n', name: '非表示の豆', visible: false });
     addBean(s, 4, { id: 'b2d2s2c2n', name: '作りかけの豆', visible: false, valuesText: '' });
     expect(validateMenu(s)).toStrictEqual([]);
-    expect(build(s).catalog.products.map((p) => p.id)).toStrictEqual([BEAN.ethiopia, BEAN.kenya]);
+    expect(build(s).products.map((p) => p.id)).toStrictEqual([BEAN.ethiopia, BEAN.kenya]);
   });
 
   it('豆の表の行の順に並ぶ（名前や ID の順ではない）', () => {
     const s = baseSheets();
     s.products.rows.reverse(); // ケニア（5行目の位置に置いた行）が先
     const ids = s.products.rows.map((r) => r.id);
-    expect(build(s).catalog.products.map((p) => p.id)).toStrictEqual(ids);
+    expect(build(s).products.map((p) => p.id)).toStrictEqual(ids);
     expect(ids[0]).toBe(BEAN.kenya);
   });
 
   it('受付停止（受付中がオフ）でも、豆を含む', () => {
     const s = baseSheets();
     setSetting(s, '受付中', false);
-    const { catalog } = build(s);
+    const catalog = build(s);
     expect(catalog.settings.accepting).toBe(false);
     expect(catalog.products).toHaveLength(2);
   });
@@ -245,17 +244,17 @@ describe('シナリオ: 使わない絞り込みと並べ替え、無効な受�
   it('使わない絞り込みは含まれない', () => {
     const s = baseSheets();
     patch(s.filters, 4, { enabled: false });
-    expect(build(s).catalog.filters.map((f) => f.label)).toStrictEqual(['タグ']);
+    expect(build(s).filters.map((f) => f.label)).toStrictEqual(['タグ']);
   });
 
   it('使わない並べ替えは含まれず、先頭が初期の並びになる', () => {
     const s = baseSheets();
     patch(s.sorts, 2, { enabled: false });
-    expect(build(s).catalog.sorts.map((o) => o.key)).toStrictEqual(['item:焙煎度', 'price']);
+    expect(build(s).sorts.map((o) => o.key)).toStrictEqual(['item:焙煎度', 'price']);
   });
 
   it('どの豆も使っていないカテゴリも、すべて入る', () => {
-    const { catalog } = build(baseSheets());
+    const catalog = build(baseSheets());
     expect(catalog.categories.map((c) => c.name)).toStrictEqual(['STANDARD', 'SPECIAL', 'LIMITED']);
     expect(catalog.products.map((p) => p.category)).not.toContain('LIMITED');
   });
@@ -263,7 +262,7 @@ describe('シナリオ: 使わない絞り込みと並べ替え、無効な受�
   it('無効な受け取り方法は含まれない', () => {
     const s = baseSheets();
     patch(s.deliveries, 3, { enabled: false });
-    expect(build(s).catalog.deliveries.map((d) => d.name)).toStrictEqual(['手渡し']);
+    expect(build(s).deliveries.map((d) => d.name)).toStrictEqual(['手渡し']);
   });
 });
 
@@ -291,7 +290,7 @@ describe('シナリオ: 空の文言は含まれない', () => {
   it('文言タブに文言が空の行があると、その場所は texts にない', () => {
     const s = baseSheets();
     patch(s.texts, 3, { text: '' });
-    const { texts } = build(s).catalog;
+    const { texts } = build(s);
     expect(Object.keys(texts)).toStrictEqual(['見出し', '注文ボタン']);
     expect(texts['見出し']).toBe('COFFEE MENU');
   });
@@ -301,20 +300,20 @@ describe('写し方の表の例（data-model.md §4.2）', () => {
   it('カテゴリ STANDARD 500、豆 A（価格が空）: products[0].price100g は 500', () => {
     const s = baseSheets();
     patch(s.products, 2, { price100g: null });
-    expect(build(s).catalog.products[0]!.price100g).toBe(500);
+    expect(build(s).products[0]!.price100g).toBe(500);
   });
 
   it('同じ豆 A の 100g 価格が 650: products[0].price100g は 650', () => {
     const s = baseSheets();
     patch(s.products, 2, { price100g: 650 });
-    expect(build(s).catalog.products[0]!.price100g).toBe(650);
+    expect(build(s).products[0]!.price100g).toBe(650);
   });
 
   it('豆の行が A（表示）、B（非表示）、C（非表示）、D（表示）の順: products は A、D の順', () => {
     const s = baseSheets();
     addBean(s, 3, { id: 'b1h1d1d1n', name: 'B', visible: false });
     addBean(s, 4, { id: 'b2d2s2c2n', name: 'C', visible: false });
-    expect(build(s).catalog.products.map((p) => p.name)).toStrictEqual(['エチオピア', 'ケニア']);
+    expect(build(s).products.map((p) => p.name)).toStrictEqual(['エチオピア', 'ケニア']);
   });
 
   it('豆の行がすべて非表示: 表示中の豆が0件の誤りになり、メニューは作らず、例外を出す', () => {
@@ -326,7 +325,7 @@ describe('写し方の表の例（data-model.md §4.2）', () => {
   it('LIMITED を使う豆が非表示の豆だけ: categories は LIMITED も入り、products[].category に LIMITED は出ない', () => {
     const s = baseSheets();
     addBean(s, 3, { id: 'b1h1d1d1n', name: 'B', visible: false, category: 'LIMITED' });
-    const { catalog } = build(s);
+    const catalog = build(s);
     expect(catalog.categories.map((c) => c.name)).toContain('LIMITED');
     expect(catalog.products.every((p) => p.category !== 'LIMITED')).toBe(true);
   });
@@ -362,7 +361,7 @@ describe('写し方の表の例（data-model.md §4.2）', () => {
   it('OptionColumn が タグ の列を持たない: 項目は残り、options は []', () => {
     const s = baseSheets();
     s.options = s.options.filter((c) => c.item !== 'タグ');
-    const item = build(s).catalog.items.find((i) => i.name === 'タグ');
+    const item = build(s).items.find((i) => i.name === 'タグ');
     expect(item).toBeDefined();
     expect(item).toMatchObject({ kind: 'multi', options: [] });
   });
@@ -370,13 +369,13 @@ describe('写し方の表の例（data-model.md §4.2）', () => {
   it('TextRow の 完了の文 の text が空: texts に 完了の文 の欄がない', () => {
     const s = baseSheets();
     addRow(s.texts, 5, { place: '完了の文', text: '', revision: 0 });
-    expect(Object.keys(build(s).catalog.texts)).not.toContain('完了の文');
+    expect(Object.keys(build(s).texts)).not.toContain('完了の文');
   });
 
   it('受付中が false: settings.accepting は false。products は豆を含む', () => {
     const s = baseSheets();
     setSetting(s, '受付中', false);
-    const { catalog } = build(s);
+    const catalog = build(s);
     expect(catalog.settings.accepting).toBe(false);
     expect(catalog.products.length).toBeGreaterThan(0);
   });
@@ -384,7 +383,7 @@ describe('写し方の表の例（data-model.md §4.2）', () => {
 
 describe('写し方の境界', () => {
   it('icon が空なら null（カテゴリと豆）', () => {
-    const { catalog } = build(baseSheets());
+    const catalog = build(baseSheets());
     expect(catalog.categories.every((c) => c.icon === null)).toBe(true);
     expect(catalog.products.every((p) => p.icon === null)).toBe(true);
   });
@@ -394,7 +393,7 @@ describe('写し方の境界', () => {
     s.iconCandidates = ['cup', 'bean'];
     patch(s.products, 2, { icon: 'cup' });
     patch(s.categories, 2, { icon: 'bean' });
-    const { catalog } = build(s);
+    const catalog = build(s);
     expect(catalog.products[0]!.icon).toBe('cup');
     expect(catalog.products[1]!.icon).toBeNull();
     expect(catalog.categories[0]!.icon).toBe('bean');
@@ -422,7 +421,7 @@ describe('写し方の境界', () => {
   });
 
   it('group が空の項目は group の欄を持たず、group がある項目は持つ', () => {
-    const { items } = build(baseSheets()).catalog;
+    const { items } = build(baseSheets());
     const roast = items.find((i) => i.name === '焙煎度')!;
     const acid = items.find((i) => i.name === '酸味')!;
     expect('group' in roast).toBe(false);
@@ -432,7 +431,7 @@ describe('写し方の境界', () => {
   it('区分けがない段階評価は bands が []、選択肢の列がない選択式は options が []', () => {
     const s = baseSheets();
     s.options = [];
-    const { items } = build(s).catalog;
+    const { items } = build(s);
     expect(items.find((i) => i.name === '酸味')).toMatchObject({ bands: [] });
     expect(items.find((i) => i.name === '産地')).toMatchObject({ options: [] });
   });
@@ -445,19 +444,19 @@ describe('写し方の境界', () => {
       { value: 'ベリー', row: 3 },
       { value: 'ナッツ', row: 4 },
     ];
-    const { items } = build(s).catalog;
+    const { items } = build(s);
     const roast = items.find((i) => i.name === '焙煎度');
     expect(roast).toMatchObject({ bands: [{ name: '深め' }, { name: '浅め' }] });
     expect(items.find((i) => i.name === 'タグ')).toMatchObject({ options: ['ベリー', 'ナッツ'] });
   });
 
   it('有無の項目は display、options、bands の欄を持たない', () => {
-    const flag = build(baseSheets()).catalog.items.find((i) => i.kind === 'flag')!;
+    const flag = build(baseSheets()).items.find((i) => i.kind === 'flag')!;
     expect(Object.keys(flag).sort()).toStrictEqual(['id', 'kind', 'name', 'onCard', 'onDetail']);
   });
 
   it('段階評価の表示のしかたと、選択式の種類が変換される', () => {
-    const { items } = build(baseSheets()).catalog;
+    const { items } = build(baseSheets());
     expect(items.find((i) => i.name === '焙煎度')).toMatchObject({
       kind: 'scale',
       display: 'dots',
@@ -476,7 +475,7 @@ describe('写し方の境界', () => {
   it('段階評価の表示のしかたがバーなら bar', () => {
     const s = baseSheets();
     patch(s.items, 2, { display: 'バー' });
-    expect(build(s).catalog.items[0]).toMatchObject({ display: 'bar' });
+    expect(build(s).items[0]).toMatchObject({ display: 'bar' });
   });
 
   it('項目の値の null と欠けたキーは、種類ごとの空の値になる（選択式は []、有無は false）', () => {
@@ -509,7 +508,7 @@ describe('写し方の境界', () => {
     for (const direction of ['', '大きい順', '小さい順']) {
       const s = baseSheets();
       patch(s.sorts, 2, { direction });
-      expect(build(s).catalog.sorts[0], direction).toStrictEqual({
+      expect(build(s).sorts[0], direction).toStrictEqual({
         label: 'おすすめ順',
         key: 'recommended',
         dir: 'asc',
@@ -521,11 +520,11 @@ describe('写し方の境界', () => {
     const s = baseSheets();
     patch(s.sorts, 3, { direction: '大きい順' }); // 焙煎度
     patch(s.sorts, 4, { direction: '大きい順' }); // 価格
-    const sorts = build(s).catalog.sorts;
+    const sorts = build(s).sorts;
     expect(sorts[1]).toStrictEqual({ label: '浅煎りから', key: 'item:焙煎度', dir: 'desc' });
     expect(sorts[2]).toStrictEqual({ label: '価格が安い順', key: 'price', dir: 'desc' });
     patch(s.sorts, 4, { target: '新着', label: '新着順', direction: '小さい順' });
-    expect(build(s).catalog.sorts[2]).toStrictEqual({ label: '新着順', key: 'new', dir: 'asc' });
+    expect(build(s).sorts[2]).toStrictEqual({ label: '新着順', key: 'new', dir: 'asc' });
   });
 
   it('絞り込みの組み込みの対象（カテゴリ、デカフェ、お気に入り）が変換される', () => {
@@ -537,7 +536,7 @@ describe('写し方の境界', () => {
     for (const [target, type] of Object.entries(types)) {
       const s = baseSheets();
       patch(s.filters, 2, { target, label: target });
-      expect(build(s).catalog.filters[0], target).toStrictEqual({
+      expect(build(s).filters[0], target).toStrictEqual({
         label: target,
         target: { type },
       });
@@ -547,7 +546,7 @@ describe('写し方の境界', () => {
   it('絞り込みの対象がグループの名前なら group、項目名なら item', () => {
     const s = baseSheets();
     patch(s.filters, 2, { target: '味のバランス', label: '味のバランス' });
-    const { filters } = build(s).catalog;
+    const { filters } = build(s);
     expect(filters[0]).toStrictEqual({
       label: '味のバランス',
       target: { type: 'group', group: '味のバランス' },
@@ -555,12 +554,10 @@ describe('写し方の境界', () => {
     expect(filters[1]!.target).toStrictEqual({ type: 'item', item: '焙煎度' });
   });
 
-  it('notifyEmail は serverSettings に入り、catalog に入らない', () => {
+  it('通知先メールは、メニューに入らない', () => {
     const s = baseSheets();
     setSetting(s, '通知先メール', 'owner@example.com');
-    const { catalog, serverSettings } = build(s);
-    expect(serverSettings).toStrictEqual({ notifyEmail: 'owner@example.com' });
-    expect(JSON.stringify(catalog)).not.toContain('owner@example.com');
+    expect(JSON.stringify(build(s))).not.toContain('owner@example.com');
   });
 
   it('settings に aggregationPeriod、revision、notifyEmail は入らず、限度の数は limits にまとまる', () => {
@@ -568,7 +565,7 @@ describe('写し方の境界', () => {
     setSetting(s, '種類数の上限', 5);
     setSetting(s, '合計の上限g', 600);
     setSetting(s, '1杯あたりg', 20);
-    const { settings } = build(s).catalog;
+    const { settings } = build(s);
     expect(Object.keys(settings).sort()).toStrictEqual(
       [
         'accepting',
@@ -585,7 +582,7 @@ describe('写し方の境界', () => {
   });
 
   it('カテゴリ、受け取り方法、項目、豆に、元の行にしかない欄（revision、enabled など）が入らない', () => {
-    const { catalog } = build(baseSheets());
+    const catalog = build(baseSheets());
     const banned = ['revision', 'enabled', 'visible', 'valuesText'];
     for (const row of [
       ...catalog.categories,
@@ -654,7 +651,7 @@ describe('例外', () => {
     for (const sheet of [s.bands, s.filters, s.sorts, s.addedIcons]) {
       for (const r of sheet.rows) r.id = '';
     }
-    expect(build(s).catalog.products).toHaveLength(2);
+    expect(build(s).products).toHaveLength(2);
   });
 });
 
@@ -687,35 +684,35 @@ describe('シナリオ: 公開するメニューに、有効な候補だけが�
   it('挽き方は 豆のまま、中挽き の順で入り、細挽き は入らない。初期値は先頭の 豆のまま', () => {
     const s = withGrind(baseSheets());
     expect(validateMenu(s)).toStrictEqual([]);
-    const { orderChoices } = build(s).catalog;
+    const { orderChoices } = build(s);
     expect(orderChoices).toStrictEqual([{ name: '挽き方', values: GRIND }]);
     expect(orderChoices[0]?.values[0]?.value).toBe('豆のまま');
   });
 
   it('候補の行の有効と更新番号は、メニューに入らない', () => {
     const s = withGrind(baseSheets());
-    const json = JSON.stringify(build(s).catalog.orderChoices);
+    const json = JSON.stringify(build(s).orderChoices);
     for (const k of ['enabled', 'revision']) expect(json).not.toContain(`"${k}"`);
   });
 
   it('同じ名前でも、先頭の候補を有効でなくすると、有効な先頭が初期値になる', () => {
     const s = withGrind(baseSheets());
     patch(s.orderChoices, 2, { enabled: false });
-    expect(build(s).catalog.orderChoices[0]?.values.map((v) => v.value)).toStrictEqual(['中挽き']);
+    expect(build(s).orderChoices[0]?.values.map((v) => v.value)).toStrictEqual(['中挽き']);
   });
 });
 
 // #110
 describe('シナリオ: 料金が空の候補は無料になる', () => {
   it('料金が空（null）の候補は fee 0、料金があればその数', () => {
-    const { orderChoices } = build(withGrind(baseSheets())).catalog;
+    const { orderChoices } = build(withGrind(baseSheets()));
     expect(orderChoices[0]?.values.map((v) => v.fee)).toStrictEqual([0, 50]);
   });
 
   it('料金が 0 と書かれた候補も fee 0', () => {
     const s = withGrind(baseSheets());
     patch(s.orderChoices, 3, { fee: 0 });
-    expect(build(s).catalog.orderChoices[0]?.values[1]?.fee).toBe(0);
+    expect(build(s).orderChoices[0]?.values[1]?.fee).toBe(0);
   });
 });
 
@@ -738,7 +735,7 @@ describe('シナリオ: 選択肢の名前の並びは、タブで最初に出�
   it('袋が1行目、挽き方が2行目と3行目、袋がもう1行4行目のとき、名前は 袋、挽き方 の順で、袋の候補は1行目、4行目の順', () => {
     const s = rows();
     expect(validateMenu(s)).toStrictEqual([]);
-    expect(build(s).catalog.orderChoices).toStrictEqual([
+    expect(build(s).orderChoices).toStrictEqual([
       {
         name: '袋',
         values: [
@@ -766,7 +763,7 @@ describe('シナリオ: 選択肢の名前の並びは、タブで最初に出�
       ],
       rowNumbers: [2, 3, 4],
     };
-    expect(build(s).catalog.orderChoices).toStrictEqual([
+    expect(build(s).orderChoices).toStrictEqual([
       { name: '袋', values: [{ id: 'o3a2b3c4d', value: '袋あり', fee: 30 }] },
       { name: '挽き方', values: [{ id: 'o2a2b3c4d', value: '豆のまま', fee: 0 }] },
     ]);
@@ -779,19 +776,19 @@ describe('シナリオ: 有効な候補がない選択肢はメニューに入�
     const s = withGrind(baseSheets());
     addRow(s.orderChoices, 5, orderChoiceRow('o6a2b3c4d', '袋', '袋なし', null, false));
     expect(validateMenu(s)).toStrictEqual([]);
-    expect(build(s).catalog.orderChoices.map((o) => o.name)).toStrictEqual(['挽き方']);
+    expect(build(s).orderChoices.map((o) => o.name)).toStrictEqual(['挽き方']);
   });
 
   it('すべての行が有効でないとき、orderChoices は空の配列', () => {
     const s = withGrind(baseSheets());
     for (const r of s.orderChoices.rows) r.enabled = false;
-    expect(build(s).catalog.orderChoices).toStrictEqual([]);
+    expect(build(s).orderChoices).toStrictEqual([]);
   });
 
   it('注文時の選択肢タブが見出しの行だけ（初期の状態）でも、公開は止まらず orderChoices は空', () => {
     const s = baseSheets();
     expect(validateMenu(s)).toStrictEqual([]);
-    expect(build(s).catalog.orderChoices).toStrictEqual([]);
+    expect(build(s).orderChoices).toStrictEqual([]);
   });
 });
 
@@ -799,9 +796,9 @@ describe('送料無料になる豆代は、受け取り方法に入る', () => {
   it('空は null、3000 は 3000、0 は 0（常に送料無料）のまま入る', () => {
     const s = baseSheets();
     patch(s.deliveries, 3, { freeShippingFrom: 3000 });
-    expect(build(s).catalog.deliveries.map((d) => d.freeShippingFrom)).toStrictEqual([null, 3000]);
+    expect(build(s).deliveries.map((d) => d.freeShippingFrom)).toStrictEqual([null, 3000]);
     patch(s.deliveries, 3, { freeShippingFrom: 0 });
-    expect(build(s).catalog.deliveries.map((d) => d.freeShippingFrom)).toStrictEqual([null, 0]);
+    expect(build(s).deliveries.map((d) => d.freeShippingFrom)).toStrictEqual([null, 0]);
   });
 });
 
@@ -817,14 +814,14 @@ describe('シナリオ: 公開するメニューには、使われている足�
   it('足したアイコン「ゲイシャ」と「季節」があり、豆が「ゲイシャ」だけを使うと、addedIcons は 追加_ゲイシャ だけ', () => {
     const s = gesha();
     expect(validateMenu(s)).toStrictEqual([]);
-    expect(build(s).catalog.addedIcons).toStrictEqual({ 追加_ゲイシャ: PNG });
+    expect(build(s).addedIcons).toStrictEqual({ 追加_ゲイシャ: PNG });
   });
 
   it('デザイナーのアイコンセットのアイコンは、addedIcons に入らない（豆が 果物_みかん を使う）', () => {
     const s = gesha();
     s.iconCandidates = ['果物_みかん'];
     patch(s.products, 5, { icon: '果物_みかん' });
-    const { catalog } = build(s);
+    const catalog = build(s);
     expect(Object.keys(catalog.addedIcons)).toStrictEqual(['追加_ゲイシャ']);
     expect(catalog.products.find((p) => p.id === BEAN.kenya)?.icon).toBe('果物_みかん');
   });
@@ -832,36 +829,36 @@ describe('シナリオ: 公開するメニューには、使われている足�
   it('カテゴリが使う足したアイコンも入る', () => {
     const s = withAddedIcons(baseSheets());
     patch(s.categories, 2, { icon: '追加_季節' });
-    expect(Object.keys(build(s).catalog.addedIcons)).toStrictEqual(['追加_季節']);
+    expect(Object.keys(build(s).addedIcons)).toStrictEqual(['追加_季節']);
   });
 
   it('豆 A と豆 B が同じアイコンを使っても、1つだけ入る', () => {
     const s = gesha();
     patch(s.products, 5, { icon: '追加_ゲイシャ' });
-    expect(Object.keys(build(s).catalog.addedIcons)).toStrictEqual(['追加_ゲイシャ']);
+    expect(Object.keys(build(s).addedIcons)).toStrictEqual(['追加_ゲイシャ']);
   });
 
   it('使うのが非表示の豆だけのときは入らない', () => {
     const s = withAddedIcons(baseSheets());
     patch(s.products, 5, { icon: '追加_季節', visible: false });
-    expect(build(s).catalog.addedIcons).toStrictEqual({});
+    expect(build(s).addedIcons).toStrictEqual({});
   });
 
   it('アイコンタブが見出しの行だけ（初期の状態）なら、addedIcons は空のオブジェクト', () => {
-    expect(build(baseSheets()).catalog.addedIcons).toStrictEqual({});
+    expect(build(baseSheets()).addedIcons).toStrictEqual({});
   });
 
   it('入る順は、アイコンタブの行の順（使う順ではない）', () => {
     const s = withAddedIcons(baseSheets());
     patch(s.products, 2, { icon: '追加_季節' });
     patch(s.products, 5, { icon: '追加_ゲイシャ' });
-    expect(Object.keys(build(s).catalog.addedIcons)).toStrictEqual(['追加_ゲイシャ', '追加_季節']);
+    expect(Object.keys(build(s).addedIcons)).toStrictEqual(['追加_ゲイシャ', '追加_季節']);
   });
 
   it('画像の id と更新番号は入らず、画像（data URL）だけが入る', () => {
     const s = gesha();
     patch(s.addedIcons, 2, { image: pngOf(100) });
-    expect(build(s).catalog.addedIcons).toStrictEqual({ 追加_ゲイシャ: pngOf(100) });
+    expect(build(s).addedIcons).toStrictEqual({ 追加_ゲイシャ: pngOf(100) });
   });
 });
 
@@ -893,6 +890,6 @@ describe('注文時の選択肢と足したアイコンの行は、使わない�
       rowNumbers: [2],
     };
     patch(s.products, 2, { icon: '追加_ゲイシャ' });
-    expect(JSON.stringify(build(s).catalog)).not.toContain(ICON.gesha);
+    expect(JSON.stringify(build(s))).not.toContain(ICON.gesha);
   });
 });

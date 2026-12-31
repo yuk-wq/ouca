@@ -54,10 +54,8 @@ describe('シナリオ: 誤りがなければ公開され、画面に出す内�
     expect(gas.alerts).toEqual([]);
   });
 
-  it('`_公開データ` の A1 にメニューの JSON、B1 にメニューのバージョン、C1 に公開日時、D1 にサーバー用の設定の JSON が入る', () => {
-    const sheets = eightBeans();
-    setSetting(sheets, '通知先メール', 'owner@example.com');
-    const gas = bookWith(sheets);
+  it('`_公開データ` の A1 にメニューの JSON、B1 にメニューのバージョン、C1 に公開日時が入る', () => {
+    const gas = bookWith(eightBeans());
     publish();
     const catalog = catalogOf(gas);
     expect(catalog.products).toHaveLength(8);
@@ -65,9 +63,6 @@ describe('シナリオ: 誤りがなければ公開され、画面に出す内�
     expect(catalog.version).toBe(CLOCK_VERSION);
     expect(cellOf(gas, PUBLISHED_DATA, 1, 3)).toBe(CLOCK_PUBLISHED_AT);
     expect(catalog.publishedAt).toBe(CLOCK_PUBLISHED_AT);
-    expect(JSON.parse(cellOf(gas, PUBLISHED_DATA, 1, 4))).toEqual({
-      notifyEmail: 'owner@example.com',
-    });
   });
 
   it('受付中がオフのまま公開したときは、トーストに続けて「受付は停止中です。」が出る', () => {

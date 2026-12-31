@@ -94,10 +94,10 @@ describe('シナリオ: セルの表示の文字が、行の型に直る（検�
     const raw = toRaw(baseSheets());
     const rows = rowsOf(raw, 'settings');
     rows.splice(
-      rows.findIndex((r) => r[0] === '通知先メール'),
+      rows.findIndex((r) => r[0] === '集計の期間'),
       1,
     );
-    expect(run(raw)).toStrictEqual([err('設定', [], null, '設定『通知先メール』の行がありません')]);
+    expect(run(raw)).toStrictEqual([err('設定', [], null, '設定『集計の期間』の行がありません')]);
   });
 
   it('項目の値のセルが JSON として読めない: その誤りだけが返る', () => {

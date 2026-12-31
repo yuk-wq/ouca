@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installGas } from '../../../test/fakes/gas';
 import { patch } from '../../../test/helpers/menu-fixtures';
-import { META, SETTINGS, catalogOf } from '../../../test/helpers/publish-changes';
+import { META, catalogOf } from '../../../test/helpers/publish-changes';
 import type { Catalog } from '../../shared/types';
 import { draftHashInput, toHex } from './publish-changes';
 
@@ -25,30 +25,24 @@ function reverseKeys(v: unknown): unknown {
 }
 
 describe('シナリオ: 確認の後に下書きが変わっていたら、公開せず、確認からやり直させる（下書きの照合）', () => {
-  it('入力は { catalog, serverSettings } の JSON。キーを入れ子の中まで昇順に並べ、配列の並びは変えず、空白を入れない', () => {
+  it('入力はメニューの JSON。キーを入れ子の中まで昇順に並べ、配列の並びは変えず、空白を入れない', () => {
     const catalog = {
       version: 'v1',
       publishedAt: '2026-12-19T09:30:15+09:00',
       b: 1,
       a: { d: 2, c: [3, { z: 1, y: 2 }] },
     } as unknown as Catalog;
-    expect(draftHashInput(catalog, { notifyEmail: 'x@example.com' })).toBe(
-      '{"catalog":{"a":{"c":[3,{"y":2,"z":1}],"d":2},"b":1},"serverSettings":{"notifyEmail":"x@example.com"}}',
-    );
+    expect(draftHashInput(catalog)).toBe('{"a":{"c":[3,{"y":2,"z":1}],"d":2},"b":1}');
   });
 
   it('値が undefined のキーは JSON.stringify と同じく落とす', () => {
     const catalog = { version: 'v', publishedAt: 't', a: 1, b: undefined } as unknown as Catalog;
-    expect(draftHashInput(catalog, SETTINGS)).toBe(
-      '{"catalog":{"a":1},"serverSettings":{"notifyEmail":"owner-notify@example.com"}}',
-    );
+    expect(draftHashInput(catalog)).toBe('{"a":1}');
   });
 
   it('キーの並びが違うだけの同じ内容は、同じ入力になる', () => {
     const catalog = catalogOf();
-    expect(draftHashInput(reverseKeys(catalog) as Catalog, SETTINGS)).toBe(
-      draftHashInput(catalog, SETTINGS),
-    );
+    expect(draftHashInput(reverseKeys(catalog) as Catalog)).toBe(draftHashInput(catalog));
   });
 
   it('version と publishedAt だけが違えば、同じ入力になる', () => {
@@ -58,23 +52,20 @@ describe('シナリオ: 確認の後に下書きが変わっていたら、公�
       publishedAt: '2027-01-01T00:00:00+09:00',
     });
     expect(a.version).not.toBe(b.version);
-    expect(draftHashInput(a, SETTINGS)).toBe(draftHashInput(b, SETTINGS));
-    expect(draftHashInput(a, SETTINGS)).not.toContain(META.version);
+    expect(draftHashInput(a)).toBe(draftHashInput(b));
+    expect(draftHashInput(a)).not.toContain(META.version);
   });
 
   it('豆の並びだけが違えば、入力が違う（配列の並びは変えない）', () => {
     const catalog = catalogOf();
     const reordered = { ...catalog, products: [...catalog.products].reverse() };
-    expect(draftHashInput(reordered, SETTINGS)).not.toBe(draftHashInput(catalog, SETTINGS));
+    expect(draftHashInput(reordered)).not.toBe(draftHashInput(catalog));
   });
 
-  it('説明が違う、通知先メールが違うと、入力が違う', () => {
+  it('説明が違うと、入力が違う', () => {
     const catalog = catalogOf();
     const edited = catalogOf((s) => patch(s.products, 2, { description: '説明を変えた' }));
-    expect(draftHashInput(edited, SETTINGS)).not.toBe(draftHashInput(catalog, SETTINGS));
-    expect(draftHashInput(catalog, { notifyEmail: 'other@example.com' })).not.toBe(
-      draftHashInput(catalog, SETTINGS),
-    );
+    expect(draftHashInput(edited)).not.toBe(draftHashInput(catalog));
   });
 });
 
@@ -94,7 +85,7 @@ describe('確認の後に下書きが変わっていたら、公開せず、確�
 
   it('テストダブルの computeDigest の結果（符号つき）と、0〜255 にそろえた結果が、同じ64字の16進になり、Node の SHA-256 と一致する', () => {
     installGas();
-    const text = draftHashInput(catalogOf(), SETTINGS);
+    const text = draftHashInput(catalogOf());
     const signed = Utilities.computeDigest(
       Utilities.DigestAlgorithm.SHA_256,
       text,

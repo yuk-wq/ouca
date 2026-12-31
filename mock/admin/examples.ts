@@ -198,7 +198,6 @@ const noChanges: PublishChanges = {
     accepting: null,
     closedMessage: null,
     notice: null,
-    notifyEmail: null,
     settings: [],
     display: [],
   },
@@ -744,12 +743,11 @@ export const boundaries = {
       draftHash: HASH,
       changes: {
         firstPublish: false,
-        count: 22,
+        count: 21,
         store: {
           accepting: { before: true, after: false },
           closedMessage: { after: '年末年始はお休みします。' },
           notice: { after: '' },
-          notifyEmail: { after: '' },
           settings: ['案内文', '合計の上限g'],
           display: ['項目', '絞り込み'],
         },

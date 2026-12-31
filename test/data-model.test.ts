@@ -21,7 +21,6 @@ import {
   type OrderResult,
   type OrderRow,
   type OrderStatus,
-  type PublishedServerSettings,
   type ProductRow,
   type PublishHistoryEntry,
   type ScaleItem,
@@ -593,15 +592,6 @@ describe('シナリオ: 設定の型に、受付中、受付停止の文言、�
     expectTypeOf<Catalog['settings']>().not.toHaveProperty('notifyEmail');
     expectTypeOf<Catalog['settings']>().not.toHaveProperty('aggregationPeriod');
     expect(true).toBe(true);
-  });
-});
-
-describe('公開中の通知先メール（PublishedServerSettings）', () => {
-  it('notifyEmail だけを持つ。Catalog には入らない', () => {
-    expectTypeOf<PublishedServerSettings>().toEqualTypeOf<{ notifyEmail: string }>();
-    expectTypeOf<keyof Catalog['settings']>().not.toEqualTypeOf<'notifyEmail'>();
-    const s: PublishedServerSettings = { notifyEmail: '' };
-    expect(s.notifyEmail).toBe('');
   });
 });
 

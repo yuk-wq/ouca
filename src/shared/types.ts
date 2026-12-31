@@ -234,7 +234,7 @@ export type SettingsRow = {
   gramsPerCup: number | null;
   favoritesEnabled: boolean;
   aggregationPeriod: AggregationPeriod | '';
-  /** 注文の通知メールの宛先。空なら送らない。Catalog には入れず、公開のときに PublishedServerSettings へ写す。 */
+  /** 注文の通知メールの宛先。空なら送らない。公開の対象にせず、注文のたびに設定タブから読む。 */
   notifyEmail: string;
   /** 更新番号。設定の行ごとに持つ（設計書 §2.0）。キーは、この型の値の欄名。 */
   revisions: Record<Exclude<keyof SettingsRow, 'revisions'>, number>;
@@ -443,19 +443,6 @@ export type CustomerRow = {
   reason: string;
   firstOrderedAt: IsoDateTime;
   orderCount: number;
-};
-
-// ---------------------------------------------------------------------------
-// 公開中のサーバー用の設定（設計書 §2.13、§3.2）
-// ---------------------------------------------------------------------------
-
-/**
- * 公開中の、サーバーだけが読む設定。お客さんの画面に渡す Catalog とは別に置く。
- * 公開のときに、設定の行から写す。お客さんの画面に渡す getCatalog の応答には入れない。セルの置き場は `_公開データ` の D1（設計書 §2.13）。
- */
-export type PublishedServerSettings = {
-  /** 注文の通知メールの宛先。空なら送らない。 */
-  notifyEmail: string;
 };
 
 // ---------------------------------------------------------------------------

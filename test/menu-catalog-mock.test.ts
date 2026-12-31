@@ -91,7 +91,7 @@ describe('行のモックと Catalog の組から、同じ categories、items、
       const m = readJson<RowsMock>(`mock/variants/${name}.json`);
       const s = sheetsFromRowsMock(m);
       expect(validateMenu(s)).toStrictEqual([]);
-      const { catalog } = buildCatalog(s, {
+      const catalog = buildCatalog(s, {
         version: m.catalog.version,
         publishedAt: m.catalog.publishedAt,
       });
@@ -127,16 +127,15 @@ describe('シナリオ: 現行メニューの入力から、現行メニュー�
     const sheets = readMenuSheets(currentMenuRaw());
     expect(validateMenu(sheets)).toStrictEqual([]);
     const filled = applyIds(sheets, assignMissingIds(sheets, lcg(12)));
-    const { catalog, serverSettings } = buildCatalog(filled, meta);
+    const catalog = buildCatalog(filled, meta);
     expect(catalog).toStrictEqual(mock);
     expect(checkCatalog(catalog, 'catalog')).toStrictEqual([]);
-    expect(serverSettings).toStrictEqual({ notifyEmail: '' });
   });
 
   it('メニューに入らない行（区分け、絞り込み、並べ替え）に振られる ID が違っても、メニューは同じになる', () => {
     const sheets = readMenuSheets(currentMenuRaw());
     const a = applyIds(sheets, assignMissingIds(sheets, lcg(13)));
     const b = applyIds(sheets, assignMissingIds(sheets, lcg(14)));
-    expect(buildCatalog(a, meta).catalog).toStrictEqual(buildCatalog(b, meta).catalog);
+    expect(buildCatalog(a, meta)).toStrictEqual(buildCatalog(b, meta));
   });
 });

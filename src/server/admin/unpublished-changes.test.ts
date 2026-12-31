@@ -13,7 +13,6 @@ import {
 } from '../../../test/helpers/menu-fixtures';
 import {
   CLOCK,
-  PUBLISHED_DATA,
   beanId,
   bookWith,
   cellOf,
@@ -204,15 +203,6 @@ describe('シナリオ: ホーム、豆の一覧、変更内容の確認で、�
       });
     }
     expect(dataOf<ModuleOpMap['listProducts']['data']>('listProducts').products).toHaveLength(8);
-  });
-
-  it(`${NAME}（公開中のサーバー用の設定が読めないときも、有無が true なら件数は1以上）`, () => {
-    published();
-    sheetOf(PUBLISHED_DATA).getRange(1, 4).setValue('');
-    expect(changesOf()).toMatchObject({ count: 1, otherChanged: true });
-    for (const op of OPS) {
-      expect(unpublishedOf(op), op).toEqual({ hasUnpublishedChanges: true, unpublishedCount: 1 });
-    }
   });
 
   it(`${NAME}（getUnpublishedCount は件数と有無だけを返す。空の ID があれば振り、ロックが取れなければ BUSY）`, () => {

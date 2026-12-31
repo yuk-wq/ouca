@@ -114,7 +114,7 @@ describe('注文時の選択肢タブの読み取り', () => {
       ],
     };
     const sheets = readMenuSheets(raw);
-    const { catalog } = buildCatalog(sheets, {
+    const catalog = buildCatalog(sheets, {
       version: 'v',
       publishedAt: '2026-12-01T10:00:00+09:00',
     });

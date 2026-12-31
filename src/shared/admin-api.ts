@@ -322,8 +322,6 @@ export type StoreChanges = {
   closedMessage: ChangedTo<string> | null;
   /** お知らせ。空の文字は、お知らせを外す。 */
   notice: ChangedTo<string> | null;
-  /** 通知先メール。空の文字は、通知メールを送らない。 */
-  notifyEmail: ChangedTo<string> | null;
   /** そのほかの設定のうち、変わった設定の設定名（SETTING_ROWS の順）。 */
   settings: string[];
   /** 表示設定のうち、変わった部分（項目、区分け、絞り込み、並べ替え、文言の順）。 */

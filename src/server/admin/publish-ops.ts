@@ -5,7 +5,7 @@ import type { ModuleContext } from '../../loader/contract';
 import type { AdminRejection, ModuleOpMap } from '../../shared/admin-api';
 import { assignMissingIds } from '../../shared/menu/ids';
 import { readMenuSheets } from '../../shared/menu/read';
-import type { Catalog, PublishedServerSettings } from '../../shared/types';
+import type { Catalog } from '../../shared/types';
 import { collectRawMenuSheets } from '../publish/collect';
 import { NEEDS_REPUBLISH_PROPERTY } from '../publish/needs-republish';
 import { commitPublish, preparePublish, type PublishClock } from '../publish/publish';
@@ -40,12 +40,12 @@ const clockOf = (now: Date): PublishClock => ({
   random: Math.random,
 });
 
-/** 下書きを表す値。公開する内容（Catalog と PublishedServerSettings）の SHA-256 を、小文字の16進64字にしたもの。 */
-const hashOf = (catalog: Catalog, serverSettings: PublishedServerSettings): string =>
+/** 下書きを表す値。公開する内容（Catalog）の SHA-256 を、小文字の16進64字にしたもの。 */
+const hashOf = (catalog: Catalog): string =>
   toHex(
     Utilities.computeDigest(
       Utilities.DigestAlgorithm.SHA_256,
-      draftHashInput(catalog, serverSettings),
+      draftHashInput(catalog),
       Utilities.Charset.UTF_8,
     ),
   );
@@ -74,8 +74,12 @@ export function previewPublish(
   return {
     ok: true,
     data: {
-      draftHash: hashOf(prepared.catalog, prepared.serverSettings),
-      changes: publishChanges(readPublished(ctx.spreadsheet), prepared, prepared.productIds),
+      draftHash: hashOf(prepared.catalog),
+      changes: publishChanges(
+        readPublished(ctx.spreadsheet),
+        prepared.catalog,
+        prepared.productIds,
+      ),
       needsRepublish: needsRepublish(),
     },
   };
@@ -107,7 +111,7 @@ export function publish(
   if (typeof draftHash !== 'string') return badRequest('draftHash');
   const prepared = preparePublish(ctx.spreadsheet, clockOf(now));
   if (prepared.type === 'invalid') return invalid(prepared.errors);
-  if (hashOf(prepared.catalog, prepared.serverSettings) !== draftHash) return draftChanged();
+  if (hashOf(prepared.catalog) !== draftHash) return draftChanged();
   const result = commitPublish(ctx.spreadsheet, prepared, LockService.getScriptLock());
   if (!result.ok) return result.code === 'BUSY' ? busy() : draftChanged();
   return {
@@ -174,8 +178,8 @@ export function getHome(ctx: ModuleContext, now: Date = new Date()): OpResult<Da
       systemVersion: ctx.systemVersion,
       needsRepublish: needsRepublish(),
       draftAccepting,
-      publishedAccepting: published?.catalog.settings.accepting ?? null,
-      publishedAt: published?.catalog.publishedAt ?? null,
+      publishedAccepting: published?.settings.accepting ?? null,
+      publishedAt: published?.publishedAt ?? null,
       ...unpublishedState(published, prepared.type === 'ready' ? prepared : null),
       ...counts,
     },

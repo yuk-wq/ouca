@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { A, B, UUID } from '../../../test/helpers/order-fixtures';
 import type { OrderLineRow, OrderRow } from '../../shared/types';
-import { buildNotifyMail, classifyMailFailure, isMailAddressValid } from './notify';
+import { buildNotifyMail, classifyMailFailure } from './notify';
 
 const orderOf = (overrides: Partial<OrderRow> = {}): OrderRow => ({
   status: '新規',
@@ -201,7 +201,6 @@ describe('シナリオ: 宛先の形式の誤りを、例外の文の言語に�
   ])(
     '宛先「%s」は形式が正しくない。理由は「宛先の形式が正しくない」で、残りの送信数を読まない',
     (to) => {
-      expect(isMailAddressValid(to)).toBe(false);
       let read = 0;
       expect(
         classifyMailFailure(to, () => {
@@ -212,15 +211,6 @@ describe('シナリオ: 宛先の形式の誤りを、例外の文の言語に�
       expect(read).toBe(0);
     },
   );
-
-  it.each([
-    'a@example.com',
-    'owner.name+tag@mail.example.co.jp',
-    'a@example.com,b@example.com',
-    'a@example.com, b@example.com',
-  ])('宛先「%s」は形式が正しい（カンマで区切った複数の宛先も、それぞれを確認する）', (to) => {
-    expect(isMailAddressValid(to)).toBe(true);
-  });
 });
 
 // #233

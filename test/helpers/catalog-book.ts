@@ -28,19 +28,21 @@ export function bigCatalogJson(): string {
 
 export const catalogOf = (json: string): Catalog => JSON.parse(json) as Catalog;
 
-/** 通知先メールを入れた D1（公開中のサーバー用の設定）。お客さんに出さない値。 */
+/** 設定タブの通知先メール。お客さんに出さない値。 */
 export const NOTIFY_EMAIL = 'notify-secret@example.com';
 
-/** `_公開データ` を置く。メニューは splitIntoCells で分けて A 列に置き、B1 から D1 にメニューのバージョン、公開日時、サーバー用の設定を置く。 */
+/** `_公開データ` と、通知先メールの入った設定タブを置く。メニューは splitIntoCells で分けて A 列に置き、B1 と C1 にメニューのバージョンと公開日時を置く。 */
 export function placePublished(gas: Gas, json: string): void {
   const catalog = catalogOf(json);
   const parts = splitIntoCells(json);
   const rows: unknown[][] = parts.map((p, i) =>
-    i === 0
-      ? [p, catalog.version, catalog.publishedAt, JSON.stringify({ notifyEmail: NOTIFY_EMAIL })]
-      : [p],
+    i === 0 ? [p, catalog.version, catalog.publishedAt] : [p],
   );
   gas.addTab('_公開データ', rows);
+  gas.addTab('設定', [
+    ['設定名', '値'],
+    ['通知先メール', NOTIFY_EMAIL],
+  ]);
 }
 
 /** 空のテストダブルのスプレッドシートに `_公開データ` を置く。 */

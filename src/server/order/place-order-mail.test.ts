@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe('シナリオ: 通知先メールがあれば、ロックを外した後に注文の通知を送る', () => {
-  it('公開中の通知先メールの宛先に、メールが1通、文字だけの本文で送られ、本文に受付番号と合計が含まれる', () => {
+  it('設定タブの通知先メールの宛先に、メールが1通、文字だけの本文で送られ、本文に受付番号と合計が含まれる', () => {
     const gas = orderBook();
     run(orderOf({ name: '岡本', delivery: '郵送' }));
     expect(gas.mails).toHaveLength(1);
@@ -49,29 +49,13 @@ describe('シナリオ: 通知先メールがあれば、ロックを外した�
   });
 });
 
-describe('シナリオ: 通知先メールは、設定タブの下書きでなく公開中の設定から読む', () => {
-  it('設定タブの通知先メールを書き換えたが公開していないとき、公開中の設定の宛先にメールが送られる。設定タブは読まない', () => {
-    const gas = orderBook({ draftSettings: [['通知先メール', 'draft@example.com']] });
-    run(orderOf());
-    expect(gas.mails.map((m) => m.to)).toEqual([OWNER_MAIL]);
-    expect(gas.events).not.toContain('read:設定');
-  });
-});
-
 describe('シナリオ: 通知先メールが空なら送らない', () => {
-  it('公開中の通知先メールが空なら、メールは送られず、`_記録` にも書かない', () => {
+  it('設定タブの通知先メールが空なら、メールは送られず、`_記録` にも書かない', () => {
     const gas = orderBook({ notifyEmail: '' });
     expect(run(orderOf()).ok).toBe(true);
     expect(gas.mails).toEqual([]);
     expect(gas.events).not.toContain('mail:send');
     expect(errorRows(gas)).toEqual([]);
-  });
-
-  it('公開中のサーバー用の設定が読めない文字でも、注文は成功し、メールは送らない', () => {
-    const gas = orderBook({ rawServerSettings: 'これは JSON ではない' });
-    expect(run(orderOf()).ok).toBe(true);
-    expect(dbRows(gas)).toHaveLength(1);
-    expect(gas.mails).toEqual([]);
   });
 });
 
@@ -150,7 +134,7 @@ describe('シナリオ: メールの送信に失敗しても注文は成功と�
 
 // #233
 describe('シナリオ: 宛先の形式の誤りを、例外の文の言語に関わらず記録する', () => {
-  it('公開中の通知先メールが「a@」で、送信の例外の文が日本語のとき、注文は成功し、理由は「宛先の形式が正しくない」', () => {
+  it('設定タブの通知先メールが「a@」（シートに直接入れた値）で、送信の例外の文が日本語のとき、注文は成功し、理由は「宛先の形式が正しくない」', () => {
     const gas = orderBook({ notifyEmail: 'a@' });
     gas.config.mailThrows = 'Exception: 無効なメールアドレス: a@';
     const result = run(orderOf());

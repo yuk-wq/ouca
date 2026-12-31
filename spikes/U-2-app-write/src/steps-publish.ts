@@ -63,7 +63,7 @@ export function stepA6(): Judgement {
   try {
     const firstPublished = publish();
     const dataCells = (
-      sheetOf(PUBLISHED_DATA_TAB).getRange(1, 1, 1, 4).getDisplayValues()[0] ?? []
+      sheetOf(PUBLISHED_DATA_TAB).getRange(1, 1, 1, 3).getDisplayValues()[0] ?? []
     ).map(String);
     const historyAfterFirst = dataRows(PUBLISH_HISTORY_TAB);
 

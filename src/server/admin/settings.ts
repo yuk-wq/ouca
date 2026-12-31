@@ -2,6 +2,8 @@
 // 設定タブは ID を持たず設定名で探し、更新番号は行ごとに持つ。検証はロックの外、ロックを持つのは書き込みの間だけ。
 import type { ModuleContext } from '../../loader/contract';
 import type { ModuleOpMap, SettingName } from '../../shared/admin-api';
+import { isMailAddressValid } from '../../shared/mail-address';
+import { rowHead, rowTarget } from '../../shared/menu/error-texts';
 import { assignMissingIds } from '../../shared/menu/ids';
 import { readMenuSheets } from '../../shared/menu/read';
 import type { MenuSheets, SettingSheetRow, SheetRows } from '../../shared/menu/types';
@@ -90,6 +92,24 @@ export function settingErrorsToStop(
       e.places.length > 0 &&
       e.places.some((p) => names.includes(nameAt(p.row) ?? '')),
   );
+}
+
+/** 通知先メールの形式の誤り（validation.md §3）。公開の検証には入れず、保存の前だけに見る。文言に、入力した値を含めない */
+export function notifyEmailErrors(value: string, row: number): ValidationError[] {
+  if (value.trim() === '' || isMailAddressValid(value)) return [];
+  const name = SETTING_ROWS.find((s) => s.field === 'notifyEmail')!.name;
+  const content =
+    'メールアドレスの形が正しくありません。「name@example.com」のように入力してください。複数のときは、コンマで区切ってください';
+  return [
+    {
+      tab: TAB,
+      places: [{ row, rowId: null }],
+      column: name,
+      message: `${rowHead(TAB, row, name)}${content}`,
+      target: rowTarget(TAB, name),
+      content,
+    },
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +222,15 @@ export function saveSettings(ctx: ModuleContext, args: unknown): OpResult<Data<'
     sheets.settings,
     Object.fromEntries(changes.map((c) => [c.def.field, c.value])),
   );
-  const errors = settingErrorsToStop(validateMenu({ ...sheets, settings: merged }), merged, names);
+  const errors = [
+    ...settingErrorsToStop(validateMenu({ ...sheets, settings: merged }), merged, names),
+    ...changes.flatMap((c, i) => {
+      const found = located[i];
+      return c.def.field === 'notifyEmail' && found?.type === 'found'
+        ? notifyEmailErrors(String(c.value), found.row)
+        : [];
+    }),
+  ];
   if (errors.length > 0) return invalid(errors);
 
   const locked = writeLocked(lockOf(), LOCK_WAIT_MS, (): OpResult<Data<'saveSettings'>> => {
