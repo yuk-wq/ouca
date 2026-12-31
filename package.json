@@ -17,6 +17,7 @@
     "check:post": "node scripts/check-post.mjs",
     "check:docs": "node scripts/check-docs.mjs",
     "check:sources": "node scripts/check-sources.mjs",
+    "check:deferred": "node scripts/check-deferred.mjs",
     "check:issue": "node scripts/check-docs.mjs --stdin",
     "check:trace": "node scripts/check-trace.mjs",
     "check:todo": "node scripts/verify.mjs --todo",

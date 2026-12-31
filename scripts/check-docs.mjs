@@ -4,8 +4,10 @@ import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkDeferredTargets, isDesignOrSpec } from './check-deferred-plan.mjs';
 import { checkRetired } from './check-retired.mjs';
 import {
+  ROLES_PATH,
   SOURCES_PATH,
   SPIKES_PATH,
   checkCitations,
@@ -19,10 +21,12 @@ import {
   checkU2Handoff,
   checkUnsourcedLimits,
   checkLinks,
+  checkRoleTerms,
   checkSourceUrls,
   checkSources,
   checkTermCopies,
   checkTermDuplicates,
+  checkTermMissing,
   parseSpikes,
   sourceIds,
 } from './check-docs-refs.mjs';
@@ -51,7 +55,7 @@ function maskCode(text) {
     }
     return {
       masked: line.replace(/`[^`]*`/g, (s) => ' '.repeat(s.length)),
-      // 見出しの末尾の確認用。コードの位置に文字を残し、直前の記号を末尾と読まない
+      // 見出しの末尾と、句読点の後の空白の確認用。コードの位置に文字を残し、直前の記号を末尾と読まない
       plain: line.replace(/`[^`]*`/g, (s) => 'x'.repeat(s.length)),
       inFence: false,
     };
@@ -88,6 +92,11 @@ export function checkText(text, { kind = 'joutai', rules = [], skipWordHeadings 
 
     if (DASH.test(line) || line.includes('──')) {
       add('dash', 'ダッシュ記号（—、―、──）を使わない。挿入は括弧に、言い換えは別の文にする');
+    }
+
+    // 表のセルの終わりと、行の終わりの空白は除く
+    if (/[。、] +[^ |]/.test(plain)) {
+      add('space-after-punctuation', '「。」と「、」の直後に半角の空白を入れない');
     }
 
     if (kind === 'joutai' && !/^\s*>/.test(line)) {
@@ -242,14 +251,19 @@ function duplicateTargets(root) {
   ].filter((f) => existsSync(f));
 }
 
-// 用語の表を用語集と比べる文書（用語集の冒頭が写しを求めるもの。spikes.md は含めない）
-function termTargets(root) {
-  const toBe = join(root, 'docs/to-be');
+// 用語集の冒頭が、使う語をすべて「用語」の表に写すよう求める文書
+const TERM_TABLE_DOCS = [
+  'design.md',
+  'delivery-flow.md',
+  'work-plan.md',
+  'admin-requirements.md',
+].map((f) => `docs/to-be/${f}`);
+
+// 用語の表を用語集と比べる文書（上の文書と仕様。spikes.md は含めない）
+export function termTargets(root) {
   return [
-    ...['design.md', 'delivery-flow.md', 'work-plan.md', 'admin-requirements.md'].map((f) =>
-      join(toBe, f),
-    ),
-    ...listMd(join(toBe, 'spec'), true),
+    ...TERM_TABLE_DOCS.map((f) => join(root, f)),
+    ...listMd(join(root, 'docs/to-be/spec'), true),
   ].filter((f) => existsSync(f));
 }
 
@@ -263,7 +277,7 @@ function checkRefs(text, ctx, { selfRefs, urls = true, fromDir = '' }) {
   ];
 }
 
-const rel = (root, f) => relative(root, f).split('\\').join('/');
+export const rel = (root, f) => relative(root, f).split('\\').join('/');
 
 // 決定の日付の印を書かない文書（docs/to-be/ と spec の下。資料の取得日を書く sources.md は除く。
 // 検証の記録の spikes.md は、そもそも collectTargets の対象に入らない）
@@ -275,7 +289,6 @@ const isEnglishHarness = (path) => ENGLISH_HARNESS_RE.test(path);
 
 export function checkRoot(root, rules, retired = []) {
   const ctx = refContext(root);
-  const byName = (file) => /^docs\/to-be\/(design\.md|spec\/)/.test(rel(root, file));
   // 検証の文書の「§」は設計書や仕様を指すので、この文書の見出しとは照らさない
   const inSpikes = (file) => rel(root, file).startsWith('spikes/');
   const perFile = collectTargets(root).flatMap((file) => {
@@ -295,7 +308,9 @@ export function checkRoot(root, rules, retired = []) {
         urls: !isSources,
         fromDir: dirname(pathRel),
       }),
-      ...(byName(file) ? [...checkSourceByName(text), ...checkUnsourcedLimits(text)] : []),
+      ...(isDesignOrSpec(pathRel)
+        ? [...checkSourceByName(text), ...checkUnsourcedLimits(text), ...checkDeferredTargets(text)]
+        : []),
       ...(inSpikes(file) ? checkSourceByName(text) : []),
       ...checkTableCells(text),
       ...checkFakeBasis(text),
@@ -314,12 +329,17 @@ export function checkRoot(root, rules, retired = []) {
   const terms =
     glossaryText === null
       ? []
-      : termTargets(root).flatMap((file) =>
-          checkTermCopies(readFileSync(file, 'utf8'), glossaryText).map((v) => ({
-            file: rel(root, file),
-            ...v,
-          })),
-        );
+      : termTargets(root).flatMap((file) => {
+          const text = readFileSync(file, 'utf8');
+          const pathRel = rel(root, file);
+          return [
+            ...checkTermCopies(text, glossaryText),
+            ...(TERM_TABLE_DOCS.includes(pathRel) ? checkTermMissing(text, glossaryText) : []),
+          ].map((v) => ({ file: pathRel, ...v }));
+        });
+  const roles = checkRoleTerms(readOrNull(join(root, ROLES_PATH)) ?? '', glossaryText ?? '').map(
+    (v) => ({ file: ROLES_PATH, ...v }),
+  );
   const sources = checkSources(ctx.sourcesText).map((v) => ({ file: SOURCES_PATH, ...v }));
   const harness = duplicateTargets(root);
   const dups = checkDuplicates(
@@ -335,7 +355,7 @@ export function checkRoot(root, rules, retired = []) {
       ...checkMissingPaths(text, { exists, onlySection }),
     ].map((v) => ({ file: rel(root, file), ...v }));
   });
-  return [...perFile, ...sources, ...dups, ...perHarness, ...termDups, ...terms];
+  return [...perFile, ...sources, ...dups, ...perHarness, ...termDups, ...terms, ...roles];
 }
 
 // Issue の本文など、標準入力の文章を確認する（写しと § だけの参照は調べない）
@@ -431,7 +451,7 @@ export function checkIssueTexts(
   ];
 }
 
-function gh(args) {
+export function gh(args) {
   return new Promise((done, fail) => {
     execFile('gh', args, { maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) =>
       err ? fail(new Error((stderr || err.message).trim().split('\n')[0])) : done(stdout),

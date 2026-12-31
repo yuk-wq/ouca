@@ -128,5 +128,16 @@
       "issues": [236],
       "comments": [236]
     }
+  },
+  {
+    "pattern": "(?<![A-Za-z0-9_]|\\d |旧い役割名「)PM(?![A-Za-z0-9_])",
+    "issue": 242,
+    "note": "役割「PM」は「判定役」（Claude）と「進行役」（Gemini）に分けた。役割の正本は `docs/to-be/rules/roles.md` §1。旧い名前を説明するときは「旧い役割名」を前に付けて「」で囲む",
+    "allow": {
+      "files": ["docs/as-is/", "_work/"],
+      "issues": [242, 245],
+      "comments": [242, 245],
+      "commentsBefore": 242
+    }
   }
 ]

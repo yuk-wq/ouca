@@ -5,7 +5,7 @@ import { parseClosedIssues } from './check-trace.mjs';
 const FENCE = /^\s*(```|~~~)/;
 
 // コードブロックの中の行を null にした行の配列を返す（インラインのコードは残す）
-function linesOutsideFences(text) {
+export function linesOutsideFences(text) {
   let fence = null;
   return text
     .replace(/\r\n/g, '\n')
@@ -209,6 +209,16 @@ const SOURCE_CITE = new RegExp(
   'g',
 );
 
+// 「検証済み。T1-7）」「検証済み（読み込み方式 1、T1-2）」のように、「検証済み」の根拠として検証の名前だけを書いた引用。
+// 「検証済み」から名前までが同じ文と括弧の中にあり、名前（と括弧の補足）のすぐ後で文か括弧かセルが終わるもの。
+// 「T1-7（…の技術検証）で確認した」のように、検証そのものを説明する文は当たらない
+const NESTED = '（(?:[^（）]|（[^（）]*）)*）';
+const BASIS_START = new RegExp(`検証済み(?:。\\s?|（)(?:[^。（）]|${NESTED})*$`);
+const BARE_SPIKE = new RegExp(
+  `(?<![\\w-])(T\\d+-\\d+)(?![\\w-])(?:${NESTED})?(?=\\s?(?:[）。、|]|$))`,
+  'g',
+);
+
 // ctx: { spikes: parseSpikes の結果, sourceIds: Set }
 export function checkCitations(text, { spikes, sourceIds: ids }) {
   const out = [];
@@ -233,6 +243,14 @@ export function checkCitations(text, { spikes, sourceIds: ids }) {
           });
         }
       }
+    }
+    for (const m of line.matchAll(BARE_SPIKE)) {
+      if (!BASIS_START.test(line.slice(0, m.index))) continue;
+      out.push({
+        line: no,
+        rule: 'spike-item-missing',
+        message: `「検証済み」の根拠「${m[1]}」に項目の記号がない。spikes.md の項目を「${m[1]} の P5」の形で引く`,
+      });
     }
     for (const m of line.matchAll(LOAD_CITE)) {
       const keys = spikes.get('T1-1');
@@ -289,14 +307,20 @@ const ALIAS_SECTION = new RegExp(
 const PATH_QUOTE = new RegExp(`${MD_PATH} の((?:「[^」]+」)+)`, 'g');
 const SAME_SECTION = new RegExp(`同\\s?(${SECTION_LIST})`, 'g');
 const ANY_SECTION = /§(\d+(?:\.\d+)*)/g;
+const QUOTED = '「((?:[^「」]|「[^「」]*」)+)」';
+// 番号と見出しの文字の両方で引く形（§2.14「初期設定」）。「§2.14 の「…」」は節の中の文を引く形なので、当てない
+const NAMED_SECTION = new RegExp(`§(\\d+(?:\\.\\d+)*)\\s?${QUOTED}`, 'g');
 
-function hasSection(docText, num) {
+// 番号の節の見出しの行。なければ undefined
+function sectionHeading(docText, num) {
   const re = new RegExp(`^#{1,6}\\s+${num.replace(/\./g, '\\.')}(?=\\.?(?:\\s|$))`);
   return docText
     .replace(/\r\n/g, '\n')
     .split('\n')
-    .some((l) => re.test(l));
+    .find((l) => re.test(l));
 }
+
+const hasSection = (docText, num) => sectionHeading(docText, num) !== undefined;
 
 // 本文の部分一致で通すのは、引いた文がこの字数以上のときだけ（短い語で節でないものが通らないように）
 const QUOTE_BODY_MIN_LEN = 10;
@@ -325,7 +349,7 @@ function hasQuote(docText, quote) {
 }
 
 // 前の § に続く § をつなぐ言葉（「設計書 §2.14 の「検証の内容」と、§2.0」の「の「…」と、」など）
-const CONNECTOR = /^(?:\s*の「[^」]*」)?\s*(?:、|と、?|か|や)\s*$/;
+const CONNECTOR = new RegExp(`^(?:\\s*の?${QUOTED})?\\s*(?:、|と、?|か|や)\\s*$`);
 const OLD_DESIGN_SECTION = new RegExp(`以前の設計\\s?${SECTION_LIST}`, 'g');
 
 // ctx: { resolve(path) -> 文書の本文か null, self: その文書自身の本文か null }
@@ -381,6 +405,16 @@ export function checkLinks(text, { resolve, self }) {
         add(no, `${target.label} に §${m[1]} の見出しがない`);
       }
       items.push({ ...target, start: m.index, end: m.index + m[0].length });
+    }
+    // 見出しの文字も書いた参照は、その番号の節の見出しと照らす（節がないことは、上で違反にしている）
+    for (const m of line.matchAll(NAMED_SECTION)) {
+      const { doc, label } = items.find((r) => m.index >= r.start && m.index < r.end);
+      const heading = doc === null ? undefined : sectionHeading(doc, m[1]);
+      if (heading === undefined || headingNames(heading).has(m[2].trim())) continue;
+      add(
+        no,
+        `${label} の §${m[1]} の見出しは「${heading.replace(/^#+\s+[\d.]+\s*/, '')}」で、「${m[2]}」ではない。節の中の文を引くときは「§${m[1]} の「…」」と書く`,
+      );
     }
   });
   return out;
@@ -659,6 +693,96 @@ export function checkTermCopies(text, glossaryText) {
   return out;
 }
 
+// 見出し語のセルを1語ずつに分ける（「、」で並べた語。括弧の補足とコードの記号は外す）
+function headwords(cell) {
+  return cell
+    .replace(new RegExp(NESTED, 'g'), '')
+    .replace(/`/g, '')
+    .split('、')
+    .map((w) => w.trim())
+    .filter((w) => w !== '');
+}
+
+// 一般の動詞としても使う語。用語集の行「表示、非表示」は、「非表示」を使う文書だけに求める
+const COMMON_WORDS = ['表示'];
+
+const WORD_CLASSES = [/[一-龠々]/, /[ァ-ヶー]/, /[A-Za-z0-9_]/];
+// 語の端と隣の字が同じ種類の字なら、別の長い語の一部とみなす（「入口」と「入口関数」）
+const joined = (a, b) => WORD_CLASSES.some((re) => re.test(a ?? '') && re.test(b ?? ''));
+
+// 用語集の §2〜§5（見出し行の1列目が「用語」の表）の語を本文が使っているのに、用語の表に行がなければ違反にする。
+// §1（1列目が「言葉」の表）の語と、§1 の語と同じ文字の語（タグ）は求めない
+export function checkTermMissing(text, glossaryText) {
+  const rows = [...tableRows(glossaryText, { 言葉: 'usage', 用語: 'define' })];
+  const wordsOf = (kind) =>
+    rows
+      .filter((r) => r.kind === kind)
+      .flatMap((r) => headwords(r.cells[0]).map((word) => ({ word, row: r })));
+  const usage = wordsOf('usage');
+  const skipped = new Set([...usage.map((w) => w.word), ...COMMON_WORDS]);
+  const words = [...usage, ...wordsOf('define')].sort((a, b) => b.word.length - a.word.length);
+
+  const listed = new Set();
+  const used = new Map(); // 用語集の行 -> { line, words }
+  let inTerms = false;
+  eachLine(text, (raw, no) => {
+    const h = /^##\s+(.*?)\s*$/.exec(raw);
+    if (h) inTerms = h[1] === '用語';
+    if (inTerms && /^\s*\|/.test(raw)) {
+      for (const w of headwords(splitCells(raw)[0])) listed.add(w);
+      return;
+    }
+    // 長い語から順に探し、見つけた所を消して、中の短い語を数えない
+    let line = raw.replace(/`/g, '');
+    for (const { word, row } of words) {
+      for (let p = line.indexOf(word); p !== -1; p = line.indexOf(word, p + word.length)) {
+        const end = p + word.length;
+        if (joined(line[p - 1], word[0]) || joined(word.at(-1), line[end])) continue;
+        line = line.slice(0, p) + '\0'.repeat(word.length) + line.slice(end);
+        if (skipped.has(word)) continue;
+        if (!used.has(row)) used.set(row, { line: no, words: new Set() });
+        used.get(row).words.add(word);
+      }
+    }
+  });
+  const out = [];
+  for (const [row, { line, words: found }] of used) {
+    const lacking = [...found].filter((w) => !listed.has(w));
+    if (lacking.length === 0) continue;
+    out.push({
+      line,
+      rule: 'term-missing',
+      message: `本文で使う用語${lacking.map((w) => `「${w}」`).join('')}が、この文書の「用語」の表にない。用語集の ${row.line} 行目をそのまま写す`,
+    });
+  }
+  return out.sort((a, b) => a.line - b.line);
+}
+
+// ---------- 役割の名前 ----------
+
+export const ROLES_PATH = 'docs/to-be/rules/roles.md';
+
+// roles.md §1 の役割の一覧（「- **Judge (判定役 / …)**」）の日本語の役割名が、用語集の見出し語にあるか
+export function checkRoleTerms(rolesText, glossaryText) {
+  const known = new Set([...glossaryTerms(glossaryText).keys()].flatMap(headwords));
+  const out = [];
+  let inRoles = false;
+  eachLine(rolesText, (line, no) => {
+    if (/^##\s/.test(line)) inRoles = /^##\s+1\.\s/.test(line);
+    const m = inRoles && /^- \*\*[^*(]+\(([^)]*)\)\*\*/.exec(line);
+    if (!m) return;
+    for (const name of m[1].split('/').map((s) => s.trim())) {
+      if (!/[ぁ-んァ-ヶ一-龠]/.test(name) || known.has(name)) continue;
+      out.push({
+        line: no,
+        rule: 'role-term',
+        message: `役割名「${name}」が用語集の見出し語にない。用語集に足すか、役割名をそろえる`,
+      });
+    }
+  });
+  return out;
+}
+
 // ---------- 表のセルの数 ----------
 
 const SEPARATOR_CELL = /^:?-+:?$/;
@@ -702,7 +826,7 @@ export function checkDecisionDates(text) {
         line: no,
         rule: 'decision-date',
         message:
-          '文書に決定の日付を書かない。決めた経緯は Issue と git の履歴に置き、文書は今の設計と理由だけにする',
+          '文書に決定の日付を書かない。決めた経緯は Issue と git の履歴に置き、文書は今の設計と理由だけにする。例に使う日付はインラインのコードで囲む',
       });
     }
   });
