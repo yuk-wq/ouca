@@ -34,7 +34,7 @@ import {
 } from './admin/products';
 import { confirmCustomer, listCustomers } from './admin/customers';
 import { getDashboard, refreshDashboard } from './admin/dashboard';
-import { listOrders, setOrderStatus } from './admin/orders';
+import { listOrders, setOrderPayment, setOrderStatus } from './admin/orders';
 import { getDraftCatalog, getHome, previewPublish, publish } from './admin/publish-ops';
 import { getCatalog } from './catalog/get-catalog';
 import { exportForInvestigation } from './export/export';
@@ -106,6 +106,7 @@ export const adminOps: readonly string[] = [
   'getHome',
   'listOrders',
   'setOrderStatus',
+  'setOrderPayment',
   'getDashboard',
   'refreshDashboard',
   'listCustomers',
@@ -181,6 +182,8 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return listOrders(ctx, request.args);
     case 'setOrderStatus':
       return setOrderStatus(ctx, request.args);
+    case 'setOrderPayment':
+      return setOrderPayment(ctx, request.args);
     case 'getDashboard':
       return getDashboard(ctx);
     case 'refreshDashboard':

@@ -91,12 +91,7 @@ export const FILTER_TYPES = literalsOf<FilterTarget['type']>()([
   'item',
   'group',
 ]);
-export const ORDER_STATUSES = literalsOf<OrderStatus>()([
-  '新規',
-  '確認済み',
-  '渡し済み',
-  'キャンセル',
-]);
+export const ORDER_STATUSES = literalsOf<OrderStatus>()(['新規', '完了', 'キャンセル']);
 
 export const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(\+09:00)$/;
 export const iso: Check = pattern(ISO_DATETIME);

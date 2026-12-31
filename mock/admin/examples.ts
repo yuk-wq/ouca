@@ -261,6 +261,7 @@ const HASH = 'a3f1c9d2e7b84a5069d1c2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d';
 const saved = { id: 'b7k2m9q4x', revision: 4, rewrittenTabs: [] };
 const order = {
   status: '新規' as const,
+  paymentConfirmed: false,
   orderNo: '261205-01',
   receivedAt: '2026-12-05T10:00:00+09:00',
   name: '佐藤',
@@ -460,7 +461,12 @@ export const moduleRequests = {
   setOrderStatus: {
     op: 'setOrderStatus',
     systemVersion: V,
-    args: { orderNo: '261205-01', status: '確認済み' },
+    args: { orderNo: '261205-01', status: '完了' },
+  },
+  setOrderPayment: {
+    op: 'setOrderPayment',
+    systemVersion: V,
+    args: { orderNo: '261205-01', paymentConfirmed: true },
   },
   getDashboard: { op: 'getDashboard', systemVersion: V, args: none },
   refreshDashboard: { op: 'refreshDashboard', systemVersion: V, args: none },
@@ -576,8 +582,14 @@ export const moduleData = {
     catalogVersion: '20261206-1000',
     productCount: 8,
   },
-  listOrders: { orders: [order, orderWithChoices], truncated: false },
-  setOrderStatus: { orderNo: '261205-01', status: '確認済み' },
+  listOrders: {
+    orders: [order, orderWithChoices],
+    truncated: false,
+    matchedCount: 2,
+    unconfirmedPaymentCount: null,
+  },
+  setOrderStatus: { orderNo: '261205-01', status: '完了' },
+  setOrderPayment: { orderNo: '261205-01', paymentConfirmed: true },
   getDashboard: dashboard,
   refreshDashboard: dashboard,
   listCustomers: { customers: [customer], pendingMergeCount: 0 },
@@ -757,7 +769,10 @@ export const boundaries = {
   /** 先に別の保存があった。更新番号が3から4に変わっていた。 */
   conflict: rejections.CONFLICT[0]!,
   /** 注文が0件。 */
-  noOrders: { ok: true, data: { orders: [], truncated: false } } satisfies {
+  noOrders: {
+    ok: true,
+    data: { orders: [], truncated: false, matchedCount: 0, unconfirmedPaymentCount: null },
+  } satisfies {
     ok: true;
     data: ModuleOpMap['listOrders']['data'];
   },

@@ -1,5 +1,5 @@
 // 確認のコードが共通で使う、GAS の呼び出し。ローダーの入口は、同じスクリプトの一番外側の名前をそのまま呼ぶ。
-import { inputText } from '../../../src/server/sheets/io';
+import { inputText, lastDataRow } from '../../../src/server/sheets/io';
 import {
   PUBLISHED_DATA_CELLS,
   PUBLISHED_DATA_TAB,
@@ -37,10 +37,14 @@ export function columnOf(tab: TabName, field: string): number {
   return index + 1;
 }
 
-/** データの行の数（見出しを除く）。タブがなければ 0 */
+/** データの行の数（見出しを除く。チェックボックスがオフだけの空の行は数えない）。タブがなければ 0 */
 export function dataRows(name: string): number {
   const sheet = book().getSheetByName(name);
-  return sheet ? Math.max(sheet.getLastRow() - 1, 0) : 0;
+  if (!sheet) return 0;
+  const checkboxHeaders = (TABS.find((t) => t.name === name)?.columns ?? [])
+    .filter((c) => c.validation.type === 'checkbox')
+    .map((c) => c.header);
+  return Math.max(lastDataRow(sheet, checkboxHeaders) - 1, 0);
 }
 
 /** 欄の、2行目から下の値 */

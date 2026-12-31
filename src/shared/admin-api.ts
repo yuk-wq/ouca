@@ -71,6 +71,7 @@ export const MODULE_OPS = [
   // 注文
   'listOrders',
   'setOrderStatus',
+  'setOrderPayment',
   // ダッシュボードと名寄せ
   'getDashboard',
   'refreshDashboard',
@@ -606,16 +607,28 @@ export type ModuleOpMap = {
 
   /**
    * 注文の一覧。from と to は日付（YYYY-MM-DD。その日を含む）。両方 null なら直近8週間。
-   * from だけが null なら to までの全期間、to だけが null なら from から今まで。新しい順に最大100件。
+   * from だけが null なら to までの全期間（受付日時を読めない注文も含み、先頭に返す）、to だけが null なら from から今まで。
+   * 新しい順に最大100件。status が「完了」のときは、未入金を先頭に並べてから100件で切る。
+   * matchedCount は切る前の条件に合う件数。unconfirmedPaymentCount はそのうちの未入金の件数で、status が「完了」でなければ null。
    */
   listOrders: {
     args: { from: string | null; to: string | null; status: OrderStatus | null };
-    data: { orders: AdminOrder[]; truncated: boolean };
+    data: {
+      orders: AdminOrder[];
+      truncated: boolean;
+      matchedCount: number;
+      unconfirmedPaymentCount: number | null;
+    };
   };
   /** 注文の状態の変更。受付番号で探し、更新番号を持たない。受付番号が見つからないときは BAD_REQUEST。 */
   setOrderStatus: {
     args: { orderNo: string; status: OrderStatus };
     data: { orderNo: string; status: OrderStatus };
+  };
+  /** 入金の確認の記録と取り消し。受付番号で探し、更新番号を持たない。受付番号が見つからないときは BAD_REQUEST。 */
+  setOrderPayment: {
+    args: { orderNo: string; paymentConfirmed: boolean };
+    data: { orderNo: string; paymentConfirmed: boolean };
   };
 
   getDashboard: { args: Record<string, never>; data: DashboardData };

@@ -153,6 +153,7 @@ describe('T2-2 列の既定値と設計書の一致', () => {
         'DB',
         allKeys<OrderRow>({
           status: true,
+          paymentConfirmed: true,
           orderNo: true,
           receivedAt: true,
           name: true,
@@ -287,7 +288,7 @@ describe('T2-2 列の既定値と設計書の一致', () => {
       expectValueTypes(
         'DB',
         exactKeys<Ints<OrderRow>>()({ subtotal: true, shipping: true, total: true, grams: true }),
-        exactKeys<Bools<OrderRow>>()({}),
+        exactKeys<Bools<OrderRow>>()({ paymentConfirmed: true }),
       );
       expectValueTypes(
         '注文明細',
@@ -339,8 +340,7 @@ describe('T2-2 列の既定値と設計書の一致', () => {
       });
       const statuses = allKeys<Record<OrderStatus, unknown>>({
         新規: true,
-        確認済み: true,
-        渡し済み: true,
+        完了: true,
         キャンセル: true,
       });
       expect(sorted(dropdownValues('項目', '種類'))).toEqual(sorted(kinds));

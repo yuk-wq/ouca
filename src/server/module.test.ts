@@ -199,7 +199,7 @@ describe('F13 URL の引数の名前', () => {
 
 describe('F13 モジュールの欄', () => {
   // 変更（T4-8、T4-10、T4-5、T4-13、T4-12、T4-6）: adminOps に、豆の操作と、設定、カテゴリ、受け取り方法の操作と、表示設定の操作と、注文時の選択肢とアイコンの操作と、公開とホームの操作と、T4-11 の注文の操作が入った
-  it('F13 adminOps は T4-8 の4つの操作と T4-10 の4つの操作（reorderRows は共通）と T4-5 の9つの操作と T4-13 の5つの操作と T4-12 の4つの操作と T4-11 の2つの操作と T4-6 の4つの操作と #259 の3つの操作（豆とカテゴリの削除、未公開の変更の件数）と #273 の受付の2つの操作、uploadOps は空の配列', () => {
+  it('F13 adminOps は T4-8 の4つの操作と T4-10 の4つの操作（reorderRows は共通）と T4-5 の9つの操作と T4-13 の5つの操作と T4-12 の4つの操作と T4-11 の2つの操作と #279 の入金の確認の操作と T4-6 の4つの操作と #259 の3つの操作（豆とカテゴリの削除、未公開の変更の件数）と #273 の受付の2つの操作、uploadOps は空の配列', () => {
     expect([...mod.adminOps].sort()).toEqual(
       [
         'listProducts',
@@ -235,6 +235,7 @@ describe('F13 モジュールの欄', () => {
         'getHome',
         'listOrders',
         'setOrderStatus',
+        'setOrderPayment',
         'getDashboard',
         'refreshDashboard',
         'listCustomers',

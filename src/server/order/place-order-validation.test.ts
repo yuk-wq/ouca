@@ -188,7 +188,7 @@ describe("シナリオアウトライン: 数式になる入力は先頭に `'` 
       expect(written_).toContain(written);
       expect(gas.tab('DB')!.formula(2, columnOf('DB', '名前'))).toBe('');
       expect(dbRows(gas)[0]!['名前']).toBe(input);
-      expect(cellsWithFormula(gas, 'DB', 15)).toEqual([]);
+      expect(cellsWithFormula(gas, 'DB', 16)).toEqual([]);
       expect(cellsWithFormula(gas, '注文明細', 12)).toEqual([]);
     });
   }
@@ -198,7 +198,7 @@ describe("シナリオアウトライン: 数式になる入力は先頭に `'` 
     catalog.products.find((p) => p.id === A)!.name = '=SUM(1)';
     const gas = orderBook({ catalog });
     run(orderOf({ name: '+1+1', note: '=HYPERLINK("x")', favorites: [A] }));
-    expect(cellsWithFormula(gas, 'DB', 15)).toEqual([]);
+    expect(cellsWithFormula(gas, 'DB', 16)).toEqual([]);
     expect(cellsWithFormula(gas, '注文明細', 12)).toEqual([]);
     expect(dbRows(gas)[0]).toMatchObject({
       名前: '+1+1',

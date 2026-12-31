@@ -140,6 +140,22 @@ export function rowsOf(spreadsheet: Spreadsheet, tab: string): Record<string, st
   return sheet ? readTable(sheet).rows : [];
 }
 
+/** 空の行の判定に使う見出し。「入金確認」は、空の行にもチェックボックスの値があるので使わない */
+const ORDER_FILL_HEADERS = (TABS.find((t) => t.name === ORDERS_TAB)?.columns ?? [])
+  .filter((c) => c.field !== 'paymentConfirmed')
+  .map((c) => normalizeHeader(c.header));
+
+/** DB タブの注文の行。「入金確認」のほかの定義の列がすべて空の行は、注文でない。 */
+export function orderRowsOf(spreadsheet: Spreadsheet): Record<string, string>[] {
+  return rowsOf(spreadsheet, ORDERS_TAB).filter((r) =>
+    ORDER_FILL_HEADERS.some((h) => normalizeHeader(r[h] ?? '') !== ''),
+  );
+}
+
+/** チェックボックスのセルの表示の文字が、オンか。空欄と列がないときはオフ。 */
+export const isChecked = (text: string | undefined): boolean =>
+  (text ?? '').toUpperCase() === 'TRUE';
+
 /** 桁区切りや通貨の書式のある数も読む（数字、小数点、マイナス以外を除く）。数にできなければ 0。 */
 export const toNumber = (text: string | undefined): number => {
   const n = Number((text ?? '').replace(/[^0-9.-]/g, ''));
@@ -153,7 +169,7 @@ export function getHome(ctx: ModuleContext, now: Date = new Date()): OpResult<Da
   const prepared = preparePublish(spreadsheet, clockOf(now));
   const counts = homeCounts(
     {
-      orders: rowsOf(spreadsheet, ORDERS_TAB).map((r) => ({
+      orders: orderRowsOf(spreadsheet).map((r) => ({
         status: r[headerOf(ORDERS_TAB, 'status')] ?? '',
         receivedAt: r[headerOf(ORDERS_TAB, 'receivedAt')] ?? '',
         total: toNumber(r[headerOf(ORDERS_TAB, 'total')]),

@@ -11,7 +11,7 @@ import type {
 } from '../../shared/types';
 import { readCatalogWithoutLock } from '../catalog/get-catalog';
 import { createMissingTabs } from '../sheets/align';
-import { inputText, readTable } from '../sheets/io';
+import { inputText, lastDataRow, readTable } from '../sheets/io';
 import {
   ERROR_LOG_TAB,
   MENU_TABS,
@@ -85,6 +85,16 @@ function cellOf(tab: TabName, field: string, value: unknown): unknown {
   return PLAIN_FIELDS.has(field) ? v : inputText(v);
 }
 
+/**
+ * 値がある最後の行。チェックボックスの列があるタブは、オフだけの空の行を数えない（getLastRow は入力規則を置いた空の行まで数え得る）
+ */
+function lastFilledRow(sheet: Sheet, tab: TabName): number {
+  const checkboxHeaders = TABS.find((t) => t.name === tab)!
+    .columns.filter((c) => c.validation.type === 'checkbox')
+    .map((c) => c.header);
+  return checkboxHeaders.length === 0 ? sheet.getLastRow() : lastDataRow(sheet, checkboxHeaders);
+}
+
 /** タブの最後の行の次に、行を1行ずつ書く。行数が足りなければ先に足す */
 function appendRows(
   spreadsheet: Spreadsheet,
@@ -94,7 +104,7 @@ function appendRows(
   const sheet = getSheet(spreadsheet, tab);
   const columns = columnsOf(sheet, tab);
   const width = Math.max(...columns.map((c) => c.index)) + 1;
-  const first = Math.max(sheet.getLastRow(), 1) + 1;
+  const first = Math.max(lastFilledRow(sheet, tab), 1) + 1;
   ensureRows(sheet, first + rows.length - 1);
   for (const c of columns) {
     if (TEXT_FORMAT_FIELDS.includes(c.field)) {

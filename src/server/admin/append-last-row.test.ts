@@ -367,7 +367,13 @@ describe('シナリオ: 集計で足すお客さんの行も、データのす�
       deviceId: `dev-${name}`,
       favoriteIds: '',
     };
-    const row = Math.max(db.getLastRow(), 1) + 1;
+    // DB タブは「入金確認」の入力規則で getLastRow が 1000 になるので、受付番号の列で次の行を決める
+    const orderNoCol = colOf(ORDERS_TAB, 'orderNo');
+    const row =
+      db
+        .getRange(1, orderNoCol, 999, 1)
+        .getDisplayValues()
+        .findIndex((r) => r[0] === '') + 1;
     db.getRange(row, 1, 1, cols.length).setValues([cols.map((c) => values[c.field] ?? '')]);
   };
 

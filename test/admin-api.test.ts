@@ -197,6 +197,11 @@ describe('シナリオ: 保存の操作が更新番号を受け取る', () => {
     expect(moduleRequests.setOrderStatus.args.orderNo).toMatch(/^\d{6}-\d{2}$/);
   });
 
+  it('入金の確認の記録は受付番号で探し、更新番号を持たない', () => {
+    expect(hasKey(moduleRequests.setOrderPayment.args, 'revision')).toBe(false);
+    expect(moduleRequests.setOrderPayment.args.orderNo).toMatch(/^\d{6}-\d{2}$/);
+  });
+
   it('新しい豆の保存は、振った豆の ID と新しい更新番号を返す', () => {
     expect(boundaries.createdProduct.data.id).toMatch(/^b[0-9a-z]{8}$/);
     expect(boundaries.createdProduct.data.revision).toBeGreaterThanOrEqual(1);
