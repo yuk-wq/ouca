@@ -29,18 +29,18 @@ const app = (
 const reception: Destination = { screen: '受付の停止・再開' };
 
 /** 設定の欄名ごとの、画面の呼び方と移り先（集計の期間を除く） */
-const EXPECTED: Record<Exclude<SettingField, 'aggregationPeriod'>, [string, Destination]> = {
+const EXPECTED: Record<Exclude<SettingField, 'aggregationPeriod'>, [string, Destination | null]> = {
   accepting: ['受付の停止・再開', reception],
   closedMessage: ['停止中の画面に出す文', reception],
   notice: ['注文アプリ上部に出す案内', reception],
   guide: ['案内文', app('案内文')],
   maxTypes: ['種類数の上限', app('注文できる量')],
-  maxTotalGrams: ['合計の上限g', app('注文できる量')],
-  minGrams: ['1種類の最小g', app('注文できる量')],
-  maxGramsPerItem: ['1種類の上限g', app('注文できる量')],
-  stepGrams: ['刻みg', app('注文できる量')],
-  gramsPerCup: ['1杯あたりg', app('注文できる量')],
-  favoritesEnabled: ['お気に入りを使う', app('表示設定')],
+  maxTotalGrams: ['合計の上限', app('注文できる量')],
+  minGrams: ['1種類の下限', app('注文できる量')],
+  maxGramsPerItem: ['1種類の上限', app('注文できる量')],
+  stepGrams: ['刻み', app('注文できる量')],
+  gramsPerCup: ['1杯あたり', app('注文できる量')],
+  favoritesEnabled: ['お気に入りを使う', null],
   notifyEmail: ['通知メールの送り先', app('通知メールの送り先')],
 };
 
@@ -113,13 +113,13 @@ describe('シナリオアウトライン: 設定の誤りは、管理画面の�
     [
       '1種類の最小g',
       () => errorsOf((s) => setSetting(s, '1種類の最小g', null)),
-      '1種類の最小g',
+      '1種類の下限',
       app('注文できる量'),
     ],
     [
       '1杯あたりg',
       () => errorsOf((s) => setSetting(s, '1杯あたりg', 0)),
-      '1杯あたりg',
+      '1杯あたり',
       app('注文できる量'),
     ],
     [
@@ -153,7 +153,7 @@ describe('シナリオ: 受け取り方法と注文時の選択肢の誤りは�
 });
 
 describe('シナリオ: 項目の誤りと候補の誤りは、直す画面が1つに決まる', () => {
-  it('シナリオ: 項目の誤りと候補の誤りは、直す画面が1つに決まる（定義は項目、候補は項目の候補、出し方は表示設定）', () => {
+  it('シナリオ: 項目の誤りと候補の誤りは、直す画面が1つに決まる（定義は項目、候補は項目の候補、出し方は移り先なし）', () => {
     const errors = errorsOf((s) => {
       patch(s.items, 2, { levels: 99 });
       patch(s.items, 4, { group: '味のバランス' });
@@ -161,7 +161,7 @@ describe('シナリオ: 項目の誤りと候補の誤りは、直す画面が1�
     });
     expect(errors.map((e) => [e.tab, errorDestination(e), errorSection(e)])).toEqual([
       ['項目', { screen: '商品の共通設定', part: '項目' }, '商品管理'],
-      ['項目', app('表示設定'), '注文管理'],
+      ['項目', null, '注文管理'],
       ['選択肢', { screen: '商品の共通設定', part: '項目の候補' }, '商品管理'],
     ]);
   });
@@ -169,8 +169,8 @@ describe('シナリオ: 項目の誤りと候補の誤りは、直す画面が1�
   const itemHeader = (field: string): string =>
     TABS.find((t) => t.name === '項目')!.columns.find((c) => c.field === field)!.header;
 
-  it.each(['display', 'group', 'onCard', 'onDetail'])('項目の %s の列は、表示設定', (field) => {
-    expect(errorDestination({ tab: '項目', column: itemHeader(field) })).toEqual(app('表示設定'));
+  it.each(['display', 'group', 'onCard', 'onDetail'])('項目の %s の列は、移り先がない', (field) => {
+    expect(errorDestination({ tab: '項目', column: itemHeader(field) })).toBeNull();
   });
 
   it.each(['id', 'name', 'kind', 'levels', 'endLow', 'endHigh', null])(
@@ -193,10 +193,10 @@ describe('タブごとの移り先と区分', () => {
     ['選択肢', { screen: '商品の共通設定', part: '項目の候補' }, '商品管理'],
     ['受け取り方法', app('受け取り方法'), '注文管理'],
     ['注文時の選択肢', app('注文時の選択肢'), '注文管理'],
-    ['区分け', app('表示設定'), '注文管理'],
-    ['絞り込み', app('表示設定'), '注文管理'],
-    ['並べ替え', app('表示設定'), '注文管理'],
-    ['文言', app('表示設定'), '注文管理'],
+    ['区分け', null, '注文管理'],
+    ['絞り込み', null, '注文管理'],
+    ['並べ替え', null, '注文管理'],
+    ['文言', null, '注文管理'],
     ['お客さん', null, '注文管理'],
   ])('%s タブ', (tab, destination, section) => {
     expect(errorDestination({ tab, column: null })).toEqual(destination);

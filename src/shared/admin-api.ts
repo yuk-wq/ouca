@@ -58,7 +58,7 @@ export const MODULE_OPS = [
   'saveDelivery',
   // 注文時の選択肢と足したアイコン
   'getOrderChoices',
-  'saveOrderChoice',
+  'saveOrderChoices',
   'listAddedIcons',
   'saveAddedIcon',
   'deleteAddedIcon',
@@ -286,6 +286,17 @@ export type RowTarget = { id: string; revision: number };
 /** 行を保存する操作の引数。id と revision が null なら新しい行。 */
 export type SaveRowArgs<Fields> =
   { id: null; revision: null; fields: Fields } | { id: string; revision: number; fields: Fields };
+
+/**
+ * 注文時の選択肢の一括保存の引数。previousName は読んだときの名前（新しい選択肢は null）、before は読んだときのその名前の行
+ * （行の順。新しい選択肢は空）、values は新しい並びの全候補（新しい候補は id が null）。候補は消せないので、before の行はすべて values に入る。
+ */
+export type SaveOrderChoicesArgs = {
+  previousName: string | null;
+  name: string;
+  before: RowTarget[];
+  values: (Omit<RowFields<OrderChoiceRow>, 'name'> & { id: string | null })[];
+};
 
 /**
  * 行を保存した結果。rewrittenTabs は、名前の変更で書き換えた（更新番号も上げた）ほかのタブ。画面は読み直す。
@@ -561,7 +572,8 @@ export type ModuleOpMap = {
    * 注文時の選択肢の1行（1つの候補）の追加と編集。「有効」を外すも含む。rewrittenTabs は常に空。
    * 選択肢の名前は行ごとの値で、ほかの行と過去の注文は書き換えない。行を消す操作は作らない。
    */
-  saveOrderChoice: { args: SaveRowArgs<RowFields<OrderChoiceRow>>; data: SaveRowData };
+  /** 注文時の選択肢の名前1つ分の全候補と並びを、1回で保存する */
+  saveOrderChoices: { args: SaveOrderChoicesArgs; data: { values: RowTarget[] } };
 
   /** 足したアイコンの全行（行の順）。name は頭 `追加_` が付いた形のまま。空の ID を振るとき BUSY。 */
   listAddedIcons: { args: Record<string, never>; data: { icons: AddedIconRow[] } };

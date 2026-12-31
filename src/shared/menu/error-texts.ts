@@ -1,16 +1,21 @@
 // 誤りの文言のうち、検証（validate.ts）と保存、削除の操作（src/server/admin/）が共有する部分（docs/to-be/spec/validation.md §1.4）。純粋関数。
 import { MENU_TABS, SETTING_ROWS, normalizeHeader } from '../../server/sheets/schema';
-import { errorDestination } from '../admin-destinations';
+import { errorDestination, isDisplayRow } from '../admin-destinations';
 import type { SettingField, ValidatedTab, ValidationError } from '../types';
 
 const MAX_NAME_CHARS = 8;
-const DISPLAY_SCREEN = '表示設定';
-/** 画面の欄の呼び方が設定名と違う設定（用語集）。ほかは設定名のまま。 */
+const DISPLAY_NAME = '表示設定';
+/** 画面の欄の呼び方が設定名と違う設定（用語集と、管理画面の項目名）。ほかは設定名のまま。 */
 const SETTING_CALLED: Partial<Record<SettingField, string>> = {
   accepting: '受付の停止・再開',
   closedMessage: '停止中の画面に出す文',
   notice: '注文アプリ上部に出す案内',
   notifyEmail: '通知メールの送り先',
+  maxTotalGrams: '合計の上限',
+  minGrams: '1種類の下限',
+  maxGramsPerItem: '1種類の上限',
+  stepGrams: '刻み',
+  gramsPerCup: '1杯あたり',
 };
 
 /** 設定名の行の、誤りに入れる設定の欄名。定義にない設定名は何も入れない。 */
@@ -20,15 +25,9 @@ export function settingOf(name: string): Pick<ValidationError, 'setting'> {
 }
 
 /** 管理画面での、設定の呼び方。 */
-function settingCalled(name: string): string {
+export function settingCalled(name: string): string {
   const { setting } = settingOf(name);
   return (setting && SETTING_CALLED[setting]) ?? name;
-}
-
-/** 表示設定の画面で直す、行の誤りか。設定タブは、欄名（setting）を渡さないので移り先が null になり、含まない。 */
-export function isDisplayRow(tab: ValidatedTab, column: string | null): boolean {
-  const destination = errorDestination({ tab, column });
-  return destination !== null && 'part' in destination && destination.part === DISPLAY_SCREEN;
 }
 
 /** 管理画面での、タブの行の呼び方。カテゴリだけがタブの名前と違う（用語集）。 */
@@ -49,19 +48,18 @@ export function rowHead(tab: ValidatedTab, row: number, name: string): string {
 /** 行の誤りの、対象の名前。行の名前は縮めない。 */
 export function rowTarget(tab: ValidatedTab, name: string, column: string | null): string {
   const full = oneLine(name);
-  if (isDisplayRow(tab, column)) return DISPLAY_SCREEN;
+  if (isDisplayRow(tab, column)) return DISPLAY_NAME;
   if (tab === MENU_TABS.products) return full === '' ? '名前のない豆' : full;
   if (tab === MENU_TABS.settings) return settingCalled(full);
   if (tab === MENU_TABS.options) return `${full}の候補`;
   return full === '' ? calledOf(tab) : `${calledOf(tab)} ${full}`;
 }
 
-/** タブ全体の誤りと、保存先の行の誤りの、対象の名前。直す画面の名前で、設定は画面の欄の呼び方。 */
+/** タブ全体の誤りと、保存先の行の誤りの、対象の名前。直す画面の名前（表示設定のタブは「表示設定」）で、設定は画面の欄の呼び方。 */
 export function screenTarget(tab: ValidatedTab, settingName = ''): string {
   if (tab === MENU_TABS.settings) return settingCalled(settingName);
-  const destination = errorDestination({ tab, column: null });
-  if (destination === null) return '名寄せ';
-  return isDisplayRow(tab, null) ? DISPLAY_SCREEN : destination.screen;
+  if (isDisplayRow(tab, null)) return DISPLAY_NAME;
+  return errorDestination({ tab, column: null })?.screen ?? '名寄せ';
 }
 
 /** 使っているので消せない誤り（カテゴリと足したアイコンの削除。validation.md §3）。使っている行1つに1件。 */

@@ -225,7 +225,7 @@ describe('F13 モジュールの欄', () => {
         'saveSort',
         'saveText',
         'getOrderChoices',
-        'saveOrderChoice',
+        'saveOrderChoices',
         'listAddedIcons',
         'saveAddedIcon',
         'deleteAddedIcon',

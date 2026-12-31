@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Gas } from '../../../test/fakes/gas';
 import { ctxOf, def, emptySpreadsheet, seedRandom } from '../../../test/helpers/sheet-book';
+import type { OrderChoiceRow } from '../../shared/types';
 import { INITIAL_BEANS } from '../sheets/initial-beans';
 import { INITIAL_ROWS, ORDERS_TAB, TABS, type TabName } from '../sheets/schema';
 import * as mod from '../module';
@@ -20,6 +21,25 @@ const call = (op: string, args: unknown = {}) =>
 const colOf = (tab: TabName, field: string) =>
   def(tab).columns.findIndex((c) => c.field === field) + 1;
 
+/** 新しい候補（料金 0、有効） */
+const choiceValue = (value: string) => ({ id: null, value, fee: 0, enabled: true });
+
+/** 選択肢「挽き方」に候補を1つ足す一括保存。行がなければ、新しい選択肢にする */
+function addChoice(value: string) {
+  const res = call('getOrderChoices');
+  if (!res.ok) throw new Error(`getOrderChoices: ${res.code}`);
+  const rows = (res as { data: { orderChoices: OrderChoiceRow[] } }).data.orderChoices;
+  return call('saveOrderChoices', {
+    previousName: rows.length > 0 ? '挽き方' : null,
+    name: '挽き方',
+    before: rows.map(({ id, revision }) => ({ id, revision })),
+    values: [
+      ...rows.map(({ id, value: v, fee, enabled }) => ({ id, value: v, fee, enabled })),
+      choiceValue(value),
+    ],
+  });
+}
+
 /** 初期設定が済んだスプレッドシート（チェックボックスの列は 2〜1000 行目に入力規則が付く） */
 function ready(): Gas {
   const gas = emptySpreadsheet();
@@ -34,7 +54,10 @@ describe('シナリオアウトライン: 空の行にチェックボックス�
     op: string;
     existingCount: number;
     prepare?: () => void;
-    fields: (gas: Gas) => Record<string, unknown>;
+    fields?: (gas: Gas) => Record<string, unknown>;
+    /** 行を1つ足す形が { id, revision, fields } でない操作の、引数と、足した行の ID */
+    args?: () => unknown;
+    newId?: (data: unknown) => string;
     verifyField: string;
     verifyValue: string;
   };
@@ -101,20 +124,24 @@ describe('シナリオアウトライン: 空の行にチェックボックス�
     },
     {
       tab: '注文時の選択肢',
-      op: 'saveOrderChoice',
+      op: 'saveOrderChoices',
       existingCount: 1,
       prepare: () => {
         const s = sheet('注文時の選択肢');
         s.getRange(2, 1, 1, def('注文時の選択肢').columns.length).setValues([
-          ['oexisting1', '挽き方', '豆のまま', 0, true, 1],
+          ['oexist001', '挽き方', '豆のまま', 0, true, 1],
         ]);
       },
-      fields: () => ({
+      args: () => ({
+        previousName: '挽き方',
         name: '挽き方',
-        value: '中挽き',
-        fee: 0,
-        enabled: true,
+        before: [{ id: 'oexist001', revision: 1 }],
+        values: [
+          { id: 'oexist001', value: '豆のまま', fee: 0, enabled: true },
+          choiceValue('中挽き'),
+        ],
       }),
+      newId: (data) => (data as { values: { id: string }[] }).values[1]!.id,
       verifyField: 'value',
       verifyValue: '中挽き',
     },
@@ -169,13 +196,15 @@ describe('シナリオアウトライン: 空の行にチェックボックス�
       c.prepare?.();
       const target = sheet(c.tab);
       expect(target.getLastRow()).toBe(1000);
-      const res = call(c.op, { id: null, revision: null, fields: c.fields(gas) });
+      const args = c.args?.() ?? { id: null, revision: null, fields: c.fields!(gas) };
+      const res = call(c.op, args);
       expect(res, JSON.stringify(res)).toMatchObject({ ok: true });
       const expectedRow = c.existingCount + 2;
       const tabView = gas.tab(c.tab)!;
       expect(tabView.display(expectedRow, colOf(c.tab, c.verifyField))).toBe(c.verifyValue);
+      const { data } = res as { ok: true; data: unknown };
       expect(tabView.display(expectedRow, colOf(c.tab, 'id'))).toBe(
-        (res as { ok: true; data: { id: string } }).data.id,
+        c.newId?.(data) ?? (data as { id: string }).id,
       );
       expect(target.getMaxRows()).toBe(1000);
     });
@@ -185,11 +214,7 @@ describe('シナリオアウトライン: 空の行にチェックボックス�
     const gas = ready();
     const target = sheet('注文時の選択肢');
     expect(target.getLastRow()).toBe(1000);
-    const res = call('saveOrderChoice', {
-      id: null,
-      revision: null,
-      fields: { name: '挽き方', value: '豆のまま', fee: 0, enabled: true },
-    });
+    const res = addChoice('豆のまま');
     expect(res.ok).toBe(true);
     expect(gas.tab('注文時の選択肢')!.display(2, colOf('注文時の選択肢', 'value'))).toBe(
       '豆のまま',
@@ -205,11 +230,7 @@ describe('シナリオアウトライン: 空の行にチェックボックス�
     // 3 行目は空のまま、4 行目にデータを入れる
     target.getRange(4, 1, 1, width).setValues([['osecond01', '挽き方', '粗挽き', 0, true, 1]]);
     expect(target.getLastRow()).toBe(1000);
-    const res = call('saveOrderChoice', {
-      id: null,
-      revision: null,
-      fields: { name: '挽き方', value: '細挽き', fee: 0, enabled: true },
-    });
+    const res = addChoice('細挽き');
     expect(res.ok).toBe(true);
     expect(gas.tab('注文時の選択肢')!.display(5, colOf('注文時の選択肢', 'value'))).toBe('細挽き');
     expect(gas.tab('注文時の選択肢')!.display(3, colOf('注文時の選択肢', 'value'))).toBe('');
@@ -220,11 +241,7 @@ describe('シナリオアウトライン: 空の行にチェックボックス�
     const target = sheet('注文時の選択肢');
     const width = def('注文時の選択肢').columns.length;
     target.getRange(1000, 1, 1, width).setValues([['olast0001', '挽き方', '豆のまま', 0, true, 1]]);
-    const res = call('saveOrderChoice', {
-      id: null,
-      revision: null,
-      fields: { name: '挽き方', value: '中挽き', fee: 0, enabled: true },
-    });
+    const res = addChoice('中挽き');
     expect(res.ok).toBe(true);
     expect(target.getMaxRows()).toBe(1001);
     expect(gas.tab('注文時の選択肢')!.display(1001, colOf('注文時の選択肢', 'value'))).toBe(
@@ -241,22 +258,14 @@ describe('シナリオアウトライン: 空の行にチェックボックス�
     target.getRange(1, width + 1).setValue('メモ');
     target.getRange(3, width + 1).setValue('オーナーのメモ');
     // 検証エラー（候補が空）の行番号も 4 行目になる
-    const invalidRes = call('saveOrderChoice', {
-      id: null,
-      revision: null,
-      fields: { name: '挽き方', value: '', fee: 0, enabled: true },
-    });
+    const invalidRes = addChoice('');
     expect(invalidRes).toMatchObject({ ok: false, code: 'INVALID' });
     const invalidErrors = (invalidRes as { ok: false; errors: { places: { row: number }[] }[] })
       .errors;
     expect(invalidErrors[0]!.places.map((p) => p.row)).toEqual([4]);
 
     // 正常に足すと 4 行目に入り、3 行目のメモはそのまま残る
-    const okRes = call('saveOrderChoice', {
-      id: null,
-      revision: null,
-      fields: { name: '挽き方', value: '細挽き', fee: 0, enabled: true },
-    });
+    const okRes = addChoice('細挽き');
     expect(okRes.ok).toBe(true);
     const view = gas.tab('注文時の選択肢')!;
     expect(view.display(3, colOf('注文時の選択肢', 'value'))).toBe('');
@@ -265,11 +274,7 @@ describe('シナリオアウトライン: 空の行にチェックボックス�
 
     // 見出しのない列の 5 行目にメモがある場合も 6 行目に入る
     target.getRange(5, width + 2).setValue('見出しなしのメモ');
-    const okRes2 = call('saveOrderChoice', {
-      id: null,
-      revision: null,
-      fields: { name: '挽き方', value: '粗挽き', fee: 0, enabled: true },
-    });
+    const okRes2 = addChoice('粗挽き');
     expect(okRes2.ok).toBe(true);
     expect(view.display(5, colOf('注文時の選択肢', 'value'))).toBe('');
     expect(view.display(5, width + 2)).toBe('見出しなしのメモ');

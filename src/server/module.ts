@@ -4,7 +4,7 @@ import type { ModuleAdminResponse, ModuleContext } from '../loader/contract';
 import { BUNDLE_ADMIN_HTML, DO_GET_PAGE } from '../shared/admin-api';
 import { APP_ENTRY_URL } from '../shared/app-api';
 import { formatVersionLabel } from '../shared/version';
-import { deleteCategory, saveCategory, saveDelivery, saveOrderChoice } from './admin/categories';
+import { deleteCategory, saveCategory, saveDelivery } from './admin/categories';
 import {
   deleteBand,
   getDisplaySettings,
@@ -21,6 +21,7 @@ import {
   getOrderChoices,
   listAddedIcons,
   saveAddedIcon,
+  saveOrderChoices,
 } from './admin/order-choices-icons';
 import { getReception, saveReception } from './admin/reception';
 import { getSettings, saveSettings } from './admin/settings';
@@ -96,7 +97,7 @@ export const adminOps: readonly string[] = [
   'saveSort',
   'saveText',
   'getOrderChoices',
-  'saveOrderChoice',
+  'saveOrderChoices',
   'listAddedIcons',
   'saveAddedIcon',
   'deleteAddedIcon',
@@ -162,8 +163,8 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return saveText(ctx, request.args);
     case 'getOrderChoices':
       return getOrderChoices(ctx);
-    case 'saveOrderChoice':
-      return saveOrderChoice(ctx, request.args);
+    case 'saveOrderChoices':
+      return saveOrderChoices(ctx, request.args);
     case 'listAddedIcons':
       return listAddedIcons(ctx);
     case 'saveAddedIcon':

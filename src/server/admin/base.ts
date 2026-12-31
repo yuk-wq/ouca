@@ -92,7 +92,7 @@ export function isBlankRow(row: Record<string, string>, spec: TabSpec): boolean 
 }
 
 /** ロックの中で読み直す、タブの ID と更新番号（空欄と数でない更新番号は 0）。空の行（メモだけの行を含む）は除く */
-function readIdTable(sheet: Sheet, spec: TabSpec) {
+export function readIdTable(sheet: Sheet, spec: TabSpec) {
   const values = readSheetValues(sheet);
   const all = tableFromValues(values);
   const keep = all.rows.map((r) => !isBlankRow(r, spec));

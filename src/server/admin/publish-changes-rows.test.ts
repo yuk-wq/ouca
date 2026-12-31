@@ -66,7 +66,7 @@ describe('シナリオ: 表示設定とお気に入りの変更は、表示設�
     expect(changeRows(changes)).toEqual([
       {
         section: '注文管理',
-        destination: { screen: SETTINGS, part: '表示設定' },
+        destination: null,
         field: 'display',
         parts: ['並べ替え', 'お気に入り'],
       },
@@ -138,7 +138,7 @@ describe('行の区分、順、移り先（changeRows）', () => {
       ['注文管理', 'orderChanged', '受け取り方法'],
       ['注文管理', 'orderChanged', '注文時の選択肢'],
       ['注文管理', 'guideChanged', '案内文'],
-      ['注文管理', 'display', '表示設定'],
+      ['注文管理', 'display', null],
     ]);
     expect(changeRows(changes)[0]!.destination).toEqual({ screen: COMMON, part: '価格カテゴリ' });
     expect(changeRows(changes)[6]!.destination).toEqual({ screen: '豆の追加・編集' });
@@ -166,7 +166,7 @@ describe('行の区分、順、移り先（changeRows）', () => {
     expect(changes.count).toBe(2);
     expect(summary(changes)).toEqual([
       ['商品管理', 'items', '項目'],
-      ['注文管理', 'display', '表示設定'],
+      ['注文管理', 'display', null],
     ]);
   });
 

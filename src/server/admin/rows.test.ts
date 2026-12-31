@@ -210,7 +210,7 @@ describe('locateRowByName: 保存先の行を名前で探す（設定は設定�
     if (byId.type !== 'invalid') throw new Error('見つからないはず');
     expect(locateRowByName('設定', '設定名', names, rows, '刻みg')).toEqual({
       type: 'invalid',
-      errors: [{ ...byId.errors[0], setting: 'stepGrams', target: '刻みg' }],
+      errors: [{ ...byId.errors[0], setting: 'stepGrams', target: '刻み' }],
     });
   });
 

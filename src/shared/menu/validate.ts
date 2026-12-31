@@ -14,9 +14,17 @@ import {
   type MenuTabKey,
 } from '../../server/sheets/schema';
 import { ADDED_ICON_LIMITS, ADDED_ICON_PREFIX, checkIconImage } from '../added-icons';
+import { isDisplayRow } from '../admin-destinations';
 import { receptionFits, receptionTooLongError } from '../reception';
 import type { DisplayLabel, ItemKindLabel, Reception, ValidationError } from '../types';
-import { calledOf, isDisplayRow, rowHead, rowTarget, screenTarget, settingOf } from './error-texts';
+import {
+  calledOf,
+  rowHead,
+  rowTarget,
+  screenTarget,
+  settingCalled,
+  settingOf,
+} from './error-texts';
 import { parseItemValues } from './item-values';
 import { settingRowsByName } from './settings';
 import type { ItemSheetRow, MenuSheets, ProductSheetRow, SheetRows } from './types';
@@ -118,17 +126,7 @@ type RowSubject = {
   row: number;
   id: string | null;
   name: unknown;
-  /** 区分けの行の項目名。 */
-  item?: unknown;
 };
-
-/** 表示設定のタブの行の content。message から行の番号を除き、区分けには項目名を添える。 */
-function displayContent(at: RowSubject, body: string): string {
-  const head = rowHead(MENU_TABS[at.key], at.row, str(at.name)).replace(` ${at.row}行目`, '');
-  const item = str(at.item) === '' ? '' : `（${str(at.item)}）`;
-  const joint = str(at.name) === '' && !body.startsWith('の') ? 'の' : '';
-  return `${head}${item}${joint}${body}`;
-}
 
 class Collector {
   private entries: Entry[] = [];
@@ -147,8 +145,7 @@ class Collector {
     const name = str(at.name);
     const message = `${rowHead(tab, at.row, name)}${name === '' ? ' ' : ''}${body}`;
     // 助詞の「の」で始まる文は設定だけ。ほかのタブの「の」は、オーナーが付けた項目名の1文字目であり得る
-    const plain = at.key === 'settings' ? body.replace(/^の/, '') : body;
-    const content = isDisplayRow(tab, column) ? displayContent(at, body) : plain;
+    const content = at.key === 'settings' ? body.replace(/^の/, '') : body;
     this.push(
       at.key,
       [[at.row, at.id]],
@@ -199,6 +196,8 @@ class Collector {
       ...(itemId === undefined ? {} : { itemId }),
       message,
       ...screen,
+      // 表示設定の誤りは管理画面で直せないので、直す行が分かるように message をそのまま出す
+      ...(isDisplayRow(MENU_TABS[key], column) ? { content: message } : {}),
     };
     const col =
       column === null
@@ -325,8 +324,12 @@ function checkCategoriesAndDeliveries(
     const name = head('deliveries', 'name');
     if (isBlank(d.name)) out.row(at, name, `${name}が空です`);
     const fee = head('deliveries', 'fee');
-    if (isBlank(d.fee)) out.row(at, fee, `${fee}が空です`);
-    else if (!isInt(d.fee, 0)) out.row(at, fee, `${fee}が0以上の整数ではありません`);
+    // 管理画面の項目名は「送料」
+    if (isBlank(d.fee)) out.row(at, fee, `${fee}が空です`, { content: '送料が空です' });
+    else if (!isInt(d.fee, 0))
+      out.row(at, fee, `${fee}が0以上の整数ではありません`, {
+        content: '送料が0以上の整数ではありません',
+      });
     // 空は条件なし、0 は常に送料無料
     const free = head('deliveries', 'freeShippingFrom');
     if (!isBlank(d.freeShippingFrom) && !isInt(d.freeShippingFrom, 0))
@@ -347,7 +350,9 @@ function checkOrderChoices(out: Collector, sheets: MenuSheets): void {
     if (isBlank(c.name)) out.row(at, nameH, `${nameH}が空です`);
     if (isBlank(c.value)) out.row(at, valueH, `${valueH}が空です`);
     if (!isBlank(c.fee) && !isInt(c.fee, 0))
-      out.row(at, feeH, `${feeH}が0以上の整数ではありません`);
+      out.row(at, feeH, `${feeH}が0以上の整数ではありません`, {
+        content: '追加料金が0以上の整数ではありません',
+      });
     if (!isBlank(c.name) && !isBlank(c.value)) {
       const k = `${str(c.name)}\u0000${str(c.value)}`;
       byCandidate.set(k, [...(byCandidate.get(k) ?? []), { row, id: idOf(c.id) }]);
@@ -601,7 +606,7 @@ function checkItems(out: Collector, items: ItemInfo[]): void {
 function checkBands(out: Collector, sheets: MenuSheets, resolve: (name: string) => Resolved): void {
   const key: Key = 'bands';
   each(sheets.bands, (b, row) => {
-    const at: RowSubject = { key, row, id: idOf(b.id), name: b.name, item: b.item };
+    const at: RowSubject = { key, row, id: idOf(b.id), name: b.name };
     const itemH = head(key, 'item');
     const fromH = head(key, 'from');
     const toH = head(key, 'to');
@@ -856,6 +861,7 @@ function checkSettings(out: Collector, sheets: MenuSheets): void {
     reversed: string,
   ) => {
     const [an, bn] = [nameOf(a.field), nameOf(b.field)];
+    const [ac, bc] = [settingCalled(an), settingCalled(bn)];
     out.rows(
       key,
       [
@@ -867,8 +873,8 @@ function checkSettings(out: Collector, sheets: MenuSheets): void {
       {
         ...settingOf(an),
         ...(a.row < b.row
-          ? { target: rowTarget(MENU_TABS[key], an, an), content: `『${bn}』より${relation}です` }
-          : { target: rowTarget(MENU_TABS[key], bn, an), content: `『${an}』より${reversed}です` }),
+          ? { target: rowTarget(MENU_TABS[key], an, an), content: `『${bc}』より${relation}です` }
+          : { target: rowTarget(MENU_TABS[key], bn, an), content: `『${ac}』より${reversed}です` }),
       },
     );
   };

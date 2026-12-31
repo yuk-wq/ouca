@@ -17,7 +17,7 @@ import {
   withGrind,
   withValues,
 } from '../../../test/helpers/menu-fixtures';
-import { errorDestination } from '../admin-destinations';
+import { errorDestination, isDisplayRow } from '../admin-destinations';
 import type { ValidationError } from '../types';
 import type { MenuSheets } from './types';
 import { validateMenu } from './validate';
@@ -99,7 +99,7 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
     [
       '受け取り方法の料金',
       (s) => patch(s.deliveries, 3, { fee: null }),
-      ['受け取り方法 3行目『郵送』料金が空です', '受け取り方法 郵送', '料金が空です'],
+      ['受け取り方法 3行目『郵送』料金が空です', '受け取り方法 郵送', '送料が空です'],
     ],
     [
       '注文時の選択肢の候補',
@@ -130,18 +130,18 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
       [
         '区分け 3行目『浅め』の「から」が空です',
         '表示設定',
-        '区分け『浅め』（焙煎度）の「から」が空です',
+        '区分け 3行目『浅め』の「から」が空です',
       ],
     ],
     [
       '区分けの名前が空',
       (s) => patch(s.bands, 4, { name: '' }),
-      ['区分け 4行目 区分けの名前が空です', '表示設定', '区分け（焙煎度）の区分けの名前が空です'],
+      ['区分け 4行目 区分けの名前が空です', '表示設定', '区分け 4行目 区分けの名前が空です'],
     ],
     [
       '区分けの項目が空',
       (s) => patch(s.bands, 3, { item: '' }),
-      ['区分け 3行目『浅め』項目が空です', '表示設定', '区分け『浅め』項目が空です'],
+      ['区分け 3行目『浅め』項目が空です', '表示設定', '区分け 3行目『浅め』項目が空です'],
     ],
     [
       '項目のグループ',
@@ -149,7 +149,7 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
       [
         '項目 4行目『タグ』段階評価でない項目にグループ『味のバランス』があります',
         '表示設定',
-        '項目『タグ』段階評価でない項目にグループ『味のバランス』があります',
+        '項目 4行目『タグ』段階評価でない項目にグループ『味のバランス』があります',
       ],
     ],
     [
@@ -168,13 +168,13 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
       [
         '項目 2行目『焙煎度』表示のしかたが空です',
         '表示設定',
-        '項目『焙煎度』表示のしかたが空です',
+        '項目 2行目『焙煎度』表示のしかたが空です',
       ],
     ],
     [
       '絞り込みの名前が空',
       (s) => patch(s.filters, 2, { label: '' }),
-      ['絞り込み 2行目 名前が空です', '表示設定', '絞り込みの名前が空です'],
+      ['絞り込み 2行目 名前が空です', '表示設定', '絞り込み 2行目 名前が空です'],
     ],
     [
       '並べ替えの向き',
@@ -182,7 +182,7 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
       [
         '並べ替え 3行目『浅煎りから』向きが空です',
         '表示設定',
-        '並べ替え『浅煎りから』向きが空です',
+        '並べ替え 3行目『浅煎りから』向きが空です',
       ],
     ],
     [
@@ -209,7 +209,7 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
       [
         '区分け 3行目と4行目の区分けの名前『浅め』が重なっています',
         '表示設定',
-        '区分けの名前『浅め』が、ほかの区分けと重なっています',
+        '区分け 3行目と4行目の区分けの名前『浅め』が重なっています',
       ],
     ],
     [
@@ -244,8 +244,8 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
       (s) => setSetting(s, '1種類の最小g', 350),
       [
         '設定 8行目『1種類の最小g』が、9行目『1種類の上限g』より大きいです',
-        '1種類の最小g',
-        '『1種類の上限g』より大きいです',
+        '1種類の下限',
+        '『1種類の上限』より大きいです',
       ],
     ],
     [
@@ -253,8 +253,8 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
       (s) => setSetting(s, '合計の上限g', 50),
       [
         '設定 7行目『合計の上限g』が、8行目『1種類の最小g』より小さいです',
-        '合計の上限g',
-        '『1種類の最小g』より小さいです',
+        '合計の上限',
+        '『1種類の下限』より小さいです',
       ],
     ],
     [
@@ -296,7 +296,7 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
         s.settings.rows.splice(8, 1);
         s.settings.rowNumbers.splice(8, 1);
       },
-      ['設定『刻みg』の行がありません', '刻みg', '設定『刻みg』の行がありません'],
+      ['設定『刻みg』の行がありません', '刻み', '設定『刻みg』の行がありません'],
     ],
   ])(`${NAME}（%s）`, (_label, edit, expected) => {
     expect(textsOf(edit)).toEqual([expected]);
@@ -306,7 +306,7 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
     expect(textsOf((s) => patch(s.bands, 4, { name: '', from: null }))[1]).toEqual([
       '区分け 4行目 の「から」が空です',
       '表示設定',
-      '区分け（焙煎度）の「から」が空です',
+      '区分け 4行目 の「から」が空です',
     ]);
   });
 
@@ -337,8 +337,8 @@ describe('シナリオ: 誤りに、管理画面に出す対象の名前と内�
     });
     expect(error).toMatchObject({
       message: '設定 9行目『1種類の最小g』が、8行目『1種類の上限g』より大きいです',
-      target: '1種類の上限g',
-      content: '『1種類の最小g』より小さいです',
+      target: '1種類の上限',
+      content: '『1種類の下限』より小さいです',
     });
   });
 });
@@ -457,11 +457,12 @@ const SHEET_ONLY: [string, Edit][] = [
 // #274
 describe('管理画面の移り先（validation.md §1.4）', () => {
   it.each([...BROKEN, ...SHEET_ONLY])(
-    '%s: 集計の期間を除くすべての誤りに移り先があり、設定タブの誤りだけが setting を持つ',
+    '%s: 集計の期間と表示設定を除くすべての誤りに移り先があり、設定タブの誤りだけが setting を持つ',
     (_label, edit) => {
       for (const e of errorsOf(edit)) {
         expect('setting' in e, e.message).toBe(e.tab === '設定');
-        if (e.setting === 'aggregationPeriod') expect(errorDestination(e)).toBeNull();
+        if (e.setting === 'aggregationPeriod' || isDisplayRow(e.tab, e.column))
+          expect(errorDestination(e)).toBeNull();
         else expect(errorDestination(e), e.message).not.toBeNull();
       }
     },
@@ -473,11 +474,11 @@ const ROW_NUMBER = /\d+行目/;
 
 describe('管理画面に出す内容の文の決まり（validation.md §1.4）', () => {
   it.each(BROKEN)(
-    '%s: すべての誤りで、content は行の番号を含まず、助詞で始まらず、「のの」を含まない。target は空でない',
+    '%s: 表示設定を除くすべての誤りで、content は行の番号を含まず、助詞で始まらず、「のの」を含まない。target は空でない',
     (_label, edit) => {
       const errors = errorsOf(edit);
       expect(errors.length).toBeGreaterThan(3);
-      for (const e of errors) {
+      for (const e of errors.filter((x) => !isDisplayRow(x.tab, x.column))) {
         expect(e.content, e.message).not.toMatch(ROW_NUMBER);
         expect(e.content, e.message).not.toMatch(PARTICLE);
         expect(e.content, e.message).not.toContain('のの');
@@ -515,5 +516,56 @@ describe('管理画面に出す内容の文の決まり（validation.md §1.4）
     ] as const) {
       expect(tabs, tab).toContain(tab);
     }
+  });
+});
+
+// #282
+describe('誤りの target と content は、画面の項目名で出す（message はシートの列名と設定名のまま）', () => {
+  it.each<[string, Edit, [message: string, target: string, content: string]]>([
+    [
+      '受け取り方法の料金は「送料」',
+      (s) => patch(s.deliveries, 3, { fee: -1 }),
+      [
+        '受け取り方法 3行目『郵送』料金が0以上の整数ではありません',
+        '受け取り方法 郵送',
+        '送料が0以上の整数ではありません',
+      ],
+    ],
+    [
+      '注文時の選択肢の料金は「追加料金」',
+      (s) => patch(withGrind(s).orderChoices, 3, { fee: -1 }),
+      [
+        '注文時の選択肢 3行目『挽き方』料金が0以上の整数ではありません',
+        '注文時の選択肢 挽き方',
+        '追加料金が0以上の整数ではありません',
+      ],
+    ],
+    [
+      '1種類の最小g は「1種類の下限」',
+      (s) => setSetting(s, '1種類の最小g', null),
+      ['設定 8行目『1種類の最小g』の値が空です', '1種類の下限', '値が空です'],
+    ],
+    [
+      '下限と上限の矛盾',
+      (s) => setSetting(s, '1種類の最小g', 350),
+      [
+        '設定 8行目『1種類の最小g』が、9行目『1種類の上限g』より大きいです',
+        '1種類の下限',
+        '『1種類の上限』より大きいです',
+      ],
+    ],
+  ])('%s', (_case, edit, texts) => {
+    expect(textsOf(edit)).toEqual([texts]);
+  });
+
+  it.each([
+    ['合計の上限g', '合計の上限'],
+    ['1種類の上限g', '1種類の上限'],
+    ['刻みg', '刻み'],
+    ['1杯あたりg', '1杯あたり'],
+    ['種類数の上限', '種類数の上限'],
+  ])('設定「%s」の対象は「%s」', (name, target) => {
+    const [error] = errorsOf((s) => setSetting(s, name, null));
+    expect(error!.target).toBe(target);
   });
 });
