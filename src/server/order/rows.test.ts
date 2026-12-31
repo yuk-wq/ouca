@@ -58,6 +58,7 @@ describe('シナリオ: 正しい注文が記録され、受付番号と金額�
   it('注文の行は、受付番号、受付日時、名前、受け取り方法、金額、量、備考、リクエストID、端末ID を持ち、状態は新規', () => {
     expect(built().order).toMatchObject({
       status: '新規',
+      paymentConfirmed: false,
       orderNo: '261121-01',
       receivedAt: RECEIVED,
       name: '岡本',

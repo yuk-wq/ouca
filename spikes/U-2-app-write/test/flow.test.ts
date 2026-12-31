@@ -194,7 +194,14 @@ describe('シナリオ: 初期設定から注文の記録までが GAS の上で
       x.map((tab, t) => tab.map((row) => row.slice(1).filter((_, c) => t !== 0 || c + 1 !== icon)));
     expect(strip(after)).toEqual(strip(before));
     expect(env.gas.tab('_記録')!.lastRow()).toBe(2);
-    expect(env.gas.tab('DB')!.lastRow()).toBe(3);
+    // DB タブは「入金確認」の入力規則で最後の行が 1000 になる。注文は 2 行目と 3 行目だけで、1001 行目以降には入らない
+    const orderNo = column(env, 'DB', '受付番号');
+    expect([2, 3, 4].map((r) => env.gas.tab('DB')!.display(r, orderNo) !== '')).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(env.gas.tab('DB')!.lastRow()).toBe(1000);
     expect(env.gas.tab('アイコン')!.lastRow()).toBe(6);
   });
 });

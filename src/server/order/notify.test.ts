@@ -6,6 +6,7 @@ import { buildNotifyMail, classifyMailFailure } from './notify';
 
 const orderOf = (overrides: Partial<OrderRow> = {}): OrderRow => ({
   status: '新規',
+  paymentConfirmed: false,
   orderNo: '261121-03',
   receivedAt: '2026-11-21T09:30:00+09:00',
   name: '岡本',

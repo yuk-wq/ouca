@@ -196,7 +196,7 @@ describe('シナリオ: 新しいバージョンの定義にある後のリリ�
     xHeader: '豆名',
     yHeader: '注文g',
   } as (typeof DASHBOARD.charts)[number];
-  /** 新しいバージョンの定義: 後のリリースのタブ、DB タブの状態の候補「入金済み」 */
+  /** 新しいバージョンの定義: 後のリリースのタブ、DB タブの状態の候補「保留」 */
   const newDefs: readonly TabDef[] = [
     ...TABS.map((t) =>
       t.name === 'DB'
@@ -208,7 +208,7 @@ describe('シナリオ: 新しいバージョンの定義にある後のリリ�
                     ...c,
                     validation: {
                       type: 'dropdown' as const,
-                      source: { kind: 'values' as const, values: [...ORDER_STATES, '入金済み'] },
+                      source: { kind: 'values' as const, values: [...ORDER_STATES, '保留'] },
                     },
                   }
                 : c,
@@ -223,16 +223,16 @@ describe('シナリオ: 新しいバージョンの定義にある後のリリ�
     if (at >= 0) DASHBOARD.charts.splice(at, 1);
   });
 
-  it(`${NAME}（そのタブが作られ、状態の列のプルダウンに「入金済み」が入り、グラフが作られる。既にあるセルの値は変わらず、行と列は動かない）`, () => {
+  it(`${NAME}（そのタブが作られ、状態の列のプルダウンに「保留」が入り、グラフが作られる。既にあるセルの値は変わらず、行と列は動かない）`, () => {
     const gas = ready();
     DASHBOARD.charts.push(NEW_CHART);
     const before = Object.fromEntries(defined.map((d) => [d.name, rowsOf(gas, d.name)]));
     const dimensions = Object.fromEntries(defined.map((d) => [d.name, gas.tab(d.name)!.lastRow()]));
     const status = columnOf('DB', '状態');
-    expect(gas.tab('DB')!.validation(2, status)!.values).not.toContain('入金済み');
+    expect(gas.tab('DB')!.validation(2, status)!.values).not.toContain('保留');
     expect(align(ctxOf(), { defs: newDefs })).toEqual({ type: 'done' });
     expect(gas.tabNames().at(-1)).toBe('新しいタブ');
-    expect(gas.tab('DB')!.validation(2, status)!.values).toContain('入金済み');
+    expect(gas.tab('DB')!.validation(2, status)!.values).toContain('保留');
     expect(gas.tab('ダッシュボード')!.charts.map((c) => c.title)).toContain('新しいグラフ');
     for (const d of defined) {
       expect(rowsOf(gas, d.name), d.name).toEqual(before[d.name]);

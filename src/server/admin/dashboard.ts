@@ -28,7 +28,7 @@ import { formatPublishedAt } from '../publish/version';
 import { LOCK_WAIT_MS, busy, getSheet, type OpResult } from './base';
 import { readCustomers, writeCustomers } from './customers';
 import { writeLocked } from './locked-write';
-import { headerOf, rowsOf, toNumber } from './publish-ops';
+import { headerOf, isChecked, orderRowsOf, rowsOf, toNumber } from './publish-ops';
 
 type Data<Op extends keyof ModuleOpMap> = ModuleOpMap[Op]['data'];
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
@@ -77,8 +77,9 @@ function parseValues(text: string | undefined): Record<string, ItemValue> {
 }
 
 function readOrders(spreadsheet: Spreadsheet): OrderRow[] {
-  return rowsOf(spreadsheet, ORDERS_TAB).map((r) => ({
+  return orderRowsOf(spreadsheet).map((r) => ({
     status: orderStateOf(r[orderCol('status')]),
+    paymentConfirmed: isChecked(r[orderCol('paymentConfirmed')]),
     orderNo: r[orderCol('orderNo')] ?? '',
     receivedAt: r[orderCol('receivedAt')] ?? '',
     name: r[orderCol('name')] ?? '',

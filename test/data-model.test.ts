@@ -207,6 +207,7 @@ describe('シナリオ: 型が設計書の API と一致する', () => {
   it('注文と注文明細に、住所と日時の欄がない（受付日時だけ）', () => {
     expectTypeOf<keyof OrderRow>().toEqualTypeOf<
       | 'status'
+      | 'paymentConfirmed'
       | 'orderNo'
       | 'receivedAt'
       | 'name'
@@ -222,8 +223,8 @@ describe('シナリオ: 型が設計書の API と一致する', () => {
       | 'requestId'
       | 'deviceId'
     >();
-    expectTypeOf<OrderStatus>().toEqualTypeOf<'新規' | '確認済み' | '渡し済み' | 'キャンセル'>();
-    expect([...ORDER_STATUSES]).toEqual(['新規', '確認済み', '渡し済み', 'キャンセル']);
+    expectTypeOf<OrderStatus>().toEqualTypeOf<'新規' | '完了' | 'キャンセル'>();
+    expect([...ORDER_STATUSES]).toEqual(['新規', '完了', 'キャンセル']);
     expect(true).toBe(true);
   });
 });

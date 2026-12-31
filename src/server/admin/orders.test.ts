@@ -90,7 +90,12 @@ describe('periodOf（期間の決め方。日本時間の日付）', () => {
 
 describe('buildOrderList（絞り込み、並び、切り捨て）', () => {
   it('シナリオ: 注文が0件でも一覧が返る', () => {
-    expect(build([])).toEqual({ orders: [], truncated: false });
+    expect(build([])).toEqual({
+      orders: [],
+      truncated: false,
+      matchedCount: 0,
+      unconfirmedPaymentCount: null,
+    });
   });
 
   it('シナリオ: 注文の一覧は、直近8週間の新しい順に100件までを返す（101件で切り、truncated が true）', () => {
@@ -151,11 +156,8 @@ describe('buildOrderList（絞り込み、並び、切り捨て）', () => {
   });
 
   it('status で絞り込む。絞り込みは100件で切る前に行い、truncated は絞り込んだ後の件数で決める', () => {
-    const rows = [
-      ...Array.from({ length: 100 }, (_, i) => nth(i)),
-      { ...nth(200), 状態: '渡し済み' },
-    ];
-    const done = build(rows, [], { ...all, status: '渡し済み' });
+    const rows = [...Array.from({ length: 100 }, (_, i) => nth(i)), { ...nth(200), 状態: '完了' }];
+    const done = build(rows, [], { ...all, status: '完了' });
     expect(done.orders.map((o) => o.orderNo)).toEqual(['261219-200']);
     expect(done.truncated).toBe(false);
     const fresh = build(rows, [], { ...all, status: '新規' });
@@ -163,7 +165,7 @@ describe('buildOrderList（絞り込み、並び、切り捨て）', () => {
     expect(fresh.truncated).toBe(false);
   });
 
-  it('状態が4つの値のどれでもない行（空欄を含む）は「新規」として扱う', () => {
+  it('状態が3つの値のどれでもない行（空欄を含む）は「新規」として扱う', () => {
     const rows = [nth(1), nth(2)].map((r, i) => ({ ...r, 状態: i === 0 ? '' : '不明' }));
     const res = build(rows, [], { ...all, status: '新規' });
     expect(res.orders).toHaveLength(2);

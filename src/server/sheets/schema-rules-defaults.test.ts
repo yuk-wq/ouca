@@ -124,7 +124,8 @@ describe('T2-2 プルダウン・保護・書式・初期の行・T3-3 検証タ
         ['お客さん', '確認'],
       ] as const)
         expect(getCol(tab, h).managed, `${tab}の${h}`).toBe(false);
-      for (const c of getTab('DB').columns) expect(c.managed, c.header).toBe(c.header !== '状態');
+      for (const c of getTab('DB').columns)
+        expect(c.managed, c.header).toBe(c.header !== '状態' && c.header !== '入金確認');
       expect(OPTIONS_TAB.revisionRowManaged).toBe(true);
     });
   });

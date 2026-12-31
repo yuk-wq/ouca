@@ -114,8 +114,8 @@ describe('注文の一覧と状態の操作は、モジュールの adminOps に
     book([order('261219-01', '2026-12-19T10:00:00+09:00')]);
     const results = [
       call('listOrders', NO_FILTER),
-      call('setOrderStatus', { orderNo: '261219-01', status: '渡し済み' }),
-      call('setOrderStatus', { orderNo: 'なし', status: '渡し済み' }),
+      call('setOrderStatus', { orderNo: '261219-01', status: '完了' }),
+      call('setOrderStatus', { orderNo: 'なし', status: '完了' }),
     ];
     for (const r of results) expect(JSON.parse(JSON.stringify(r))).toEqual(r);
   });
@@ -131,9 +131,9 @@ describe('シナリオ: 注文の状態を、受付番号で探して変える',
 
   it('行の順が入れ替わった3件のうち、指定した受付番号の行の状態だけが変わり、変えた後の値を返す', () => {
     const gas = three();
-    const res = call('setOrderStatus', { orderNo: '261219-01', status: '渡し済み' });
-    expect(res).toEqual({ ok: true, data: { orderNo: '261219-01', status: '渡し済み' } });
-    expect([2, 3, 4].map((r) => statusOf(gas, r))).toEqual(['新規', '新規', '渡し済み']);
+    const res = call('setOrderStatus', { orderNo: '261219-01', status: '完了' });
+    expect(res).toEqual({ ok: true, data: { orderNo: '261219-01', status: '完了' } });
+    expect([2, 3, 4].map((r) => statusOf(gas, r))).toEqual(['新規', '新規', '完了']);
   });
 
   it('状態以外の列を書かない', () => {
@@ -145,7 +145,7 @@ describe('シナリオ: 注文の状態を、受付番号で探して変える',
 
   it('ロックの中で書く。ロックを取り、書いた後に外す', () => {
     const gas = three();
-    ok(call('setOrderStatus', { orderNo: '261219-02', status: '確認済み' }));
+    ok(call('setOrderStatus', { orderNo: '261219-02', status: '完了' }));
     expect(gas.lockCalls).toEqual(['tryLock:10000', 'releaseLock']);
   });
 
@@ -154,7 +154,7 @@ describe('シナリオ: 注文の状態を、受付番号で探して変える',
       order('', '2026-12-19T10:00:00+09:00'),
       order('261219-01', '2026-12-19T11:00:00+09:00'),
     ]);
-    expect(call('setOrderStatus', { orderNo: '', status: '渡し済み' })).toMatchObject({
+    expect(call('setOrderStatus', { orderNo: '', status: '完了' })).toMatchObject({
       ok: false,
       code: 'BAD_REQUEST',
     });
@@ -163,7 +163,7 @@ describe('シナリオ: 注文の状態を、受付番号で探して変える',
 
   it('書いた後に flush してから、ロックを外す', () => {
     const gas = three();
-    ok(call('setOrderStatus', { orderNo: '261219-02', status: '確認済み' }));
+    ok(call('setOrderStatus', { orderNo: '261219-02', status: '完了' }));
     const ev = gas.events;
     const lockAt = ev.indexOf('lock:tryLock');
     const flushAt = ev.indexOf('flush');
@@ -179,14 +179,14 @@ describe('シナリオ: 注文の状態を、受付番号で探して変える',
       order('261219-01', '2026-12-19T10:00:00+09:00'),
       order('261219-01', '2026-12-19T10:00:00+09:00'),
     ]);
-    ok(call('setOrderStatus', { orderNo: '261219-01', status: '確認済み' }));
-    expect([2, 3].map((r) => statusOf(gas, r))).toEqual(['確認済み', '確認済み']);
+    ok(call('setOrderStatus', { orderNo: '261219-01', status: '完了' }));
+    expect([2, 3].map((r) => statusOf(gas, r))).toEqual(['完了', '完了']);
   });
 
   it('受付番号が見つからなければ、何も書かずに BAD_REQUEST', () => {
     const gas = three();
     const before = dbExceptStatus(gas);
-    expect(call('setOrderStatus', { orderNo: '261219-99', status: '渡し済み' })).toMatchObject({
+    expect(call('setOrderStatus', { orderNo: '261219-99', status: '完了' })).toMatchObject({
       ok: false,
       code: 'BAD_REQUEST',
     });
@@ -197,7 +197,7 @@ describe('シナリオ: 注文の状態を、受付番号で探して変える',
   it('ロックが取れなければ、何も書かずに BUSY', () => {
     const gas = three();
     gas.config.lockAcquired = false;
-    expect(call('setOrderStatus', { orderNo: '261219-01', status: '渡し済み' })).toMatchObject({
+    expect(call('setOrderStatus', { orderNo: '261219-01', status: '完了' })).toMatchObject({
       ok: false,
       code: 'BUSY',
     });
@@ -205,13 +205,13 @@ describe('シナリオ: 注文の状態を、受付番号で探して変える',
     expect([2, 3, 4].map((r) => statusOf(gas, r))).toEqual(['新規', '新規', '新規']);
   });
 
-  it('状態が4つの値以外なら、何も書かずに BAD_REQUEST', () => {
+  it('状態が3つの値以外なら、何も書かずに BAD_REQUEST', () => {
     const gas = three();
     expect(call('setOrderStatus', { orderNo: '261219-01', status: '削除' })).toMatchObject({
       ok: false,
       code: 'BAD_REQUEST',
     });
-    expect(call('setOrderStatus', { orderNo: 5, status: '渡し済み' })).toMatchObject({
+    expect(call('setOrderStatus', { orderNo: 5, status: '完了' })).toMatchObject({
       ok: false,
       code: 'BAD_REQUEST',
     });
@@ -247,9 +247,9 @@ describe('シナリオ: 注文の一覧は、直近8週間の新しい順に100�
     fixedNow();
     book([
       order('261219-01', '2026-12-19T10:00:00+09:00'),
-      order('261219-02', '2026-12-19T11:00:00+09:00', { 状態: '渡し済み' }),
+      order('261219-02', '2026-12-19T11:00:00+09:00', { 状態: '完了' }),
     ]);
-    expect(list({ ...NO_FILTER, status: '渡し済み' }).orders.map((o) => o.orderNo)).toEqual([
+    expect(list({ ...NO_FILTER, status: '完了' }).orders.map((o) => o.orderNo)).toEqual([
       '261219-02',
     ]);
   });
@@ -286,7 +286,12 @@ describe('シナリオ: 注文が0件でも一覧が返る', () => {
   it('DB タブに見出しの行だけなら、orders が空で truncated が false', () => {
     fixedNow();
     book();
-    expect(list()).toEqual({ orders: [], truncated: false });
+    expect(list()).toEqual({
+      orders: [],
+      truncated: false,
+      matchedCount: 0,
+      unconfirmedPaymentCount: null,
+    });
   });
 });
 
@@ -327,7 +332,7 @@ describe('listOrders の引数の誤りは、何も読まずに BAD_REQUEST で�
     ['from が日付の形でない', { from: '2026-2-1', to: null, status: null }],
     ['to が実在しない日付', { from: null, to: '2026-02-30', status: null }],
     ['from が数', { from: 20260201, to: null, status: null }],
-    ['status が4つの値以外', { from: null, to: null, status: '削除' }],
+    ['status が3つの値以外', { from: null, to: null, status: '削除' }],
     ['status が undefined', { from: null, to: null }],
     ['引数が null', null],
   ])('%s', (_label, args) => {
@@ -344,6 +349,8 @@ describe('listOrders の引数の誤りは、何も読まずに BAD_REQUEST で�
     expect(list({ from: '2026-12-19', to: '2026-12-01', status: null })).toEqual({
       orders: [],
       truncated: false,
+      matchedCount: 0,
+      unconfirmedPaymentCount: null,
     });
   });
 });

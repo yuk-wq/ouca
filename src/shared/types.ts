@@ -391,11 +391,13 @@ export type AddedIconRow = {
 };
 
 /** DB タブの状態。シートに書く値のまま。 */
-export type OrderStatus = '新規' | '確認済み' | '渡し済み' | 'キャンセル';
+export type OrderStatus = '新規' | '完了' | 'キャンセル';
 
 /** DB タブ（注文の一覧）の1行。更新番号の対象にしない（受付番号で探して書く）。住所と日時（手渡し）の欄はない。 */
 export type OrderRow = {
   status: OrderStatus;
+  /** 入金の確認。状態とは別に持つ。 */
+  paymentConfirmed: boolean;
   /** 受付番号（年月日 + その日の連番。例 261121-03）。 */
   orderNo: string;
   receivedAt: IsoDateTime;

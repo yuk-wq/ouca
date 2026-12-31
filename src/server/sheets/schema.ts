@@ -13,10 +13,10 @@ import type {
   SortRow,
 } from '../../shared/types';
 
-/** 注文の状態の4つの値（DB タブの状態の列の入力規則と、注文の一覧の読み方が使う） */
-export const ORDER_STATES: readonly OrderStatus[] = ['新規', '確認済み', '渡し済み', 'キャンセル'];
+/** 注文の状態の3つの値（DB タブの状態の列の入力規則と、注文の一覧の読み方が使う） */
+export const ORDER_STATES: readonly OrderStatus[] = ['新規', '完了', 'キャンセル'];
 
-/** DB タブの状態の文字を読む。4つの値のどれでもない（空欄を含む）ときは「新規」 */
+/** DB タブの状態の文字を読む。3つの値のどれでもない（空欄を含む）ときは「新規」 */
 export const orderStateOf = (text: string | undefined): OrderStatus =>
   ORDER_STATES.find((s) => s === text) ?? '新規';
 
@@ -783,7 +783,7 @@ const col = (
   defaultValue: blank(valueType),
   ...opts,
 });
-/** スクリプトが書く列（保護して灰色にする）。DB の状態以外は、オーナーが直さない。 */
+/** スクリプトが書く列（保護して灰色にする）。DB の状態と入金確認以外は、オーナーが直さない。 */
 const script = (
   header: string,
   field: string,
@@ -865,6 +865,7 @@ export const TABS: TabDef[] = [
         }),
         personal: 'none',
       }),
+      check('入金確認', 'paymentConfirmed', { personal: 'none' }),
       script('受付番号', 'orderNo', 'text', { personal: 'none' }),
       script('受付日時', 'receivedAt', 'datetime', { personal: 'none' }),
       script('名前', 'name', 'text', { personal: 'name' }),

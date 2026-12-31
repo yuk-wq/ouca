@@ -13,6 +13,7 @@ export const at = (date: string, time = '10:00:00'): string => `${date}T${time}+
 export function order(orderNo: string, name: string, over: Partial<OrderRow> = {}): OrderRow {
   return {
     status: '新規',
+    paymentConfirmed: false,
     orderNo,
     receivedAt: at('2026-12-14'),
     name,

@@ -53,6 +53,7 @@ export function buildOrderRows(input: BuildRowsInput): { order: OrderRow; lines:
   return {
     order: {
       status: '新規',
+      paymentConfirmed: false,
       orderNo,
       receivedAt,
       name: order.name,
