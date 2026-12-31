@@ -40,6 +40,7 @@ Always respond to the user in Japanese.
   - Always respond to the user in Japanese (polite style `敬体` in chat; plain style `常体` in docs/Issues/PRs, no `—`/`―`/`──` or trailing colons in headings).
   - Keep `docs/to-be/` specs/design, Gherkin scenarios (`# language: ja`, `機能`, `シナリオ`, `@実機`, `@文書`), UI copy, PR/Issue bodies, and commit summaries (`<type>: <Japanese summary>`) in Japanese.
   - Preserve glossary terms (`docs/to-be/glossary.md`: e.g., `公開`, `稼働バンドルの指定`, `所有アカウント認証`, `オーナー`, `お客さん`, `開発者`) and verify with `npm run check:docs` / `npm run check:issue`.
+  - Outside glossary terms and existing product/spec wording (such as order-quantity `刻み`), use standard business, Sino-Japanese (`漢語`), and UI terminology; avoid awkward native-Japanese (`和語`), literal translations, coined terms, or shorthand (e.g., prefer `オーバーレイ`/`背景マスク` over `幕`, `規定スケール外の値` over `刻み外の値` for Figma spacing/dimensions, and `Figma のバージョン履歴`/`システムのバージョンの履歴` over single-kanji abbreviations).
   - Chat reports: keep progress brief; final report must cover (1) what was done, (2) user/business outcome, (3) open blockers, (4) recommended next action.
 
 ## Detailed Rules (Read Only When Relevant)
