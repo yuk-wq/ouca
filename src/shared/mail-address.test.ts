@@ -15,6 +15,12 @@ describe('通知先メールの形式（保存前の検証と、送信の失敗�
     'a@example.com,',
     'a@example.com, b@',
     'a@example.com、b@example.com',
+    'a@example.com、',
+    'a@example.com;',
+    'a@example.com。',
+    'ａ@example.com',
+    'a@ｅxample.com',
+    'a＠example.com',
     '',
   ])('「%s」は形式が正しくない', (to) => {
     expect(isMailAddressValid(to)).toBe(false);
@@ -23,6 +29,7 @@ describe('通知先メールの形式（保存前の検証と、送信の失敗�
   it.each([
     'a@example.com',
     'owner.name+tag@mail.example.co.jp',
+    'owner_name@my-shop.example.com',
     'a@example.com,b@example.com',
     ' a@example.com , b@example.com ',
   ])('「%s」は形式が正しい（カンマで区切った宛先を、前後の空白を除いて1つずつ確認する）', (to) => {
