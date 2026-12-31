@@ -397,7 +397,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 - 並べた後に、先頭から100件で切る。101件以上なら `truncated` は true
 - `matchedCount` は、期間と状態の条件に合う、切る前の件数。注文の金額 `total` とは別の値
 - `unconfirmedPaymentCount` は、`status` が「完了」のときだけ、条件に合う注文のうち入金を確認していない件数（切る前）。ほかの `status`（null を含む）では null。「完了」の区分の件数は、「入金未確認」が `unconfirmedPaymentCount`、「入金確認済み」が `matchedCount` から `unconfirmedPaymentCount` を引いた数
-- 受付日時を日付として読めない注文（空欄を含む）は、`from` が null で `to` が null でないときだけ返し、`receivedAt` はセルの表示の文字のままにする。画面は、日時の位置に「受付日時を読めません」を出す（`validation.md` §5）。本物のシートで日時のセルがどんな表示の文字になるかは未確認（`loader.md` §11）
+- 受付日時を日付として読めない注文（空欄と、年月日で始まらない文字を含む。`Date.parse` は `12/3` を2001年の日付と読むので、4桁の年で始まる形だけを読む）は、`from` が null で `to` が null でないときだけ返し、`receivedAt` はセルの表示の文字のままにする。画面は、日時の位置に「受付日時を読めません」を出す（`validation.md` §5）。本物のシートで日時のセルがどんな表示の文字になるかは未確認（`loader.md` §11）
 - 画面の「新規」は、`from` を null、`to` を今日（日本時間の日付）、`status` を「新規」にして、全期間を取得する。「完了」「キャンセル」「すべて」は、初めは `from` と `to` を null にして直近8週間を取得する
 
 ### 5.7 ダッシュボードと名寄せ（`admin-requirements.md` §5.7）

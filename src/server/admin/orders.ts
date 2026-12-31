@@ -35,6 +35,15 @@ export function periodOf(from: string | null, to: string | null, now: Date): Per
   };
 }
 
+/**
+ * 受付日時の文字の時刻。年月日（4桁の年、「-」か「/」区切り）で始まらない文字は読めないとして NaN。
+ * Date.parse だけでは「12/3」や「きのう 3」が 2001 年の日時になる
+ */
+function receivedMs(text: string): number {
+  const s = text.trim();
+  return /^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(s) ? Date.parse(s) : NaN;
+}
+
 export type OrderListInput = {
   orders: readonly Row[];
   lines: readonly Row[];
@@ -89,7 +98,7 @@ export function buildOrderList(input: OrderListInput): Data<'listOrders'> {
   const matched = input.orders
     .map((r) => ({
       r,
-      at: Date.parse(r[orderCol('receivedAt')] ?? ''),
+      at: receivedMs(r[orderCol('receivedAt')] ?? ''),
       paid: isChecked(r[orderCol('paymentConfirmed')]),
     }))
     .filter(
