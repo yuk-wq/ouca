@@ -376,13 +376,13 @@ describe('足りない列と行を足す', () => {
     const gas = ready();
     const tab = 'カテゴリ';
     sheet(tab).deleteColumn(columnOf(tab, '更新番号'));
-    sheet(tab).deleteColumn(columnOf(tab, '取扱終了'));
+    sheet(tab).deleteColumn(columnOf(tab, 'デカフェ'));
     const width = def(tab).columns.length - 2;
     alignSheets(ss());
     const headers = gas.tab(tab)!.displayRow(1, width + 2);
-    expect(headers.slice(width)).toEqual(['取扱終了', '更新番号']);
+    expect(headers.slice(width)).toEqual(['デカフェ', '更新番号']);
     const rows = rowsOf(gas, tab);
-    expect(rows.map((r) => r['取扱終了'])).toEqual(rows.map(() => show(false)));
+    expect(rows.map((r) => r['デカフェ'])).toEqual(rows.map(() => show(false)));
     expect(rows.map((r) => r['更新番号'])).toEqual(rows.map(() => '0'));
     expect(gas.tab(tab)!.validation(2, width + 1)).toMatchObject({
       type: 'CHECKBOX',

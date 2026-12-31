@@ -73,11 +73,11 @@ describe('シナリオ: 保存先の行が見つからない、または2行以�
   it('区分け、絞り込み、並べ替えの保存と、区分けの削除も、0行と2行以上で INVALID', () => {
     const gas = setup((s) => {
       patch(s.bands, 4, { id: BAND.light });
-      patch(s.filters, 4, { id: FILTER.taste });
+      patch(s.filters, 4, { id: FILTER.tag });
       patch(s.sorts, 3, { id: SORT.recommended });
     });
     const bandFields = { item: '焙煎度', name: '浅め', from: 1, to: 2 };
-    const filterFields = { label: 'x', target: '味わい', enabled: true };
+    const filterFields = { label: 'x', target: 'タグ', enabled: true };
     const sortFields = { label: 'x', target: '焙煎度', direction: '小さい順', enabled: true };
     for (const [op, args, tab] of [
       ['saveBand', { id: 'r99999999', revision: 0, fields: bandFields }, BAND_TAB],
@@ -85,7 +85,7 @@ describe('シナリオ: 保存先の行が見つからない、または2行以�
       ['deleteBand', { id: 'r99999999', revision: 0 }, BAND_TAB],
       ['deleteBand', { id: BAND.light, revision: 0 }, BAND_TAB],
       ['saveFilter', { id: 'f99999999', revision: 0, fields: filterFields }, FILTER_TAB],
-      ['saveFilter', { id: FILTER.taste, revision: 0, fields: filterFields }, FILTER_TAB],
+      ['saveFilter', { id: FILTER.tag, revision: 0, fields: filterFields }, FILTER_TAB],
       ['saveSort', { id: 's99999999', revision: 0, fields: sortFields }, SORT_TAB],
       ['saveSort', { id: SORT.recommended, revision: 0, fields: sortFields }, SORT_TAB],
     ] as [string, unknown, string][]) {
@@ -122,8 +122,8 @@ describe('シナリオ: 読んだ後に別の保存があれば、保存せず�
       ['deleteBand', { id: BAND.light, revision: 0 }, { [BAND.light]: 2 }],
       [
         'saveFilter',
-        { id: FILTER.taste, revision: 0, fields: { label: 'x', target: '味わい', enabled: true } },
-        { [FILTER.taste]: 2 },
+        { id: FILTER.tag, revision: 0, fields: { label: 'x', target: 'タグ', enabled: true } },
+        { [FILTER.tag]: 2 },
       ],
       [
         'saveSort',
@@ -137,8 +137,8 @@ describe('シナリオ: 読んだ後に別の保存があれば、保存せず�
       ['saveText', { place: '見出し', revision: 0, text: 'x' }, { 見出し: 2 }],
       [
         'saveOptions',
-        { item: '味わい', revision: 0, options: keep('ナッツ', 'ベリー') },
-        { 味わい: 2 },
+        { item: 'タグ', revision: 0, options: keep('ナッツ', 'ベリー') },
+        { タグ: 2 },
       ],
     ];
     for (const [op, args, revisions] of cases) {
@@ -260,7 +260,7 @@ describe('ロックが取れなければ、どの保存も、何も書かずに 
       ],
       ['saveItem', { id: ITEM.acid, revision: 0, fields: { ...fields, onCard: true } }],
       ['saveItem', { id: ITEM.acid, revision: 0, fields: { ...fields, name: '酸の強さ' } }],
-      ['saveOptions', { item: '味わい', revision: 0, options: keep('ナッツ', 'ビター') }],
+      ['saveOptions', { item: 'タグ', revision: 0, options: keep('ナッツ', 'ビター') }],
       ['renameGroup', { from: '味のバランス', to: '味の傾向', items: group }],
       [
         'saveBand',
@@ -269,7 +269,7 @@ describe('ロックが取れなければ、どの保存も、何も書かずに 
       ['deleteBand', { id: BAND.light, revision: 0 }],
       [
         'saveFilter',
-        { id: FILTER.taste, revision: 0, fields: { label: '味', target: '味わい', enabled: true } },
+        { id: FILTER.tag, revision: 0, fields: { label: '味', target: 'タグ', enabled: true } },
       ],
       [
         'saveSort',
@@ -318,18 +318,18 @@ describe('入力の形（admin(ctx, request) の args）', () => {
     ],
     ['saveItem', 'levels が文字', { id: null, revision: null, fields: { ...itemF, levels: '5' } }],
     ['saveOptions', 'item が文字でない', { item: 1, revision: 0, options: [] }],
-    ['saveOptions', 'options が配列でない', { item: '味わい', revision: 0, options: 'x' }],
+    ['saveOptions', 'options が配列でない', { item: 'タグ', revision: 0, options: 'x' }],
     [
       'saveOptions',
       'options の name が文字でない',
-      { item: '味わい', revision: 0, options: [{ name: 1, previousName: null }] },
+      { item: 'タグ', revision: 0, options: [{ name: 1, previousName: null }] },
     ],
     [
       'saveOptions',
       'previousName が文字でも null でもない',
-      { item: '味わい', revision: 0, options: [{ name: 'a', previousName: 1 }] },
+      { item: 'タグ', revision: 0, options: [{ name: 'a', previousName: 1 }] },
     ],
-    ['saveOptions', 'revision が負', { item: '味わい', revision: -1, options: [] }],
+    ['saveOptions', 'revision が負', { item: 'タグ', revision: -1, options: [] }],
     ['renameGroup', 'from が文字でない', { from: 1, to: 'x', items: [] }],
     ['renameGroup', 'to が文字でない', { from: 'x', to: null, items: [] }],
     ['renameGroup', 'items が配列でない', { from: 'x', to: 'y', items: 'a' }],

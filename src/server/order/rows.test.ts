@@ -83,7 +83,7 @@ describe('シナリオ: 正しい注文が記録され、受付番号と金額�
       grams: 200,
       price100g: 500,
       lineTotal: 1000,
-      values: { 焙煎度: 4, 味わい: ['柑橘'] },
+      values: { 焙煎度: 4, タグ: ['ナッツ'] },
     });
     expect(built().lines[1]).toMatchObject({
       productId: B,

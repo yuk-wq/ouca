@@ -34,39 +34,19 @@ import {
 } from './schema';
 
 describe('T2-2 プルダウン・保護・書式・初期の行・T3-3 検証タブ', () => {
-  describe('シナリオ: 豆タブのカテゴリのプルダウンの候補は、取扱終了のカテゴリを除く', () => {
-    it('豆のカテゴリの列は _リスト の categories を指し、取扱終了でないカテゴリの名前だけを候補にする', () => {
+  describe('シナリオ: 豆タブのカテゴリのプルダウンの候補は、カテゴリタブのすべての名前', () => {
+    it('豆のカテゴリの列は _リスト の categories を指し、すべてのカテゴリの名前を候補にする。空と重なりは除く', () => {
       expect(getCol('豆', 'カテゴリ').validation).toEqual({
         type: 'dropdown',
         source: { kind: 'list', list: 'categories' },
       });
       const rows: HeaderRows = {
-        カテゴリ: byHeader('カテゴリ', [
-          { name: 'A', discontinued: false },
-          { name: 'B', discontinued: true },
-          { name: 'C', discontinued: false },
-        ]),
+        カテゴリ: byHeader(
+          'カテゴリ',
+          ['A', 'B', ' A　', '　 ', 'C'].map((name) => ({ name })),
+        ),
       };
-      expect(candidates(getList('categories'), rows)).toEqual(['A', 'C']);
-      expect(
-        candidates(getList('categories'), {
-          カテゴリ: [
-            { 名前: 'A', 取扱終了: '' },
-            { 名前: 'B' },
-            { 名前: 'C', 取扱終了: true },
-            { 名前: 'D', 取扱終了: false },
-          ],
-        }),
-      ).toEqual(['A', 'B', 'D']);
-      expect(
-        candidates(getList('categories'), {
-          カテゴリ: [
-            { 名前: ' A　', 取扱終了: false },
-            { 名前: 'A', 取扱終了: false },
-            { 名前: '　 ', 取扱終了: false },
-          ],
-        }),
-      ).toEqual(['A']);
+      expect(candidates(getList('categories'), rows)).toEqual(['A', 'B', 'C']);
     });
     it('filterTargets は重複・空欄・組み込み重複を除き、グループは段階評価の行からだけ取る', () => {
       expect(
@@ -247,7 +227,10 @@ describe('T2-2 プルダウン・保護・書式・初期の行・T3-3 検証タ
       }
       const choice = items.filter((i) => i.kind.startsWith('選択式')).map((i) => i.name);
       expect(INITIAL_ROWS.options.map((o) => o.item)).toEqual(choice);
-      for (const o of INITIAL_ROWS.options) expect(o.options, o.item).toEqual([]);
+      for (const o of INITIAL_ROWS.options) {
+        expect(new Set(o.options).size, o.item).toBe(o.options.length);
+        expect(o.options.length, o.item).toBeGreaterThan(0);
+      }
       for (const rows of [
         INITIAL_ROWS.categories.map((c) => c.name),
         INITIAL_ROWS.deliveries.map((d) => d.name),

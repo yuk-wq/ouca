@@ -119,12 +119,12 @@ export type BookInput = {
   dashboard?: unknown[][];
 };
 
-/** 豆 b01 ケニア、b02 エチオピア。項目は段階評価の焙煎度、酸味と、選択式の味わい */
+/** 豆 b01 ケニア、b02 エチオピア。項目は段階評価の焙煎度、酸味と、選択式のタグ */
 export const BEANS = [bean('b01', 'ケニア'), bean('b02', 'エチオピア')];
 export const ITEMS = [
   scaleItem('i01', '焙煎度'),
   scaleItem('i02', '酸味'),
-  choiceItem('i03', '味わい'),
+  choiceItem('i03', 'タグ'),
 ];
 
 /** テストダブルのスプレッドシート。記録は空にして返す */

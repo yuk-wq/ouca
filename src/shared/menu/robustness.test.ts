@@ -58,7 +58,7 @@ describe('シナリオ: 想定外のセルの値でも、検証は止まらず�
       products: [holey(headerRowOf('products')), holey(['b3n8x1c5d', 'TRUE', 'FALSE'])],
       items: [new Array(3), new Array(3)],
       settings: [holey(headerRowOf('settings')), holey(['受付中', 'TRUE'])],
-      options: [holey(['味わい', '産地']), new Array(2), holey(['ナッツ', 'ブラジル'])],
+      options: [holey(['タグ', '産地']), new Array(2), holey(['ナッツ', 'ブラジル'])],
       categories: [headerRowOf('categories'), new Array(4)],
     };
     expectWellFormed(run(raw));
@@ -186,7 +186,7 @@ describe('決まった種（seed）の擬似乱数で作った想定外の入力
     'LIMITED',
     '焙煎度',
     '酸味',
-    '味わい',
+    'タグ',
     '段階評価',
     '選択式（複数選択）',
     '有無',

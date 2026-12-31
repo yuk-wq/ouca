@@ -164,7 +164,7 @@ describe('人ごと', () => {
   it('シナリオ: 選択式と有無の項目は、人ごとの集計に含めない', () => {
     const o = order('261201-01', '岡本');
     const lines = [
-      line(o, 'bA', 300, { values: { 味わい: ['フルーティー', 'チョコ'], 有機: true, 焙煎度: 3 } }),
+      line(o, 'bA', 300, { values: { タグ: ['フルーティー', 'チョコ'], 有機: true, 焙煎度: 3 } }),
     ];
     const p = personOf(run({ orders: [o], lines }), '岡本');
     expect(p.scaleAverages).toEqual({ 焙煎度: 3 });

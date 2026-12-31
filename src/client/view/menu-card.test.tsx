@@ -64,7 +64,10 @@ describe('豆カード', () => {
     const base = makeCatalog();
     const catalog: Catalog = {
       ...base,
-      items: [...base.items, { name: '限定', kind: 'flag', onCard: true, onDetail: true }],
+      items: [
+        ...base.items,
+        { id: 'i00000009', name: '限定', kind: 'flag', onCard: true, onDetail: true },
+      ],
       products: [
         product('kenya', 'ケニア', { isNew: true, values: { 限定: true } }),
         product('brazil', 'ブラジル', { values: { 限定: false } }),
@@ -102,6 +105,7 @@ describe('項目の表示', () => {
     'シナリオアウトライン: 段階評価の項目の表示は段階の数が変わっても描ける: %s %i段階の%s',
     (display, levels, value) => {
       const item: ScaleItem = {
+        id: 'i00000009',
         name: '深さ',
         kind: 'scale',
         levels,
@@ -128,12 +132,43 @@ describe('項目の表示', () => {
 
   it('シナリオ: 選択式の項目はチップで出る', () => {
     const catalog = makeCatalog({
-      products: [product('kenya', 'ケニア', { values: { 味わい: ['フルーティー', '柑橘'] } })],
+      products: [product('kenya', 'ケニア', { values: { タグ: ['ベリー', 'ナッツ'] } })],
     });
     setup({ catalog });
     openSheet('ケニア');
-    const chips = within(dialog().getByRole('list', { name: '味わい' })).getAllByRole('listitem');
-    expect(chips.map((c) => c.textContent)).toEqual(['フルーティー', '柑橘']);
+    const chips = within(dialog().getByRole('list', { name: 'タグ' })).getAllByRole('listitem');
+    expect(chips.map((c) => c.textContent)).toEqual(['ベリー', 'ナッツ']);
+  });
+
+  // #259
+  it('豆のタグは、カードと詳細で、項目「タグ」のブロックのチップで出る。タグのない豆には出ない', () => {
+    const catalog = makeCatalog({
+      products: [
+        product('kenya', 'ケニア', { values: { タグ: ['ベリー', 'ナッツ'] } }),
+        product('brazil', 'ブラジル', { values: { タグ: [] } }),
+      ],
+    });
+    setup({ catalog });
+    const chips = (at: ReturnType<typeof card>) =>
+      at.getAllByRole('list', { name: 'タグ' }).map((list) => list.textContent);
+    expect(chips(card('ケニア'))).toEqual(['ベリーナッツ']);
+    expect(card('ブラジル').queryByText('タグ')).toBeNull();
+    openSheet('ケニア');
+    expect(chips(dialog())).toEqual(['ベリーナッツ']);
+  });
+
+  it('カードに出さない設定にした項目「タグ」は、詳細だけに出る', () => {
+    const base = makeCatalog();
+    setup({
+      catalog: {
+        ...base,
+        items: base.items.map((i) => (i.name === 'タグ' ? { ...i, onCard: false } : i)),
+        products: [product('kenya', 'ケニア', { values: { タグ: ['ベリー'] } })],
+      },
+    });
+    expect(card('ケニア').queryByText('ベリー')).toBeNull();
+    openSheet('ケニア');
+    expect(dialog().getByText('ベリー')).toBeTruthy();
   });
 
   it('シナリオ: 同じグループの名前の段階評価の項目は、1つのブロックで並ぶ', () => {

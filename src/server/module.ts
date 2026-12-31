@@ -4,7 +4,7 @@ import type { ModuleAdminResponse, ModuleContext } from '../loader/contract';
 import { BUNDLE_ADMIN_HTML, DO_GET_PAGE } from '../shared/admin-api';
 import { APP_ENTRY_URL } from '../shared/app-api';
 import { formatVersionLabel } from '../shared/version';
-import { saveCategory, saveDelivery, saveOrderChoice } from './admin/categories';
+import { deleteCategory, saveCategory, saveDelivery, saveOrderChoice } from './admin/categories';
 import {
   deleteBand,
   getDisplaySettings,
@@ -23,7 +23,14 @@ import {
   saveAddedIcon,
 } from './admin/order-choices-icons';
 import { getSettings, saveSettings } from './admin/settings';
-import { listProducts, reorderRows, saveProduct, setProductFlags } from './admin/products';
+import {
+  deleteProducts,
+  getUnpublishedCount,
+  listProducts,
+  reorderRows,
+  saveProduct,
+  setProductFlags,
+} from './admin/products';
 import { confirmCustomer, listCustomers } from './admin/customers';
 import { getDashboard, refreshDashboard } from './admin/dashboard';
 import { listOrders, setOrderStatus } from './admin/orders';
@@ -68,10 +75,13 @@ export const adminOps: readonly string[] = [
   'listProducts',
   'saveProduct',
   'setProductFlags',
+  'deleteProducts',
+  'getUnpublishedCount',
   'reorderRows',
   'getSettings',
   'saveSettings',
   'saveCategory',
+  'deleteCategory',
   'saveDelivery',
   'getDisplaySettings',
   'saveItem',
@@ -108,6 +118,10 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return saveProduct(ctx, request.args);
     case 'setProductFlags':
       return setProductFlags(ctx, request.args);
+    case 'deleteProducts':
+      return deleteProducts(ctx, request.args);
+    case 'getUnpublishedCount':
+      return getUnpublishedCount(ctx);
     case 'reorderRows':
       return reorderRows(ctx, request.args);
     case 'getSettings':
@@ -116,6 +130,8 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return saveSettings(ctx, request.args);
     case 'saveCategory':
       return saveCategory(ctx, request.args);
+    case 'deleteCategory':
+      return deleteCategory(ctx, request.args);
     case 'saveDelivery':
       return saveDelivery(ctx, request.args);
     case 'getDisplaySettings':

@@ -1,6 +1,7 @@
 // 管理画面の保存の土台のうち、行の配列を受け取る純粋関数（docs/to-be/spec/admin-api.md §2、validation.md §3）。
 import type { RowTarget } from '../../shared/admin-api';
-import type { ItemValue, ValidatedTab, ValidationError } from '../../shared/types';
+import { screenTarget } from '../../shared/menu/error-texts';
+import type { ErrorPlace, ItemValue, ValidatedTab, ValidationError } from '../../shared/types';
 import { TABS } from '../sheets/schema';
 
 const HIDDEN_TABS = new Set(TABS.filter((t) => t.hidden).map((t) => t.name));
@@ -24,15 +25,33 @@ function rowsText(rows: readonly number[]): string {
   return labels.length === 1 ? last : `${labels.slice(0, -1).join('、')}と${last}`;
 }
 
-/** 保存先の行が0行のときの誤り（validation.md §3）。places は空、column は null */
-export function notFoundError(tab: ValidatedTab): ValidationError {
+/** 保存先の行の誤り（validation.md §3）。管理画面の内容の文も message と同じ。設定は、設定名を対象の名前にする */
+export function targetError(
+  tab: ValidatedTab,
+  places: ErrorPlace[],
+  column: string | null,
+  message: string,
+  settingName?: string,
+): ValidationError {
   return {
     tab,
-    places: [],
-    column: null,
-    message: `保存できませんでした。保存先の行が${tab}タブに見つかりません。画面を再読み込みして、もう一度操作してください。`,
+    places,
+    column,
+    message,
+    target: screenTarget(tab, settingName),
+    content: message,
   };
 }
+
+/** 保存先の行が0行のときの誤り（validation.md §3）。places は空、column は null */
+export const notFoundError = (tab: ValidatedTab, settingName?: string): ValidationError =>
+  targetError(
+    tab,
+    [],
+    null,
+    `保存できませんでした。保存先の行が${tab}タブに見つかりません。画面を再読み込みして、もう一度操作してください。`,
+    settingName,
+  );
 
 /** 保存先の行を ID で探す。0行と2行以上は、保存せずに知らせる誤りにする（validation.md §3）。空の ID は探さない。 */
 export function locateRow(
@@ -51,12 +70,12 @@ export function locateRow(
   return {
     type: 'invalid',
     errors: [
-      {
+      targetError(
         tab,
-        places: rows.map((row) => ({ row, rowId: id })),
-        column: 'ID',
-        message: `保存できませんでした。${tab} ${rowsText(rows)}の ID が重なっています。${duplicateResolution(tab, '行の ID')}`,
-      },
+        rows.map((row) => ({ row, rowId: id })),
+        'ID',
+        `保存できませんでした。${tab} ${rowsText(rows)}の ID が重なっています。${duplicateResolution(tab, '行の ID')}`,
+      ),
     ],
   };
 }
@@ -74,17 +93,18 @@ export function locateRowByName(
   if (found.length === 1 && only !== undefined) {
     return { type: 'found', index: only, row: rowNumbers[only] as number };
   }
-  if (found.length === 0) return { type: 'invalid', errors: [notFoundError(tab)] };
+  if (found.length === 0) return { type: 'invalid', errors: [notFoundError(tab, name)] };
   const rows = found.map((i) => rowNumbers[i] as number);
   return {
     type: 'invalid',
     errors: [
-      {
+      targetError(
         tab,
-        places: rows.map((row) => ({ row, rowId: null })),
+        rows.map((row) => ({ row, rowId: null })),
         column,
-        message: `保存できませんでした。${tab} ${rowsText(rows)}の${column}『${name}』が重なっています。${duplicateResolution(tab, '行')}`,
-      },
+        `保存できませんでした。${tab} ${rowsText(rows)}の${column}『${name}』が重なっています。${duplicateResolution(tab, '行')}`,
+        name,
+      ),
     ],
   };
 }

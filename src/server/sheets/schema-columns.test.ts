@@ -75,7 +75,6 @@ describe('T2-2 列の既定値と設計書の一致', () => {
           decaf: true,
           icon: true,
           description: true,
-          discontinued: true,
           revision: true,
         }),
       );
@@ -141,14 +140,11 @@ describe('T2-2 列の既定値と設計書の一致', () => {
           revision: true,
           values: true,
           visible: true,
-          discontinued: true,
           soldOut: true,
           isNew: true,
           category: true,
           name: true,
           icon: true,
-          emoji: true,
-          tags: true,
           description: true,
           price100g: true,
         }),
@@ -247,7 +243,7 @@ describe('T2-2 列の既定値と設計書の一致', () => {
       expectValueTypes(
         'カテゴリ',
         exactKeys<Ints<CategoryRow>>()({ price100g: true, revision: true }),
-        exactKeys<Bools<CategoryRow>>()({ decaf: true, discontinued: true }),
+        exactKeys<Bools<CategoryRow>>()({ decaf: true }),
       );
       expectValueTypes(
         '受け取り方法',
@@ -259,7 +255,6 @@ describe('T2-2 列の既定値と設計書の一致', () => {
         exactKeys<Ints<ProductRow>>()({ price100g: true, revision: true }),
         exactKeys<Bools<ProductRow>>()({
           visible: true,
-          discontinued: true,
           soldOut: true,
           isNew: true,
         }),

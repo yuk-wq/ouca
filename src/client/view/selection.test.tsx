@@ -36,8 +36,8 @@ const withChoices = (): Catalog =>
       {
         name: '挽き方',
         values: [
-          { value: '豆のまま', fee: 0 },
-          { value: '中挽き', fee: 50 },
+          { id: 'o00000001', value: '豆のまま', fee: 0 },
+          { id: 'o00000002', value: '中挽き', fee: 50 },
         ],
       },
     ],
@@ -45,7 +45,9 @@ const withChoices = (): Catalog =>
 
 const withDelivery = (fee: number, freeShippingFrom: number | null): Catalog =>
   makeCatalog({
-    deliveries: [{ name: '郵送', fee, freeShippingFrom, description: '住所は後で伺います' }],
+    deliveries: [
+      { id: 'd00000001', name: '郵送', fee, freeShippingFrom, description: '住所は後で伺います' },
+    ],
   });
 
 /** ケニアの 200g を 2500円にする。 */

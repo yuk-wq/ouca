@@ -24,10 +24,8 @@ function makeProduct(
     category: 'STANDARD',
     name: `豆-${id}`,
     icon: null,
-    emoji: '',
     isNew: false,
     soldOut: false,
-    tags: '',
     description: '',
     price100g: 500,
     values,
@@ -76,13 +74,13 @@ describe('buildFilters: 区分けと他条件への非依存', () => {
 });
 
 describe('buildFilters: 0件の候補と絞り込みの除外', () => {
-  it('シナリオアウトライン: 当てはまる豆が1つもない候補は出ない（選択式の項目「味わい」の候補「柑橘」）', () => {
+  it('シナリオアウトライン: 当てはまる豆が1つもない候補は出ない（選択式の項目「タグ」の候補「チョコ」）', () => {
     const catalog = baseCatalog();
     catalog.products = catalog.products.map((p) => ({
       ...p,
-      values: { ...p.values, 味わい: ['フルーティー'] },
+      values: { ...p.values, タグ: ['ベリー'] },
     }));
-    expect(chipOptions(buildFilters(catalog), 'item:味わい')).toEqual(['フルーティー']);
+    expect(chipOptions(buildFilters(catalog), 'item:タグ')).toEqual(['ベリー']);
   });
 
   it('シナリオアウトライン: 当てはまる豆が1つもない候補は出ない（カテゴリのチップ）', () => {
@@ -125,9 +123,9 @@ describe('buildFilters: 0件の候補と絞り込みの除外', () => {
     const catalog = baseCatalog();
     catalog.products = catalog.products.map((p) => ({
       ...p,
-      values: { ...p.values, 味わい: [] },
+      values: { ...p.values, タグ: [] },
     }));
-    expect(findFilter(buildFilters(catalog), 'item:味わい')).toBeUndefined();
+    expect(findFilter(buildFilters(catalog), 'item:タグ')).toBeUndefined();
   });
 
   it('豆が0件のときは、お気に入り以外の絞り込みは出ない', () => {
@@ -162,19 +160,20 @@ describe('buildFilters: お気に入りと並び順', () => {
       'favorite',
       'item:焙煎度',
       'group:味のバランス',
-      'item:味わい',
+      'item:タグ',
       'item:産地',
       'item:オーガニック',
     ]);
-    // 現行の8種類のモックでは浅め（1〜2）が0件なので、中・深めだけが残る
+    // 現行の8種類のモックでは、浅め（1〜2）とバターが0件なので、ほかの候補だけが残る
     expect(chipOptions(controls, 'item:焙煎度')).toEqual(['中', '深め']);
     expect(chipOptions(controls, 'group:味のバランス')).toEqual(['甘味', '酸味', 'コク', '香り']);
-    expect(chipOptions(controls, 'item:味わい')).toEqual([
-      'フルーティー',
-      '柑橘',
+    expect(chipOptions(controls, 'item:タグ')).toEqual([
+      'ベリー',
+      'チョコ',
+      'ナッツ',
+      'はちみつ',
+      'やきいも',
       'フローラル',
-      'チョコ・ナッツ',
-      'はちみつ・キャラメル',
     ]);
     expect(chipOptions(controls, 'item:産地')).toEqual([
       'エチオピア',

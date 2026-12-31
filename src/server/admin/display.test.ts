@@ -25,7 +25,7 @@ describe('シナリオ: 選択式の項目（単一選択）を追加すると�
 describe('シナリオ: 項目の名前を変えると、関係するタブの名前がそろって変わる（書き換える行の算出）', () => {
   const sheets = () => {
     const s = baseSheets();
-    // 区分け: 3行目 焙煎度、4行目 焙煎度。絞り込み: 2行目 味わい、4行目 焙煎度。並べ替え: 3行目 焙煎度
+    // 区分け: 3行目 焙煎度、4行目 焙煎度。絞り込み: 2行目 タグ、4行目 焙煎度。並べ替え: 3行目 焙煎度
     return s;
   };
 
@@ -36,7 +36,7 @@ describe('シナリオ: 項目の名前を変えると、関係するタブの�
       filters: [4],
       sorts: [3],
     });
-    expect(itemRenameTargets(sheets(), '味わい')).toEqual({
+    expect(itemRenameTargets(sheets(), 'タグ')).toEqual({
       optionColumn: 1,
       bands: [],
       filters: [2],
@@ -121,23 +121,18 @@ describe('シナリオ: 選択式の項目の選択肢の名前を変えられ�
   it('配列の中の旧い名前を新しい名前にし、順番とほかの値は変えない', () => {
     expect(
       rewriteOptionValues(
-        { [ITEM.taste]: ['ナッツ', 'ビター'], [ITEM.roast]: 4 },
-        ITEM.taste,
+        { [ITEM.tag]: ['ナッツ', 'ビター'], [ITEM.roast]: 4 },
+        ITEM.tag,
         renames,
         [],
       ),
-    ).toEqual({ [ITEM.taste]: ['香ばしい', 'ビター'], [ITEM.roast]: 4 });
+    ).toEqual({ [ITEM.tag]: ['香ばしい', 'ビター'], [ITEM.roast]: 4 });
   });
 
   it('消した候補は配列から外す', () => {
     expect(
-      rewriteOptionValues(
-        { [ITEM.taste]: ['ナッツ', 'フルーティ'] },
-        ITEM.taste,
-        [],
-        ['フルーティ'],
-      ),
-    ).toEqual({ [ITEM.taste]: ['ナッツ'] });
+      rewriteOptionValues({ [ITEM.tag]: ['ナッツ', 'フルーティ'] }, ITEM.tag, [], ['フルーティ']),
+    ).toEqual({ [ITEM.tag]: ['ナッツ'] });
   });
 
   it('値が空になった単一選択も、誤りにならないので、空の配列かキーなしのどちらかで、消した候補は残らない', () => {
@@ -147,25 +142,25 @@ describe('シナリオ: 選択式の項目の選択肢の名前を変えられ�
   });
 
   it('前後の空白（全角を含む）を取り除いて候補と比べる', () => {
-    expect(rewriteOptionValues({ [ITEM.taste]: [' ナッツ　'] }, ITEM.taste, renames, [])).toEqual({
-      [ITEM.taste]: ['香ばしい'],
+    expect(rewriteOptionValues({ [ITEM.tag]: [' ナッツ　'] }, ITEM.tag, renames, [])).toEqual({
+      [ITEM.tag]: ['香ばしい'],
     });
   });
 
   it('その項目の値が変わらないときは null（豆の行を書き換えない）。キーがない、別の項目、形が違う値も null', () => {
-    expect(rewriteOptionValues({ [ITEM.taste]: ['ビター'] }, ITEM.taste, renames, [])).toBeNull();
-    expect(rewriteOptionValues({}, ITEM.taste, renames, [])).toBeNull();
-    expect(rewriteOptionValues({ [ITEM.origin]: ['ナッツ'] }, ITEM.taste, renames, [])).toBeNull();
-    expect(rewriteOptionValues({ [ITEM.taste]: 'ナッツ' }, ITEM.taste, renames, [])).toBeNull();
-    expect(rewriteOptionValues({ [ITEM.taste]: ['ナッツ'] }, ITEM.taste, [], [])).toBeNull();
+    expect(rewriteOptionValues({ [ITEM.tag]: ['ビター'] }, ITEM.tag, renames, [])).toBeNull();
+    expect(rewriteOptionValues({}, ITEM.tag, renames, [])).toBeNull();
+    expect(rewriteOptionValues({ [ITEM.origin]: ['ナッツ'] }, ITEM.tag, renames, [])).toBeNull();
+    expect(rewriteOptionValues({ [ITEM.tag]: 'ナッツ' }, ITEM.tag, renames, [])).toBeNull();
+    expect(rewriteOptionValues({ [ITEM.tag]: ['ナッツ'] }, ITEM.tag, [], [])).toBeNull();
   });
 
   it('__proto__ などのキーでも、オブジェクトの型を壊さない', () => {
     const current = JSON.parse(
-      '{"__proto__": ["ナッツ"], "' + ITEM.taste + '": ["ナッツ"]}',
+      '{"__proto__": ["ナッツ"], "' + ITEM.tag + '": ["ナッツ"]}',
     ) as Record<string, unknown>;
-    const out = rewriteOptionValues(current, ITEM.taste, renames, []) as Record<string, unknown>;
-    expect(out[ITEM.taste]).toEqual(['香ばしい']);
+    const out = rewriteOptionValues(current, ITEM.tag, renames, []) as Record<string, unknown>;
+    expect(out[ITEM.tag]).toEqual(['香ばしい']);
     expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
   });
 });

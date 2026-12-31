@@ -136,7 +136,7 @@ describe('空の行の判定（並び替えが同じ位置に残す行）', () =
     [
       'チェックボックスがオフ（false / FALSE）',
       (gas) => {
-        for (const h of ['表示', '売り切れ', 'NEW', '取扱終了']) put(5, col(gas, h), false);
+        for (const h of ['表示', '売り切れ', 'NEW']) put(5, col(gas, h), false);
       },
     ],
     ['名前に空白（全角を含む）だけ', (gas) => put(5, col(gas, '名前'), ' \u3000 ')],
@@ -166,7 +166,7 @@ describe('空の行の判定（並び替えが同じ位置に残す行）', () =
       blank,
       withCell('表示', 'FALSE'),
       withCell('表示', 'TRUE'),
-      withCell('取扱終了', 'FALSE'),
+      withCell('売り切れ', 'FALSE'),
       withCell('売り切れ', 'true'),
       withCell('NEW', ' TRUE '),
       withCell('名前', ' \u3000 '),

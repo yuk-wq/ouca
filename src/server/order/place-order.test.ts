@@ -17,6 +17,7 @@ import { A, B, C, D } from '../../../test/helpers/order-fixtures';
 import { MESSAGES, run, succeeded } from '../../../test/helpers/place-order';
 import { readOrderLineChoices } from '../../shared/order-line';
 import type { OrderRequest } from '../../shared/types';
+import { TABS } from '../sheets/schema';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -83,7 +84,7 @@ describe('シナリオ: 正しい注文が記録され、受付番号と金額�
       '100g価格': '500',
       小計: '1000',
     });
-    expect(JSON.parse(first!['項目の値']!)).toEqual({ 焙煎度: 4, 味わい: ['柑橘'] });
+    expect(JSON.parse(first!['項目の値']!)).toEqual({ 焙煎度: 4, タグ: ['ナッツ'] });
     expect(second).toMatchObject({
       豆ID: B,
       豆名: 'エチオピア',
@@ -334,5 +335,49 @@ describe('注文の読み取り', () => {
     expect(gas.cacheGets).toEqual([]);
     expect(gas.lockCalls).toEqual([]);
     expect(gas.sheetTouches).toEqual([]);
+  });
+});
+
+// #259
+describe('シナリオ: 下書きで削除した豆の注文を、公開中のメニューで受ける', () => {
+  const NAME = 'シナリオ: 下書きで削除した豆の注文を、公開中のメニューで受ける';
+  const headers = TABS.find((t) => t.name === '豆')!.columns.map((c) => c.header);
+  const order = () =>
+    orderOf({
+      lines: [{ productId: A, grams: 200 }],
+      favorites: [A],
+    });
+
+  it(`${NAME}（豆タブにその豆の行がなくても受け付け、注文明細に公開中のメニューの豆名、カテゴリ、価格、項目の値が入る）`, () => {
+    const gas = orderBook();
+    gas.addTab('豆', [headers]);
+    gas.resetRecords();
+    expect(run(order())).toMatchObject({ ok: true, subtotal: 1000, total: 1000 });
+    expect(lineRows(gas)).toHaveLength(1);
+    expect(lineRows(gas)[0]).toMatchObject({
+      豆ID: A,
+      豆名: 'ケニア',
+      カテゴリ: 'STANDARD',
+      '100g価格': '500',
+      小計: '1000',
+      項目の値: JSON.stringify({ 焙煎度: 4, タグ: ['ナッツ'] }),
+    });
+    expect(dbRows(gas)[0]).toMatchObject({ お気に入り: 'ケニア' });
+  });
+
+  it(`${NAME}（下書きで非表示にし、名前と価格を変えた豆も、公開中のメニューの値で受ける。豆タブを読まない）`, () => {
+    const gas = orderBook();
+    const draft: Record<string, unknown> = {
+      ID: A,
+      表示: false,
+      名前: '下書きの名前',
+      カテゴリ: 'SPECIAL',
+      '100g価格': 9999,
+    };
+    gas.addTab('豆', [headers, headers.map((h) => draft[h] ?? '')]);
+    gas.resetRecords();
+    expect(run(order())).toMatchObject({ ok: true, subtotal: 1000 });
+    expect(lineRows(gas)[0]).toMatchObject({ 豆名: 'ケニア', '100g価格': '500' });
+    expect(gas.events.filter((e) => e.includes('豆'))).toEqual([]);
   });
 });

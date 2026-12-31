@@ -89,7 +89,6 @@
       "decaf": false,
       "icon": "追加_季節",
       "description": "",
-      "discontinued": false,
       "revision": 1
     },
     {
@@ -99,7 +98,6 @@
       "decaf": false,
       "icon": "",
       "description": "",
-      "discontinued": false,
       "revision": 1
     },
     {
@@ -109,7 +107,6 @@
       "decaf": true,
       "icon": "",
       "description": "",
-      "discontinued": false,
       "revision": 1
     }
   ],
@@ -117,14 +114,11 @@
     {
       "id": "b7k2m9q4x",
       "visible": true,
-      "discontinued": false,
       "soldOut": false,
       "isNew": false,
       "category": "STANDARD",
       "name": "エチオピア イルガチェフェ ウォッシュド",
       "icon": "追加_ゲイシャ",
-      "emoji": "🍊",
-      "tags": "柑橘・爽やか・甘い余韻",
       "description": "オレンジを思わせる明るい柑橘の酸味に紫蘇のような爽やかさが重なる。余韻には心地よい甘みが広がる、デイリーに楽しみたい一杯。",
       "price100g": null,
       "values": {},
@@ -133,14 +127,11 @@
     {
       "id": "b3n8w1c5d",
       "visible": true,
-      "discontinued": false,
       "soldOut": false,
       "isNew": false,
       "category": "STANDARD",
       "name": "インド × ブラジル ブレンド",
       "icon": "",
-      "emoji": "🍫",
-      "tags": "ダークチョコ・濃厚・ほろ苦",
       "description": "ダークチョコのような濃厚なコクと、まろやかな甘み。アナエロビック・ハニー製法という希少な製法で仕上げた、個性豊かなインド産ロブスタを使用。ロブスタ特有の香りは穏やかで、深煎りならではのほろ苦さと厚みのあるボディを楽しめます。",
       "price100g": null,
       "values": {},
@@ -149,14 +140,11 @@
     {
       "id": "b9x4t6h2j",
       "visible": true,
-      "discontinued": false,
       "soldOut": false,
       "isNew": false,
       "category": "STANDARD",
       "name": "エチオピア イルガチェフェ ハルスケ ナチュラル",
       "icon": "",
-      "emoji": "🍒",
-      "tags": "フローラル・ベリー・キャラメル",
       "description": "やわらかなフローラルに、ベリーやゆずのやさしい酸味。後半はキャラメルのような甘みが広がる、ほっこり落ち着く一杯。",
       "price100g": null,
       "values": {},
@@ -191,6 +179,7 @@
     },
     "categories": [
       {
+        "id": "c00000000",
         "name": "STANDARD",
         "price100g": 500,
         "decaf": false,
@@ -198,6 +187,7 @@
         "description": ""
       },
       {
+        "id": "c00000001",
         "name": "SPECIAL",
         "price100g": 600,
         "decaf": false,
@@ -205,6 +195,7 @@
         "description": ""
       },
       {
+        "id": "c00000002",
         "name": "DECAF カフェインレス",
         "price100g": 650,
         "decaf": true,
@@ -214,12 +205,14 @@
     ],
     "deliveries": [
       {
+        "id": "d00000000",
         "name": "手渡し",
         "fee": 0,
         "freeShippingFrom": null,
         "description": ""
       },
       {
+        "id": "d00000001",
         "name": "郵送",
         "fee": 300,
         "freeShippingFrom": 3000,
@@ -228,6 +221,7 @@
     ],
     "items": [
       {
+        "id": "i00000001",
         "name": "焙煎度",
         "kind": "scale",
         "levels": 7,
@@ -254,6 +248,7 @@
         ]
       },
       {
+        "id": "i00000002",
         "name": "甘味",
         "kind": "scale",
         "levels": 5,
@@ -265,6 +260,7 @@
         "bands": []
       },
       {
+        "id": "i00000003",
         "name": "酸味",
         "kind": "scale",
         "levels": 5,
@@ -276,6 +272,7 @@
         "bands": []
       },
       {
+        "id": "i00000004",
         "name": "コク",
         "kind": "scale",
         "levels": 5,
@@ -287,6 +284,7 @@
         "bands": []
       },
       {
+        "id": "i00000005",
         "name": "香り",
         "kind": "scale",
         "levels": 5,
@@ -298,11 +296,12 @@
         "bands": []
       },
       {
-        "name": "味わい",
+        "id": "i00000006",
+        "name": "タグ",
         "kind": "multi",
-        "options": ["フルーティー", "柑橘", "フローラル", "チョコ・ナッツ", "はちみつ・キャラメル"],
+        "options": ["ベリー", "チョコ", "ナッツ", "はちみつ", "やきいも", "フローラル", "バター"],
         "display": "chips",
-        "onCard": false,
+        "onCard": true,
         "onDetail": true
       }
     ],
@@ -334,10 +333,10 @@
         }
       },
       {
-        "label": "味わい",
+        "label": "タグ",
         "target": {
           "type": "item",
-          "item": "味わい"
+          "item": "タグ"
         }
       }
     ],
@@ -364,10 +363,8 @@
         "category": "STANDARD",
         "name": "エチオピア イルガチェフェ ウォッシュド",
         "icon": "追加_ゲイシャ",
-        "emoji": "🍊",
         "isNew": false,
         "soldOut": false,
-        "tags": "柑橘・爽やか・甘い余韻",
         "description": "オレンジを思わせる明るい柑橘の酸味に紫蘇のような爽やかさが重なる。余韻には心地よい甘みが広がる、デイリーに楽しみたい一杯。",
         "price100g": 500,
         "values": {
@@ -376,7 +373,7 @@
           "酸味": 4,
           "コク": 3,
           "香り": 3,
-          "味わい": ["柑橘"]
+          "タグ": []
         }
       },
       {
@@ -384,10 +381,8 @@
         "category": "STANDARD",
         "name": "インド × ブラジル ブレンド",
         "icon": null,
-        "emoji": "🍫",
         "isNew": false,
         "soldOut": false,
-        "tags": "ダークチョコ・濃厚・ほろ苦",
         "description": "ダークチョコのような濃厚なコクと、まろやかな甘み。アナエロビック・ハニー製法という希少な製法で仕上げた、個性豊かなインド産ロブスタを使用。ロブスタ特有の香りは穏やかで、深煎りならではのほろ苦さと厚みのあるボディを楽しめます。",
         "price100g": 500,
         "values": {
@@ -396,7 +391,7 @@
           "酸味": 1,
           "コク": 5,
           "香り": 2,
-          "味わい": ["チョコ・ナッツ"]
+          "タグ": ["チョコ"]
         }
       },
       {
@@ -404,10 +399,8 @@
         "category": "STANDARD",
         "name": "エチオピア イルガチェフェ ハルスケ ナチュラル",
         "icon": null,
-        "emoji": "🍒",
         "isNew": false,
         "soldOut": false,
-        "tags": "フローラル・ベリー・キャラメル",
         "description": "やわらかなフローラルに、ベリーやゆずのやさしい酸味。後半はキャラメルのような甘みが広がる、ほっこり落ち着く一杯。",
         "price100g": 500,
         "values": {
@@ -416,7 +409,7 @@
           "酸味": 3,
           "コク": 3,
           "香り": 4,
-          "味わい": ["フローラル", "フルーティー", "はちみつ・キャラメル"]
+          "タグ": ["ベリー", "フローラル"]
         }
       }
     ],
@@ -425,10 +418,12 @@
         "name": "挽き方",
         "values": [
           {
+            "id": "o00000001",
             "value": "豆のまま",
             "fee": 0
           },
           {
+            "id": "o00000002",
             "value": "中挽き",
             "fee": 50
           }
@@ -438,10 +433,12 @@
         "name": "袋",
         "values": [
           {
+            "id": "o00000004",
             "value": "袋なし",
             "fee": 0
           },
           {
+            "id": "o00000005",
             "value": "袋あり",
             "fee": 30
           }

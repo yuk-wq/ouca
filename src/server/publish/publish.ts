@@ -54,6 +54,8 @@ export type Prepared =
       type: 'ready';
       catalog: Catalog;
       serverSettings: PublishedServerSettings;
+      /** 豆タブのすべての行（表示と非表示の両方）の ID。変更点が、非表示にした豆と削除した豆を見分けるために使う。 */
+      productIds: ReadonlySet<string>;
       /** 空の ID に振る ID。シートにはまだ書かない。 */
       assigned: AssignedId[];
       /** 準備のときに読んだ、ID を振る行のセルの値（ID の列は空）。書く前に、シートが変わっていないかを比べる元。 */
@@ -80,7 +82,8 @@ export function preparePublish(spreadsheet: Spreadsheet, clock: PublishClock): P
   const errors = validateMenu(sheets);
   if (errors.length > 0) return { type: 'invalid', errors, raw };
   const assigned = assignMissingIds(sheets, clock.random);
-  const { catalog, serverSettings } = buildCatalog(applyIds(sheets, assigned), {
+  const filled = applyIds(sheets, assigned);
+  const { catalog, serverSettings } = buildCatalog(filled, {
     version: formatMenuVersion(clock.now, clock.suffix),
     publishedAt: formatPublishedAt(clock.now),
   });
@@ -94,7 +97,8 @@ export function preparePublish(spreadsheet: Spreadsheet, clock: PublishClock): P
       cells: (raw[key][a.row - 1] ?? []).map((c) => String(c ?? '')),
     };
   });
-  return { type: 'ready', catalog, serverSettings, assigned, seen };
+  const productIds = new Set(filled.products.rows.map((r) => r.id));
+  return { type: 'ready', catalog, serverSettings, productIds, assigned, seen };
 }
 
 /** タブごとに、ID の列の番号を見つける。 */

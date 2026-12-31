@@ -68,7 +68,6 @@ export function ProductSheet({
           </div>
           <Badges product={product} />
           <p class="ouca-app__price">{price100g(product.price100g)}</p>
-          {product.tags !== '' ? <p class="ouca-app__meta">{product.tags}</p> : null}
           {product.description !== '' ? <p class="ouca-app__text">{product.description}</p> : null}
           <ItemBlocks blocks={itemBlocks(catalog.items, product, 'detail')} />
           <AmountPicker

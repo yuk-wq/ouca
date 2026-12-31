@@ -26,7 +26,6 @@ import {
   addedIconErrorsToStop,
   iconInUseErrors,
   rewritesIconReferences,
-  rowsUsingIcon,
 } from './order-choices-icons';
 
 afterEach(() => {
@@ -35,7 +34,7 @@ afterEach(() => {
 });
 
 describe('足したアイコンの名前を変えると、使う豆とカテゴリのアイコンの欄も書き換わる', () => {
-  it('豆（取扱終了を含む）とカテゴリ（表示のない行を含む）の旧い名前を新しい名前にし、書き換えた行の更新番号を1上げ、rewrittenTabs に豆、カテゴリを返す', () => {
+  it('豆（非表示の豆を含む）とカテゴリの旧い名前を新しい名前にし、書き換えた行の更新番号を1上げ、rewrittenTabs に豆、カテゴリを返す', () => {
     const gas = setup(usesGesha);
     const res = saveIcon(ICON.gesha, 'ゲイシャ改');
     expect(res).toEqual({
@@ -46,7 +45,7 @@ describe('足したアイコンの名前を変えると、使う豆とカテゴ�
     expect(shown(gas, ICON_TAB, 2, '更新番号')).toBe('1');
     expect(shown(gas, BEAN_TAB, 2, 'アイコン')).toBe('追加_ゲイシャ改');
     expect(shown(gas, BEAN_TAB, 2, '更新番号')).toBe('1');
-    // 取扱終了の豆の更新番号は、今の更新番号に 1 を足す（照合しない）
+    // 非表示の豆の更新番号は、今の更新番号に 1 を足す（照合しない）
     expect(shown(gas, BEAN_TAB, 5, 'アイコン')).toBe('追加_ゲイシャ改');
     expect(shown(gas, BEAN_TAB, 5, '更新番号')).toBe('8');
     expect(shown(gas, CATEGORY_TAB, 3, 'アイコン')).toBe('追加_ゲイシャ改');
@@ -58,7 +57,7 @@ describe('足したアイコンの名前を変えると、使う豆とカテゴ�
     expect(shown(gas, BEAN_TAB, 6, '更新番号')).toBe('5');
     expect(shown(gas, CATEGORY_TAB, 4, 'アイコン')).toBe('追加_季節');
     expect(shown(gas, CATEGORY_TAB, 2, '更新番号')).toBe('0');
-    expect(shown(gas, BEAN_TAB, 5, '取扱終了')).toBe('TRUE');
+    expect(shown(gas, BEAN_TAB, 5, '表示')).toBe('FALSE');
   });
 
   it('書き換えた後の豆とカテゴリは、アイコンの検証に通る（旧い名前を残さない）', () => {
@@ -179,7 +178,7 @@ describe('足したアイコンの名前を変えると、使う豆とカテゴ�
 });
 
 describe('シナリオ: 使われているアイコンは消せない', () => {
-  it('取扱終了にしていない豆が「追加_ゲイシャ」を使っているとき、消さずに、使っている豆を知らせる（INVALID。ロックの外で判定し、何も書かない）', () => {
+  it('豆が「追加_ゲイシャ」を使っているとき、消さずに、使っている豆を知らせる（INVALID。ロックの外で判定し、何も書かない）', () => {
     const gas = setup((s) => patch(s.products, 5, { icon: '追加_ゲイシャ' }));
     const res = deleteIcon(ICON.gesha);
     expect(res).toEqual({
@@ -193,6 +192,8 @@ describe('シナリオ: 使われているアイコンは消せない', () => {
           column: 'アイコン',
           message:
             '豆 5行目『ケニア』がアイコン『追加_ゲイシャ』を使っているので、消せません。豆のアイコンを変えてから、もう一度消してください',
+          target: 'ケニア',
+          content: expect.any(String) as string,
         },
       ],
     });
@@ -201,7 +202,7 @@ describe('シナリオ: 使われているアイコンは消せない', () => {
     expect(lastRow(gas, ICON_TAB)).toBe(3);
   });
 
-  it('取扱終了にしていないカテゴリが使っているときは、カテゴリの行を知らせる。豆とカテゴリの両方が使っていれば、使っている行ごとに誤りを返す', () => {
+  it('カテゴリが使っているときは、カテゴリの行を知らせる。豆とカテゴリの両方が使っていれば、使っている行ごとに誤りを返す', () => {
     setup((s) => patch(s.categories, 3, { icon: '追加_季節' }));
     expect(deleteIcon(ICON.season)).toMatchObject({
       ok: false,
@@ -227,31 +228,6 @@ describe('シナリオ: 使われているアイコンは消せない', () => {
       [BEAN_TAB, 7],
       [CATEGORY_TAB, 3],
     ]);
-  });
-
-  it('表示をオフにしただけの豆（取扱終了ではない）が使っていても、消せない', () => {
-    const gas = setup((s) => patch(s.products, 5, { icon: '追加_ゲイシャ', visible: false }));
-    expect(deleteIcon(ICON.gesha)).toMatchObject({ ok: false, code: 'INVALID' });
-    expect(gas.sheetWrites).toEqual([]);
-  });
-
-  it('取扱終了の豆とカテゴリだけが使っているアイコンは消せる。行が消え、使っていた行のアイコンの欄と更新番号は書き換えない。返り値は id', () => {
-    const gas = setup((s) => {
-      patch(s.products, 5, {
-        icon: '追加_ゲイシャ',
-        discontinued: true,
-        visible: false,
-        revision: 7,
-      });
-      patch(s.categories, 4, { icon: '追加_ゲイシャ', discontinued: true });
-    });
-    expect(deleteIcon(ICON.gesha)).toEqual({ ok: true, data: { id: ICON.gesha } });
-    expect(lastRow(gas, ICON_TAB)).toBe(2);
-    expect(shown(gas, ICON_TAB, 2, 'ID')).toBe(ICON.season);
-    expect(shown(gas, BEAN_TAB, 5, 'アイコン')).toBe('追加_ゲイシャ');
-    expect(shown(gas, BEAN_TAB, 5, '更新番号')).toBe('7');
-    expect(shown(gas, CATEGORY_TAB, 4, 'アイコン')).toBe('追加_ゲイシャ');
-    expect(writtenTabs(gas).filter((t) => t === BEAN_TAB || t === CATEGORY_TAB)).toEqual([]);
   });
 
   it('だれも使っていないアイコンは消せる', () => {
@@ -315,38 +291,45 @@ describe('アイコンを使っている行の判定と、保存を止める誤�
     return s;
   };
 
-  it('rowsUsingIcon は、名前を使う豆とカテゴリの行の番号を、取扱終了かとともに返す。名前の前後の空白は読み取りと同じに無視する', () => {
+  it('iconInUseErrors は、使っている豆（非表示の豆を含む）とカテゴリの行ごとの誤りにする。名前の前後の空白は読み取りと同じに無視する。使っていなければ空', () => {
     const s = sheets();
     patch(s.products, 7, { icon: ' 追加_ゲイシャ ' });
-    expect(rowsUsingIcon(s, '追加_ゲイシャ')).toEqual([
-      { tab: BEAN_TAB, row: 2, id: beanId(1), discontinued: false },
-      { tab: BEAN_TAB, row: 5, id: beanId(4), discontinued: true },
-      { tab: BEAN_TAB, row: 7, id: beanId(6), discontinued: false },
-      { tab: CATEGORY_TAB, row: 3, id: CATEGORY.special, discontinued: false },
-    ]);
-    expect(rowsUsingIcon(s, '追加_なし')).toEqual([]);
-  });
-
-  it('rowsUsingIcon は、名前が空なら、アイコンの欄が空の行を使っているとは数えない', () => {
-    expect(rowsUsingIcon(sheets(), '')).toEqual([]);
-  });
-
-  it('iconInUseErrors は、取扱終了にしていない行だけを、使っている行ごとの誤りにする。使っていなければ空', () => {
-    const errors = iconInUseErrors(sheets(), '追加_ゲイシャ');
-    expect(errors.map((e) => [e.tab, e.places[0]!.row, e.column])).toEqual([
-      [BEAN_TAB, 2, 'アイコン'],
-      [CATEGORY_TAB, 3, 'アイコン'],
+    const errors = iconInUseErrors(s, '追加_ゲイシャ');
+    expect(errors.map((e) => [e.tab, e.places[0], e.column])).toEqual([
+      [BEAN_TAB, { row: 2, rowId: beanId(1) }, 'アイコン'],
+      [BEAN_TAB, { row: 5, rowId: beanId(4) }, 'アイコン'],
+      [BEAN_TAB, { row: 7, rowId: beanId(6) }, 'アイコン'],
+      [CATEGORY_TAB, { row: 3, rowId: CATEGORY.special }, 'アイコン'],
     ]);
     expect(errors[0]!.message).toBe(
       '豆 2行目『エチオピア』がアイコン『追加_ゲイシャ』を使っているので、消せません。豆のアイコンを変えてから、もう一度消してください',
     );
-    expect(iconInUseErrors(sheets(), '追加_季節')).toEqual([
-      expect.objectContaining({ tab: BEAN_TAB, places: [{ row: 6, rowId: beanId(5) }] }),
-    ]);
-    const s = sheets();
-    patch(s.products, 2, { icon: '' });
-    patch(s.categories, 3, { icon: '' });
-    expect(iconInUseErrors(s, '追加_ゲイシャ')).toEqual([]);
+    expect(iconInUseErrors(s, '追加_なし')).toEqual([]);
+  });
+
+  it('iconInUseErrors は、名前が空なら、アイコンの欄が空の行を使っているとは数えない', () => {
+    expect(iconInUseErrors(sheets(), '')).toEqual([]);
+  });
+
+  // #259
+  it('使っている行の名前と ID が空のとき、文から名前を省き、助詞で始まらない内容の文にする。長い名前は message だけ縮める', () => {
+    const s = eightBeans();
+    patch(s.products, 5, { name: '', id: '', icon: '追加_ゲイシャ' });
+    patch(s.products, 6, { name: 'グアテマラ アンティグア', icon: '追加_ゲイシャ' });
+    const [blank, long] = iconInUseErrors(s, '追加_ゲイシャ');
+    const content =
+      'アイコン『追加_ゲイシャ』を使っているので、消せません。豆のアイコンを変えてから、もう一度消してください';
+    expect(blank).toMatchObject({
+      places: [{ row: 5, rowId: null }],
+      message: `豆 5行目が${content}`,
+      target: '名前のない豆',
+      content,
+    });
+    expect(long).toMatchObject({
+      message: `豆 6行目『グアテマラ アン…』が${content}`,
+      target: 'グアテマラ アンティグア',
+      content,
+    });
   });
 
   it('rewritesIconReferences は、元の名前が空でなく、新しい名前と違い、ほかに同じ名前の行がないときだけ true', () => {
@@ -368,7 +351,14 @@ describe('アイコンを使っている行の判定と、保存を止める誤�
     const err = (
       tab: ValidationError['tab'],
       places: ValidationError['places'],
-    ): ValidationError => ({ tab, places, column: '名前', message: 'x' });
+    ): ValidationError => ({
+      tab,
+      places,
+      column: '名前',
+      message: 'x',
+      target: 'x',
+      content: 'x',
+    });
     const mine = err(ICON_TAB, [{ row: 2, rowId: ICON.gesha }]);
     const both = err(ICON_TAB, [
       { row: 2, rowId: ICON.gesha },

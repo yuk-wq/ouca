@@ -119,9 +119,9 @@ export const tasteOptions = (s: MenuSheets) => {
     const current = JSON.parse(rowOfProduct(s, row).valuesText) as Record<string, unknown>;
     patch(s.products, row, { valuesText: JSON.stringify({ ...current, ...values }) });
   };
-  set(2, { [ITEM.taste]: ['ナッツ', 'ビター'] });
-  set(3, { [ITEM.taste]: ['フルーティ'] });
-  set(4, { [ITEM.taste]: ['ナッツ'] });
+  set(2, { [ITEM.tag]: ['ナッツ', 'ビター'] });
+  set(3, { [ITEM.tag]: ['フルーティ'] });
+  set(4, { [ITEM.tag]: ['ナッツ'] });
   set(5, { [ITEM.origin]: ['ブラジル'] });
 };
 

@@ -224,12 +224,12 @@ export const SORT_BUILTIN_TARGETS = ['おすすめ順', '価格', '新着'] as c
  * 候補を集める元。タブの列（見出し）の値を、行の順に集める。
  * - 値は前後の空白（全角を含む）を取り除いて比べる（normalizeHeader と同じ考え方）。空白だけの値は候補に入れない。
  * - 同じ値は最初の1つだけを残す（グループの名前は複数の行に出る）。組み込みの候補（ListDef.builtins）と同じ値は、集めた値から除き、組み込みを優先して1つだけ残す。
- * - where があれば、その列が equals の行だけ。equals が false のとき、空のセルも false とみなす（チェックボックスの空のセルと同じ）。
+ * - where があれば、その列が equals の行だけ。
  */
 export type ListSource = {
   tab: TabName;
   header: string;
-  where?: { header: string; equals: string | boolean };
+  where?: { header: string; equals: string };
 };
 
 /** 候補 = builtins に、sources の値を順に足したもの。定義だけから、`_リスト` の数式を作れる。 */
@@ -254,7 +254,7 @@ export const LISTS: ListDef[] = [
     name: 'categories',
     column: 'A',
     builtins: [],
-    sources: [{ tab: 'カテゴリ', header: '名前', where: { header: '取扱終了', equals: false } }],
+    sources: [{ tab: 'カテゴリ', header: '名前' }],
   },
   /** アイコンセットの名前は公開のときに書く（T7-3）。足したアイコンの名前は、アイコンタブの名前の列から集める。 */
   { name: 'icons', column: 'B', builtins: [], sources: [{ tab: 'アイコン', header: '名前' }] },
@@ -433,7 +433,7 @@ export type InitialRows = {
   bands: Seed<BandRow>[];
   filters: Seed<FilterRow>[];
   sorts: Seed<SortRow>[];
-  /** 選択肢タブの列。候補はオーナーが入れるので空。 */
+  /** 選択肢タブの列と、初期の候補。オーナーは後から足す、消す、名前を変えることができる。 */
   options: Seed<OptionColumn>[];
 };
 
@@ -465,7 +465,6 @@ export const INITIAL_ROWS: InitialRows = {
       decaf: false,
       icon: '',
       description: '',
-      discontinued: false,
     },
     {
       name: 'SPECIAL',
@@ -473,7 +472,6 @@ export const INITIAL_ROWS: InitialRows = {
       decaf: false,
       icon: '',
       description: '',
-      discontinued: false,
     },
     {
       name: 'DECAF カフェインレス',
@@ -481,7 +479,6 @@ export const INITIAL_ROWS: InitialRows = {
       decaf: true,
       icon: '',
       description: '',
-      discontinued: false,
     },
   ],
   deliveries: [
@@ -501,14 +498,14 @@ export const INITIAL_ROWS: InitialRows = {
     scaleSeed('コク', 5, '弱', '強', '豆アイコン', '味のバランス', false),
     scaleSeed('香り', 5, '弱', '強', '豆アイコン', '味のバランス', false),
     {
-      name: '味わい',
+      name: 'タグ',
       kind: '選択式（複数選択）',
       levels: null,
       endLow: '',
       endHigh: '',
       display: 'チップ',
       group: '',
-      onCard: false,
+      onCard: true,
       onDetail: true,
     },
   ],
@@ -522,7 +519,7 @@ export const INITIAL_ROWS: InitialRows = {
     { label: 'お気に入り', target: 'お気に入り', enabled: true },
     { label: '焙煎度', target: '焙煎度', enabled: true },
     { label: '味のバランス', target: '味のバランス', enabled: true },
-    { label: '味わい', target: '味わい', enabled: true },
+    { label: 'タグ', target: 'タグ', enabled: true },
     { label: 'カテゴリ', target: 'カテゴリ', enabled: false },
   ],
   sorts: [
@@ -533,7 +530,12 @@ export const INITIAL_ROWS: InitialRows = {
     { label: '価格が安い順', target: '価格', direction: '小さい順', enabled: false },
     { label: 'NEW を先に', target: '新着', direction: '大きい順', enabled: false },
   ],
-  options: [{ item: '味わい', options: [] }],
+  options: [
+    {
+      item: 'タグ',
+      options: ['ベリー', 'チョコ', 'ナッツ', 'はちみつ', 'やきいも', 'フローラル', 'バター'],
+    },
+  ],
 };
 
 // ---------------------------------------------------------------------------
@@ -835,7 +837,6 @@ export const TABS: TabDef[] = [
     columns: [
       idCol(),
       check('表示', 'visible'),
-      check('取扱終了', 'discontinued'),
       check('売り切れ', 'soldOut'),
       check('NEW', 'isNew'),
       col('カテゴリ', 'category', 'text', {
@@ -844,8 +845,6 @@ export const TABS: TabDef[] = [
       }),
       col('名前', 'name', 'text', { required: true }),
       col('アイコン', 'icon', 'text', { validation: pick({ kind: 'list', list: 'icons' }) }),
-      col('絵文字', 'emoji'),
-      col('タグ', 'tags'),
       col('説明', 'description'),
       col('100g価格', 'price100g', 'integer'),
       // 項目の ID から値への JSON（設計書 §2.3）。
@@ -902,7 +901,6 @@ export const TABS: TabDef[] = [
       check('デカフェ', 'decaf'),
       col('アイコン', 'icon', 'text', { validation: pick({ kind: 'list', list: 'icons' }) }),
       col('説明', 'description'),
-      check('取扱終了', 'discontinued'),
       revCol(),
     ],
   }),

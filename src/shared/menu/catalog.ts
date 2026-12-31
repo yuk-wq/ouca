@@ -3,6 +3,7 @@
 // 検証を通った後の写し方では、型を推し量って直さない。前提（検証が保証する型）が崩れていたら、崩れた前提を示す例外を出す。
 import {
   FILTER_BUILTIN_TARGETS,
+  MENU_TABS,
   SORT_BUILTIN_TARGETS,
   normalizeHeader,
 } from '../../server/sheets/schema';
@@ -25,7 +26,7 @@ import {
 } from '../types';
 import { parseItemValues } from './item-values';
 import { settingValue } from './settings';
-import type { ItemSheetRow, MenuSheets } from './types';
+import type { ItemSheetRow, MenuSheets, SheetRows } from './types';
 import { validateMenu } from './validate';
 
 export type BuildCatalogMeta = { version: string; publishedAt: IsoDateTime };
@@ -76,7 +77,7 @@ function buildSettings(sheets: MenuSheets): CatalogSettings {
 
 function buildItem(sheets: MenuSheets, row: ItemSheetRow): Item {
   const name = row.name;
-  const base = { name, onCard: row.onCard, onDetail: row.onDetail };
+  const base = { id: row.id, name, onCard: row.onCard, onDetail: row.onDetail };
   const key = norm(name);
   if (row.kind === '段階評価') {
     const display = SCALE_DISPLAYS[row.display] ?? fail(`項目『${name}』の表示のしかた`);
@@ -138,9 +139,22 @@ function buildValues(
   return out;
 }
 
+/** メニューに ID が入る行の ID が空なら、例外を出す。 */
+function requireIds<R extends { id: string }>(
+  sheet: SheetRows<R>,
+  tab: string,
+  inMenu: (row: R) => boolean = () => true,
+): void {
+  const at = sheet.rows.findIndex((r) => r.id === '' && inMenu(r));
+  if (at < 0) return;
+  throw new Error(
+    `公開用のメニューを作れません。メニューに入る${tab}の ID が空です（${sheet.rowNumbers[at]}行目）。ID を振ってから呼んでください`,
+  );
+}
+
 /**
  * 検証を通った入力から、公開用のメニューと、サーバーだけが読む設定を作る。入力は変えない。
- * 検証の誤りがある入力、メニューに入る豆の ID が空の入力では例外を出す。
+ * 検証の誤りがある入力、メニューに ID が入る行（表示の豆、カテゴリと項目のすべての行、有効な受け取り方法と注文時の選択肢の候補）の ID が空の入力では例外を出す。
  */
 export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): BuiltCatalog {
   const errors = validateMenu(sheets);
@@ -150,17 +164,14 @@ export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): BuiltC
       `公開用のメニューを作れません。検証の誤りが${errors.length}件あります。最初の誤り: ${first.message}`,
     );
   }
-  const live = sheets.products.rows.filter((p) => p.visible && !p.discontinued);
-  const emptyId = live.findIndex((p) => p.id === '');
-  if (emptyId >= 0) {
-    const row = sheets.products.rowNumbers[sheets.products.rows.indexOf(live[emptyId]!)];
-    throw new Error(
-      `公開用のメニューを作れません。メニューに入る豆の ID が空です（${row}行目）。ID を振ってから呼んでください`,
-    );
-  }
+  requireIds(sheets.products, MENU_TABS.products, (p) => p.visible);
+  requireIds(sheets.categories, MENU_TABS.categories);
+  requireIds(sheets.deliveries, MENU_TABS.deliveries, (d) => d.enabled);
+  requireIds(sheets.orderChoices, MENU_TABS.orderChoices, (c) => c.enabled);
+  requireIds(sheets.items, MENU_TABS.items);
 
-  const categoryRows = sheets.categories.rows.filter((c) => !c.discontinued);
-  const categories: CatalogCategory[] = categoryRows.map((c) => ({
+  const categories: CatalogCategory[] = sheets.categories.rows.map((c) => ({
+    id: c.id,
     name: c.name,
     price100g: num(c.price100g, `カテゴリ『${c.name}』の100g価格`),
     decaf: c.decaf,
@@ -172,6 +183,7 @@ export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): BuiltC
   const deliveries: CatalogDelivery[] = sheets.deliveries.rows
     .filter((d) => d.enabled)
     .map((d) => ({
+      id: d.id,
       name: d.name,
       fee: num(d.fee, `受け取り方法『${d.name}』の料金`),
       freeShippingFrom:
@@ -216,22 +228,22 @@ export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): BuiltC
       return fail(`並べ替え『${s.label}』の向き`);
     });
 
-  const products: CatalogProduct[] = live.map((p) => ({
-    id: p.id,
-    category: p.category,
-    name: p.name,
-    icon: p.icon === '' ? null : p.icon,
-    emoji: p.emoji,
-    isNew: p.isNew,
-    soldOut: p.soldOut,
-    tags: p.tags,
-    description: p.description,
-    price100g:
-      p.price100g === null
-        ? (priceOf.get(norm(p.category)) ?? fail(`豆『${p.name}』のカテゴリの価格`))
-        : num(p.price100g, `豆『${p.name}』の100g価格`),
-    values: buildValues(p.valuesText, sheets.items.rows, items),
-  }));
+  const products: CatalogProduct[] = sheets.products.rows
+    .filter((p) => p.visible)
+    .map((p) => ({
+      id: p.id,
+      category: p.category,
+      name: p.name,
+      icon: p.icon === '' ? null : p.icon,
+      isNew: p.isNew,
+      soldOut: p.soldOut,
+      description: p.description,
+      price100g:
+        p.price100g === null
+          ? (priceOf.get(norm(p.category)) ?? fail(`豆『${p.name}』のカテゴリの価格`))
+          : num(p.price100g, `豆『${p.name}』の100g価格`),
+      values: buildValues(p.valuesText, sheets.items.rows, items),
+    }));
 
   // 注文時の選択肢。名前の並びは最初に出てくる行の順（有効でない行も数える）。有効な候補がない名前は入れない
   const choiceGroups = new Map<string, CatalogOrderChoice>();
@@ -240,6 +252,7 @@ export function buildCatalog(sheets: MenuSheets, meta: BuildCatalogMeta): BuiltC
     choiceGroups.set(c.name, group);
     if (c.enabled)
       group.values.push({
+        id: c.id,
         value: c.value,
         fee: c.fee === null ? 0 : num(c.fee, `注文時の選択肢『${c.name}』の料金`),
       });

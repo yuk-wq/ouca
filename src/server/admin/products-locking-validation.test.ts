@@ -119,7 +119,7 @@ describe('シナリオ: 保存は、ロックを取り、更新番号を読み�
 
   it('検証で止まる保存は、ロックを取らない（検証はロックの外）', () => {
     const gas = setup();
-    expect(save(1, { discontinued: true, visible: true })).toMatchObject({ code: 'INVALID' });
+    expect(save(1, { name: '' })).toMatchObject({ code: 'INVALID' });
     expect(gas.lockCalls).toEqual([]);
   });
 
@@ -236,6 +236,9 @@ describe('シナリオ: 保存先の豆の行が0行か2行以上なら、保存
           ],
           column: 'ID',
           message:
+            '保存できませんでした。豆 2行目と6行目の ID が重なっています。増えた方の行の ID を消してから、もう一度操作してください。',
+          target: '豆の追加・編集',
+          content:
             '保存できませんでした。豆 2行目と6行目の ID が重なっています。増えた方の行の ID を消してから、もう一度操作してください。',
         },
       ],

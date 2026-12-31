@@ -1,7 +1,12 @@
 // 豆の操作（T4-8。#60。docs/to-be/spec/admin-api.md §5.3、§5.9、validation.md §3）。保存の土台は base.ts に置く。
 // 判断と変換は純粋関数に分け、GAS の API を呼ぶ部分は薄くする。検証はロックの外、ロックを持つのは書き込みの間だけ。
 import type { ModuleContext } from '../../loader/contract';
-import type { ModuleOpMap, ProductFields, RowTarget } from '../../shared/admin-api';
+import type {
+  ModuleOpMap,
+  ProductFields,
+  RowTarget,
+  UnpublishedState,
+} from '../../shared/admin-api';
 import { assignMissingIds } from '../../shared/menu/ids';
 import { parseItemValues } from '../../shared/menu/item-values';
 import { readMenuSheets } from '../../shared/menu/read';
@@ -26,6 +31,7 @@ import {
   badRequest,
   busy,
   columnOf,
+  deleteRowsLocked,
   fillEmptyIdsLocked,
   invalid,
   newId,
@@ -37,6 +43,7 @@ import {
 } from './base';
 import { writeLocked } from './locked-write';
 import { checkReorder, locateRow, mergeItemValues } from './rows';
+import { draftOf, unpublishedStateOf } from './unpublished';
 
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
 type Data<Op extends keyof ModuleOpMap> = ModuleOpMap[Op]['data'];
@@ -54,8 +61,8 @@ const isRevision = (v: unknown): v is number =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
 const FLAG_KEYS = ['visible', 'soldOut', 'isNew'] as const;
-const BOOLEAN_FIELDS = ['visible', 'discontinued', 'soldOut', 'isNew'] as const;
-const TEXT_FIELDS = ['category', 'name', 'icon', 'emoji', 'tags', 'description'] as const;
+const BOOLEAN_FIELDS = ['visible', 'soldOut', 'isNew'] as const;
+const TEXT_FIELDS = ['category', 'name', 'icon', 'description'] as const;
 
 function readFields(v: unknown): ProductFields | null {
   if (!isObject(v) || !isObject(v.values)) return null;
@@ -78,7 +85,6 @@ export function cellOf(row: ProductSheetRow, field: Field): unknown {
     case 'id':
       return /^[0-9a-z]*$/i.test(row.id) ? row.id : inputText(row.id);
     case 'visible':
-    case 'discontinued':
     case 'soldOut':
     case 'isNew':
       return row[field];
@@ -148,7 +154,7 @@ function toProductRow(r: ProductSheetRow): ProductRow {
 
 const num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 
-function listData(sheets: MenuSheets): Data<'listProducts'> {
+function listData(sheets: MenuSheets): Omit<Data<'listProducts'>, keyof UnpublishedState> {
   return {
     products: sheets.products.rows.map(toProductRow),
     items: sheets.items.rows.map((r): ItemRow => ({
@@ -169,16 +175,29 @@ function listData(sheets: MenuSheets): Data<'listProducts'> {
   };
 }
 
-/** 豆の一覧と編集に要るものを1回で返す。空の ID があれば、短いロックの中で振ってから返す */
+/** 空の ID があれば、短いロックの中で振ってから、下書きのタブを返す。ロックが取れなければ null */
+function readFilled(spreadsheet: Spreadsheet): MenuSheets | null {
+  const { sheets } = read(spreadsheet);
+  if (assignMissingIds(sheets, Math.random).length === 0) return sheets;
+  const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () => fillEmptyIdsLocked(spreadsheet));
+  return locked.ok ? locked.value : null;
+}
+
+/** 豆の一覧と編集に要るものと、未公開の変更の件数を1回で返す */
 export function listProducts(ctx: ModuleContext): OpResult<Data<'listProducts'>> {
-  const spreadsheet = ctx.spreadsheet;
-  let { sheets } = read(spreadsheet);
-  if (assignMissingIds(sheets, Math.random).length > 0) {
-    const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () => fillEmptyIdsLocked(spreadsheet));
-    if (!locked.ok) return busy();
-    sheets = locked.value;
-  }
-  return { ok: true, data: listData(sheets) };
+  const sheets = readFilled(ctx.spreadsheet);
+  if (sheets === null) return busy();
+  return {
+    ok: true,
+    data: { ...listData(sheets), ...unpublishedStateOf(ctx.spreadsheet, draftOf(sheets)) },
+  };
+}
+
+/** 未公開の変更の有無と件数だけを返す */
+export function getUnpublishedCount(ctx: ModuleContext): OpResult<Data<'getUnpublishedCount'>> {
+  const sheets = readFilled(ctx.spreadsheet);
+  if (sheets === null) return busy();
+  return { ok: true, data: unpublishedStateOf(ctx.spreadsheet, draftOf(sheets)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -199,14 +218,11 @@ function nextRow(
   return {
     id,
     visible: existing === null ? false : fields.visible,
-    discontinued: fields.discontinued,
     soldOut: fields.soldOut,
     isNew: fields.isNew,
     category: fields.category,
     name: fields.name,
     icon: fields.icon,
-    emoji: fields.emoji,
-    tags: fields.tags,
     description: fields.description,
     price100g: fields.price100g,
     valuesText,
@@ -311,6 +327,29 @@ export function setProductFlags(
     updateRowLocked(spreadsheet, SPEC, id, revision, (sheet, at, headers, next) =>
       writeCells(sheet, at, cellsOf(headers, { ...row, revision: next }, [...changed, 'revision'])),
     ),
+  );
+  return locked.ok ? locked.value : busy();
+}
+
+// ---------------------------------------------------------------------------
+// deleteProducts
+// ---------------------------------------------------------------------------
+
+/** 選んだ豆の行をまとめて消す。消す行の誤りは確認しない（docs/to-be/spec/admin-api.md §2） */
+export function deleteProducts(
+  ctx: ModuleContext,
+  args: unknown,
+): OpResult<Data<'deleteProducts'>> {
+  const targets = isObject(args) ? readTargets(args.targets) : null;
+  if (
+    targets === null ||
+    targets.length === 0 ||
+    new Set(targets.map((t) => t.id)).size !== targets.length
+  ) {
+    return badRequest('targets');
+  }
+  const locked = writeLocked(lockOf(), LOCK_WAIT_MS, () =>
+    deleteRowsLocked(ctx.spreadsheet, SPEC, targets),
   );
   return locked.ok ? locked.value : busy();
 }

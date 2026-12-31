@@ -69,7 +69,7 @@ const basic = () => ({
   ],
   lines: [
     line('261207-01', '岡本', '2026-12-07', 'b01', 200, {
-      項目の値: '{"焙煎度":4,"酸味":2,"味わい":["ナッツ"]}',
+      項目の値: '{"焙煎度":4,"酸味":2,"タグ":["ナッツ"]}',
     }),
     line('261207-01', '岡本', '2026-12-07', 'b02', 100, { 項目の値: '{"焙煎度":2}' }),
     line('261215-01', '岡本', '2026-12-15', 'b01', 200, { 項目の値: '{"焙煎度":4}' }),
@@ -879,5 +879,72 @@ describe('お客さんタブの途中に空の行があるとき', () => {
     ]);
     expect([2, 3, 4, 5].map((r) => tab.display(r, col('注文回数')))).toEqual(['1', '', '2', '1']);
     expect(tab.display(3, col('集計に使う名前'))).toBe('');
+  });
+});
+
+// #259
+describe('シナリオ: 削除した豆を、ダッシュボードで最新の明細の名前で出す', () => {
+  const NAME = 'シナリオ: 削除した豆を、ダッシュボードで最新の明細の名前で出す';
+  const DELETED = 'b09';
+  const book = (extra: Parameters<typeof dashboardBook>[0] = {}) =>
+    dashboardBook({
+      orders: [
+        order('261207-01', '岡本', '2026-12-07', { 合計g: 200 }),
+        order('261215-01', '岡本', '2026-12-15', {
+          合計g: 300,
+          'お気に入りの豆の ID': `${DELETED}\nb01`,
+        }),
+      ],
+      lines: [
+        line('261207-01', '岡本', '2026-12-07', DELETED, 200, { 豆名: '前の名前' }),
+        line('261215-01', '岡本', '2026-12-15', DELETED, 100, { 豆名: 'ルワンダ' }),
+        line('261215-01', '岡本', '2026-12-15', 'b01', 200),
+      ],
+      ...extra,
+    });
+
+  it(`${NAME}（豆ごとの表の量とハートの数、人ごとの表のよく買う豆とお気に入りに、最新の明細の豆名で出る）`, () => {
+    fixedNow();
+    book();
+    const data = dash('refreshDashboard');
+    expect(data.byProduct).toContainEqual({
+      productName: 'ルワンダ',
+      grams: 300,
+      buyers: 1,
+      repeatBuyers: 1,
+      hearts: 1,
+    });
+    expect(data.byPerson[0]).toMatchObject({
+      topProducts: ['ルワンダ', 'ケニア'],
+      favorites: ['ルワンダ', 'ケニア'],
+    });
+    expect(JSON.stringify(data)).not.toContain('前の名前');
+  });
+
+  it(`${NAME}（お気に入りだけが期間の中にあり、明細が期間の外にあるときも、豆の ID でなく最新の明細の豆名で出る）`, () => {
+    fixedNow();
+    book({
+      period: '直近4週',
+      orders: [
+        order('261001-01', '岡本', '2026-10-01', { 合計g: 200 }),
+        order('261215-01', '岡本', '2026-12-15', {
+          合計g: 200,
+          'お気に入りの豆の ID': DELETED,
+        }),
+      ],
+      lines: [
+        line('261001-01', '岡本', '2026-10-01', DELETED, 200, { 豆名: 'ルワンダ' }),
+        line('261215-01', '岡本', '2026-12-15', 'b01', 200),
+      ],
+    });
+    const data = dash('refreshDashboard');
+    expect(data.byProduct).toContainEqual({
+      productName: 'ルワンダ',
+      grams: 0,
+      buyers: 0,
+      repeatBuyers: 0,
+      hearts: 1,
+    });
+    expect(data.byPerson[0]!.favorites).toEqual(['ルワンダ']);
   });
 });

@@ -8,7 +8,6 @@ import { readMenuSheets } from '../../shared/menu/read';
 import type { Catalog, PublishedServerSettings } from '../../shared/types';
 import { collectRawMenuSheets } from '../publish/collect';
 import { NEEDS_REPUBLISH_PROPERTY } from '../publish/needs-republish';
-import { readPublishedJson, upgradedCatalog } from '../catalog/get-catalog';
 import { commitPublish, preparePublish, type PublishClock } from '../publish/publish';
 import { formatPublishedAt, randomSuffix } from '../publish/version';
 import { readTable } from '../sheets/io';
@@ -16,8 +15,6 @@ import {
   ERROR_LOG_TAB,
   MENU_TABS,
   ORDERS_TAB,
-  PUBLISHED_DATA_CELLS,
-  PUBLISHED_DATA_TAB,
   SETTING_ROWS,
   TABS,
   normalizeHeader,
@@ -25,7 +22,8 @@ import {
 import { LOCK_WAIT_MS, badRequest, busy, fillEmptyIdsLocked, invalid, type OpResult } from './base';
 import { homeCounts } from './home';
 import { writeLocked } from './locked-write';
-import { draftHashInput, publishChanges, toHex } from './publish-changes';
+import { draftHashInput, publishChanges, toHex, unpublishedState } from './publish-changes';
+import { readPublished } from './unpublished';
 
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
 type Data<Op extends keyof ModuleOpMap> = ModuleOpMap[Op]['data'];
@@ -61,28 +59,9 @@ function fillEmptyIds(spreadsheet: Spreadsheet): boolean {
   ).ok;
 }
 
-/**
- * 公開中の内容。`_公開データ` の A 列と D1 を、キャッシュでなくシートから読む。公開前は null。
- * D1 が空か、JSON として読めないときは serverSettings を null にする（例外にしない）。
- */
-function readPublished(
-  spreadsheet: Spreadsheet,
-): { catalog: Catalog; serverSettings: PublishedServerSettings | null } | null {
-  const json = readPublishedJson(spreadsheet);
-  if (json === '') return null;
-  const catalog = upgradedCatalog(json);
-  const cell = spreadsheet
-    .getSheetByName(PUBLISHED_DATA_TAB)!
-    .getRange(PUBLISHED_DATA_CELLS.serverSettings)
-    .getValue();
-  try {
-    const settings = JSON.parse(String(cell)) as Partial<PublishedServerSettings> | null;
-    const ok = typeof settings?.notifyEmail === 'string';
-    return { catalog, serverSettings: ok ? (settings as PublishedServerSettings) : null };
-  } catch {
-    return { catalog, serverSettings: null };
-  }
-}
+/** 公開を押し直す必要があるか（docs/to-be/spec/loader.md §15.5） */
+const needsRepublish = (): boolean =>
+  PropertiesService.getScriptProperties().getProperty(NEEDS_REPUBLISH_PROPERTY) !== null;
 
 /** 変更点の確認。空の ID を振るほかは何も書かない。 */
 export function previewPublish(
@@ -96,7 +75,8 @@ export function previewPublish(
     ok: true,
     data: {
       draftHash: hashOf(prepared.catalog, prepared.serverSettings),
-      changes: publishChanges(readPublished(ctx.spreadsheet)?.catalog ?? null, prepared.catalog),
+      changes: publishChanges(readPublished(ctx.spreadsheet), prepared, prepared.productIds),
+      needsRepublish: needsRepublish(),
     },
   };
 }
@@ -170,12 +150,6 @@ export function getHome(ctx: ModuleContext, now: Date = new Date()): OpResult<Da
       ? prepared.catalog.settings.accepting
       : readMenuSheets(prepared.raw).settings.rows.find((r) => r.name === acceptingName)?.value ===
         true;
-  const hasUnpublishedChanges =
-    published === null ||
-    published.serverSettings === null ||
-    prepared.type === 'invalid' ||
-    hashOf(prepared.catalog, prepared.serverSettings) !==
-      hashOf(published.catalog, published.serverSettings);
   const counts = homeCounts(
     {
       orders: rowsOf(spreadsheet, ORDERS_TAB).map((r) => ({
@@ -198,12 +172,11 @@ export function getHome(ctx: ModuleContext, now: Date = new Date()): OpResult<Da
     ok: true,
     data: {
       systemVersion: ctx.systemVersion,
-      needsRepublish:
-        PropertiesService.getScriptProperties().getProperty(NEEDS_REPUBLISH_PROPERTY) !== null,
+      needsRepublish: needsRepublish(),
       draftAccepting,
       publishedAccepting: published?.catalog.settings.accepting ?? null,
       publishedAt: published?.catalog.publishedAt ?? null,
-      hasUnpublishedChanges,
+      ...unpublishedState(published, prepared.type === 'ready' ? prepared : null),
       ...counts,
     },
   };

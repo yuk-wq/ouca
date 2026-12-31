@@ -21,7 +21,7 @@ import {
   type LoaderRequest,
   type ModuleOpMap,
   type ModuleRequest,
-  type PriceChange,
+  type PublishChanges,
   type RejectionCode,
   type UploadOp,
 } from '../src/shared/admin-api';
@@ -121,7 +121,7 @@ describe('シナリオ: 拒否するときの形が、理由ごとに決まっ�
       for (const e of r.errors) {
         expect(typeof e.tab).toBe('string');
         expect(Array.isArray(e.places)).toBe(true);
-        expect(typeof e.message).toBe('string');
+        for (const text of [e.message, e.target, e.content]) expect(text).not.toBe('');
       }
     }
     expect(rejections.INVALID.some((r) => r.errors.some((e) => e.places.length === 0))).toBe(true);
@@ -146,8 +146,10 @@ describe('シナリオ: 保存の操作が更新番号を受け取る', () => {
   const saveOps = [
     'saveProduct',
     'setProductFlags',
+    'deleteProducts',
     'saveSettings',
     'saveCategory',
+    'deleteCategory',
     'saveDelivery',
     'saveOrderChoice',
     'saveAddedIcon',
@@ -236,37 +238,63 @@ describe('シナリオ: 画面のバージョンの確認は、モジュール�
   });
 });
 
+/** モックの中の、変更内容の確認の変更点を、すべて集める。 */
+const allChanges = Object.values({ ...boundaries, preview: { data: moduleData.previewPublish } })
+  .flatMap((b) => ('data' in b && 'changes' in b.data ? [b.data.changes] : []))
+  .map((c): PublishChanges => c);
+
 describe('シナリオ: 公開の操作が、検証の誤りと変更点を返す', () => {
-  it('確認は、表示になる豆、表示でなくなる豆、売り切れ、売り切れが外れる豆、価格の変更、受付中の変更を返せる', () => {
-    const { changes } = moduleData.previewPublish;
-    for (const key of [
-      'nowVisible',
-      'nowHidden',
-      'nowSoldOut',
-      'noLongerSoldOut',
-      'priceChanges',
-      'accepting',
-    ]) {
-      expect(key in changes, key).toBe(true);
+  it('変更点の例の件数は、画面の行の数（店舗設定の行と、ほかの欄の件数の和）と同じ', () => {
+    expect(allChanges.length).toBeGreaterThanOrEqual(5);
+    for (const c of allChanges) {
+      const store = Object.values(c.store).filter((v) => (Array.isArray(v) ? v.length > 0 : v));
+      const lists = [
+        c.categories,
+        c.deliveries,
+        c.orderChoices,
+        c.options,
+        c.iconImages,
+        c.orderChanged,
+        c.products,
+      ];
+      const rows = store.length + lists.flat().length + (c.otherChanged ? 1 : 0);
+      expect(c.count).toBe(rows);
     }
-    expect(changes.priceChanges[0]).toMatchObject({ kind: 'category' });
+  });
+
+  it('変更点の例に、豆とカテゴリと受け取り方法と候補の、すべての状態がある', () => {
+    const { changes } = boundaries.manyChanges.data;
+    const states = (rows: readonly { state: string }[]) => rows.map((r) => r.state).sort();
+    expect(states(changes.products)).toEqual(['changed', 'deleted', 'hidden', 'shown']);
+    expect(states(changes.categories)).toEqual(['added', 'changed', 'deleted']);
+    expect(states(changes.deliveries)).toEqual(['changed', 'disabled']);
+    expect(states(changes.orderChoices[0]!.values)).toEqual(['changed', 'enabled']);
+  });
+
+  it('ホームと豆の一覧の件数の例は、変更内容の確認の件数と同じ', () => {
+    const { count } = moduleData.previewPublish.changes;
+    expect(moduleData.getHome.unpublishedCount).toBe(count);
+    expect(moduleData.listProducts.unpublishedCount).toBe(count);
+    expect(moduleData.getUnpublishedCount.unpublishedCount).toBe(count);
   });
 
   it('検証の誤りは INVALID の誤りの一覧（場所つき）で返す', () => {
-    expect(rejections.INVALID[0]!.errors[0]).toMatchObject({ tab: '豆', column: '焙煎度' });
+    expect(rejections.INVALID[0]!.errors[0]).toMatchObject({
+      tab: '豆',
+      column: '項目の値',
+      target: 'ケニア',
+      content: '焙煎度が空です',
+    });
   });
 
   it('初めての公開（公開中のメニューがない）と、変更点が何もない確認の例がある', () => {
     expect(boundaries.firstPublish.data.changes.firstPublish).toBe(true);
-    expect(boundaries.firstPublish.data.changes.accepting?.before).toBeNull();
-    const c = boundaries.noChanges.data.changes;
-    expect([c.nowVisible, c.nowHidden, c.nowSoldOut, c.noLongerSoldOut, c.priceChanges]).toEqual([
-      [],
-      [],
-      [],
-      [],
-      [],
-    ]);
+    expect(boundaries.firstPublish.data.changes.store.accepting?.before).toBeNull();
+    expect(boundaries.noChanges.data.changes.count).toBe(0);
+    expect(boundaries.republishOnly.data).toMatchObject({
+      changes: { count: 0 },
+      needsRepublish: true,
+    });
   });
 });
 
@@ -359,13 +387,6 @@ describe('D23 拒否する理由に NOT_SET_UP を足した', () => {
 
 // T3-5（#110）注文時の選択肢、送料無料になる豆代。変更点の計算（T4-8）と一覧への書き出し（T4-8）、画面（T5-4）はここでは確かめない。
 // 型と、モックの例と、仕様の文書が食い違わないことだけを確かめる。
-/** モックの中の、priceChanges の配列を、すべて集める。 */
-const collectPriceChanges = (v: unknown): PriceChange[] => {
-  if (!v || typeof v !== 'object') return [];
-  const own =
-    'priceChanges' in v && Array.isArray(v.priceChanges) ? (v.priceChanges as PriceChange[]) : [];
-  return [...own, ...Object.values(v).flatMap(collectPriceChanges)];
-};
 /** モックの中の、注文の明細（AdminOrder の lines の要素）を、すべて集める。 */
 const collectOrderLines = (v: unknown): AdminOrder['lines'] =>
   !v || typeof v !== 'object'
@@ -376,72 +397,6 @@ const collectOrderLines = (v: unknown): AdminOrder['lines'] =>
           : []),
         ...Object.values(v).flatMap(collectOrderLines),
       ];
-
-// #110
-describe('シナリオ: 公開の前の変更点に、候補の料金と送料無料になる豆代の変更が出る', () => {
-  it('価格の変更の種類に、注文時の選択肢の候補の料金（orderChoiceFee）と、送料無料になる豆代（freeShippingFrom）がある', () => {
-    expectTypeOf<PriceChange['kind']>().toEqualTypeOf<
-      'product' | 'category' | 'delivery' | 'orderChoiceFee' | 'freeShippingFrom'
-    >();
-    expect(true).toBe(true);
-  });
-
-  it('候補の料金の変更は、選択肢の名前 name と候補 value を持ち、前と後は円の数', () => {
-    type Fee = Extract<PriceChange, { kind: 'orderChoiceFee' }>;
-    expectTypeOf<Fee>().toEqualTypeOf<{
-      kind: 'orderChoiceFee';
-      name: string;
-      value: string;
-      before: number;
-      after: number;
-    }>();
-    expect(true).toBe(true);
-  });
-
-  it('送料無料になる豆代の変更は、受け取り方法の名前 name を持ち、前と後は円の数か null（条件なし）', () => {
-    type Free = Extract<PriceChange, { kind: 'freeShippingFrom' }>;
-    expectTypeOf<Free>().toEqualTypeOf<{
-      kind: 'freeShippingFrom';
-      name: string;
-      before: number | null;
-      after: number | null;
-    }>();
-    expect(true).toBe(true);
-  });
-
-  it('今までの3つの種類（product、category、delivery）は、数の before と after のまま', () => {
-    type Old = Extract<PriceChange, { kind: 'product' | 'category' | 'delivery' }>;
-    expectTypeOf<Old['before']>().toEqualTypeOf<number>();
-    expectTypeOf<Old['after']>().toEqualTypeOf<number>();
-    expect(true).toBe(true);
-  });
-
-  it('モックに、候補の料金の変更（50円から80円）と、送料無料になる豆代の変更（3000円から4000円）の例がある', () => {
-    const changes = collectPriceChanges({ moduleData, boundaries });
-    expect(changes).toContainEqual({
-      kind: 'orderChoiceFee',
-      name: '挽き方',
-      value: '中挽き',
-      before: 50,
-      after: 80,
-    });
-    expect(changes).toContainEqual({
-      kind: 'freeShippingFrom',
-      name: '郵送',
-      before: 3000,
-      after: 4000,
-    });
-  });
-
-  it('モックに、送料無料になる豆代が 条件なし（null）と 0 を行き来する例がある（0 と null は別）', () => {
-    const free = collectPriceChanges({ moduleData, boundaries }).filter(
-      (c) => c.kind === 'freeShippingFrom',
-    );
-    expect(free.some((c) => c.before === null)).toBe(true);
-    expect(free.some((c) => c.after === null)).toBe(true);
-    expect(free.some((c) => c.after === 0)).toBe(true);
-  });
-});
 
 // #110
 describe('シナリオ: 通知メールの明細と管理画面の注文の一覧の明細に、選んだ候補と料金が出る', () => {

@@ -1,5 +1,5 @@
 // T3-3 後半（#18）。公開用のメニューの作成を、モックと照らし合わせる。
-// - 行のモックと Catalog の組（mock/variants/discontinued.json、hidden.json）
+// - 行のモックと Catalog の組（mock/variants/hidden.json）
 // - 現行メニューを表すシートの入力 → 読み取り → 検証 → ID の採番 → 公開用のメニュー = mock/catalog.json
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -86,7 +86,7 @@ function sheetsFromRowsMock(m: RowsMock): MenuSheets {
 }
 
 describe('行のモックと Catalog の組から、同じ categories、items、products ができる', () => {
-  for (const name of ['discontinued', 'hidden']) {
+  for (const name of ['hidden']) {
     it(`mock/variants/${name}.json: 行から作ったメニューの categories、items、products が、組の catalog と一致する`, () => {
       const m = readJson<RowsMock>(`mock/variants/${name}.json`);
       const s = sheetsFromRowsMock(m);
@@ -114,7 +114,7 @@ describe('シナリオ: 現行メニューの入力から、現行メニュー�
     const sheets = readMenuSheets(currentMenuRaw());
     const assigned = assignMissingIds(sheets, lcg(11));
     const tabs = new Set(assigned.map((a) => a.tab));
-    expect(tabs.size).toBe(5); // カテゴリ、受け取り方法、区分け、絞り込み、並べ替え
+    expect([...tabs].sort()).toEqual(['並べ替え', '区分け', '絞り込み'].sort());
     const applied = applyIds(sheets, assigned);
     expect(applied.products.rows.map((r) => r.id)).toStrictEqual(
       sheets.products.rows.map((r) => r.id),
@@ -133,7 +133,7 @@ describe('シナリオ: 現行メニューの入力から、現行メニュー�
     expect(serverSettings).toStrictEqual({ notifyEmail: '' });
   });
 
-  it('振られる ID が違っても（乱数が違っても）、メニューは同じになる', () => {
+  it('メニューに入らない行（区分け、絞り込み、並べ替え）に振られる ID が違っても、メニューは同じになる', () => {
     const sheets = readMenuSheets(currentMenuRaw());
     const a = applyIds(sheets, assignMissingIds(sheets, lcg(13)));
     const b = applyIds(sheets, assignMissingIds(sheets, lcg(14)));

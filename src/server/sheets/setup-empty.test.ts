@@ -145,17 +145,13 @@ describe('シナリオ: 空のスプレッドシートに初期設定でタブ�
   });
 });
 
-describe('シナリオ: 豆タブに、ID、更新番号、取扱終了の列ができる', () => {
-  const NAME = 'シナリオ: 豆タブに、ID、更新番号、取扱終了の列ができる';
-  it(`${NAME}（豆タブの先頭の列が ID で、末尾の列が更新番号で、取扱終了の列がある。カテゴリタブにも取扱終了の列がある）`, () => {
+describe('シナリオ: 豆タブに、ID、更新番号の列ができる', () => {
+  const NAME = 'シナリオ: 豆タブに、ID、更新番号の列ができる';
+  it(`${NAME}（豆タブの先頭の列が ID で、末尾の列が更新番号）`, () => {
     const gas = run();
     const beans = gas.tab('豆')!.displayRow(1, def('豆').columns.length);
     expect(beans[0]).toBe('ID');
     expect(beans.at(-1)).toBe('更新番号');
-    expect(beans).toContain('取扱終了');
-    expect(gas.tab('カテゴリ')!.displayRow(1, def('カテゴリ').columns.length)).toContain(
-      '取扱終了',
-    );
   });
 });
 
@@ -174,13 +170,13 @@ describe('シナリオ: 6つのタブに ID の列が先頭にでき、更新番
     expect(rowsOf(gas, '設定').map((r) => r['更新番号'])).toEqual(SETTING_ROWS.map(() => '0'));
   });
 
-  it(`${NAME}（選択肢タブは、1行目が項目名、2行目が更新番号、3行目から下が候補。初期は味わいの列だけで、候補は空）`, () => {
+  it(`${NAME}（選択肢タブは、1行目が項目名、2行目が更新番号、3行目から下が候補。初期の候補が入る）`, () => {
     const gas = run();
     const tab = gas.tab('選択肢')!;
     INITIAL_ROWS.options.forEach((o, i) => {
       expect(tab.display(OPTIONS_TAB.headerRow, i + 1)).toBe(o.item);
       expect(tab.display(OPTIONS_TAB.revisionRow, i + 1)).toBe('0');
-      expect(tab.display(OPTIONS_TAB.firstOptionRow, i + 1)).toBe('');
+      expect(tab.display(OPTIONS_TAB.firstOptionRow, i + 1)).toBe(o.options[0]);
     });
     expect(tab.isProtected(OPTIONS_TAB.revisionRow, 1)).toBe(true);
     expect(tab.background(OPTIONS_TAB.revisionRow, 1)).toBe(COLOR_CODES.gray);
@@ -291,7 +287,7 @@ describe('シナリオ: ダッシュボードタブに、集計の表の見出�
 
 describe('シナリオ: 初期設定で現行のメニューが豆の表に入る', () => {
   const NAME = 'シナリオ: 初期設定で現行のメニューが豆の表に入る';
-  it(`${NAME}（豆の表に現行の8種類が、現行の並びで入る。名前、カテゴリ、絵文字、タグ、説明、NEW が同じで、表示はオン、取扱終了と売り切れはオフ、100g価格とアイコンは空）`, () => {
+  it(`${NAME}（豆の表に現行の8種類が、現行の並びで入る。名前、カテゴリ、説明、NEW が同じで、表示はオン、売り切れはオフ、100g価格とアイコンは空）`, () => {
     const gas = run();
     const rows = rowsOf(gas, '豆');
     expect(rows).toHaveLength(INITIAL_BEANS.length);
@@ -299,12 +295,9 @@ describe('シナリオ: 初期設定で現行のメニューが豆の表に入�
       expect(rows[i], bean.name).toMatchObject({
         名前: bean.name,
         カテゴリ: bean.category,
-        絵文字: bean.emoji,
-        タグ: bean.tags,
         説明: bean.description,
         NEW: show(bean.isNew),
         表示: 'TRUE',
-        取扱終了: 'FALSE',
         売り切れ: 'FALSE',
         '100g価格': '',
         アイコン: '',
@@ -321,7 +314,7 @@ describe('シナリオ: 初期設定で現行のメニューが豆の表に入�
     for (const r of rows) expect(r['更新番号']).toBe('0');
   });
 
-  it(`${NAME}（項目の値の列に、焙煎度、甘味、酸味、コク、香りの値が、項目の ID をキーにして入り、味わいの値は入らない）`, () => {
+  it(`${NAME}（項目の値の列に、焙煎度、甘味、酸味、コク、香り、タグの値が、項目の ID をキーにして入る）`, () => {
     const gas = run();
     const idByName = Object.fromEntries(rowsOf(gas, '項目').map((r) => [r['項目名']!, r['ID']!]));
     const rows = rowsOf(gas, '豆');
@@ -332,6 +325,7 @@ describe('シナリオ: 初期設定で現行のメニューが豆の表に入�
         [idByName['酸味']!]: bean.scales.acid,
         [idByName['コク']!]: bean.scales.body,
         [idByName['香り']!]: bean.scales.aroma,
+        [idByName['タグ']!]: bean.tags,
       });
     });
   });
@@ -574,5 +568,52 @@ describe('空のスプレッドシートの途中の失敗と、既定のタブ'
     setup(ctxOf());
     expect(gas.tab('_コード')!.display(1, 1)).toBe('|header');
     expect(gas.tabNames()).toContain('豆');
+  });
+});
+
+// #259
+describe('シナリオ: 新しく作るシートに、選択式の項目「タグ」と7つの候補がある', () => {
+  const NAME = 'シナリオ: 新しく作るシートに、選択式の項目「タグ」と7つの候補がある';
+  const TAGS = ['ベリー', 'チョコ', 'ナッツ', 'はちみつ', 'やきいも', 'フローラル', 'バター'];
+
+  it(`${NAME}（項目タブの「タグ」は、複数選択、チップで、カードと詳細に出す。「味わい」はない）`, () => {
+    const gas = run();
+    const items = rowsOf(gas, '項目');
+    expect(items.map((r) => r['項目名'])).not.toContain('味わい');
+    expect(items.find((r) => r['項目名'] === 'タグ')).toMatchObject({
+      種類: '選択式（複数選択）',
+      表示のしかた: 'チップ',
+      カードに出す: 'TRUE',
+      詳細に出す: 'TRUE',
+    });
+    expect(rowsOf(gas, '絞り込み').find((r) => r['対象'] === 'タグ')).toMatchObject({
+      名前: 'タグ',
+      使う: 'TRUE',
+    });
+  });
+
+  it(`${NAME}（選択肢タブの1列目が「タグ」で、更新番号の下に7つの候補が、決めた順に並ぶ）`, () => {
+    const tab = run().tab('選択肢')!;
+    expect(tab.display(OPTIONS_TAB.headerRow, 1)).toBe('タグ');
+    expect(tab.display(OPTIONS_TAB.headerRow, 2)).toBe('');
+    const from = OPTIONS_TAB.firstOptionRow;
+    expect(Array.from({ length: 8 }, (_, i) => tab.display(from + i, 1))).toEqual([...TAGS, '']);
+  });
+
+  it(`${NAME}（豆タブに「タグ」「絵文字」「取扱終了」の列がなく、カテゴリタブに「取扱終了」の列がない）`, () => {
+    const gas = run();
+    const beans = gas.tab('豆')!.displayRow(1, 30);
+    for (const old of ['タグ', '絵文字', '取扱終了']) expect(beans).not.toContain(old);
+    expect(gas.tab('カテゴリ')!.displayRow(1, 30)).not.toContain('取扱終了');
+  });
+
+  it(`${NAME}（初期の豆のタグが、項目「タグ」の ID をキーに「項目の値」に入り、そのままメニューに公開できる）`, () => {
+    const gas = run();
+    const id = rowsOf(gas, '項目').find((r) => r['項目名'] === 'タグ')!.ID!;
+    const values = rowsOf(gas, '豆').map(
+      (r) => (JSON.parse(r['項目の値']!) as Record<string, unknown>)[id],
+    );
+    expect(values).toEqual(INITIAL_BEANS.map((b) => b.tags));
+    expect(values).toContainEqual(['ナッツ', 'やきいも']);
   });
 });

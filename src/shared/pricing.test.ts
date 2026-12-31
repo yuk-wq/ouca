@@ -108,15 +108,15 @@ const MENU: Catalog['orderChoices'] = [
   {
     name: '挽き方',
     values: [
-      { value: '豆のまま', fee: 0 },
-      { value: '中挽き', fee: 50 },
+      { id: 'o00000001', value: '豆のまま', fee: 0 },
+      { id: 'o00000002', value: '中挽き', fee: 50 },
     ],
   },
   {
     name: '袋',
     values: [
-      { value: '袋なし', fee: 0 },
-      { value: '袋あり', fee: 30 },
+      { id: 'o00000003', value: '袋なし', fee: 0 },
+      { id: 'o00000004', value: '袋あり', fee: 30 },
     ],
   },
 ];
@@ -193,8 +193,8 @@ describe('choicesFeeOf: 明細の選択肢の料金（validation.md §4.6 の表
       {
         name: '挽き方',
         values: [
-          { value: '豆のまま', fee: 20 },
-          { value: '中挽き', fee: 70 },
+          { id: 'o00000005', value: '豆のまま', fee: 20 },
+          { id: 'o00000006', value: '中挽き', fee: 70 },
         ],
       },
     ];
@@ -208,8 +208,8 @@ describe('choicesFeeOf: 明細の選択肢の料金（validation.md §4.6 の表
 
   it('選択肢の名前ごとに、使った候補の料金を1回ずつ足す（2つの名前の初期値の料金を合わせる）', () => {
     const menu: Catalog['orderChoices'] = [
-      { name: 'A', values: [{ value: 'a1', fee: 10 }] },
-      { name: 'B', values: [{ value: 'b1', fee: 5 }] },
+      { name: 'A', values: [{ id: 'o00000007', value: 'a1', fee: 10 }] },
+      { name: 'B', values: [{ id: 'o00000008', value: 'b1', fee: 5 }] },
     ];
     expect(choicesFeeOf(menu, {})).toBe(15);
   });

@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BEAN,
+  CATEGORY,
+  DELIVERY,
   ICON,
   ITEM,
   ORDER_CHOICE,
@@ -79,17 +81,26 @@ describe('シナリオ: 誤りがなければ、公開用のメニューがで�
         注文ボタン: 'この内容で注文する',
       },
       categories: [
-        { name: 'STANDARD', price100g: 500, decaf: false, icon: null, description: '' },
-        { name: 'SPECIAL', price100g: 600, decaf: false, icon: null, description: '' },
-      ],
+        ['STANDARD', 500, CATEGORY.standard],
+        ['SPECIAL', 600, CATEGORY.special],
+        ['LIMITED', 700, CATEGORY.limited],
+      ].map(([name, price100g, id]) => ({
+        id,
+        name,
+        price100g,
+        decaf: false,
+        icon: null,
+        description: '',
+      })),
       deliveries: [
-        { name: '手渡し', fee: 0, freeShippingFrom: null, description: '' },
-        { name: '郵送', fee: 300, freeShippingFrom: null, description: '' },
+        { id: DELIVERY.hand, name: '手渡し', fee: 0, freeShippingFrom: null, description: '' },
+        { id: DELIVERY.post, name: '郵送', fee: 300, freeShippingFrom: null, description: '' },
       ],
       orderChoices: [],
       addedIcons: {},
       items: [
         {
+          id: ITEM.roast,
           name: '焙煎度',
           kind: 'scale',
           levels: 7,
@@ -103,6 +114,7 @@ describe('シナリオ: 誤りがなければ、公開用のメニューがで�
           ],
         },
         {
+          id: ITEM.acid,
           name: '酸味',
           kind: 'scale',
           levels: 5,
@@ -114,7 +126,8 @@ describe('シナリオ: 誤りがなければ、公開用のメニューがで�
           bands: [],
         },
         {
-          name: '味わい',
+          id: ITEM.tag,
+          name: 'タグ',
           kind: 'multi',
           options: ['ナッツ', 'ベリー'],
           display: 'chips',
@@ -122,6 +135,7 @@ describe('シナリオ: 誤りがなければ、公開用のメニューがで�
           onDetail: true,
         },
         {
+          id: ITEM.origin,
           name: '産地',
           kind: 'single',
           options: ['ブラジル'],
@@ -129,10 +143,10 @@ describe('シナリオ: 誤りがなければ、公開用のメニューがで�
           onCard: false,
           onDetail: true,
         },
-        { name: 'オーガニック', kind: 'flag', onCard: false, onDetail: true },
+        { id: ITEM.organic, name: 'オーガニック', kind: 'flag', onCard: false, onDetail: true },
       ],
       filters: [
-        { label: '味わい', target: { type: 'item', item: '味わい' } },
+        { label: 'タグ', target: { type: 'item', item: 'タグ' } },
         { label: '焙煎度', target: { type: 'item', item: '焙煎度' } },
       ],
       sorts: [
@@ -145,13 +159,11 @@ describe('シナリオ: 誤りがなければ、公開用のメニューがで�
         category: 'STANDARD',
         name,
         icon: null,
-        emoji: '',
         isNew: false,
         soldOut: false,
-        tags: '',
         description: '',
         price100g: 500,
-        values: { 焙煎度: 4, 酸味: 3, 味わい: [], 産地: [], オーガニック: false },
+        values: { 焙煎度: 4, 酸味: 3, タグ: [], 産地: [], オーガニック: false },
       })),
     });
   });
@@ -167,7 +179,7 @@ describe('シナリオ: 誤りがなければ、公開用のメニューがで�
 describe('シナリオ: 項目タブにない ID の値は無視する', () => {
   it('誤りは返らず（例外にならず）、その値はメニューに入らない', () => {
     const s = baseSheets();
-    setValues(s, 2, withValues({ i9z9z9z9z: 4, [ITEM.taste]: ['ナッツ'] }));
+    setValues(s, 2, withValues({ i9z9z9z9z: 4, [ITEM.tag]: ['ナッツ'] }));
     expect(validateMenu(s)).toStrictEqual([]);
     const p = productOf(s, BEAN.ethiopia);
     expect(Object.keys(p!.values).sort()).toStrictEqual(
@@ -197,11 +209,11 @@ describe('シナリオ: 項目の名前を変えると、公開したメニュ�
   });
 });
 
-describe('シナリオ: 表示がオフの豆と取扱終了の豆は、公開用のメニューに含まれない', () => {
-  it('表示がオフの豆、取扱終了の豆、表示がオンの豆から、表示がオンで取扱終了でない豆だけが、行の順に並ぶ（A、B（非表示）、C（取扱終了）、D → A、D）', () => {
+describe('シナリオ: 表示がオフの豆は、公開用のメニューに含まれない', () => {
+  it('表示がオフの豆と表示がオンの豆から、表示がオンの豆だけが、行の順に並ぶ（A、B（非表示）、C（非表示で作りかけ）、D → A、D）', () => {
     const s = baseSheets(); // 2行目 エチオピア（A）、5行目 ケニア（D）
     addBean(s, 3, { id: 'b1h1d1d1n', name: '非表示の豆', visible: false });
-    addBean(s, 4, { id: 'b2d2s2c2n', name: '取扱終了の豆', visible: false, discontinued: true });
+    addBean(s, 4, { id: 'b2d2s2c2n', name: '作りかけの豆', visible: false, valuesText: '' });
     expect(validateMenu(s)).toStrictEqual([]);
     expect(build(s).catalog.products.map((p) => p.id)).toStrictEqual([BEAN.ethiopia, BEAN.kenya]);
   });
@@ -229,11 +241,11 @@ describe('シナリオ: 表示がオフの豆と取扱終了の豆は、公開�
   });
 });
 
-describe('シナリオ: 使わない絞り込みと並べ替え、取扱終了のカテゴリ、無効な受け取り方法は含まれない', () => {
+describe('シナリオ: 使わない絞り込みと並べ替え、無効な受け取り方法は含まれない', () => {
   it('使わない絞り込みは含まれない', () => {
     const s = baseSheets();
     patch(s.filters, 4, { enabled: false });
-    expect(build(s).catalog.filters.map((f) => f.label)).toStrictEqual(['味わい']);
+    expect(build(s).catalog.filters.map((f) => f.label)).toStrictEqual(['タグ']);
   });
 
   it('使わない並べ替えは含まれず、先頭が初期の並びになる', () => {
@@ -242,9 +254,9 @@ describe('シナリオ: 使わない絞り込みと並べ替え、取扱終了�
     expect(build(s).catalog.sorts.map((o) => o.key)).toStrictEqual(['item:焙煎度', 'price']);
   });
 
-  it('取扱終了のカテゴリは含まれず、豆はそのカテゴリを指さない', () => {
+  it('どの豆も使っていないカテゴリも、すべて入る', () => {
     const { catalog } = build(baseSheets());
-    expect(catalog.categories.map((c) => c.name)).toStrictEqual(['STANDARD', 'SPECIAL']);
+    expect(catalog.categories.map((c) => c.name)).toStrictEqual(['STANDARD', 'SPECIAL', 'LIMITED']);
     expect(catalog.products.map((p) => p.category)).not.toContain('LIMITED');
   });
 
@@ -298,10 +310,10 @@ describe('写し方の表の例（data-model.md §4.2）', () => {
     expect(build(s).catalog.products[0]!.price100g).toBe(650);
   });
 
-  it('豆の行が A（表示）、B（非表示）、C（取扱終了）、D（表示）の順: products は A、D の順', () => {
+  it('豆の行が A（表示）、B（非表示）、C（非表示）、D（表示）の順: products は A、D の順', () => {
     const s = baseSheets();
     addBean(s, 3, { id: 'b1h1d1d1n', name: 'B', visible: false });
-    addBean(s, 4, { id: 'b2d2s2c2n', name: 'C', visible: false, discontinued: true });
+    addBean(s, 4, { id: 'b2d2s2c2n', name: 'C', visible: false });
     expect(build(s).catalog.products.map((p) => p.name)).toStrictEqual(['エチオピア', 'ケニア']);
   });
 
@@ -311,31 +323,33 @@ describe('写し方の表の例（data-model.md §4.2）', () => {
     expect(() => build(s)).toThrow(/表示中の豆が0件です/);
   });
 
-  it('カテゴリ STANDARD、LIMITED（取扱終了）: categories は取扱終了を除き、products[].category に LIMITED は出ない', () => {
-    const { catalog } = build(baseSheets());
-    expect(catalog.categories.map((c) => c.name)).not.toContain('LIMITED');
+  it('LIMITED を使う豆が非表示の豆だけ: categories は LIMITED も入り、products[].category に LIMITED は出ない', () => {
+    const s = baseSheets();
+    addBean(s, 3, { id: 'b1h1d1d1n', name: 'B', visible: false, category: 'LIMITED' });
+    const { catalog } = build(s);
+    expect(catalog.categories.map((c) => c.name)).toContain('LIMITED');
     expect(catalog.products.every((p) => p.category !== 'LIMITED')).toBe(true);
   });
 
-  it('豆 A が味わいに [柑橘]、産地は未選択: values は { 味わい: [柑橘], 産地: [] }（ほかの項目は基準の値と空の値）', () => {
+  it('豆 A がタグに [柑橘]、産地は未選択: values は { タグ: [柑橘], 産地: [] }（ほかの項目は基準の値と空の値）', () => {
     const s = baseSheets();
     s.options[0]!.options.push({ value: '柑橘', row: 5 });
-    setValues(s, 2, withValues({ [ITEM.taste]: ['柑橘'] }));
+    setValues(s, 2, withValues({ [ITEM.tag]: ['柑橘'] }));
     expect(productOf(s, BEAN.ethiopia)?.values).toStrictEqual({
       焙煎度: 4,
       酸味: 3,
-      味わい: ['柑橘'],
+      タグ: ['柑橘'],
       産地: [],
       オーガニック: false,
     });
   });
 
-  it('項目 焙煎度 と 味わい の ID と値のキー: values は項目名のキーで、同じ値になる', () => {
+  it('項目 焙煎度 と タグ の ID と値のキー: values は項目名のキーで、同じ値になる', () => {
     const s = baseSheets();
-    setValues(s, 2, withValues({ [ITEM.roast]: 4, [ITEM.taste]: ['ナッツ'] }));
+    setValues(s, 2, withValues({ [ITEM.roast]: 4, [ITEM.tag]: ['ナッツ'] }));
     const v = productOf(s, BEAN.ethiopia)!.values;
     expect(v['焙煎度']).toBe(4);
-    expect(v['味わい']).toStrictEqual(['ナッツ']);
+    expect(v['タグ']).toStrictEqual(['ナッツ']);
   });
 
   it('豆 A の値に、項目タブにない ID のキーがある: values に含めない。公開は止まらない', () => {
@@ -345,10 +359,10 @@ describe('写し方の表の例（data-model.md §4.2）', () => {
     expect(Object.keys(productOf(s, BEAN.ethiopia)!.values)).not.toContain('i9z9z9z9z');
   });
 
-  it('OptionColumn が 味わい の列を持たない: 項目は残り、options は []', () => {
+  it('OptionColumn が タグ の列を持たない: 項目は残り、options は []', () => {
     const s = baseSheets();
-    s.options = s.options.filter((c) => c.item !== '味わい');
-    const item = build(s).catalog.items.find((i) => i.name === '味わい');
+    s.options = s.options.filter((c) => c.item !== 'タグ');
+    const item = build(s).catalog.items.find((i) => i.name === 'タグ');
     expect(item).toBeDefined();
     expect(item).toMatchObject({ kind: 'multi', options: [] });
   });
@@ -401,7 +415,7 @@ describe('写し方の境界', () => {
     patch(s.products, 2, { valuesText: '' });
     expect(validateMenu(s)).toStrictEqual([]);
     expect(productOf(s, BEAN.ethiopia)!.values).toStrictEqual({
-      味わい: [],
+      タグ: [],
       産地: [],
       オーガニック: false,
     });
@@ -434,12 +448,12 @@ describe('写し方の境界', () => {
     const { items } = build(s).catalog;
     const roast = items.find((i) => i.name === '焙煎度');
     expect(roast).toMatchObject({ bands: [{ name: '深め' }, { name: '浅め' }] });
-    expect(items.find((i) => i.name === '味わい')).toMatchObject({ options: ['ベリー', 'ナッツ'] });
+    expect(items.find((i) => i.name === 'タグ')).toMatchObject({ options: ['ベリー', 'ナッツ'] });
   });
 
   it('有無の項目は display、options、bands の欄を持たない', () => {
     const flag = build(baseSheets()).catalog.items.find((i) => i.kind === 'flag')!;
-    expect(Object.keys(flag).sort()).toStrictEqual(['kind', 'name', 'onCard', 'onDetail']);
+    expect(Object.keys(flag).sort()).toStrictEqual(['id', 'kind', 'name', 'onCard', 'onDetail']);
   });
 
   it('段階評価の表示のしかたと、選択式の種類が変換される', () => {
@@ -449,7 +463,7 @@ describe('写し方の境界', () => {
       display: 'dots',
     });
     expect(items.find((i) => i.name === '酸味')).toMatchObject({ display: 'beans' });
-    expect(items.find((i) => i.name === '味わい')).toMatchObject({
+    expect(items.find((i) => i.name === 'タグ')).toMatchObject({
       kind: 'multi',
       display: 'chips',
     });
@@ -467,11 +481,11 @@ describe('写し方の境界', () => {
 
   it('項目の値の null と欠けたキーは、種類ごとの空の値になる（選択式は []、有無は false）', () => {
     const s = baseSheets();
-    setValues(s, 2, withValues({ [ITEM.taste]: null, [ITEM.organic]: null }));
+    setValues(s, 2, withValues({ [ITEM.tag]: null, [ITEM.organic]: null }));
     setValues(s, 5, withValues({}));
     for (const id of [BEAN.ethiopia, BEAN.kenya]) {
       const v = productOf(s, id)!.values;
-      expect(v['味わい']).toStrictEqual([]);
+      expect(v['タグ']).toStrictEqual([]);
       expect(v['産地']).toStrictEqual([]);
       expect(v['オーガニック']).toBe(false);
     }
@@ -487,8 +501,8 @@ describe('写し方の境界', () => {
 
   it('選択式の各文字の前後の空白（全角を含む）を取り除く', () => {
     const s = baseSheets();
-    setValues(s, 2, withValues({ [ITEM.taste]: [' ナッツ ', 'ベリー　'] }));
-    expect(productOf(s, BEAN.ethiopia)!.values['味わい']).toStrictEqual(['ナッツ', 'ベリー']);
+    setValues(s, 2, withValues({ [ITEM.tag]: [' ナッツ ', 'ベリー　'] }));
+    expect(productOf(s, BEAN.ethiopia)!.values['タグ']).toStrictEqual(['ナッツ', 'ベリー']);
   });
 
   it('並べ替えの おすすめ順 は、向きが空でも「大きい順」でも asc', () => {
@@ -572,12 +586,12 @@ describe('写し方の境界', () => {
 
   it('カテゴリ、受け取り方法、項目、豆に、元の行にしかない欄（revision、enabled など）が入らない', () => {
     const { catalog } = build(baseSheets());
-    const banned = ['revision', 'id', 'enabled', 'visible', 'discontinued', 'valuesText'];
+    const banned = ['revision', 'enabled', 'visible', 'valuesText'];
     for (const row of [
       ...catalog.categories,
       ...catalog.deliveries,
       ...catalog.items,
-      ...catalog.products.map(({ id: _id, ...rest }) => rest),
+      ...catalog.products,
     ]) {
       for (const k of banned) expect(Object.keys(row), k).not.toContain(k);
     }
@@ -603,24 +617,44 @@ describe('例外', () => {
     expect(s).toStrictEqual(before);
   });
 
-  it('メニューに入る豆の ID が空のときは、それが分かる例外を出す', () => {
-    const s = baseSheets();
-    patch(s.products, 2, { id: '' });
-    expect(validateMenu(s)).toStrictEqual([]);
-    expect(() => build(s)).toThrow(/ID.*空/);
-  });
+  // #259
+  it.each<[string, (s: MenuSheets) => void, string]>([
+    ['表示の豆', (s) => patch(s.products, 5, { id: '' }), '豆の ID が空です（5行目）'],
+    [
+      'どの豆も使っていないカテゴリ',
+      (s) => patch(s.categories, 4, { id: '' }),
+      'カテゴリの ID が空です（4行目）',
+    ],
+    ['項目（選択式）', (s) => patch(s.items, 4, { id: '' }), '項目の ID が空です（4行目）'],
+    [
+      '有効な受け取り方法',
+      (s) => patch(s.deliveries, 3, { id: '' }),
+      '受け取り方法の ID が空です（3行目）',
+    ],
+    [
+      '有効な注文時の選択肢の候補',
+      (s) => patch(withGrind(s).orderChoices, 3, { id: '' }),
+      '注文時の選択肢の ID が空です（3行目）',
+    ],
+  ])(
+    'メニューに ID が入る行（%s）の ID が空のときは、それが分かる例外を出す',
+    (_label, edit, text) => {
+      const s = baseSheets();
+      edit(s);
+      expect(validateMenu(s)).toStrictEqual([]);
+      expect(() => build(s)).toThrow(text);
+    },
+  );
 
-  it('メニューに入らない豆（非表示、取扱終了）の ID が空でも、例外にならない', () => {
-    const s = baseSheets();
+  it('メニューに ID が入らない行（非表示の豆、無効な受け取り方法と候補、区分け、絞り込み、並べ替え、アイコン）の ID が空でも、例外にならない', () => {
+    const s = withAddedIcons(withGrind(baseSheets()));
     addBean(s, 3, { id: '', name: '非表示の豆', visible: false });
-    addBean(s, 4, { id: '', name: '取扱終了の豆', visible: false, discontinued: true });
+    patch(s.deliveries, 3, { id: '', enabled: false });
+    patch(s.orderChoices, 4, { id: '' });
+    for (const sheet of [s.bands, s.filters, s.sorts, s.addedIcons]) {
+      for (const r of sheet.rows) r.id = '';
+    }
     expect(build(s).catalog.products).toHaveLength(2);
-  });
-
-  it('ほかのタブの ID が空でも、メニューは作れる（豆の ID だけが前提）', () => {
-    const s = baseSheets();
-    for (const r of s.categories.rows) r.id = '';
-    expect(() => build(s)).not.toThrow();
   });
 });
 
@@ -635,15 +669,6 @@ describe('選択式の表示のしかたが「チップ」でない入力', () =
 });
 
 describe('項目の ID が空の項目', () => {
-  it('選択式と有無の項目の ID が空でも、空の値（[]、false）でメニューができる', () => {
-    const s = baseSheets();
-    for (const row of [4, 5, 6]) patch(s.items, row, { id: '' });
-    const { values } = build(s).catalog.products[0]!;
-    expect(values['味わい']).toStrictEqual([]);
-    expect(values['産地']).toStrictEqual([]);
-    expect(values['オーガニック']).toBe(false);
-  });
-
   it('段階評価の項目の ID が空だと、検証の誤りの例外になる', () => {
     const s = baseSheets();
     patch(s.items, 3, { id: '' });
@@ -653,8 +678,8 @@ describe('項目の ID が空の項目', () => {
 
 // 注文時の選択肢、送料無料になる豆代、足したアイコン（T3-5、#110。data-model.md §4.2 の例）。
 const GRIND = [
-  { value: '豆のまま', fee: 0 },
-  { value: '中挽き', fee: 50 },
+  { id: ORDER_CHOICE.plain, value: '豆のまま', fee: 0 },
+  { id: ORDER_CHOICE.medium, value: '中挽き', fee: 50 },
 ];
 
 // #110
@@ -667,10 +692,10 @@ describe('シナリオ: 公開するメニューに、有効な候補だけが�
     expect(orderChoices[0]?.values[0]?.value).toBe('豆のまま');
   });
 
-  it('候補の行の id、有効、更新番号は、メニューに入らない', () => {
+  it('候補の行の有効と更新番号は、メニューに入らない', () => {
     const s = withGrind(baseSheets());
     const json = JSON.stringify(build(s).catalog.orderChoices);
-    for (const k of ['id', 'enabled', 'revision']) expect(json).not.toContain(`"${k}"`);
+    for (const k of ['enabled', 'revision']) expect(json).not.toContain(`"${k}"`);
   });
 
   it('同じ名前でも、先頭の候補を有効でなくすると、有効な先頭が初期値になる', () => {
@@ -717,11 +742,17 @@ describe('シナリオ: 選択肢の名前の並びは、タブで最初に出�
       {
         name: '袋',
         values: [
-          { value: '袋なし', fee: 0 },
-          { value: '袋あり', fee: 30 },
+          { id: 'o1a2b3c4d', value: '袋なし', fee: 0 },
+          { id: 'o4a2b3c4d', value: '袋あり', fee: 30 },
         ],
       },
-      { name: '挽き方', values: GRIND },
+      {
+        name: '挽き方',
+        values: [
+          { id: 'o2a2b3c4d', value: '豆のまま', fee: 0 },
+          { id: 'o3a2b3c4d', value: '中挽き', fee: 50 },
+        ],
+      },
     ]);
   });
 
@@ -736,8 +767,8 @@ describe('シナリオ: 選択肢の名前の並びは、タブで最初に出�
       rowNumbers: [2, 3, 4],
     };
     expect(build(s).catalog.orderChoices).toStrictEqual([
-      { name: '袋', values: [{ value: '袋あり', fee: 30 }] },
-      { name: '挽き方', values: [{ value: '豆のまま', fee: 0 }] },
+      { name: '袋', values: [{ id: 'o3a2b3c4d', value: '袋あり', fee: 30 }] },
+      { name: '挽き方', values: [{ id: 'o2a2b3c4d', value: '豆のまま', fee: 0 }] },
     ]);
   });
 });
@@ -816,22 +847,6 @@ describe('シナリオ: 公開するメニューには、使われている足�
     expect(build(s).catalog.addedIcons).toStrictEqual({});
   });
 
-  it('使うのが取扱終了のカテゴリと取扱終了の豆だけのときは入らない', () => {
-    const s = withAddedIcons(baseSheets());
-    patch(s.categories, 4, { icon: '追加_季節' });
-    addRow(s.products, 6, {
-      ...rowOf(s.products, 2),
-      id: 'b0000dis1',
-      name: '終売の豆',
-      category: 'LIMITED',
-      icon: '追加_季節',
-      visible: false,
-      discontinued: true,
-    });
-    expect(validateMenu(s)).toStrictEqual([]);
-    expect(build(s).catalog.addedIcons).toStrictEqual({});
-  });
-
   it('アイコンタブが見出しの行だけ（初期の状態）なら、addedIcons は空のオブジェクト', () => {
     expect(build(baseSheets()).catalog.addedIcons).toStrictEqual({});
   });
@@ -867,7 +882,7 @@ describe('注文時の選択肢とアイコンの誤りがある入力は、メ�
 });
 
 describe('注文時の選択肢と足したアイコンの行は、使わない欄を持たずにメニューへ写る', () => {
-  it('addedIconRow を使った行から作ったメニューにも、行の id と revision が入らない', () => {
+  it('addedIconRow を使った行から作ったメニューにも、アイコンの行の id と revision が入らない', () => {
     const s = baseSheets();
     s.addedIcons = {
       rows: [addedIconRow(ICON.gesha, '追加_ゲイシャ')],
@@ -878,8 +893,6 @@ describe('注文時の選択肢と足したアイコンの行は、使わない�
       rowNumbers: [2],
     };
     patch(s.products, 2, { icon: '追加_ゲイシャ' });
-    const json = JSON.stringify(build(s).catalog);
-    expect(json).not.toContain(ICON.gesha);
-    expect(json).not.toContain(ORDER_CHOICE.plain);
+    expect(JSON.stringify(build(s).catalog)).not.toContain(ICON.gesha);
   });
 });

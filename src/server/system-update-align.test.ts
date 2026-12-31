@@ -51,7 +51,7 @@ describe('シナリオ: 切り替えの後に、定義と比べて足りない�
   it(`${NAME}（カテゴリタブの新しい列がシートにないとき、既にある列の右に足され、既存の行の値は定義の既定値になる）`, () => {
     const gas = ready();
     const tab = 'カテゴリ';
-    const header = '取扱終了';
+    const header = 'デカフェ';
     const before = rowsOf(gas, tab).map(({ [header]: _removed, ...rest }) => rest);
     sheet(tab).deleteColumn(columnOf(tab, header));
     const width = def(tab).columns.length - 1;
@@ -69,11 +69,11 @@ describe('シナリオ: 切り替えの後に、定義と比べて足りない�
     sheet(tab)
       .getRange(1, width + 1, 2, 1)
       .setValues([['メモ'], ['自分の列']]);
-    sheet(tab).deleteColumn(columnOf(tab, '取扱終了'));
+    sheet(tab).deleteColumn(columnOf(tab, 'デカフェ'));
     align(ctxOf());
     const headers = gas.tab(tab)!.displayRow(1, width + 1);
     expect(headers).toContain('メモ');
-    expect(headers).toContain('取扱終了');
+    expect(headers).toContain('デカフェ');
     const memo = headers.indexOf('メモ') + 1;
     expect(gas.tab(tab)!.display(2, memo)).toBe('自分の列');
   });
@@ -170,7 +170,7 @@ describe('シナリオ: 何度行っても結果は同じ', () => {
 
   it(`${NAME}（足りない列、行、グラフがあるシートに2回続けて行うと、2回目は何も変えない）`, () => {
     const gas = ready();
-    sheet('カテゴリ').deleteColumn(columnOf('カテゴリ', '取扱終了'));
+    sheet('カテゴリ').deleteColumn(columnOf('カテゴリ', 'デカフェ'));
     sheet('設定').deleteRow(2);
     const dashboard = sheet('ダッシュボード');
     dashboard.removeChart(dashboard.getCharts()[0]!);
@@ -320,7 +320,7 @@ describe('列と行の追加の途中で例外になったとき', () => {
 
   it(`${NAME}（その実行で作ったタブだけを消してから例外を投げ直す。足した列は残る。ロックは使わない）`, () => {
     const gas = ready();
-    sheet('カテゴリ').deleteColumn(columnOf('カテゴリ', '取扱終了'));
+    sheet('カテゴリ').deleteColumn(columnOf('カテゴリ', 'デカフェ'));
     const LATE: TabDef = {
       ...TABS.find((t) => t.name === 'アイコン')!,
       name: '新しいタブ' as TabName,
@@ -333,7 +333,7 @@ describe('列と行の追加の途中で例外になったとき', () => {
     expect(() => align(ctxOf(), { defs: [...TABS, LATE] })).toThrow('boom');
     expect(gas.tabNames()).toEqual(before);
     expect(gas.tab('カテゴリ')!.displayRow(1, def('カテゴリ').columns.length)).toContain(
-      '取扱終了',
+      'デカフェ',
     );
     expect(gas.lockCalls).toEqual([]);
   });

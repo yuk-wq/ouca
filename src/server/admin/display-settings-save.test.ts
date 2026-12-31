@@ -112,9 +112,9 @@ describe('シナリオ: 区分け、絞り込み、並べ替え、文言を保�
   it('絞り込みを追加、編集できる。「使う」の切り替えもできる', () => {
     const gas = setup();
     const toggled = call('saveFilter', {
-      id: FILTER.taste,
+      id: FILTER.tag,
       revision: 0,
-      fields: { label: '味わい', target: '味わい', enabled: false },
+      fields: { label: 'タグ', target: 'タグ', enabled: false },
     });
     expect(toggled).toMatchObject({ ok: true, data: { revision: 1 } });
     expect(raw(gas, FILTER_TAB, 2, 'enabled')).toBe(false);
@@ -177,9 +177,9 @@ describe('シナリオ: 区分け、絞り込み、並べ替え、文言を保�
     const gas = setup();
     call('saveText', { place: '見出し', revision: 0, text: '=1+1' });
     call('saveFilter', {
-      id: FILTER.taste,
+      id: FILTER.tag,
       revision: 0,
-      fields: { label: '+81', target: '味わい', enabled: true },
+      fields: { label: '+81', target: 'タグ', enabled: true },
     });
     const sent = gas.writtenValues.flatMap((w) => w.values.flat());
     expect(sent).toContain("'=1+1");

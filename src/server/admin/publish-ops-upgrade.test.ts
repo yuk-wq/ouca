@@ -75,6 +75,6 @@ describe('シナリオ: 新しいコードは、古い形式の公開データ�
     const changes = dataOf<{ draftHash: string; changes: PublishChanges }>(
       'previewPublish',
     ).changes;
-    expect(changes).toMatchObject({ firstPublish: false, accepting: null, otherChanged: false });
+    expect(changes).toMatchObject({ firstPublish: false, count: 0 });
   });
 });

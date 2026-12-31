@@ -69,7 +69,6 @@ export const newCategory = (over: Partial<CategoryFields> = {}) =>
       decaf: false,
       icon: '',
       description: '',
-      discontinued: false,
       ...over,
     },
   });

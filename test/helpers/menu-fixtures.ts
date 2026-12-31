@@ -1,6 +1,7 @@
 // 公開時の検証と読み取りのテストの入力（T3-3。#18）。ダミーデータだけを使う。
 // baseSheets は validation.md §2.1 の「例の内容」の表のとおりで、誤りがない。
 // 例ごとに「変える欄」だけを patch、addRow、removeRow、setValues で変える。
+import { expect } from 'vitest';
 import { MENU_TABS, TABS, type MenuTabKey } from '../../src/server/sheets/schema';
 import type {
   MenuSheets,
@@ -14,7 +15,7 @@ export const BEAN = { ethiopia: 'b3n8x1c5d', kenya: 'b7k2m9q4x' } as const;
 export const ITEM = {
   roast: 'i2r4t6y8u',
   acid: 'i3q5w7e9r',
-  taste: 'i4m6n8b1v',
+  tag: 'i4m6n8b1v',
   origin: 'i5c7x9z2l',
   organic: 'i6k8j1h3g',
 } as const;
@@ -25,7 +26,7 @@ export const CATEGORY = {
 } as const;
 export const DELIVERY = { hand: 'd1h2n3d4r', post: 'd2y3s4o5u' } as const;
 export const BAND = { light: 'r1a2s3a4m', dark: 'r2f5k6a7m' } as const;
-export const FILTER = { taste: 'f1a2j3w4i', roast: 'f2r3s4t5k' } as const;
+export const FILTER = { tag: 'f1a2j3w4i', roast: 'f2r3s4t5k' } as const;
 export const SORT = { recommended: 's1o2s3u4m', light: 's2a3s4a5k', cheap: 's3p4r5c6e' } as const;
 /** 注文時の選択肢の行の ID（validation.md §2.1。挽き方の豆のまま、中挽き、細挽き）。 */
 export const ORDER_CHOICE = { plain: 'o3k5m7n9p', medium: 'o4l6n8q1r', fine: 'o5m7p9s2t' } as const;
@@ -42,12 +43,9 @@ export const pngOf = (length: number): string => {
 
 const emptyBean = {
   visible: true,
-  discontinued: false,
   soldOut: false,
   isNew: false,
   icon: '',
-  emoji: '',
-  tags: '',
   description: '',
   price100g: null,
   revision: 0,
@@ -133,7 +131,6 @@ export function baseSheets(): MenuSheets {
           decaf: false,
           icon: '',
           description: '',
-          discontinued: false,
           revision: 0,
         },
         {
@@ -143,7 +140,6 @@ export function baseSheets(): MenuSheets {
           decaf: false,
           icon: '',
           description: '',
-          discontinued: false,
           revision: 0,
         },
         {
@@ -153,7 +149,6 @@ export function baseSheets(): MenuSheets {
           decaf: false,
           icon: '',
           description: '',
-          discontinued: true,
           revision: 0,
         },
       ],
@@ -189,7 +184,7 @@ export function baseSheets(): MenuSheets {
       rows: [
         scale(ITEM.roast, '焙煎度', 7, 'ドット', ''),
         scale(ITEM.acid, '酸味', 5, '豆アイコン', '味のバランス'),
-        choice(ITEM.taste, '味わい', '選択式（複数選択）'),
+        choice(ITEM.tag, 'タグ', '選択式（複数選択）'),
         choice(ITEM.origin, '産地', '選択式（単一選択）'),
         { ...choice(ITEM.organic, 'オーガニック', '有無'), display: '' },
       ],
@@ -197,7 +192,7 @@ export function baseSheets(): MenuSheets {
     },
     options: [
       {
-        item: '味わい',
+        item: 'タグ',
         columnNumber: 1,
         options: [
           { value: 'ナッツ', row: 3 },
@@ -223,7 +218,7 @@ export function baseSheets(): MenuSheets {
     },
     filters: {
       rows: [
-        { id: FILTER.taste, label: '味わい', target: '味わい', enabled: true, revision: 0 },
+        { id: FILTER.tag, label: 'タグ', target: 'タグ', enabled: true, revision: 0 },
         { id: FILTER.roast, label: '焙煎度', target: '焙煎度', enabled: true, revision: 0 },
       ],
       rowNumbers: [2, 4],
@@ -382,7 +377,10 @@ export const settingRowNumber = (sheets: MenuSheets, name: string): number => {
 // 期待する誤り
 // ---------------------------------------------------------------------------
 
-/** 期待する誤り。itemId は、指定したときだけ欄を持つ（項目を指さない誤りには入れない）。 */
+/**
+ * 期待する誤り。itemId は、指定したときだけ欄を持つ（項目を指さない誤りには入れない）。
+ * 管理画面に出す文言（target、content）は、欄があることだけを確かめる。文言は validate-error-texts.test.ts が確かめる。
+ */
 export function err(
   tab: ValidatedTab,
   places: [row: number, rowId: string | null][],
@@ -396,6 +394,8 @@ export function err(
     column,
     ...(itemId === undefined ? {} : { itemId }),
     message,
+    target: expect.any(String) as string,
+    content: expect.any(String) as string,
   };
 }
 

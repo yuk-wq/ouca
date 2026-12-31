@@ -5,10 +5,10 @@ import { patch } from '../../../test/helpers/menu-fixtures';
 import { rowsUsingCategory } from './categories';
 
 describe('rowsUsingCategory: そのカテゴリの名前を使う豆の行', () => {
-  it('名前が同じ豆のシートの行の番号を、行の順に返す。取扱終了や非表示の豆も含む。使う豆がなければ空', () => {
+  it('名前が同じ豆のシートの行の番号を、行の順に返す。非表示の豆も含む。使う豆がなければ空', () => {
     const s = eightBeans();
     patch(s.products, 3, { category: 'SPECIAL' });
-    patch(s.products, 5, { category: 'SPECIAL', discontinued: true, visible: false });
+    patch(s.products, 5, { category: 'SPECIAL', visible: false });
     expect(rowsUsingCategory(s.products, 'SPECIAL')).toEqual([3, 5]);
     expect(rowsUsingCategory(s.products, 'LIMITED')).toEqual([]);
   });

@@ -273,14 +273,6 @@ describe('T2-2 スプレッドシート構成の定義', () => {
     });
   });
 
-  describe('シナリオ: 豆とカテゴリに取扱終了の列がある', () => {
-    it.each(['豆', 'カテゴリ'])('「%s」の取扱終了はチェックボックス', (name) => {
-      const c = getCol(name, '取扱終了');
-      expect(c.field).toBe('discontinued');
-      expect(c.validation).toEqual({ type: 'checkbox' });
-    });
-  });
-
   describe('シナリオ: 初期設定と公開時の検証が同じ定義を使う', () => {
     // src/server と src/shared の、schema.ts と テスト以外のファイルに、タブの名前の文字列がない。
     // 調査用の書き出しの文言のファイル（server/export/texts.ts）は、タブを指さず、別名の頭に付ける語（お客さん）をタブの名前と同じ文字で持つので除く

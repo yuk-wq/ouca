@@ -122,8 +122,8 @@ describe('注文時の選択肢タブの読み取り', () => {
       {
         name: '挽き方',
         values: [
-          { value: '豆のまま', fee: 0 },
-          { value: '中挽き', fee: 50 },
+          { id: 'o1a2b3c4d', value: '豆のまま', fee: 0 },
+          { id: 'o2a2b3c4d', value: '中挽き', fee: 50 },
         ],
       },
     ]);

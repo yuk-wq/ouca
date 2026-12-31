@@ -7,7 +7,6 @@
       "decaf": false,
       "icon": "",
       "description": "",
-      "discontinued": false,
       "revision": 1
     },
     {
@@ -17,7 +16,6 @@
       "decaf": false,
       "icon": "",
       "description": "",
-      "discontinued": false,
       "revision": 1
     }
   ],
@@ -89,14 +87,14 @@
     },
     {
       "id": "i00000006",
-      "name": "味わい",
+      "name": "タグ",
       "kind": "選択式（複数選択）",
       "levels": null,
       "endLow": "",
       "endHigh": "",
       "display": "チップ",
       "group": "",
-      "onCard": false,
+      "onCard": true,
       "onDetail": true,
       "revision": 1
     }
@@ -105,14 +103,11 @@
     {
       "id": "bd9j2w6sg",
       "visible": true,
-      "discontinued": false,
       "soldOut": false,
       "isNew": false,
       "category": "STANDARD",
       "name": "エチオピア イルガチェフェ ハルスケ",
       "icon": "bean",
-      "emoji": "☕",
-      "tags": "フローラル・ベリー",
       "description": "やわらかなフローラル。",
       "price100g": null,
       "values": {
@@ -121,7 +116,7 @@
         "i00000003": 3,
         "i00000004": 3,
         "i00000005": 3,
-        "i00000006": [],
+        "i00000006": ["ベリー", "フローラル"],
         "i0zzzzzzz": 4
       },
       "revision": 1
@@ -129,37 +124,24 @@
     {
       "id": "bv1k4q8tn",
       "visible": false,
-      "discontinued": false,
       "soldOut": false,
       "isNew": false,
       "category": "STANDARD",
       "name": "準備中の豆（非表示）",
       "icon": "",
-      "emoji": "☕",
-      "tags": "",
       "description": "",
       "price100g": null,
-      "values": {
-        "i00000001": 3,
-        "i00000002": 3,
-        "i00000003": 3,
-        "i00000004": 3,
-        "i00000005": 3,
-        "i00000006": []
-      },
+      "values": {},
       "revision": 2
     },
     {
       "id": "bs8f5c3ym",
       "visible": true,
-      "discontinued": false,
       "soldOut": false,
       "isNew": false,
       "category": "SPECIAL",
       "name": "ケニア ンゴゴイニ",
       "icon": "",
-      "emoji": "☕",
-      "tags": "",
       "description": "",
       "price100g": 620,
       "values": {
@@ -175,14 +157,11 @@
     {
       "id": "bx2a7e4ud",
       "visible": false,
-      "discontinued": false,
       "soldOut": false,
       "isNew": true,
       "category": "SPECIAL",
       "name": "来週の新作（非表示）",
       "icon": "",
-      "emoji": "☕",
-      "tags": "",
       "description": "",
       "price100g": null,
       "values": {
@@ -194,6 +173,25 @@
         "i00000006": []
       },
       "revision": 3
+    },
+    {
+      "id": "bh3z7n5ra",
+      "visible": true,
+      "soldOut": false,
+      "isNew": true,
+      "category": "SPECIAL",
+      "name": "ケニア キリニャガ",
+      "icon": "",
+      "description": "熟したチェリーのような果実味。",
+      "price100g": 650,
+      "values": {
+        "i00000001": 3,
+        "i00000002": 3,
+        "i00000003": 3,
+        "i00000004": 3,
+        "i00000005": 3
+      },
+      "revision": 2
     }
   ],
   "catalog": {
@@ -224,6 +222,7 @@
     },
     "categories": [
       {
+        "id": "c00000000",
         "name": "STANDARD",
         "price100g": 500,
         "decaf": false,
@@ -231,6 +230,7 @@
         "description": ""
       },
       {
+        "id": "c00000001",
         "name": "SPECIAL",
         "price100g": 600,
         "decaf": false,
@@ -240,12 +240,14 @@
     ],
     "deliveries": [
       {
+        "id": "d00000000",
         "name": "手渡し",
         "fee": 0,
         "freeShippingFrom": null,
         "description": ""
       },
       {
+        "id": "d00000001",
         "name": "郵送",
         "fee": 300,
         "freeShippingFrom": null,
@@ -254,6 +256,7 @@
     ],
     "items": [
       {
+        "id": "i00000001",
         "name": "焙煎度",
         "kind": "scale",
         "levels": 7,
@@ -280,6 +283,7 @@
         ]
       },
       {
+        "id": "i00000002",
         "name": "甘味",
         "kind": "scale",
         "levels": 5,
@@ -291,6 +295,7 @@
         "bands": []
       },
       {
+        "id": "i00000003",
         "name": "酸味",
         "kind": "scale",
         "levels": 5,
@@ -302,6 +307,7 @@
         "bands": []
       },
       {
+        "id": "i00000004",
         "name": "コク",
         "kind": "scale",
         "levels": 5,
@@ -313,6 +319,7 @@
         "bands": []
       },
       {
+        "id": "i00000005",
         "name": "香り",
         "kind": "scale",
         "levels": 5,
@@ -324,11 +331,12 @@
         "bands": []
       },
       {
-        "name": "味わい",
+        "id": "i00000006",
+        "name": "タグ",
         "kind": "multi",
-        "options": ["フルーティー", "柑橘", "フローラル", "チョコ・ナッツ", "はちみつ・キャラメル"],
+        "options": ["ベリー", "チョコ", "ナッツ", "はちみつ", "やきいも", "フローラル", "バター"],
         "display": "chips",
-        "onCard": false,
+        "onCard": true,
         "onDetail": true
       }
     ],
@@ -360,10 +368,10 @@
         }
       },
       {
-        "label": "味わい",
+        "label": "タグ",
         "target": {
           "type": "item",
-          "item": "味わい"
+          "item": "タグ"
         }
       }
     ],
@@ -390,10 +398,8 @@
         "category": "STANDARD",
         "name": "エチオピア イルガチェフェ ハルスケ",
         "icon": "bean",
-        "emoji": "☕",
         "isNew": false,
         "soldOut": false,
-        "tags": "フローラル・ベリー",
         "description": "やわらかなフローラル。",
         "price100g": 500,
         "values": {
@@ -402,7 +408,7 @@
           "酸味": 3,
           "コク": 3,
           "香り": 3,
-          "味わい": []
+          "タグ": ["ベリー", "フローラル"]
         }
       },
       {
@@ -410,10 +416,8 @@
         "category": "SPECIAL",
         "name": "ケニア ンゴゴイニ",
         "icon": null,
-        "emoji": "☕",
         "isNew": false,
         "soldOut": false,
-        "tags": "",
         "description": "",
         "price100g": 620,
         "values": {
@@ -422,7 +426,25 @@
           "酸味": 3,
           "コク": 3,
           "香り": 3,
-          "味わい": []
+          "タグ": []
+        }
+      },
+      {
+        "id": "bh3z7n5ra",
+        "category": "SPECIAL",
+        "name": "ケニア キリニャガ",
+        "icon": null,
+        "isNew": true,
+        "soldOut": false,
+        "description": "熟したチェリーのような果実味。",
+        "price100g": 650,
+        "values": {
+          "焙煎度": 3,
+          "甘味": 3,
+          "酸味": 3,
+          "コク": 3,
+          "香り": 3,
+          "タグ": []
         }
       }
     ],

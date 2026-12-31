@@ -29,7 +29,7 @@ describe('シナリオ: 並び替えは、全行の ID の並びと各行の更�
   it('並びと更新番号が今のシートと一致していれば、豆の行が並び替わり、各行の更新番号は上がらない', () => {
     const gas = setup((s) => {
       patch(s.products, 4, { revision: 5 });
-      patch(s.products, 9, { discontinued: true, visible: false, revision: 2 });
+      patch(s.products, 9, { visible: false, revision: 2 });
     });
     const before = targetsOf();
     const after = before.map((t) => t.id).reverse();
@@ -41,7 +41,7 @@ describe('シナリオ: 並び替えは、全行の ID の並びと各行の更�
       expect(shown(gas, i + 1, '更新番号'), t.id).toBe(String(t.revision));
       expect(text(gas, i + 1, '名前')).toBe(NAMES[n - 1]);
     }
-    expect(shown(gas, 1, '取扱終了')).toBe('TRUE');
+    expect(shown(gas, 1, '表示')).toBe('FALSE');
   });
 
   it('オーナーが豆タブに足した列の、数式（相対参照）、数、真偽、= で始まる文字、背景色、ノートも、豆と一緒に動く', () => {

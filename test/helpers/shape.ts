@@ -131,7 +131,7 @@ const itemValue: Check = (v, p) =>
     ? []
     : [`${p}: 項目の値（数、文字の配列、真偽、null）でない`];
 
-const common = { name: str, onCard: bool, onDetail: bool };
+const common = { id: pattern(/^i[0-9a-z]{8}$/), name: str, onCard: bool, onDetail: bool };
 
 const scaleItem = obj<ScaleItem>({
   ...common,
@@ -202,6 +202,7 @@ export const catalog: Check = obj<Catalog>({
   texts: recordOf(str),
   categories: arrayOf(
     obj<CatalogCategory>({
+      id: pattern(/^c[0-9a-z]{8}$/),
       name: str,
       price100g: int,
       decaf: bool,
@@ -211,6 +212,7 @@ export const catalog: Check = obj<Catalog>({
   ),
   deliveries: arrayOf(
     obj<CatalogDelivery>({
+      id: pattern(/^d[0-9a-z]{8}$/),
       name: str,
       fee: int,
       freeShippingFrom: nullable(int),
@@ -220,7 +222,13 @@ export const catalog: Check = obj<Catalog>({
   orderChoices: arrayOf(
     obj<Catalog['orderChoices'][number]>({
       name: str,
-      values: arrayOf(obj<{ value: string; fee: number }>({ value: str, fee: int })),
+      values: arrayOf(
+        obj<Catalog['orderChoices'][number]['values'][number]>({
+          id: pattern(/^o[0-9a-z]{8}$/),
+          value: str,
+          fee: int,
+        }),
+      ),
     }),
   ),
   addedIcons: recordOf(str),
@@ -239,10 +247,8 @@ export const catalog: Check = obj<Catalog>({
       category: str,
       name: str,
       icon: nullable(str),
-      emoji: str,
       isNew: bool,
       soldOut: bool,
-      tags: str,
       description: str,
       price100g: int,
       values: recordOf(itemValue),
@@ -262,7 +268,6 @@ export const categoryRow: Check = obj<CategoryRow>({
   decaf: bool,
   icon: str,
   description: str,
-  discontinued: bool,
   ...rowCommon,
 });
 
@@ -283,14 +288,11 @@ export const itemRow: Check = obj<ItemRow>({
 export const productRow: Check = obj<ProductRow>({
   id: (v, p) => (v === '' ? [] : pattern(PRODUCT_ID)(v, p)),
   visible: bool,
-  discontinued: bool,
   soldOut: bool,
   isNew: bool,
   category: str,
   name: str,
   icon: str,
-  emoji: str,
-  tags: str,
   description: str,
   price100g: nullable(int),
   values: recordOf(itemValue),

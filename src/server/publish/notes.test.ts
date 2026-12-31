@@ -6,7 +6,7 @@ import { OUCA_NOTE_PREFIX, planNotes, withoutOucaNotes } from './notes';
 const headers: Record<string, readonly string[]> = {
   豆: headerRowOf('products'),
   設定: headerRowOf('settings'),
-  選択肢: ['味わい', '産地'],
+  選択肢: ['タグ', '産地'],
   カテゴリ: headerRowOf('categories'),
 };
 const col = (tab: string, header: string) => (headers[tab] ?? []).indexOf(header) + 1;

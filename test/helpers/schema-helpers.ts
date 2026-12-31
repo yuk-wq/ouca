@@ -81,12 +81,7 @@ export const candidates = (list: ListDef, rows: HeaderRows): unknown[] => {
   const out: unknown[] = [...list.builtins];
   for (const src of list.sources)
     for (const row of rows[src.tab] ?? []) {
-      if (src.where) {
-        const cell = trim(row[src.where.header]);
-        const actual =
-          src.where.equals === false && (cell === '' || cell === undefined) ? false : cell;
-        if (actual !== src.where.equals) continue;
-      }
+      if (src.where && trim(row[src.where.header]) !== src.where.equals) continue;
       const v = trim(row[src.header]);
       if (v !== '' && v !== undefined && !out.includes(v)) out.push(v);
     }

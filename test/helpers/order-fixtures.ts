@@ -22,10 +22,8 @@ function product(id: string, soldOut: boolean, price100g = 500): CatalogProduct 
     category: 'テスト',
     name: `豆${id}`,
     icon: null,
-    emoji: '',
     isNew: false,
     soldOut,
-    tags: '',
     description: '',
     price100g,
     values: {},
@@ -50,8 +48,8 @@ export function makeCatalog(overrides: Partial<Catalog['settings']> = {}): Catal
     texts: {},
     categories: [],
     deliveries: [
-      { name: '手渡し', fee: 0, freeShippingFrom: null, description: '' },
-      { name: '郵送', fee: 300, freeShippingFrom: null, description: '' },
+      { id: 'd00000001', name: '手渡し', fee: 0, freeShippingFrom: null, description: '' },
+      { id: 'd00000002', name: '郵送', fee: 300, freeShippingFrom: null, description: '' },
     ],
     orderChoices: [],
     addedIcons: {},
@@ -74,15 +72,15 @@ export const ORDER_CHOICES: Catalog['orderChoices'] = [
   {
     name: '挽き方',
     values: [
-      { value: '豆のまま', fee: 0 },
-      { value: '中挽き', fee: 50 },
+      { id: 'o00000001', value: '豆のまま', fee: 0 },
+      { id: 'o00000002', value: '中挽き', fee: 50 },
     ],
   },
   {
     name: '袋',
     values: [
-      { value: '袋なし', fee: 0 },
-      { value: '袋あり', fee: 30 },
+      { id: 'o00000003', value: '袋なし', fee: 0 },
+      { id: 'o00000004', value: '袋あり', fee: 30 },
     ],
   },
 ];

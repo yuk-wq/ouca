@@ -47,7 +47,7 @@ function usedIcons(sizes: number[]): MenuSheets {
     ),
     rowNumbers: sizes.map((_, i) => i + 2),
   };
-  // 豆 2 件と、取扱終了でないカテゴリ 2 件で 4 個。残りは豆の行を足して使う
+  // 豆 2 件と、カテゴリ 2 件で 4 個。残りは豆の行を足して使う
   const users: (() => void)[] = [
     () => patch(s.products, 2, { icon: '追加_大0' }),
     () => patch(s.products, 5, { icon: '追加_大1' }),
@@ -298,11 +298,13 @@ describe('合計の字数（validation.md §2.12）', () => {
     ]);
   });
 
-  it('合計を超える原因のアイコンを、取扱終了のカテゴリだけが使っているときは誤りなし（Catalog に入らない）', () => {
+  it('合計を超える原因のアイコンを、どの豆も使っていないカテゴリだけが使っているときも、合計に数える', () => {
     const s = usedIcons([20000, 20000, 20000, 20000, 20000]);
-    addRow(s.addedIcons, 7, addedIconRow('a0000000x', '追加_終了', pngOf(100)));
-    patch(s.categories, 4, { icon: '追加_終了' });
-    expect(validateMenu(s)).toStrictEqual([]);
+    addRow(s.addedIcons, 7, addedIconRow('a0000000x', '追加_限定', pngOf(100)));
+    patch(s.categories, 4, { icon: '追加_限定' });
+    expect(validateMenu(s).map((e) => e.message)).toStrictEqual([
+      totalMessage(['追加_大0', '追加_大1', '追加_大2']),
+    ]);
   });
 
   it('合計の誤りの文言は、合計に数えたアイコンの名前を、字数の大きい順（同じ字数は行の順）に3つまで入れる', () => {

@@ -15,7 +15,7 @@ const catalog = (favoritesEnabled = true): Catalog => {
   return {
     ...c,
     settings: { ...c.settings, favoritesEnabled },
-    orderChoices: [{ name: '挽き方', values: [{ value: '豆のまま', fee: 0 }] }],
+    orderChoices: [{ name: '挽き方', values: [{ id: 'o00000001', value: '豆のまま', fee: 0 }] }],
   };
 };
 

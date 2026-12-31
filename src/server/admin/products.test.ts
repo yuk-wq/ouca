@@ -1,4 +1,4 @@
-// T4-8（#60）。T4-0 枠組み・バージョン拒否・listProducts・空ID付与・フラグ切替・豆追加・取扱終了。
+// T4-8（#60）。T4-0 枠組み・バージョン拒否・listProducts・空ID付与・フラグ切替・豆追加。
 // 値の形式・JSON は products-values-format.test.ts、ロック・競合・検証は products-locking-validation.test.ts、
 // 並び替えは products-reorder.test.ts、空行・メモ行・書き込み呼び出し・空行判定は products-reorder-rows.test.ts に分けている。
 // テストダブルの違い得る点: 先頭が ' の文字を、テストダブルは ' を除いて残す（本物は未確認）。本物の確認は U-4（#73）。
@@ -18,10 +18,8 @@ import {
   productsOf,
   rawCell,
   rowOfBean,
-  save,
   setup,
   shown,
-  text,
   writes,
 } from '../../../test/helpers/products-ops';
 import {
@@ -92,13 +90,13 @@ describe('シナリオ: 画面のバージョンが違うとき、モジュー�
 });
 
 describe('listProducts', () => {
-  it('取扱終了を含む8つの豆を、シートの行の順に、項目の値を読んだ形で返す。返り値は JSON にできる', () => {
-    setup((s) => patch(s.products, 3, { discontinued: true, visible: false }));
+  it('非表示の豆を含む8つの豆を、シートの行の順に、項目の値を読んだ形で返す。返り値は JSON にできる', () => {
+    setup((s) => patch(s.products, 3, { visible: false }));
     const res = call('listProducts', {});
     expect(res.ok).toBe(true);
     const data = (res as { data: any }).data;
     expect(data.products.map((p: ProductRow) => p.id)).toEqual(NAMES.map((_, i) => beanId(i + 1)));
-    expect(data.products[1]).toMatchObject({ name: 'ブラジル', discontinued: true, revision: 0 });
+    expect(data.products[1]).toMatchObject({ name: 'ブラジル', visible: false, revision: 0 });
     expect(data.products[0].values).toEqual({ [ITEM.roast]: 4, [ITEM.acid]: 3 });
     expect(data.items.map((i: { id: string }) => i.id)).toContain(ITEM.roast);
     expect(data.categories.map((c: { name: string }) => c.name)).toContain('STANDARD');
@@ -228,10 +226,10 @@ describe('シナリオ: 豆を足すと、ID が振られ、表示しない状�
 
   it('新しい豆の必須が空なら、保存せずに INVALID（作った ID の行の誤りとして知らせる）', () => {
     const gas = setup();
-    const fields = fieldsOf(beanId(1), { name: '新しい豆', values: {} });
+    const fields = fieldsOf(beanId(1), { name: '', values: {} });
     const res = call('saveProduct', { id: null, revision: null, fields });
     expect(res).toMatchObject({ ok: false, code: 'INVALID' });
-    expect((res as any).errors[0].message).toBe('豆 10行目『新しい豆』焙煎度が空です');
+    expect((res as any).errors[0].message).toBe('豆 10行目 名前が空です');
     expect(writes(gas)).toEqual([]);
     expect(gas.lockCalls).toEqual([]);
   });
@@ -248,48 +246,5 @@ describe('シナリオ: 豆を足すと、ID が振られ、表示しない状�
     const ids = idsInSheet(gas, 10);
     expect(new Set(ids).size).toBe(ids.length);
     expect((res as { data: SaveRowData }).data.id).not.toBe(beanId(1));
-  });
-});
-
-describe('シナリオ: 取扱終了の豆は表示にできない', () => {
-  it('取扱終了の豆を表示にして保存すると、入力の誤りとして拒否し、書かない', () => {
-    const gas = setup();
-    const res = save(2, { discontinued: true, visible: true });
-    expect(res).toMatchObject({
-      ok: false,
-      code: 'INVALID',
-      errors: [
-        {
-          tab: '豆',
-          places: [{ row: 3, rowId: beanId(2) }],
-          column: '表示',
-          message: '豆 3行目『ブラジル』は取扱終了なのに、表示になっています',
-        },
-      ],
-    });
-    expect(writes(gas)).toEqual([]);
-  });
-
-  it('取扱終了の豆の表示だけを切り替える操作も、INVALID', () => {
-    const gas = setup((s) => patch(s.products, 3, { discontinued: true, visible: false }));
-    expect(flags(2, { visible: true })).toMatchObject({ ok: false, code: 'INVALID' });
-    expect(shown(gas, 2, '表示')).toBe('FALSE');
-  });
-});
-
-describe('シナリオ: 豆を取扱終了にする操作で、豆は削除されず、取扱終了になる', () => {
-  it('豆の行は残り、取扱終了になる。ID と行の位置は変わらない', () => {
-    const gas = setup();
-    const res = save(2, { discontinued: true, visible: false });
-    expect(res).toMatchObject({ ok: true, data: { id: beanId(2), revision: 1 } });
-    expect(rawCell(gas, 2, '取扱終了')).toBe(true);
-    expect(idsInSheet(gas)).toEqual(NAMES.map((_, i) => beanId(i + 1)));
-    expect(text(gas, 2, '名前')).toBe('ブラジル');
-    expect(productsOf()[1]).toMatchObject({ id: beanId(2), discontinued: true });
-  });
-
-  it('取扱終了の豆を、取扱終了でなくして保存し直せる', () => {
-    setup((s) => patch(s.products, 3, { discontinued: true, visible: false }));
-    expect(save(2, { discontinued: false })).toMatchObject({ ok: true });
   });
 });
