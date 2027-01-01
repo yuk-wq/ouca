@@ -7,7 +7,7 @@ import { assignMissingIds } from '../../shared/menu/ids';
 import { readMenuSheets } from '../../shared/menu/read';
 import type { Catalog } from '../../shared/types';
 import { collectRawMenuSheets } from '../publish/collect';
-import { NEEDS_REPUBLISH_PROPERTY } from '../publish/needs-republish';
+import { NEEDS_REPUBLISH_PROPERTY } from '../../shared/needs-republish';
 import {
   commitPublish,
   inheritedReception,
@@ -21,8 +21,15 @@ import { ERROR_LOG_TAB, MENU_TABS, ORDERS_TAB, TABS, normalizeHeader } from '../
 import { LOCK_WAIT_MS, badRequest, busy, fillEmptyIdsLocked, invalid, type OpResult } from './base';
 import { homeCounts } from './home';
 import { writeLocked } from './locked-write';
-import { draftHashInput, publishChanges, toHex, unpublishedState } from './publish-changes';
-import { readPublished } from './unpublished';
+import {
+  UNREADABLE,
+  draftHashInput,
+  publishChanges,
+  toHex,
+  unpublishedState,
+  type Published,
+} from './publish-changes';
+import { readPublished, readPublishedAt } from './unpublished';
 
 type Spreadsheet = GoogleAppsScript.Spreadsheet.Spreadsheet;
 type Data<Op extends keyof ModuleOpMap> = ModuleOpMap[Op]['data'];
@@ -58,8 +65,9 @@ function fillEmptyIds(spreadsheet: Spreadsheet): boolean {
   ).ok;
 }
 
-/** 公開を押し直す必要があるか（docs/to-be/spec/loader.md §15.5） */
-const needsRepublish = (): boolean =>
+/** 公開を押し直す必要があるか。記録があるか、公開中のメニューが読めない（docs/to-be/spec/admin-api.md §5.2） */
+const needsRepublish = (published: Published): boolean =>
+  published === UNREADABLE ||
   PropertiesService.getScriptProperties().getProperty(NEEDS_REPUBLISH_PROPERTY) !== null;
 
 /** 変更点の確認。空の ID を振るほかは何も書かない。 */
@@ -70,16 +78,13 @@ export function previewPublish(
   if (!fillEmptyIds(ctx.spreadsheet)) return busy();
   const prepared = preparePublish(ctx.spreadsheet, clockOf(now));
   if (prepared.type === 'invalid') return invalid(prepared.errors);
+  const published = readPublished(ctx.spreadsheet);
   return {
     ok: true,
     data: {
       draftHash: hashOf(prepared.catalog),
-      changes: publishChanges(
-        readPublished(ctx.spreadsheet),
-        prepared.catalog,
-        prepared.productIds,
-      ),
-      needsRepublish: needsRepublish(),
+      changes: publishChanges(published, prepared.catalog, prepared.productIds),
+      needsRepublish: needsRepublish(published),
     },
   };
 }
@@ -189,9 +194,10 @@ export function getHome(ctx: ModuleContext, now: Date = new Date()): OpResult<Da
     ok: true,
     data: {
       systemVersion: ctx.systemVersion,
-      needsRepublish: needsRepublish(),
+      needsRepublish: needsRepublish(published),
       accepting: currentReception(spreadsheet)?.accepting ?? null,
-      publishedAt: published?.publishedAt ?? null,
+      publishedAt:
+        published === UNREADABLE ? readPublishedAt(spreadsheet) : (published?.publishedAt ?? null),
       ...unpublishedState(published, prepared.type === 'ready' ? prepared : null),
       ...counts,
     },

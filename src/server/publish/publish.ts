@@ -31,7 +31,7 @@ import {
   historyHeaders,
   splitIntoCells,
 } from '../sheets/schema';
-import { NEEDS_REPUBLISH_PROPERTY } from './needs-republish';
+import { NEEDS_REPUBLISH_PROPERTY } from '../../shared/needs-republish';
 import { CATALOG_CACHE, putCatalogCache } from './cache';
 import { collectRawMenuSheets } from './collect';
 import { historyRow } from './history';

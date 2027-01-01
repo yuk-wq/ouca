@@ -92,7 +92,7 @@ describe('シナリオ: 前のバージョンに戻す', () => {
     expect(flags().calls).toEqual(['old:republish']);
   });
 
-  it(`${NAME}（最後に更新した日時と止まった場所は変えない。戻した直後は、戻す先がなくなる）`, () => {
+  it(`${NAME}（最後に更新した日時は変えず、止まった場所は消す。戻した直後は、戻す先がなくなる）`, () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-20T03:04:05Z'));
     const gas = updated();
@@ -101,7 +101,7 @@ describe('シナリオ: 前のバージョンに戻す', () => {
     expect(lastUpdated).toBe('2026-12-20T12:04:05+09:00');
     rollbackOp();
     expect(gas.properties()[LAST_UPDATED]).toBe(lastUpdated);
-    expect(gas.properties()[STOPPED]).toBe('republish');
+    expect(gas.properties()[STOPPED]).toBeUndefined();
     expect(getVersion().data).toMatchObject({ canRollback: false });
   });
 
