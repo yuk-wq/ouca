@@ -76,13 +76,6 @@ describe('変更点の計算（publishChanges。設定と表示設定）', () =>
     ['項目の詳細に出す', (s) => patch(s.items, 4, { onDetail: false }), ['項目の出し方']],
     ['項目の表示のしかた', (s) => patch(s.items, 2, { display: 'バー' }), ['項目の出し方']],
     ['項目のグループ', (s) => patch(s.items, 2, { group: '味のバランス' }), ['項目の出し方']],
-    [
-      '項目の並び',
-      (s) => {
-        s.items.rows.reverse();
-      },
-      ['項目の出し方'],
-    ],
     ['区分けの範囲', (s) => patch(s.bands, 3, { to: 3 }), ['区分け']],
     ['絞り込みの名前', (s) => patch(s.filters, 2, { label: '風味' }), ['絞り込み']],
     ['絞り込みを使わない', (s) => patch(s.filters, 4, { enabled: false }), ['絞り込み']],

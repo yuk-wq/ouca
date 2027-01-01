@@ -859,6 +859,7 @@ export function createBook(hooks: Hooks, spreadsheetId: string) {
       },
       deleteColumn(col: number) {
         hooks.write('sheet.deleteColumn');
+        hooks.event(`sheet:${sd.name}:deleteColumn:${col}`);
         for (const m of [
           sd.values,
           sd.formulas,

@@ -7,6 +7,7 @@ import { formatVersionLabel } from '../shared/version';
 import { deleteCategory, saveCategory, saveDelivery } from './admin/categories';
 import {
   deleteBand,
+  deleteItem,
   getDisplaySettings,
   renameGroup,
   saveBand,
@@ -89,6 +90,7 @@ export const adminOps: readonly string[] = [
   'saveDelivery',
   'getDisplaySettings',
   'saveItem',
+  'deleteItem',
   'saveOptions',
   'renameGroup',
   'saveBand',
@@ -147,6 +149,8 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return getDisplaySettings(ctx);
     case 'saveItem':
       return saveItem(ctx, request.args);
+    case 'deleteItem':
+      return deleteItem(ctx, request.args);
     case 'saveOptions':
       return saveOptions(ctx, request.args);
     case 'renameGroup':

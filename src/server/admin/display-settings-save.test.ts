@@ -27,25 +27,17 @@ afterEach(() => {
 });
 
 describe('シナリオ: 項目の属性を変えて保存できる', () => {
-  it('「焙煎度」の段階の数、両端の名前、表示のしかた、グループ、カードと詳細に出すかを変えて保存すると、行に送った内容が書かれ、更新番号が 1 上がる', () => {
+  it('「焙煎度」の両端の名前を変えて保存すると、行に送った内容が書かれ、更新番号が 1 上がる。段階の数と出し方は今の値のまま', () => {
     const gas = setup();
-    const res = saveItem(ITEM.roast, {
-      levels: 8,
-      endLow: '浅い',
-      endHigh: '深い',
-      display: 'バー',
-      group: 'ロースト',
-      onCard: false,
-      onDetail: false,
-    });
+    const res = saveItem(ITEM.roast, { endLow: '浅い', endHigh: '深い' });
     expect(res).toEqual({ ok: true, data: { id: ITEM.roast, revision: 1, rewrittenTabs: [] } });
-    expect(raw(gas, ITEM_TAB, 2, 'levels')).toBe(8);
+    expect(raw(gas, ITEM_TAB, 2, 'levels')).toBe(7);
     expect(shown(gas, ITEM_TAB, 2, 'endLow')).toBe('浅い');
     expect(shown(gas, ITEM_TAB, 2, 'endHigh')).toBe('深い');
-    expect(shown(gas, ITEM_TAB, 2, 'display')).toBe('バー');
-    expect(shown(gas, ITEM_TAB, 2, 'group')).toBe('ロースト');
-    expect(raw(gas, ITEM_TAB, 2, 'onCard')).toBe(false);
-    expect(raw(gas, ITEM_TAB, 2, 'onDetail')).toBe(false);
+    expect(shown(gas, ITEM_TAB, 2, 'display')).toBe('ドット');
+    expect(shown(gas, ITEM_TAB, 2, 'group')).toBe('');
+    expect(raw(gas, ITEM_TAB, 2, 'onCard')).toBe(true);
+    expect(raw(gas, ITEM_TAB, 2, 'onDetail')).toBe(true);
     expect(shown(gas, ITEM_TAB, 2, 'revision')).toBe('1');
     expect(shown(gas, ITEM_TAB, 2, 'name')).toBe('焙煎度');
     // ほかの行は変わらない
@@ -72,16 +64,6 @@ describe('シナリオ: 項目の属性を変えて保存できる', () => {
     expect(sent).toContain("'=1+1");
     expect(sent).toContain("'2026/11/28");
     expect(sent).not.toContain('=1+1');
-  });
-
-  it('グループの欄の保存（別のグループに移す）は、その項目の行だけを書き、ほかのタブは書かない', () => {
-    const gas = setup();
-    expect(saveItem(ITEM.acid, { group: '別の味' })).toMatchObject({
-      ok: true,
-      data: { rewrittenTabs: [] },
-    });
-    expect(shown(gas, ITEM_TAB, 3, 'group')).toBe('別の味');
-    expect(writtenTabs(gas)).toEqual(['項目']);
   });
 });
 

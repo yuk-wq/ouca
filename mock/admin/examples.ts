@@ -493,13 +493,10 @@ export const moduleRequests = {
         levels: 5,
         endLow: '弱',
         endHigh: '強',
-        display: '豆アイコン',
-        group: '味のバランス',
-        onCard: false,
-        onDetail: true,
       },
     },
   },
+  deleteItem: { op: 'deleteItem', systemVersion: V, args: { id: 'i8q3t6w9z', revision: 1 } },
   saveOptions: {
     op: 'saveOptions',
     systemVersion: V,
@@ -605,6 +602,7 @@ export const moduleData = {
   confirmCustomer: { customer },
   getDisplaySettings: { items, optionColumns, bands, filters, sorts, texts },
   saveItem: { id: 'i8q3t6w9z', revision: 1, rewrittenTabs: [] },
+  deleteItem: { id: 'i8q3t6w9z', rewrittenTabs: ['区分け', '並べ替え'] },
   saveOptions: { revision: 3, rewrittenTabs: ['豆'] },
   renameGroup: { revisions: { i2k9m4p7s: 2 }, rewrittenTabs: ['項目', '絞り込み'] },
   saveBand: { id: 'r5m8q2t6w', revision: 2, rewrittenTabs: [] },
@@ -818,7 +816,7 @@ export const boundaries = {
       changes: {
         firstPublish: false,
         startsAccepting: false,
-        count: 22,
+        count: 23,
         amounts: ['合計の上限g'],
         guideChanged: true,
         display: ['項目の出し方', '絞り込み', 'お気に入り'],
@@ -885,7 +883,7 @@ export const boundaries = {
           },
         ],
         iconImages: ['追加_ゲイシャ'],
-        orderChanged: ['豆', 'カテゴリ', '受け取り方法', '注文時の選択肢'],
+        orderChanged: ['豆', 'カテゴリ', '項目', '受け取り方法', '注文時の選択肢'],
         products: [
           { id: 'b4h7k1n6q', name: '新しい豆', state: 'shown' },
           {
