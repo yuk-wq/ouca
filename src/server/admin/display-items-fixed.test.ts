@@ -47,7 +47,7 @@ describe('シナリオ: 既存項目の種類と段階の数は固定される�
   it('段階評価の種類を変える保存は INVALID。何も書かない', () => {
     const gas = setup();
     expect(saveItem(ITEM.roast, { kind: '有無' })).toMatchObject(
-      rejected('種類', '種類は変更できません'),
+      rejected('種類', '種類は変更不可'),
     );
     noChange(gas);
   });
@@ -55,7 +55,7 @@ describe('シナリオ: 既存項目の種類と段階の数は固定される�
   it('段階の数を変える保存は INVALID。何も書かない', () => {
     const gas = setup();
     expect(saveItem(ITEM.roast, { levels: 5 })).toMatchObject(
-      rejected('段階の数', '段階の数は変更できません'),
+      rejected('段階の数', '段階の数は変更不可'),
     );
     noChange(gas);
   });
@@ -124,7 +124,7 @@ describe('シナリオ: 既存項目の種類と段階の数は固定される�
   it('段階の数が不正な段階評価でも、種類は変えられない', () => {
     setup((s) => patch(s.items, 3, { levels: null }));
     expect(saveItem(ITEM.acid, { kind: '有無', levels: null })).toMatchObject(
-      rejected('種類', '種類は変更できません'),
+      rejected('種類', '種類は変更不可'),
     );
   });
 
@@ -202,7 +202,7 @@ describe('シナリオ: 新規項目はサーバーが種類ごとの固定の�
 });
 
 describe('シナリオ: 使用中のグループ名と同じ項目名は保存できない', () => {
-  const content = '項目名『味のバランス』が、グループの名前と同じです';
+  const content = 'グループ名『味のバランス』と重複';
 
   it.each([
     ['段階評価', 5],

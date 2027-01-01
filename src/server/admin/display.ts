@@ -241,12 +241,12 @@ export function planItemDeletion(sheets: MenuSheets, index: number): ItemDeletio
     ...(enabled(sheets.sorts, refs.sorts) ? [MENU_TABS.sorts] : []),
   ];
   if (uses.length > 0) {
-    return { type: 'inUse', content: `注文アプリの${uses.join('と')}で使っているので、消せません` };
+    return { type: 'inUse', content: `${uses.join('・')}で使用中` };
   }
   if (enabled(sheets.filters, groupFilters)) {
     return {
       type: 'inUse',
-      content: `${MENU_TABS.filters}『${group}』に使う最後の項目なので、消せません`,
+      content: `${MENU_TABS.filters}『${group}』の最後の1件`,
     };
   }
   return {
@@ -619,7 +619,7 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Saved>
           id as string,
           String(existing!.name),
           field,
-          `${headerOfField(MENU_TABS.items, field)}は変更できません`,
+          `${headerOfField(MENU_TABS.items, field)}は変更不可`,
         ),
       ),
     );
@@ -653,9 +653,7 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Saved>
     )
   ) {
     const at = rowNumbers[existing === null ? rowNumbers.length - 1 : index]!;
-    errors.push(
-      itemError(at, targetId, newName, 'name', `項目名『${newName}』が、グループの名前と同じです`),
-    );
+    errors.push(itemError(at, targetId, newName, 'name', `グループ名『${newName}』と重複`));
   }
   if (item?.repair) {
     const renamedAfter = renamed ? renamedReferences(after, oldName, newName) : after;
@@ -739,7 +737,7 @@ export function deleteItem(ctx: ModuleContext, args: unknown): OpResult<Data<'de
           tab: MENU_TABS.items,
           places: [{ row: found.row, rowId: id }],
           column: null,
-          message: `${rowHead(MENU_TABS.items, found.row, item.name)}は、${plan.content}`,
+          message: `${rowHead(MENU_TABS.items, found.row, item.name)}${plan.content}`,
           target: rowTarget(MENU_TABS.items, item.name, null),
           content: plan.content,
         },

@@ -269,31 +269,29 @@ describe('シナリオ: 絞り込み・並べ替えで使用中の項目は削�
   it('有効な絞り込みと並べ替えで使っている「焙煎度」は INVALID。何も消さない', () => {
     const gas = setup();
     expect(del(ITEM.roast)).toMatchObject(
-      inUse(
-        '注文アプリの絞り込みと並べ替えで使っているので、消せません',
-        '項目 焙煎度',
-        2,
-        ITEM.roast,
-      ),
+      inUse('絞り込み・並べ替えで使用中', '項目 焙煎度', 2, ITEM.roast),
     );
     expect(writes(gas)).toEqual([]);
     expect(gas.events.filter((e) => e.includes(':delete'))).toEqual([]);
   });
 
+  it('message は、タブと行の番号と項目名の後に、同じ内容の文を続ける', () => {
+    setup();
+    expect(del(ITEM.roast)).toMatchObject({
+      errors: [{ message: '項目 2行目『焙煎度』絞り込み・並べ替えで使用中' }],
+    });
+  });
+
   it('有効な絞り込みだけで使っていれば、絞り込みだけを文に出す', () => {
     setup();
-    expect(del(ITEM.tag)).toMatchObject(
-      inUse('注文アプリの絞り込みで使っているので、消せません', '項目 タグ', 4, ITEM.tag),
-    );
+    expect(del(ITEM.tag)).toMatchObject(inUse('絞り込みで使用中', '項目 タグ', 4, ITEM.tag));
   });
 
   it('有効な並べ替えだけで使っていれば、並べ替えだけを文に出す', () => {
     setup((s) => {
       removeRow(s.filters, 4);
     });
-    expect(del(ITEM.roast)).toMatchObject(
-      inUse('注文アプリの並べ替えで使っているので、消せません', '項目 焙煎度', 2, ITEM.roast),
-    );
+    expect(del(ITEM.roast)).toMatchObject(inUse('並べ替えで使用中', '項目 焙煎度', 2, ITEM.roast));
   });
 
   it('画面を開いた後に絞り込みが有効になったときも、ロックの中で読み直して止める', () => {
@@ -311,12 +309,7 @@ describe('シナリオ: グループを指す絞り込みが有効なとき最�
   it('グループに1件だけ残った項目は INVALID。何も消さない', () => {
     const gas = setup(groupFilter);
     expect(del(ITEM.acid)).toMatchObject(
-      inUse(
-        '絞り込み『味のバランス』に使う最後の項目なので、消せません',
-        '項目 酸味',
-        3,
-        ITEM.acid,
-      ),
+      inUse('絞り込み『味のバランス』の最後の1件', '項目 酸味', 3, ITEM.acid),
     );
     expect(writes(gas)).toEqual([]);
     expect(gas.events.filter((e) => e.includes(':delete'))).toEqual([]);
