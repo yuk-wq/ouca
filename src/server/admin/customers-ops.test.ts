@@ -22,8 +22,9 @@ const V = '1.0.0';
 type Call = ReturnType<typeof mod.admin>;
 const call = (op: string, args: unknown = {}): Call =>
   mod.admin(ctxOf(V), { op, systemVersion: V, args });
+/** 1行だけの確定 */
 const confirm = (orderName: string, mergedName: string, confirmed: boolean): Call =>
-  call('confirmCustomer', { orderName, mergedName, confirmed });
+  call('confirmCustomer', { changes: [{ orderName, mergedName, confirmed }] });
 const MERGED_COL = headersOf('お客さん').indexOf('集計に使う名前') + 1;
 const CONFIRMED_COL = headersOf('お客さん').indexOf('確認') + 1;
 
@@ -50,7 +51,7 @@ describe('シナリオ: 名寄せの候補の一覧が、確認待ちの件数�
           注文回数: 2,
         }),
         customerRow('岡本', { 確認: true, 候補の理由: 'これは確認済みなので数えない' }),
-        customerRow('おかもと', { 候補の理由: '書き方をそろえると「岡本」と同じ' }),
+        customerRow('おかもと', { 候補の理由: '書き方をそろえると「岡本」と同じ', 注文回数: 1 }),
         customerRow('山田', { 最初の注文: at('2026-12-05'), 注文回数: 5 }),
       ],
     });
@@ -68,6 +69,9 @@ describe('シナリオ: 名寄せの候補の一覧が、確認待ちの件数�
         reason: '同じ端末から「岡本」の注文あり',
         firstOrderedAt: at('2026-12-03'),
         orderCount: 2,
+        candidates: [{ orderName: '岡本', clue: 'device' }],
+        firstOrderedOn: '2026-12-03',
+        lastOrderedOn: '',
       },
       {
         orderName: '岡本',
@@ -76,6 +80,9 @@ describe('シナリオ: 名寄せの候補の一覧が、確認待ちの件数�
         reason: 'これは確認済みなので数えない',
         firstOrderedAt: at('2026-11-01'),
         orderCount: 0,
+        candidates: [],
+        firstOrderedOn: '2026-11-01',
+        lastOrderedOn: '',
       },
       {
         orderName: 'おかもと',
@@ -83,7 +90,10 @@ describe('シナリオ: 名寄せの候補の一覧が、確認待ちの件数�
         confirmed: false,
         reason: '書き方をそろえると「岡本」と同じ',
         firstOrderedAt: at('2026-11-01'),
-        orderCount: 0,
+        orderCount: 1,
+        candidates: [{ orderName: '岡本', clue: 'spelling' }],
+        firstOrderedOn: '2026-11-01',
+        lastOrderedOn: '',
       },
       {
         orderName: '山田',
@@ -92,6 +102,9 @@ describe('シナリオ: 名寄せの候補の一覧が、確認待ちの件数�
         reason: '',
         firstOrderedAt: at('2026-12-05'),
         orderCount: 5,
+        candidates: [],
+        firstOrderedOn: '2026-12-05',
+        lastOrderedOn: '',
       },
     ]);
   });
@@ -125,14 +138,16 @@ describe('シナリオ: 名寄せの確定は、お客さんタブに名前で�
     expect(res).toEqual({
       ok: true,
       data: {
-        customer: {
-          orderName: '岡本太郎',
-          mergedName: '岡本',
-          confirmed: true,
-          reason: '「岡本」と名前の始まりが同じ',
-          firstOrderedAt: at('2026-11-01'),
-          orderCount: 1,
-        },
+        customers: [
+          {
+            orderName: '岡本太郎',
+            mergedName: '岡本',
+            confirmed: true,
+            reason: '「岡本」と名前の始まりが同じ',
+            firstOrderedAt: at('2026-11-01'),
+            orderCount: 1,
+          },
+        ],
       },
     });
     const after = rowsOfCustomers(gas);
@@ -161,7 +176,7 @@ describe('シナリオ: 名寄せの確定は、お客さんタブに名前で�
     const gas = shuffled();
     expect(confirm('岡本', '岡本さん', false)).toMatchObject({
       ok: true,
-      data: { customer: { orderName: '岡本', mergedName: '岡本さん', confirmed: false } },
+      data: { customers: [{ orderName: '岡本', mergedName: '岡本さん', confirmed: false }] },
     });
     expect(rowsOfCustomers(gas)[2]).toMatchObject({ 集計に使う名前: '岡本さん', 確認: 'FALSE' });
   });
@@ -242,7 +257,7 @@ describe('シナリオ: 名寄せの確定は、お客さんタブに名前で�
       { orderName: '岡本太郎', mergedName: '岡本' },
       null,
     ]) {
-      expect(call('confirmCustomer', args), JSON.stringify(args)).toMatchObject({
+      expect(call('confirmCustomer', { changes: [args] }), JSON.stringify(args)).toMatchObject({
         ok: false,
         code: 'BAD_REQUEST',
       });

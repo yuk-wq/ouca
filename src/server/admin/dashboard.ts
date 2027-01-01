@@ -2,7 +2,11 @@
 // 集計と名寄せの計算は src/shared/dashboard/ の関数。ここは行の読み書きとシートへの出力だけを持つ。時刻は引数で受け取る。
 import type { ModuleContext } from '../../loader/contract';
 import type { DashboardData, ModuleOpMap } from '../../shared/admin-api';
-import { aggregateDashboard, parseFavoriteIds } from '../../shared/dashboard/aggregate';
+import {
+  aggregateDashboard,
+  countUndatedOrders,
+  parseFavoriteIds,
+} from '../../shared/dashboard/aggregate';
 import { buildCustomerRows, countPendingMerges } from '../../shared/dashboard/customers';
 import { scaleItemNames } from '../../shared/dashboard/scale-items';
 import type {
@@ -25,7 +29,7 @@ import {
 } from '../sheets/schema';
 import { ensureRows } from '../publish/publish';
 import { formatPublishedAt } from '../publish/version';
-import { LOCK_WAIT_MS, busy, getSheet, type OpResult } from './base';
+import { LOCK_WAIT_MS, busy, getSheet, parseRevision, type OpResult } from './base';
 import { readCustomers, writeCustomers } from './customers';
 import { writeLocked } from './locked-write';
 import { headerOf, isChecked, orderRowsOf, rowsOf, toNumber } from './publish-ops';
@@ -123,21 +127,46 @@ function readProducts(spreadsheet: Spreadsheet): ProductRow[] {
     .map((r) => ({ id: r[col('id')] ?? '', name: r[col('name')] ?? '' }) as ProductRow);
 }
 
-/** 項目タブの、段階評価の項目名（項目タブの順） */
-function currentScaleItems(spreadsheet: Spreadsheet): string[] {
+/** 項目タブの、段階評価の項目の行（項目タブの順） */
+function currentScaleItems(spreadsheet: Spreadsheet) {
   const col = (field: string) => headerOf(MENU_TABS.items, field);
   return rowsOf(spreadsheet, MENU_TABS.items)
     .filter((r) => r[col('kind')] === '段階評価' && (r[col('name')] ?? '') !== '')
-    .map((r) => r[col('name')] as string);
+    .map((r) => ({
+      name: r[col('name')] as string,
+      levels: Number(r[col('levels')]),
+      endLow: r[col('endLow')] ?? '',
+      endHigh: r[col('endHigh')] ?? '',
+    }));
 }
 
-function readPeriod(spreadsheet: Spreadsheet): AggregationPeriod | '' {
+/** `names` のうち、今の項目にあり、段階の数が3から10の項目の情報。同じ名前の行は上の行を使う */
+function scaleDetails(
+  items: ReturnType<typeof currentScaleItems>,
+  names: readonly string[],
+): DashboardData['scaleItemDetails'] {
+  return Object.fromEntries(
+    names.flatMap((name) => {
+      const item = items.find((i) => i.name === name);
+      if (!item || !Number.isInteger(item.levels) || item.levels < 3 || item.levels > 10) return [];
+      const { levels, endLow, endHigh } = item;
+      return [[name, { levels, endLow, endHigh }]];
+    }),
+  );
+}
+
+const periodOf = (text: string | undefined): AggregationPeriod | undefined =>
+  PERIODS.find((p) => p === text);
+
+/** 設定タブの今の「集計の期間」と、その更新番号 */
+function readPeriodSetting(spreadsheet: Spreadsheet): DashboardData['periodSetting'] {
+  const col = (field: string) => headerOf(MENU_TABS.settings, field);
   const def = SETTING_ROWS.find((s) => s.field === 'aggregationPeriod');
-  const rows = rowsOf(spreadsheet, MENU_TABS.settings);
-  const value = rows.find((r) => r[headerOf(MENU_TABS.settings, 'name')] === def?.name)?.[
-    headerOf(MENU_TABS.settings, 'value')
-  ];
-  return PERIODS.find((p) => p === value) ?? '';
+  const row = rowsOf(spreadsheet, MENU_TABS.settings).find((r) => r[col('name')] === def?.name);
+  return {
+    value: periodOf(row?.[col('value')]) ?? '',
+    revision: parseRevision(row?.[col('revision')]),
+  };
 }
 
 const lines = (cell: string): string[] => cell.split(CELL_SEPARATOR).filter((s) => s !== '');
@@ -148,6 +177,7 @@ export function getDashboard(ctx: ModuleContext): OpResult<Data<'getDashboard'>>
   const sheet = spreadsheet.getSheetByName(DASHBOARD_TAB);
   const customers = spreadsheet.getSheetByName(MENU_TABS.customers);
   const pendingMergeCount = customers ? countPendingMerges(readCustomers(customers).rows) : 0;
+  const periodSetting = readPeriodSetting(spreadsheet);
   const lastRow = sheet ? sheet.getLastRow() : 0;
   const lastCol = sheet ? sheet.getLastColumn() : 0;
   if (!sheet || lastRow < 1 || lastCol < 1) {
@@ -159,7 +189,11 @@ export function getDashboard(ctx: ModuleContext): OpResult<Data<'getDashboard'>>
         byWeek: [],
         byPerson: [],
         scaleItems: [],
+        scaleItemDetails: {},
         pendingMergeCount,
+        period: null,
+        undatedOrderCount: null,
+        periodSetting,
       },
     };
   }
@@ -180,10 +214,9 @@ export function getDashboard(ctx: ModuleContext): OpResult<Data<'getDashboard'>>
     return out;
   };
   const num = (r: number, c: number) => toNumber(cell(r, c));
-  const updated = cell(
-    Number(/\d+$/.exec(DASHBOARD.updatedAt.valueCell)?.[0]),
-    columnNumber(DASHBOARD.updatedAt.valueCell),
-  );
+  const at = (a1: string) => cell(rowNumber(a1), columnNumber(a1));
+  const updated = at(DASHBOARD.updatedAt.valueCell);
+  const undated = at(DASHBOARD.undatedCount.valueCell);
   return {
     ok: true,
     data: {
@@ -225,10 +258,23 @@ export function getDashboard(ctx: ModuleContext): OpResult<Data<'getDashboard'>>
         };
       }),
       scaleItems,
+      scaleItemDetails: scaleDetails(currentScaleItems(spreadsheet), scaleItems),
       pendingMergeCount,
+      period: periodOf(at(DASHBOARD.period.valueCell)) ?? null,
+      undatedOrderCount: undated === '' ? null : toNumber(undated),
+      periodSetting,
     },
   };
 }
+
+const rowNumber = (a1: string): number => Number(/\d+$/.exec(a1)?.[0]);
+
+/** 表のほかに書く、A列の一番下の行 */
+const LAST_LABEL_ROW = Math.max(
+  ...[DASHBOARD.pendingCount, DASHBOARD.updatedAt, DASHBOARD.period, DASHBOARD.undatedCount].map(
+    (c) => rowNumber(c.valueCell),
+  ),
+);
 
 const columnNumber = (a1: string): number =>
   [...(/^[A-Z]+/.exec(a1)?.[0] ?? '')].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
@@ -265,15 +311,22 @@ export function refreshDashboard(
     const customers = buildCustomerRows(existing.rows, orders);
     writeCustomers(customerSheet, customers, existing);
 
+    const periodSetting = readPeriodSetting(spreadsheet);
+    const period = periodSetting.value || '全期間';
+    const undatedOrderCount = countUndatedOrders(orders);
     const tables = aggregateDashboard({
       orders,
       lines: orderLines,
       customers,
       products: readProducts(spreadsheet),
-      period: readPeriod(spreadsheet),
+      period,
       today: jstToday(now),
     });
-    const names = scaleItemNames(currentScaleItems(spreadsheet), tables.byPerson);
+    const scaleRows = currentScaleItems(spreadsheet);
+    const names = scaleItemNames(
+      scaleRows.map((i) => i.name),
+      tables.byPerson,
+    );
     const [beans, weeks, people] = dashboardTablesFor(names);
     const sheet = getSheet(spreadsheet, DASHBOARD_TAB);
     const pending = countPendingMerges(customers);
@@ -281,7 +334,7 @@ export function refreshDashboard(
 
     const lastColumn = (people?.firstColumn ?? 1) + (people?.headers.length ?? 0) - 1;
     const maxRows = Math.max(tables.byProduct.length, tables.byWeek.length, tables.byPerson.length);
-    ensureRows(sheet, maxRows + DASHBOARD.headerRow);
+    ensureRows(sheet, Math.max(maxRows + DASHBOARD.headerRow, LAST_LABEL_ROW));
     if (lastColumn > sheet.getMaxColumns()) {
       sheet.insertColumnsAfter(sheet.getMaxColumns(), lastColumn - sheet.getMaxColumns());
     }
@@ -293,6 +346,10 @@ export function refreshDashboard(
     sheet.getRange(DASHBOARD.pendingCount.valueCell).setValue(pending);
     label(DASHBOARD.updatedAt.labelCell, DASHBOARD.updatedAt.label);
     label(DASHBOARD.updatedAt.valueCell, updatedAtText(now));
+    label(DASHBOARD.period.labelCell, DASHBOARD.period.label);
+    label(DASHBOARD.period.valueCell, period);
+    label(DASHBOARD.undatedCount.labelCell, DASHBOARD.undatedCount.label);
+    sheet.getRange(DASHBOARD.undatedCount.valueCell).setValue(undatedOrderCount);
     if (beans)
       writeTable(
         sheet,
@@ -326,7 +383,11 @@ export function refreshDashboard(
       updatedAt,
       ...tables,
       scaleItems: names,
+      scaleItemDetails: scaleDetails(scaleRows, names),
       pendingMergeCount: pending,
+      period,
+      undatedOrderCount,
+      periodSetting,
     };
     return data;
   });

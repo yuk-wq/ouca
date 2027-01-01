@@ -411,6 +411,8 @@ function buildTab(spreadsheet: Spreadsheet, d: TabDef, seeds: Seeder): void {
   } else if (d.name === DASHBOARD_TAB) {
     sheet.getRange(DASHBOARD.pendingCount.labelCell).setValue(DASHBOARD.pendingCount.label);
     sheet.getRange(DASHBOARD.updatedAt.labelCell).setValue(DASHBOARD.updatedAt.label);
+    sheet.getRange(DASHBOARD.period.labelCell).setValue(DASHBOARD.period.label);
+    sheet.getRange(DASHBOARD.undatedCount.labelCell).setValue(DASHBOARD.undatedCount.label);
     for (const t of dashboardTables(seedItems())) {
       sheet
         .getRange(DASHBOARD.headerRow, t.firstColumn, 1, t.headers.length)

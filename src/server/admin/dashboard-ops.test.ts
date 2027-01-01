@@ -182,7 +182,14 @@ describe('シナリオ: 「ダッシュボードを更新」で、豆ごと、�
         },
       ],
       scaleItems: ['焙煎度', '酸味'],
+      scaleItemDetails: {
+        焙煎度: { levels: 7, endLow: '', endHigh: '' },
+        酸味: { levels: 7, endLow: '', endHigh: '' },
+      },
       pendingMergeCount: 0,
+      period: '全期間',
+      undatedOrderCount: 0,
+      periodSetting: { value: '全期間', revision: 1 },
     });
     expect(dash('getDashboard')).toEqual(refreshed);
   });
@@ -653,7 +660,14 @@ describe('シナリオ: 注文が0件のときも集計が止まらない', () =
       byWeek: [],
       byPerson: [],
       scaleItems: ['焙煎度', '酸味'],
+      scaleItemDetails: {
+        焙煎度: { levels: 7, endLow: '', endHigh: '' },
+        酸味: { levels: 7, endLow: '', endHigh: '' },
+      },
       pendingMergeCount: 0,
+      period: '全期間',
+      undatedOrderCount: 0,
+      periodSetting: { value: '全期間', revision: 1 },
     });
     expect(readTable(gas, 'beans').rows).toEqual([]);
     expect(readTable(gas, 'weeks').rows).toEqual([]);
