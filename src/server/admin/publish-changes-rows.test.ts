@@ -34,7 +34,7 @@ describe('シナリオ: 注文できる量の変更は、1つの行になる', (
     expect(changeRows(changes)).toEqual([
       {
         section: '注文管理',
-        destination: { screen: SETTINGS, part: '注文できる量' },
+        destination: { screen: SETTINGS, part: '注文数量' },
         field: 'amounts',
         names: ['1種類の上限g', '1杯あたりg'],
       },
@@ -50,8 +50,8 @@ describe('シナリオ: 直す場所が違う設定の変更は、行が分か�
     });
     expect(changes.count).toBe(2);
     expect(summary(changes)).toEqual([
-      ['注文管理', 'amounts', '注文できる量'],
-      ['注文管理', 'guideChanged', '案内文'],
+      ['注文管理', 'amounts', '注文数量'],
+      ['注文管理', 'guideChanged', '注文前の案内'],
     ]);
   });
 });
@@ -132,12 +132,12 @@ describe('行の区分、順、移り先（changeRows）', () => {
       ['商品管理', 'orderChanged', '価格カテゴリ'],
       ['商品管理', 'products', '豆の追加・編集'],
       ['商品管理', 'otherChanged', null],
-      ['注文管理', 'amounts', '注文できる量'],
+      ['注文管理', 'amounts', '注文数量'],
       ['注文管理', 'deliveries', '受け取り方法'],
       ['注文管理', 'orderChoices', '注文時の選択肢'],
       ['注文管理', 'orderChanged', '受け取り方法'],
       ['注文管理', 'orderChanged', '注文時の選択肢'],
-      ['注文管理', 'guideChanged', '案内文'],
+      ['注文管理', 'guideChanged', '注文前の案内'],
       ['注文管理', 'display', null],
     ]);
     expect(changeRows(changes)[0]!.destination).toEqual({ screen: COMMON, part: '価格カテゴリ' });

@@ -30,8 +30,7 @@ const NOW = new Date('2026-12-20T03:00:00Z');
 const A = 'a@example.com';
 const B = 'b@example.com';
 const ROW = SETTING_ROWS.findIndex((s) => s.field === 'notifyEmail') + 2;
-const FORMAT_ERROR =
-  'メールアドレスの形が正しくありません。「name@example.com」のように入力してください。複数のときは、コンマで区切ってください';
+const FORMAT_ERROR = '形式エラー（例: name@example.com、複数はカンマ区切り）';
 
 const call = (op: string, args: unknown = {}) =>
   mod.admin(ctxOf(V), { op, systemVersion: V, args });
@@ -149,6 +148,20 @@ describe('シナリオアウトライン: 形式が正しくない送り先は�
     editDirectly('a@');
     const res = call('saveSettings', { changes: { guide: { value: '新しい案内', revision: 0 } } });
     expect(res.ok).toBe(true);
+  });
+});
+
+// #289
+describe('シナリオ: 通知メールの形式が正しくないときの誤り文言が端的な 1 行になる', () => {
+  it('「a@」は保存されず、形式エラーの1行が返り、入力した値が含まれない', () => {
+    const gas = published(A);
+    const res = save('a@');
+    expect(res).toMatchObject({
+      ok: false,
+      errors: [{ content: '形式エラー（例: name@example.com、複数はカンマ区切り）' }],
+    });
+    expect(JSON.stringify(res)).not.toContain('a@');
+    expect(storedEmail(gas)).toBe(A);
   });
 });
 

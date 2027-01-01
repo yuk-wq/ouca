@@ -28,10 +28,10 @@ export type Destination =
   | {
       screen: '注文・アプリの設定';
       part:
-        | '注文できる量'
+        | '注文数量'
         | Tabs['deliveries']
         | Tabs['orderChoices']
-        | '案内文'
+        | '注文前の案内'
         | '通知メールの送り先';
     };
 
@@ -42,14 +42,14 @@ const appSettings = (part: SettingsPart): Destination => ({ screen: '注文・�
 
 const RECEPTION: Destination = { screen: '受付の停止・再開' };
 const PRODUCT: Destination = { screen: '豆の追加・編集' };
-const AMOUNTS = appSettings('注文できる量');
+const AMOUNTS = appSettings('注文数量');
 
 /** 設定ごとの移り先。null は、直す画面がない（顧客管理は保留。お気に入りを使うは管理画面で直さない）。 */
 const SETTING_DESTINATIONS: Record<SettingField, Destination | null> = {
   accepting: RECEPTION,
   closedMessage: RECEPTION,
   notice: RECEPTION,
-  guide: appSettings('案内文'),
+  guide: appSettings('注文前の案内'),
   maxTypes: AMOUNTS,
   maxTotalGrams: AMOUNTS,
   minGrams: AMOUNTS,
@@ -61,7 +61,7 @@ const SETTING_DESTINATIONS: Record<SettingField, Destination | null> = {
   notifyEmail: appSettings('通知メールの送り先'),
 };
 
-/** 注文できる量の設定か。 */
+/** 注文数量の設定か。 */
 export const isAmountSetting = (field: SettingField): boolean =>
   SETTING_DESTINATIONS[field] === AMOUNTS;
 
@@ -220,7 +220,7 @@ export function changeRows(c: Omit<PublishChanges, 'count'>): ChangeRow[] {
       ? [
           {
             section: orders,
-            destination: appSettings('案内文'),
+            destination: appSettings('注文前の案内'),
             field: 'guideChanged',
           } as const,
         ]

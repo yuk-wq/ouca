@@ -10,11 +10,13 @@ const SETTING_CALLED: Partial<Record<SettingField, string>> = {
   accepting: '受付の停止・再開',
   closedMessage: '停止中の画面に出す文',
   notice: '注文アプリ上部に出す案内',
+  guide: '注文前の案内',
   notifyEmail: '通知メールの送り先',
-  maxTotalGrams: '合計の上限',
-  minGrams: '1種類の下限',
-  maxGramsPerItem: '1種類の上限',
-  stepGrams: '刻み',
+  maxTypes: '種類数上限',
+  maxTotalGrams: '合計上限',
+  minGrams: '最小',
+  maxGramsPerItem: '上限',
+  stepGrams: '選択単位',
   gramsPerCup: '1杯あたり',
 };
 

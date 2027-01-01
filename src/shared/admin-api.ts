@@ -430,7 +430,7 @@ export type PublishChanges = {
   count: number;
   categories: CategoryChange[];
   items: ItemChange[];
-  /** 注文できる量のうち、変わった設定名（量の5つの上限と1杯あたりg。SETTING_ROWS の順）。 */
+  /** 注文数量のうち、変わった設定名（量の5つの上限と1杯あたりg。SETTING_ROWS の順）。 */
   amounts: string[];
   /** 案内文が変わったか。 */
   guideChanged: boolean;

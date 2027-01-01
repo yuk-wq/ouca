@@ -210,7 +210,7 @@ describe('locateRowByName: 保存先の行を名前で探す（設定は設定�
     if (byId.type !== 'invalid') throw new Error('見つからないはず');
     expect(locateRowByName('設定', '設定名', names, rows, '刻みg')).toEqual({
       type: 'invalid',
-      errors: [{ ...byId.errors[0], setting: 'stepGrams', target: '刻み' }],
+      errors: [{ ...byId.errors[0], setting: 'stepGrams', target: '選択単位' }],
     });
   });
 
@@ -230,7 +230,7 @@ describe('locateRowByName: 保存先の行を名前で探す（設定は設定�
           setting: 'guide',
           message:
             '保存できませんでした。設定 3行目と5行目の設定名『案内文』が重なっています。PC でスプレッドシートの「非表示のシートを表示」から設定タブを開き、増えた方の行を消してから、もう一度操作してください。',
-          target: '案内文',
+          target: '注文前の案内',
           content:
             '保存できませんでした。設定 3行目と5行目の設定名『案内文』が重なっています。PC でスプレッドシートの「非表示のシートを表示」から設定タブを開き、増えた方の行を消してから、もう一度操作してください。',
         },
