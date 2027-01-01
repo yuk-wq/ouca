@@ -4,6 +4,7 @@
 import type { IdTab, MENU_TABS } from '../server/sheets/schema';
 import type {
   AddedIconRow,
+  AggregationPeriod,
   BandRow,
   Catalog,
   CategoryRow,
@@ -513,7 +514,34 @@ export type DashboardData = {
   }[];
   /** 人ごとの表の平均の列の項目名の並び（設計書 §5.2）。`byPerson[].scaleAverages` の鍵はこの中の名前。 */
   scaleItems: string[];
+  /**
+   * `scaleItems` の名前ごとの段階の情報。今の項目タブの値で、集計した時点の値ではない。
+   * 今の項目にない名前（消した項目、名前を変えた項目）と、段階の数が3から10でない項目は含まない。
+   */
+  scaleItemDetails: Record<string, { levels: number; endLow: string; endHigh: string }>;
   pendingMergeCount: number;
+  /** 表を集計した時点の期間。設定が空欄か候補にない値のときは全期間で集計するので「全期間」。まだ更新していないときと、この欄がない形のシートでは null。 */
+  period: AggregationPeriod | null;
+  /** 受付日時を読めない注文の件数（キャンセルを除く。期間を問わない）。まだ更新していないときと、この欄がない形のシートでは null。 */
+  undatedOrderCount: number | null;
+  /** 設定タブの今の「集計の期間」。`period` と違うことがある。空欄と候補にない値は空文字（全期間とみなす）。`revision` は `saveSettings` に送る更新番号。 */
+  periodSetting: { value: AggregationPeriod | ''; revision: number };
+};
+
+/** 名寄せの確定の1行分。注文の名前の行の「集計に使う名前」と「確認」を書き換える。 */
+export type CustomerChange = { orderName: string; mergedName: string; confirmed: boolean };
+
+/** 名寄せの候補の1つ。`clue` は手がかり（`device` 同じ端末、`spelling` 書き方をそろえると同じ、`prefix` 名前の始まりが同じ）。 */
+export type MergeCandidate = { orderName: string; clue: 'device' | 'spelling' | 'prefix' };
+
+/** `listCustomers` が返す行。お客さんタブの1行に、画面で使う欄を足したもの。 */
+export type ListedCustomer = CustomerRow & {
+  /** 候補の理由から読み取った候補（理由の順）。 */
+  candidates: MergeCandidate[];
+  /** 最初の注文の日付（YYYY-MM-DD）。読めなければ空文字。 */
+  firstOrderedOn: string;
+  /** キャンセルでない最後の注文の日付（YYYY-MM-DD）。呼んだ時点の DB タブから求める。読める受付日時がなければ空文字。 */
+  lastOrderedOn: string;
 };
 
 // ---------------------------------------------------------------------------
@@ -653,12 +681,16 @@ export type ModuleOpMap = {
   listCustomers: {
     args: Record<string, never>;
     /** お客さんタブの全部の行（行の順）と、名寄せの確認待ちの件数。 */
-    data: { customers: CustomerRow[]; pendingMergeCount: number };
+    data: { customers: ListedCustomer[]; pendingMergeCount: number };
   };
-  /** 名寄せの確定。注文の名前で探し、更新番号を持たない。お客さんタブに0行のときは BAD_REQUEST、2行以上のときは INVALID。 */
+  /**
+   * 名寄せの確定。複数の行を1回のロックでまとめて書く。注文の名前で探し、更新番号を持たない。
+   * `changes` が空、同じ注文の名前が2つ、お客さんタブに0行の名前があるときは BAD_REQUEST、2行以上の名前があるときは INVALID で、どれも何も書かない。
+   */
   confirmCustomer: {
-    args: { orderName: string; mergedName: string; confirmed: boolean };
-    data: { customer: CustomerRow };
+    args: { changes: CustomerChange[] };
+    /** 変えた行（`changes` の順）。 */
+    data: { customers: CustomerRow[] };
   };
 
   getDisplaySettings: {

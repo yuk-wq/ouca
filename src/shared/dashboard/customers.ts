@@ -1,5 +1,6 @@
 // 名寄せの行を作る（設計書 §5.3）。
-import { receivedMs } from '../received-at';
+import type { MergeCandidate } from '../admin-api';
+import { receivedDate, receivedMs } from '../received-at';
 import type { CustomerRow, OrderRow } from '../types';
 import { normalizeName } from './normalize';
 
@@ -9,6 +10,9 @@ const REASONS = [
   (n: string) => `書き方をそろえると「${n}」と同じ`,
   (n: string) => `「${n}」と名前の始まりが同じ`,
 ] as const;
+
+/** `REASONS` と同じ並びの、手がかりの識別子。 */
+const CLUES: readonly MergeCandidate['clue'][] = ['device', 'spelling', 'prefix'];
 
 /** 名前の始まりが同じで候補にするとき、短い方に要る文字数。 */
 const MIN_PREFIX_LENGTH = 2;
@@ -28,9 +32,52 @@ export function resolvedMergedName(row: CustomerRow): string {
   return row.mergedName.trim() || row.orderName;
 }
 
-/** 候補が行き着く名前。確認済みの行は集計に使う名前、未確認の行は注文の名前。 */
-const destination = (row: CustomerRow): string =>
+/** 候補が行き着く名前（集計で1人になる名前）。確認済みの行は集計に使う名前、未確認の行は注文の名前。 */
+export const destination = (row: CustomerRow): string =>
   row.confirmed ? resolvedMergedName(row) : row.orderName;
+
+/** 候補にできる行か。注文が0回の未確認の名前は除く。確認済みの名前は、以前の統合先を示すので残す。 */
+const canBeCandidate = (row: CustomerRow): boolean => row.confirmed || row.orderCount > 0;
+
+/**
+ * 各行の候補の理由から、候補の名前と手がかりを理由の順に読み取る。
+ * 注文から数え直さないので、確認待ちの件数と同じ、最後の更新の時点の候補になる。
+ */
+export function mergeCandidates(rows: readonly CustomerRow[]): MergeCandidate[][] {
+  const names = new Set(rows.filter(canBeCandidate).map((r) => r.orderName));
+  // 理由は「、」でつないであるので、前後の「、」ごと照合する（名前に「、」があっても読める）
+  const phrases = [...names].flatMap((orderName) =>
+    REASONS.map((reason, i) => ({
+      orderName,
+      clue: CLUES[i] as MergeCandidate['clue'],
+      text: `、${reason(orderName)}、`,
+    })),
+  );
+  return rows.map((row) => {
+    if (row.reason === '') return [];
+    const reason = `、${row.reason.trim()}、`;
+    return phrases
+      .flatMap((p) => {
+        const at = p.orderName === row.orderName ? -1 : reason.indexOf(p.text);
+        return at < 0 ? [] : [{ at, orderName: p.orderName, clue: p.clue }];
+      })
+      .sort((a, b) => a.at - b.at)
+      .map(({ orderName, clue }) => ({ orderName, clue }));
+  });
+}
+
+/** 注文の名前ごとの、キャンセルでない最後の注文の日付（YYYY-MM-DD）。読める受付日時がない名前は含まない。 */
+export function lastOrderedDates(
+  orders: readonly Pick<OrderRow, 'status' | 'name' | 'receivedAt'>[],
+): Map<string, string> {
+  const dates = new Map<string, string>();
+  for (const o of orders) {
+    const date = receivedDate(o.receivedAt);
+    if (o.status === 'キャンセル' || date === null) continue;
+    if (date > (dates.get(o.name) ?? '')) dates.set(o.name, date);
+  }
+  return dates;
+}
 
 /** 手がかりの強さ（0 が一番強い）。候補でなければ null。 */
 function strength(
@@ -83,9 +130,11 @@ export function buildCustomerRows(customers: CustomerRow[], orders: OrderRow[]):
   return rows.map((self) => {
     const { row } = self;
     if (row.confirmed) return row;
+    // 注文0回の未確認の名前は、確認を求めず、ほかの名前の候補にもしない
+    if (!canBeCandidate(row)) return { ...row, mergedName: row.orderName, reason: '' };
     const candidates = rows
       .flatMap((other, index) => {
-        if (other.row.orderName === row.orderName) return [];
+        if (other.row.orderName === row.orderName || !canBeCandidate(other.row)) return [];
         const rank = strength(self, other, stats);
         return rank === null ? [] : [{ other: other.row, rank, index }];
       })
@@ -111,7 +160,13 @@ export function buildCustomerRows(customers: CustomerRow[], orders: OrderRow[]):
   });
 }
 
-/** 確認待ちの件数。確認が未了で、候補の理由がある行の数。 */
-export function countPendingMerges(customers: CustomerRow[]): number {
-  return customers.filter((c) => !c.confirmed && c.reason !== '').length;
+type PendingInput = Pick<CustomerRow, 'confirmed' | 'reason' | 'orderCount'>;
+
+/** 確認待ちの行か。確認が未了で、候補の理由があり、注文が1回以上ある。 */
+export const isPendingMerge = (row: PendingInput): boolean =>
+  !row.confirmed && row.reason.trim() !== '' && row.orderCount > 0;
+
+/** 確認待ちの件数。ホーム、名寄せの一覧、ダッシュボードで同じ数え方にする。 */
+export function countPendingMerges(customers: readonly PendingInput[]): number {
+  return customers.filter(isPendingMerge).length;
 }

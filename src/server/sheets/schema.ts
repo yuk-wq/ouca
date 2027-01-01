@@ -678,6 +678,10 @@ export const DASHBOARD: {
   pendingCount: { label: string; labelCell: string; valueCell: string };
   /** 最後に更新した日時。A列の、名寄せの確認待ちの件数の下。 */
   updatedAt: { label: string; labelCell: string; valueCell: string };
+  /** 表を集計した時点の期間。A列の、最後に更新した日時の下。 */
+  period: { label: string; labelCell: string; valueCell: string };
+  /** 受付日時を読めない注文の件数。A列の、集計の期間の下。 */
+  undatedCount: { label: string; labelCell: string; valueCell: string };
   /** 項目名に付けて、人ごとの表の増える列の見出しにする語。段階評価の項目だけが列を持つ。 */
   itemHeaderSuffix: { scale: string };
   charts: DashboardChart[];
@@ -722,6 +726,8 @@ export const DASHBOARD: {
   gapColumns: 1,
   pendingCount: { label: '名寄せの確認待ち', labelCell: 'A1', valueCell: 'A2' },
   updatedAt: { label: '最後に更新した日時', labelCell: 'A4', valueCell: 'A5' },
+  period: { label: '集計の期間', labelCell: 'A7', valueCell: 'A8' },
+  undatedCount: { label: '受付日時を読めない注文', labelCell: 'A10', valueCell: 'A11' },
   itemHeaderSuffix: { scale: 'の平均' },
   charts: [
     { title: '豆ごとの注文g', table: 'beans', type: 'bar', xHeader: '豆名', yHeader: '注文g' },
