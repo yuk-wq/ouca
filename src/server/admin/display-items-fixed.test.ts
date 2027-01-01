@@ -139,6 +139,14 @@ describe('シナリオ: 既存項目の種類と段階の数は固定される�
     noChange(gas);
   });
 
+  it('直す前からある絞り込みの誤りでは、修復を止めない', () => {
+    setup((s) => {
+      patch(s.items, 6, { kind: '' });
+      patch(s.filters, 2, { target: '存在しない項目' });
+    });
+    expect(saveItem(ITEM.organic, { kind: '有無' })).toMatchObject({ ok: true });
+  });
+
   it('修復の段階の数が区分けの範囲に合わないときは INVALID。合う数なら保存する', () => {
     setup(brokenRoast);
     expect(saveItem(ITEM.roast, { kind: '段階評価', levels: 5 })).toMatchObject({
@@ -215,6 +223,11 @@ describe('シナリオ: 使用中のグループ名と同じ項目名は保存�
       rejected('項目名', content),
     );
     noChange(gas);
+  });
+
+  it('グループと同じ名前になっている項目も、名前を変えない保存はできる', () => {
+    setup((s) => patch(s.items, 6, { name: '味のバランス' }));
+    expect(saveItem(ITEM.organic, { endLow: '弱' })).toMatchObject({ ok: true });
   });
 
   it('所属の項目がないグループの名前は使える', () => {

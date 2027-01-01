@@ -1,7 +1,7 @@
 // #291
 // 項目の並び順、項目の削除、絞り込みの見出しの同期の、変更点の出方。ダミーデータだけを使う。
 import { describe, expect, it } from 'vitest';
-import { ITEM, patch, removeRow } from '../../../test/helpers/menu-fixtures';
+import { ITEM, addRow, patch, removeRow, rowOf } from '../../../test/helpers/menu-fixtures';
 import { changesOf, only, type Edit } from '../../../test/helpers/publish-changes';
 import { changeRows } from '../../shared/admin-destinations';
 
@@ -37,6 +37,30 @@ describe('シナリオ: 項目の並び順だけの変更は商品管理の変�
 
   it('項目を消しただけでは、並び順の変更にしない', () => {
     expect(changesOf((s) => removeRow(s.items, 6)).orderChanged).toEqual([]);
+  });
+});
+
+describe('区分けと一緒に足した項目の変更点', () => {
+  it('項目の1行だけで、表示設定の行は出ない', () => {
+    const changes = changesOf((s) => {
+      addRow(s.items, 7, { ...rowOf(s.items, 2), id: 'i7b6t5r4k', name: '苦味' });
+      addRow(s.bands, 5, {
+        id: 'r6q7w8e9r',
+        item: '苦味',
+        name: '弱め',
+        from: 1,
+        to: 2,
+        revision: 0,
+      });
+      // 段階評価の項目は、表示中の全部の豆に値が要る
+      s.products.rows.forEach((r) => {
+        const current = JSON.parse(r.valuesText) as Record<string, unknown>;
+        r.valuesText = JSON.stringify({ ...current, i7b6t5r4k: 2 });
+      });
+    });
+    expect(changes.display).toEqual([]);
+    expect(changes.items).toEqual([{ id: 'i7b6t5r4k', name: '苦味', state: 'added' }]);
+    expect(changes.products.every((p) => p.state === 'changed')).toBe(true);
   });
 });
 

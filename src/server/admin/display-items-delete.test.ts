@@ -213,6 +213,58 @@ describe('シナリオ: 絞り込み・並べ替えで使用していない項�
   });
 });
 
+describe('項目の削除で、対象を取り違えない場合', () => {
+  it('項目名が組み込みの並べ替えの対象（価格）と同じでも削除でき、組み込みの並べ替えは残る', () => {
+    const gas = setup((s) => {
+      addRow(s.items, 7, { ...scaleRow(BITTER, '価格', ''), kind: '有無', display: '' });
+    });
+    expect(del(BITTER)).toMatchObject({ ok: true });
+    expect(rowNamed(gas, SORT_TAB, 'target', '価格')).toHaveLength(1);
+  });
+
+  it('同じ名前の選択肢の列が2つあるときは両方を消し、ほかの列は残る', () => {
+    const column = (item: string, columnNumber: number) => ({
+      item,
+      columnNumber,
+      options: [{ value: '残り', row: 3 }],
+      revision: 0,
+      revisionNotNumber: false,
+    });
+    const gas = setup((s) => {
+      withBitter(s);
+      s.options.push(column('苦味', 4), column('予備', 5));
+    });
+    expect(del(BITTER)).toMatchObject({ ok: true });
+    expect(optionCol(gas, '苦味')).toBe(0);
+    expect(optionCol(gas, '予備')).toBeGreaterThan(0);
+  });
+
+  it('段階評価でない項目のグループの欄は、所属に数えない（段階評価の最後の1件は削除できない）', () => {
+    setup((s) => {
+      patch(s.filters, 2, { target: '味のバランス' });
+      patch(s.items, 6, { group: '味のバランス' });
+    });
+    expect(del(ITEM.acid)).toMatchObject({ ok: false, code: 'INVALID' });
+  });
+
+  it('段階評価でない項目は、グループの欄があっても、グループの最後の1件として扱わない', () => {
+    setup((s) => {
+      patch(s.filters, 2, { target: '別の味' });
+      patch(s.items, 6, { group: '別の味' });
+    });
+    expect(del(ITEM.organic)).toMatchObject({ ok: true });
+  });
+
+  it('グループと同じ名前の項目がほかにあれば、最後の1件でも削除できる（絞り込みはその項目を指す）', () => {
+    const gas = setup((s) => {
+      patch(s.filters, 2, { target: '味のバランス' });
+      patch(s.items, 6, { name: '味のバランス' });
+    });
+    expect(del(ITEM.acid)).toMatchObject({ ok: true });
+    expect(rowNamed(gas, FILTER_TAB, 'target', '味のバランス')).toHaveLength(1);
+  });
+});
+
 describe('シナリオ: 絞り込み・並べ替えで使用中の項目は削除できない', () => {
   it('有効な絞り込みと並べ替えで使っている「焙煎度」は INVALID。何も消さない', () => {
     const gas = setup();
