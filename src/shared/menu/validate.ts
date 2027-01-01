@@ -332,8 +332,11 @@ function checkCategoriesAndDeliveries(
       });
     // 空は条件なし、0 は常に送料無料
     const free = head('deliveries', 'freeShippingFrom');
+    // 管理画面の項目名は「送料無料条件」
     if (!isBlank(d.freeShippingFrom) && !isInt(d.freeShippingFrom, 0))
-      out.row(at, free, `${free}が0以上の整数ではありません`);
+      out.row(at, free, `${free}が0以上の整数ではありません`, {
+        content: '送料無料条件が0以上の整数ではありません',
+      });
   });
 }
 

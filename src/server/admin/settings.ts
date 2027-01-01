@@ -99,8 +99,7 @@ export function settingErrorsToStop(
 export function notifyEmailErrors(value: string, row: number): ValidationError[] {
   if (value.trim() === '' || isMailAddressValid(value)) return [];
   const name = SETTING_ROWS.find((s) => s.field === 'notifyEmail')!.name;
-  const content =
-    'メールアドレスの形が正しくありません。「name@example.com」のように入力してください。複数のときは、コンマで区切ってください';
+  const content = '形式エラー（例: name@example.com、複数はカンマ区切り）';
   return [
     {
       tab: TAB,

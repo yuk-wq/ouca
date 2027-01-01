@@ -123,7 +123,7 @@ function bandsChanged(before: Catalog, after: Catalog): boolean {
   );
 }
 
-/** 注文できる量、案内文、表示設定の変更。受付の値は公開せずに反映するので見ない。 */
+/** 注文数量、案内文、表示設定の変更。受付の値は公開せずに反映するので見ない。 */
 function settingChanges(
   b: Catalog,
   a: Catalog,
