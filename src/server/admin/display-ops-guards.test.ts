@@ -313,8 +313,8 @@ describe('入力の形（admin(ctx, request) の args）', () => {
     ['saveItem', 'name が文字でない', { id: null, revision: null, fields: { ...itemF, name: 1 } }],
     [
       'saveItem',
-      'onCard が真偽でない',
-      { id: null, revision: null, fields: { ...itemF, onCard: 'true' } },
+      'endLow が文字でない',
+      { id: null, revision: null, fields: { ...itemF, endLow: 1 } },
     ],
     ['saveItem', 'levels が文字', { id: null, revision: null, fields: { ...itemF, levels: '5' } }],
     ['saveOptions', 'item が文字でない', { item: 1, revision: 0, options: [] }],

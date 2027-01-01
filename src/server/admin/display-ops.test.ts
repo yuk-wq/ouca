@@ -122,7 +122,7 @@ describe('シナリオ: 有無の項目を追加すると、選択肢タブに�
 });
 
 describe('シナリオ: 段階評価の項目を追加すると、項目タブに段階の数つきで行ができる', () => {
-  it('段階の数 5 の「ボディ」の行ができ、送った両端の名前と表示のしかたが書かれる。段階の数は数で書く。選択肢タブは書かない', () => {
+  it('段階の数 5 の「ボディ」の行ができ、送った両端の名前と固定の表示のしかたが書かれる。段階の数は数で書く。選択肢タブは書かない', () => {
     const gas = setup();
     const res = newItem({
       name: 'ボディ',
@@ -137,24 +137,28 @@ describe('シナリオ: 段階評価の項目を追加すると、項目タブ�
     expect(raw(gas, ITEM_TAB, row!, 'levels')).toBe(5);
     expect(shown(gas, ITEM_TAB, row!, 'endLow')).toBe('軽い');
     expect(shown(gas, ITEM_TAB, row!, 'endHigh')).toBe('重い');
-    expect(shown(gas, ITEM_TAB, row!, 'display')).toBe('バー');
+    expect(shown(gas, ITEM_TAB, row!, 'display')).toBe('豆アイコン');
     expect(optionCol(gas, 'ボディ')).toBe(0);
     expect(writtenTabs(gas)).toEqual(['項目']);
   });
 
-  it('段階の数と両端の名前は、送られた値をそのまま書く（初期値を入れない）', () => {
+  it('両端の名前は、送られた値をそのまま書く（初期値を入れない）', () => {
     const gas = setup();
-    newItem({
-      name: 'ボディ',
-      kind: '段階評価',
-      levels: null,
-      endLow: '',
-      endHigh: '',
-      display: 'バー',
-    });
+    const res = newItem({ name: 'ボディ', kind: '段階評価', levels: 5, endLow: '', endHigh: '' });
+    expect(res).toMatchObject({ ok: true });
     const [row] = rowNamed(gas, ITEM_TAB, 'name', 'ボディ');
-    expect(shown(gas, ITEM_TAB, row!, 'levels')).toBe('');
     expect(shown(gas, ITEM_TAB, row!, 'endLow')).toBe('');
+    expect(shown(gas, ITEM_TAB, row!, 'endHigh')).toBe('');
+  });
+
+  it('段階の数が空の追加は INVALID。初期値を入れず、何も書かない', () => {
+    const gas = setup();
+    expect(newItem({ name: 'ボディ', kind: '段階評価', levels: null })).toMatchObject({
+      ok: false,
+      code: 'INVALID',
+      errors: [{ tab: '項目', column: '段階の数' }],
+    });
+    noChange(gas);
   });
 });
 
@@ -228,12 +232,15 @@ describe('既にある項目の種類が選択式のとき、その項目名の�
     s.options = s.options.filter((c) => c.item !== '産地');
   };
 
-  it('「オーガニック」（有無）を選択式に変えると列ができ、続く saveOptions が通る', () => {
-    const gas = setup();
+  it('種類が空の「オーガニック」を選択式に直すと列ができ、続く saveOptions が通る', () => {
+    const gas = setup((s) => {
+      s.items.rows[4]!.kind = '';
+    });
     expect(optionCol(gas, 'オーガニック')).toBe(0);
-    expect(saveItem(ITEM.organic, { kind: '選択式（複数選択）', display: 'チップ' })).toMatchObject(
-      { ok: true, data: { revision: 1, rewrittenTabs: ['選択肢'] } },
-    );
+    expect(saveItem(ITEM.organic, { kind: '選択式（複数選択）' })).toMatchObject({
+      ok: true,
+      data: { revision: 1, rewrittenTabs: ['選択肢'] },
+    });
     expect(optionCol(gas, 'オーガニック')).toBeGreaterThan(0);
     const column = display().optionColumns.find((c) => c.item === 'オーガニック')!;
     expect(

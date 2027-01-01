@@ -128,6 +128,7 @@ type OrderName = PublishChanges['orderChanged'][number];
 const ORDER_DESTINATIONS: Record<OrderName, Destination | null> = {
   [MENU_TABS.products]: null,
   [MENU_TABS.categories]: common('価格カテゴリ'),
+  [MENU_TABS.items]: common(MENU_TABS.items),
   [MENU_TABS.deliveries]: appSettings(MENU_TABS.deliveries),
   [MENU_TABS.orderChoices]: appSettings(MENU_TABS.orderChoices),
 };
@@ -190,7 +191,7 @@ export function changeRows(c: Omit<PublishChanges, 'count'>): ChangeRow[] {
       field: 'iconImages',
       name,
     })),
-    ...orderRows(goods, [MENU_TABS.products, MENU_TABS.categories]),
+    ...orderRows(goods, [MENU_TABS.products, MENU_TABS.categories, MENU_TABS.items]),
     ...c.products.map((change): ChangeRow => ({
       section: goods,
       destination: unlessDeleted(change, PRODUCT),

@@ -1,8 +1,10 @@
 // 表示設定の操作（T4-5。#30。docs/to-be/spec/admin-api.md §5.8、§5.9、validation.md §2.5、§3）。保存の土台は base.ts と rows.ts に置く。
 // 項目の名前を変えた保存は、同じロックの中で、その名前を使う選択肢の列、区分け、絞り込み、並べ替えの行も書き換える（設計書 §2.0）。豆タブは書き換えない。
+// 項目の削除は、その名前を使う選択肢の列、区分け、無効の絞り込みと並べ替えの行も消す。種類と段階の数は固定し、出し方はサーバーが決める。
 // 選択肢の名前の変更と削除は、同じロックの中で、豆の項目の値も書き換える。判断は純粋関数に分け、GAS の API を呼ぶ部分は薄くする。
 import type { ModuleContext } from '../../loader/contract';
-import type { ModuleOpMap, RowTarget } from '../../shared/admin-api';
+import type { ItemDefinitionFields, ModuleOpMap, RowTarget } from '../../shared/admin-api';
+import { rowHead, rowTarget } from '../../shared/menu/error-texts';
 import { assignMissingIds } from '../../shared/menu/ids';
 import { parseItemValues } from '../../shared/menu/item-values';
 import { readMenuSheets } from '../../shared/menu/read';
@@ -21,7 +23,16 @@ import type {
 } from '../../shared/types';
 import { collectRawMenuSheets } from '../publish/collect';
 import { inputText, readTable } from '../sheets/io';
-import { MENU_TABS, TABS, normalizeHeader, type IdTab } from '../sheets/schema';
+import {
+  FILTER_BUILTIN_TARGETS,
+  ITEM_KINDS,
+  ITEM_LAYOUTS,
+  MENU_TABS,
+  SORT_BUILTIN_TARGETS,
+  TABS,
+  normalizeHeader,
+  type IdTab,
+} from '../sheets/schema';
 import {
   LOCK_WAIT_MS,
   appendRowLocked,
@@ -30,6 +41,7 @@ import {
   busy,
   columnOf,
   conflict,
+  deleteSheetRows,
   fillEmptyIdsLocked,
   getSheet,
   invalid,
@@ -64,6 +76,7 @@ const isNumberOrNull = (v: unknown): boolean =>
 const isString = (v: unknown): v is string => typeof v === 'string';
 const same = (a: string, b: string): boolean => normalizeHeader(a) === normalizeHeader(b);
 
+const SCALE: ItemKindLabel = '段階評価';
 const OPTION_KINDS: readonly string[] = ['選択式（単一選択）', '選択式（複数選択）'];
 
 // ---------------------------------------------------------------------------
@@ -84,13 +97,20 @@ export type ItemRenameTargets = {
 const rowsWhere = <R>(sheet: SheetRows<R>, test: (r: R) => boolean): number[] =>
   sheet.rowNumbers.filter((_, i) => test(sheet.rows[i] as R));
 
-/** その項目名を使う、選択肢タブの列と、区分け、絞り込み、並べ替えの行の番号。名前の前後の空白は、読み取りと同じに無視する */
+/**
+ * その項目名を使う、選択肢タブの列と、区分け、絞り込み、並べ替えの行の番号。名前の前後の空白は、読み取りと同じに無視する。
+ * 組み込みの候補を指す絞り込みと並べ替え、グループの名前でもある名前の絞り込みは、項目を指していないので含めない。
+ */
 export function itemRenameTargets(sheets: MenuSheets, from: string): ItemRenameTargets {
+  const named = (list: readonly string[]) => list.some((v) => same(v, from));
+  const filtersElsewhere =
+    named(FILTER_BUILTIN_TARGETS) ||
+    sheets.items.rows.some((r) => r.kind === SCALE && same(r.group, from));
   return {
     optionColumn: sheets.options.find((c) => same(c.item, from))?.columnNumber ?? null,
     bands: rowsWhere(sheets.bands, (r) => same(r.item, from)),
-    filters: rowsWhere(sheets.filters, (r) => same(r.target, from)),
-    sorts: rowsWhere(sheets.sorts, (r) => same(r.target, from)),
+    filters: filtersElsewhere ? [] : rowsWhere(sheets.filters, (r) => same(r.target, from)),
+    sorts: named(SORT_BUILTIN_TARGETS) ? [] : rowsWhere(sheets.sorts, (r) => same(r.target, from)),
   };
 }
 
@@ -106,6 +126,136 @@ export function rewritesOthers(
   return (
     normalizeHeader(from) !== '' && !items.rows.some((r) => r.id !== rowId && same(r.name, from))
   );
+}
+
+/**
+ * 項目の名前の変更で、見出しも新しい項目名にする絞り込みの行の番号。項目を指す絞り込みのうち、見出しが元の項目名と同じ行。
+ * ほかの絞り込みの見出しが新しい項目名と同じときは、見出しが重なるので変えない。
+ */
+export function syncedLabelRows(
+  filters: SheetRows<FilterRow>,
+  targetRows: readonly number[],
+  from: string,
+  to: string,
+): number[] {
+  const rows = rowsWhere(filters, (r) => same(r.label, from)).filter((n) => targetRows.includes(n));
+  const taken = filters.rows.some(
+    (r, i) => !rows.includes(filters.rowNumbers[i]!) && same(r.label, to),
+  );
+  return taken ? [] : rows;
+}
+
+// --- 項目の定義 ---
+
+const isKind = (v: string): v is ItemKindLabel => (ITEM_KINDS as readonly string[]).includes(v);
+const isLevels = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 3 && v <= 10;
+
+export type ItemToSave = {
+  row: Omit<ItemSheetRow, 'id' | 'revision'>;
+  /** 固定した欄のうち、変えようとした欄 */
+  fixed: ('kind' | 'levels')[];
+  /** 空か不正な種類、段階の数を直す保存か */
+  repair: boolean;
+};
+
+const NO_LAYOUT = { display: '', group: '', onCard: false, onDetail: false };
+
+/**
+ * 保存する項目の行。既存の項目の種類と段階の数は固定し、出し方は今の値を残す。
+ * 新しい項目と、種類が空か候補にない項目は、種類ごとの固定の出し方にする。
+ */
+export function itemToSave(
+  existing: ItemSheetRow | null,
+  fields: ItemDefinitionFields,
+): ItemToSave {
+  const { name, endLow, endHigh } = fields;
+  const kind = normalizeHeader(fields.kind);
+  if (existing === null || !isKind(existing.kind)) {
+    const levels = kind === SCALE ? fields.levels : null;
+    const layout = isKind(kind) ? ITEM_LAYOUTS[kind] : NO_LAYOUT;
+    return {
+      row: { name, kind, levels, endLow, endHigh, ...layout },
+      fixed: [],
+      repair: existing !== null,
+    };
+  }
+  const scale = existing.kind === SCALE;
+  const repair = scale && !isLevels(existing.levels);
+  const fixed: ItemToSave['fixed'] = [];
+  if (kind !== existing.kind) fixed.push('kind');
+  if (scale && !repair && fields.levels !== existing.levels) fixed.push('levels');
+  const { display, group, onCard, onDetail } = existing;
+  return {
+    row: {
+      name,
+      kind: existing.kind,
+      levels: repair ? fields.levels : existing.levels,
+      endLow,
+      endHigh,
+      display,
+      group,
+      onCard,
+      onDetail,
+    },
+    fixed,
+    repair,
+  };
+}
+
+// --- 項目の削除 ---
+
+export type ItemDeletion =
+  | { type: 'inUse'; content: string }
+  | { type: 'ok'; columns: number[]; bands: number[]; filters: number[]; sorts: number[] };
+
+/** 項目の行（index）の削除で、一緒に消すもの。消せないときは、その理由の文 */
+export function planItemDeletion(sheets: MenuSheets, index: number): ItemDeletion {
+  const item = sheets.items.rows[index]!;
+  const name = normalizeHeader(item.name);
+  const others = {
+    rows: sheets.items.rows.filter((_, i) => i !== index),
+    rowNumbers: sheets.items.rowNumbers.filter((_, i) => i !== index),
+  };
+  // 同じ名前の項目がほかにもあるときは、参照はそちらに残る
+  const owns = rewritesOthers(sheets.items, item.id, name);
+  const refs = owns
+    ? itemRenameTargets({ ...sheets, items: others }, name)
+    : { bands: [], filters: [], sorts: [] };
+  const columns = owns
+    ? sheets.options.filter((c) => same(c.item, name)).map((c) => c.columnNumber)
+    : [];
+
+  // グループの最後の1件を消すと、グループを指す絞り込みの対象がなくなる
+  const group = item.kind === SCALE ? normalizeHeader(item.group) : '';
+  const lastOfGroup =
+    group !== '' &&
+    !FILTER_BUILTIN_TARGETS.some((b) => same(b, group)) &&
+    !others.rows.some((r) => same(r.name, group) || (r.kind === SCALE && same(r.group, group)));
+  const groupFilters = lastOfGroup ? rowsWhere(sheets.filters, (r) => same(r.target, group)) : [];
+
+  const enabled = <R extends { enabled: boolean }>(sheet: SheetRows<R>, rows: readonly number[]) =>
+    rows.some((n) => sheet.rows[sheet.rowNumbers.indexOf(n)]!.enabled);
+  const uses = [
+    ...(enabled(sheets.filters, refs.filters) ? [MENU_TABS.filters] : []),
+    ...(enabled(sheets.sorts, refs.sorts) ? [MENU_TABS.sorts] : []),
+  ];
+  if (uses.length > 0) {
+    return { type: 'inUse', content: `${uses.join('・')}で使用中` };
+  }
+  if (enabled(sheets.filters, groupFilters)) {
+    return {
+      type: 'inUse',
+      content: `${MENU_TABS.filters}『${group}』の最後の1件`,
+    };
+  }
+  return {
+    type: 'ok',
+    columns,
+    bands: refs.bands,
+    filters: [...new Set([...refs.filters, ...groupFilters])],
+    sorts: refs.sorts,
+  };
 }
 
 /** グループの名前の変更で書き換える、項目の行と絞り込みの行の番号 */
@@ -306,6 +456,15 @@ function planItemRename(spreadsheet: Spreadsheet, from: string, to: string): Pla
       ),
     );
   }
+  const labels = syncedLabelRows(fresh.filters, targets.filters, from, to);
+  if (labels.length > 0) {
+    const sheet = getSheet(spreadsheet, MENU_TABS.filters);
+    const header = headerOfField(MENU_TABS.filters, 'label');
+    const col = columnOf(headerRowOf(sheet), header, MENU_TABS.filters);
+    steps.push(() => {
+      for (const row of labels) writeCells(sheet, row, [{ col, value: inputText(to) }]);
+    });
+  }
   return { tabs, apply: () => steps.forEach((s) => s()) };
 }
 
@@ -347,10 +506,7 @@ const ITEM_KIND = kindOf(
   MENU_TABS.items,
   'items',
   (v) =>
-    ['name', 'kind', 'endLow', 'endHigh', 'display', 'group'].every((k) => isString(v[k])) &&
-    isNumberOrNull(v.levels) &&
-    typeof v.onCard === 'boolean' &&
-    typeof v.onDetail === 'boolean',
+    ['name', 'kind', 'endLow', 'endHigh'].every((k) => isString(v[k])) && isNumberOrNull(v.levels),
 );
 const BAND_KIND = kindOf(
   MENU_TABS.bands,
@@ -373,6 +529,56 @@ const SORT_KIND = kindOf(
 );
 
 type Saved = Data<'saveItem'>;
+
+/** 保存する項目の行の誤り（管理画面の保存だけの確認。validation.md §3） */
+function itemError(
+  row: number,
+  id: string,
+  name: string,
+  field: 'name' | 'kind' | 'levels',
+  content: string,
+): ValidationError {
+  const tab = MENU_TABS.items;
+  const column = headerOfField(tab, field);
+  const named = normalizeHeader(name);
+  return {
+    tab,
+    places: [{ row, rowId: id }],
+    column,
+    message: `${rowHead(tab, row, named)}${named === '' ? ' ' : ''}${content}`,
+    target: rowTarget(tab, named, column),
+    content,
+  };
+}
+
+/** 参照の行（区分け、絞り込み、並べ替え）の誤りが、修復の後に増えるか。場所と欄で比べる（名前の変更で文は変わる） */
+function addedReferenceErrors(before: MenuSheets, after: MenuSheets): ValidationError[] {
+  const referencing: readonly ValidatedTab[] = [
+    MENU_TABS.bands,
+    MENU_TABS.filters,
+    MENU_TABS.sorts,
+  ];
+  const errorsOf = (s: MenuSheets) => validateMenu(s).filter((e) => referencing.includes(e.tab));
+  const key = (e: ValidationError) =>
+    `${e.tab}\u0000${e.places.map((p) => p.row).join(',')}\u0000${e.column}`;
+  const known = new Set(errorsOf(before).map(key));
+  return errorsOf(after).filter((e) => !known.has(key(e)));
+}
+
+/** 項目の名前を変えた後の、区分け、絞り込み、並べ替え（検証用） */
+function renamedReferences(sheets: MenuSheets, from: string, to: string): MenuSheets {
+  const targets = itemRenameTargets(sheets, from);
+  const renamed = <R>(sheet: SheetRows<R>, rows: readonly number[], patch: Partial<R>) => ({
+    rows: sheet.rows.map((r, i) => (rows.includes(sheet.rowNumbers[i]!) ? { ...r, ...patch } : r)),
+    rowNumbers: sheet.rowNumbers,
+  });
+  return {
+    ...sheets,
+    bands: renamed(sheets.bands, targets.bands, { item: to }),
+    filters: renamed(sheets.filters, targets.filters, { target: to }),
+    sorts: renamed(sheets.sorts, targets.sorts, { target: to }),
+  };
+}
 
 function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Saved> {
   if (!isObject(args)) return badRequest('args');
@@ -401,7 +607,25 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Saved>
     index = found.index;
   }
   const existing = index >= 0 ? current.rows[index]! : null;
-  const row = { ...fields, id, revision: existing?.revision ?? 0 };
+  const isItem = kind.key === 'items';
+  const item = isItem
+    ? itemToSave(existing as ItemSheetRow | null, fields as ItemDefinitionFields)
+    : null;
+  if (item !== null && item.fixed.length > 0) {
+    return invalid(
+      item.fixed.map((field) =>
+        itemError(
+          current.rowNumbers[index]!,
+          id as string,
+          String(existing!.name),
+          field,
+          `${headerOfField(MENU_TABS.items, field)}は変更不可`,
+        ),
+      ),
+    );
+  }
+  const values: Record<string, unknown> = item?.row ?? fields;
+  const row = { ...values, id, revision: existing?.revision ?? 0 };
   const rows = [...current.rows];
   const rowNumbers = [...current.rowNumbers];
   if (existing === null) {
@@ -413,9 +637,6 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Saved>
   const errors = validateMenu(after).filter(
     (e) => e.tab === kind.tab && e.places.some((p) => p.rowId === targetId),
   );
-  if (errors.length > 0) return invalid(errors);
-
-  const isItem = kind.key === 'items';
   const oldName = existing?.name === undefined ? '' : normalizeHeader(existing.name);
   const newName = normalizeHeader(String(fields.name));
   const renamed =
@@ -423,6 +644,22 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Saved>
     existing !== null &&
     oldName !== newName &&
     rewritesOthers(sheets.items, targetId, oldName);
+  // グループの名前と同じ項目名にすると、誤りはほかの項目の行に出て公開が止まるので、ここで確認する
+  if (
+    isItem &&
+    (existing === null || oldName !== newName) &&
+    sheets.items.rows.some(
+      (r) => r.id !== targetId && r.kind === SCALE && newName !== '' && same(r.group, newName),
+    )
+  ) {
+    const at = rowNumbers[existing === null ? rowNumbers.length - 1 : index]!;
+    errors.push(itemError(at, targetId, newName, 'name', `グループ名『${newName}』と重複`));
+  }
+  if (item?.repair) {
+    const renamedAfter = renamed ? renamedReferences(after, oldName, newName) : after;
+    errors.push(...addedReferenceErrors(sheets, renamedAfter));
+  }
+  if (errors.length > 0) return invalid(errors);
   // 自分の列を持つ項目の名前を、項目のない列と同じ名前に変えると、列が重なる。自分の列を持たない項目は、その列を使い回す
   const columnsNamed = (name: string) => sheets.options.filter((c) => same(c.item, name));
   const ownColumns = isItem && existing !== null ? columnsNamed(oldName).length : 0;
@@ -432,7 +669,7 @@ function saveRow(ctx: ModuleContext, args: unknown, kind: Kind): OpResult<Saved>
   // 保存した後の種類が選択式で、その項目名の列がなければ列を作る（名前を変えるときは、列の名前も変わった後で見る）
   const addColumn =
     isItem &&
-    needsOptionColumn(String(fields.kind)) &&
+    needsOptionColumn(String(values.kind)) &&
     columnsNamed(newName).length + (renamed ? columnsNamed(oldName).length : 0) === 0;
 
   const locked = writeLocked(lockOf(), LOCK_WAIT_MS, (): OpResult<Saved> => {
@@ -470,6 +707,73 @@ export const saveFilter = (ctx: ModuleContext, args: unknown): OpResult<Data<'sa
   saveRow(ctx, args, FILTER_KIND);
 export const saveSort = (ctx: ModuleContext, args: unknown): OpResult<Data<'saveSort'>> =>
   saveRow(ctx, args, SORT_KIND);
+
+export function deleteItem(ctx: ModuleContext, args: unknown): OpResult<Data<'deleteItem'>> {
+  if (!isObject(args) || !isString(args.id) || !isRevision(args.revision)) {
+    return badRequest('id and revision');
+  }
+  const { id, revision } = args;
+  const spreadsheet = ctx.spreadsheet;
+  const locate = (items: SheetRows<ItemSheetRow>) =>
+    locateRow(
+      ITEM_KIND.tab,
+      items.rows.map((r) => r.id),
+      items.rowNumbers,
+      id,
+    );
+  const first = locate(readMenuSheets(collectRawMenuSheets(spreadsheet)).items);
+  if (first.type === 'invalid') return invalid(first.errors);
+
+  const locked = writeLocked(lockOf(), LOCK_WAIT_MS, (): OpResult<Data<'deleteItem'>> => {
+    const fresh = readMenuSheets(collectRawMenuSheets(spreadsheet));
+    const found = locate(fresh.items);
+    if (found.type === 'invalid') return invalid(found.errors);
+    const item = fresh.items.rows[found.index]!;
+    if (item.revision !== revision) return conflict({ [id]: item.revision });
+    const plan = planItemDeletion(fresh, found.index);
+    if (plan.type === 'inUse') {
+      return invalid([
+        {
+          tab: MENU_TABS.items,
+          places: [{ row: found.row, rowId: id }],
+          column: null,
+          message: `${rowHead(MENU_TABS.items, found.row, item.name)}${plan.content}`,
+          target: rowTarget(MENU_TABS.items, item.name, null),
+          content: plan.content,
+        },
+      ]);
+    }
+    // 途中で失敗しても参照だけが残らないように、参照を先に消し、項目の行を最後に消す
+    const rewrittenTabs: ValidatedTab[] = [];
+    const steps: (() => void)[] = [];
+    for (const [tab, rows] of [
+      [MENU_TABS.sorts, plan.sorts],
+      [MENU_TABS.filters, plan.filters],
+      [MENU_TABS.bands, plan.bands],
+    ] as const) {
+      if (rows.length === 0) continue;
+      const sheet = getSheet(spreadsheet, tab);
+      rewrittenTabs.unshift(tab);
+      steps.push(() => deleteSheetRows(sheet, rows));
+    }
+    if (plan.columns.length > 0) {
+      const sheet = getSheet(spreadsheet, MENU_TABS.options);
+      rewrittenTabs.unshift(MENU_TABS.options);
+      steps.push(() => {
+        for (const col of [...plan.columns].sort((a, b) => b - a)) {
+          // タブの列が1列だけのときは消せない可能性があるので、先に列を足す（未確認）
+          if (sheet.getMaxColumns() === 1) sheet.insertColumnsAfter(1, 1);
+          sheet.deleteColumn(col);
+        }
+      });
+    }
+    const itemSheet = getSheet(spreadsheet, MENU_TABS.items);
+    steps.push(() => deleteSheetRows(itemSheet, [found.row]));
+    steps.forEach((s) => s());
+    return { ok: true, data: { id, rewrittenTabs } };
+  });
+  return locked.ok ? locked.value : busy();
+}
 
 export function deleteBand(ctx: ModuleContext, args: unknown): OpResult<Data<'deleteBand'>> {
   if (!isObject(args) || !isString(args.id) || !isRevision(args.revision)) {

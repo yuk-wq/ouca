@@ -96,7 +96,7 @@ function renamesOf(before: Catalog, after: Catalog) {
   };
 }
 
-/** 項目の出し方が変わったか。両方のメニューにある項目だけで比べる。 */
+/** 項目の出し方が変わったか。両方のメニューにある項目だけで比べる。並びは orderChanged で出す。 */
 function layoutChanged(before: Catalog, after: Catalog): boolean {
   const layout = (i: Item) => ({
     display: 'display' in i ? i.display : null,
@@ -105,12 +105,10 @@ function layoutChanged(before: Catalog, after: Catalog): boolean {
     onDetail: i.onDetail,
   });
   const olds = byId(before.items);
-  return (
-    after.items.some((now) => {
-      const old = olds.get(now.id);
-      return old !== undefined && !same(layout(old), layout(now));
-    }) || reordered(ids(before.items), ids(after.items))
-  );
+  return after.items.some((now) => {
+    const old = olds.get(now.id);
+    return old !== undefined && !same(layout(old), layout(now));
+  });
 }
 
 function bandsChanged(before: Catalog, after: Catalog): boolean {
@@ -118,8 +116,10 @@ function bandsChanged(before: Catalog, after: Catalog): boolean {
     const i = c.items.find((x) => x.id === id);
     return i?.kind === 'scale' ? i.bands : [];
   };
-  return ids([...before.items, ...after.items]).some(
-    (id) => !same(bandsOf(before, id), bandsOf(after, id)),
+  // 両方のメニューにある項目だけで比べる。項目と一緒に足し、消した区分けは、項目の行に含める
+  const olds = byId(before.items);
+  return ids(after.items).some(
+    (id) => olds.has(id) && !same(bandsOf(before, id), bandsOf(after, id)),
   );
 }
 
@@ -133,16 +133,20 @@ function settingChanges(
     ...c.settings.limits,
   });
   const names = renamesOf(b, a);
+  /** 公開中の絞り込みを、下書きの名前に直す。項目名の変更で同期した見出しは、差に数えない */
+  const renamedFilter = (f: Catalog['filters'][number]): Catalog['filters'][number] => {
+    const target = names.target(f.target);
+    const synced =
+      f.target.type === 'item' &&
+      target.type === 'item' &&
+      f.label === f.target.item &&
+      a.filters.some((x) => x.label === target.item && same(x.target, target));
+    return { label: synced ? target.item : f.label, target };
+  };
   const display: [DisplayPart, boolean][] = [
     ['項目の出し方', layoutChanged(b, a)],
     [MENU_TABS.bands, bandsChanged(b, a)],
-    [
-      MENU_TABS.filters,
-      !same(
-        b.filters.map((f) => ({ ...f, target: names.target(f.target) })),
-        a.filters,
-      ),
-    ],
+    [MENU_TABS.filters, !same(b.filters.map(renamedFilter), a.filters)],
     [
       MENU_TABS.sorts,
       !same(
@@ -472,6 +476,7 @@ export function publishChanges(
   const orders: [PublishChanges['orderChanged'][number], boolean][] = [
     [MENU_TABS.products, reordered(ids(before.products), ids(after.products))],
     [MENU_TABS.categories, reordered(ids(before.categories), ids(after.categories))],
+    [MENU_TABS.items, reordered(ids(before.items), ids(after.items))],
     [MENU_TABS.deliveries, reordered(ids(before.deliveries), ids(after.deliveries))],
     [MENU_TABS.orderChoices, orderChoices.namesReordered],
   ];

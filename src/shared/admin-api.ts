@@ -81,6 +81,7 @@ export const MODULE_OPS = [
   // 表示設定
   'getDisplaySettings',
   'saveItem',
+  'deleteItem',
   'renameGroup',
   'saveOptions',
   'saveBand',
@@ -313,6 +314,11 @@ export type RowFields<R extends { id: string; revision: number }> = Omit<R, 'id'
  */
 export type ProductFields = RowFields<ProductRow>;
 
+/**
+ * 項目の定義の欄。出し方（表示のしかた、グループ、カードと詳細に出すか）は送らない。サーバーが決める。
+ */
+export type ItemDefinitionFields = Pick<ItemRow, 'name' | 'kind' | 'levels' | 'endLow' | 'endHigh'>;
+
 /** 足したアイコンの保存の欄。name は頭のない名前（サーバーが頭を付けて書く）。 */
 export type AddedIconFields = Pick<AddedIconRow, 'name' | 'image'>;
 
@@ -340,7 +346,7 @@ export type Change<T> = { before: T; after: T };
 export type DisplayPart =
   '項目の出し方' | MenuTab<'bands' | 'filters' | 'sorts' | 'texts'> | 'お気に入り';
 
-/** 項目の定義の変更。出し方（表示のしかた、グループ、カードと詳細に出すか、並び）は表示設定に入れる。 */
+/** 項目の定義の変更。出し方（表示のしかた、グループ、カードと詳細に出すか）は表示設定に、並びは orderChanged に入れる。 */
 export type ItemChange = { id: string; name: string } & (
   | { state: 'added' | 'deleted' }
   | {
@@ -442,8 +448,8 @@ export type PublishChanges = {
   options: OptionChange[];
   /** 画像を変えた足したアイコンの名前。 */
   iconImages: string[];
-  /** 並びが変わったもの（豆、カテゴリ、受け取り方法、注文時の選択肢の順）。 */
-  orderChanged: MenuTab<'products' | 'categories' | 'deliveries' | 'orderChoices'>[];
+  /** 並びが変わったもの（豆、カテゴリ、項目、受け取り方法、注文時の選択肢の順）。 */
+  orderChanged: MenuTab<'products' | 'categories' | 'items' | 'deliveries' | 'orderChoices'>[];
   products: ProductChange[];
   /** 公開する内容は違うのに、ほかの欄がすべて空か。変更点の計算が、メニューの新しい欄に追いついていないときの保険。公開中の内容が読めないときも true（docs/to-be/spec/admin-api.md §2）。 */
   otherChanged: boolean;
@@ -701,8 +707,15 @@ export type ModuleOpMap = {
   /**
    * 項目1行の保存。豆タブに列を作らず、豆の行も書き換えない（項目名の変更も同じ）。
    * 選択式の項目を足すと、選択肢タブに列を作り、rewrittenTabs に `選択肢` を入れる（選択式でなければ空）。
+   * 既存の項目の種類と段階の数は変えられない（INVALID）。空か不正な値を直す保存は受け付ける。
    */
-  saveItem: { args: SaveRowArgs<RowFields<ItemRow>>; data: SaveRowData };
+  saveItem: { args: SaveRowArgs<ItemDefinitionFields>; data: SaveRowData };
+  /**
+   * 項目1行の削除。項目の行と、その項目の選択肢の列、区分けの行、無効の絞り込みと並べ替えの行を消す。豆の行は書き換えない。
+   * 有効な絞り込みか並べ替えが使っているとき、有効な絞り込みが指すグループの最後の1件のときは INVALID。
+   * rewrittenTabs は、行か列を消したほかのタブ。
+   */
+  deleteItem: { args: RowTarget; data: { id: string; rewrittenTabs: ValidatedTab[] } };
   /**
    * グループの名前の変更。from のグループに属していた項目の行（読んだときの ID と更新番号すべて）が、今と一致するときだけ書き換える。
    * to が空（前後の空白を取り除いて判断）なら BAD_REQUEST、to が項目名か組み込みの候補と同じなら INVALID、既にあるグループの名前ならまとまる（許す）。

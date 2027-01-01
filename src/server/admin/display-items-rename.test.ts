@@ -59,7 +59,8 @@ describe('シナリオ: 項目の名前を変えると、関係するタブの�
     expect([5, 6].map((r) => shown(gas, BAND_TAB, r, 'item'))).toEqual(['酸の強さ', '酸の強さ']);
     expect(shown(gas, FILTER_TAB, 3, 'target')).toBe('酸の強さ');
     expect(shown(gas, SORT_TAB, 5, 'target')).toBe('酸の強さ');
-    expect(shown(gas, FILTER_TAB, 3, 'label')).toBe('酸味');
+    // 元の項目名と同じ絞り込みの見出しも、新しい項目名にする（#291）
+    expect(shown(gas, FILTER_TAB, 3, 'label')).toBe('酸の強さ');
   });
 
   it('書き換えた区分け、絞り込み、並べ替えの行の更新番号が 1 上がり、ほかの行は変わらない', () => {

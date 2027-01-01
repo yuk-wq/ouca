@@ -165,9 +165,20 @@ export function updateRowLocked(
   return { ok: true, data: { id, revision: next, rewrittenTabs: [] } };
 }
 
+/** 行の番号の行を、下の行から、続いた範囲ごとに消す（消した後に、残りの行の番号が変わらない）。ロックの中で呼ぶ */
+export function deleteSheetRows(sheet: Sheet, numbers: readonly number[]): void {
+  const rows = [...numbers].sort((a, b) => b - a);
+  for (let i = 0; i < rows.length;) {
+    let j = i;
+    while (rows[j + 1] === (rows[j] as number) - 1) j++;
+    sheet.deleteRows(rows[j] as number, j - i + 1);
+    i = j + 1;
+  }
+}
+
 /**
  * 行をまとめて消す。すべての行が1行ずつあり、更新番号が一致するときだけ消し、1つでも違えば1つも消さない。
- * 下の行から、続いた範囲ごとに消す（消した後に、残りの行の番号が変わらない）。ロックの中で呼ぶ
+ * ロックの中で呼ぶ
  */
 export function deleteRowsLocked(
   spreadsheet: Spreadsheet,
@@ -189,13 +200,10 @@ export function deleteRowsLocked(
   const changed = now.filter((n) => n.revision !== n.sent);
   if (changed.length > 0)
     return conflict(Object.fromEntries(changed.map((n) => [n.id, n.revision])));
-  const rows = now.map((n) => n.row).sort((a, b) => b - a);
-  for (let i = 0; i < rows.length;) {
-    let j = i;
-    while (rows[j + 1] === (rows[j] as number) - 1) j++;
-    sheet.deleteRows(rows[j] as number, j - i + 1);
-    i = j + 1;
-  }
+  deleteSheetRows(
+    sheet,
+    now.map((n) => n.row),
+  );
   return { ok: true, data: { ids: targets.map((t) => t.id) } };
 }
 

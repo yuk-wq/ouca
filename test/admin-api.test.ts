@@ -157,6 +157,7 @@ describe('シナリオ: 保存の操作が更新番号を受け取る', () => {
     'deleteAddedIcon',
     'reorderRows',
     'saveItem',
+    'deleteItem',
     'renameGroup',
     'saveOptions',
     'saveBand',

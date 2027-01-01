@@ -458,6 +458,23 @@ const scaleSeed = (
   onDetail: true,
 });
 
+/** 段階評価の項目をまとめて出すグループの名前。初期の行と、管理画面で足す段階評価の項目が使う */
+export const BALANCE_GROUP = '味のバランス';
+
+/**
+ * 管理画面で足す項目と、種類を直す項目の、出し方の固定値（docs/to-be/spec/admin-api.md §5.8）。
+ * 段階評価は詳細の「味のバランス」、選択式は詳細のチップ、有無はカードのバッジと詳細に出す。
+ */
+export const ITEM_LAYOUTS: Record<
+  (typeof ITEM_KINDS)[number],
+  Pick<ItemRow, 'display' | 'group' | 'onCard' | 'onDetail'>
+> = {
+  段階評価: { display: '豆アイコン', group: BALANCE_GROUP, onCard: false, onDetail: true },
+  '選択式（単一選択）': { display: 'チップ', group: '', onCard: false, onDetail: true },
+  '選択式（複数選択）': { display: 'チップ', group: '', onCard: false, onDetail: true },
+  有無: { display: '', group: '', onCard: true, onDetail: true },
+};
+
 export const INITIAL_ROWS: InitialRows = {
   categories: [
     {
@@ -494,10 +511,10 @@ export const INITIAL_ROWS: InitialRows = {
   ],
   items: [
     scaleSeed('焙煎度', 7, '浅', '深', 'ドット', '', true),
-    scaleSeed('甘味', 5, '弱', '強', '豆アイコン', '味のバランス', false),
-    scaleSeed('酸味', 5, '弱', '強', '豆アイコン', '味のバランス', false),
-    scaleSeed('コク', 5, '弱', '強', '豆アイコン', '味のバランス', false),
-    scaleSeed('香り', 5, '弱', '強', '豆アイコン', '味のバランス', false),
+    scaleSeed('甘味', 5, '弱', '強', '豆アイコン', BALANCE_GROUP, false),
+    scaleSeed('酸味', 5, '弱', '強', '豆アイコン', BALANCE_GROUP, false),
+    scaleSeed('コク', 5, '弱', '強', '豆アイコン', BALANCE_GROUP, false),
+    scaleSeed('香り', 5, '弱', '強', '豆アイコン', BALANCE_GROUP, false),
     {
       name: 'タグ',
       kind: '選択式（複数選択）',
@@ -519,7 +536,7 @@ export const INITIAL_ROWS: InitialRows = {
     { label: 'デカフェのみ', target: 'デカフェ', enabled: true },
     { label: 'お気に入り', target: 'お気に入り', enabled: true },
     { label: '焙煎度', target: '焙煎度', enabled: true },
-    { label: '味のバランス', target: '味のバランス', enabled: true },
+    { label: BALANCE_GROUP, target: BALANCE_GROUP, enabled: true },
     { label: 'タグ', target: 'タグ', enabled: true },
     { label: 'カテゴリ', target: 'カテゴリ', enabled: false },
   ],
@@ -802,7 +819,7 @@ const pick = (source: DropdownSource): Validation => ({ type: 'dropdown', source
 const idCol = (): ColumnDef => col('ID', 'id', 'text', { managed: true });
 const revCol = (opts: Opts = {}): ColumnDef =>
   col('更新番号', 'revision', 'integer', { managed: true, defaultValue: 0, ...opts });
-const ITEM_KINDS = ['段階評価', '選択式（単一選択）', '選択式（複数選択）', '有無'] as const;
+export const ITEM_KINDS = ['段階評価', '選択式（単一選択）', '選択式（複数選択）', '有無'] as const;
 const DISPLAYS = ['ドット', '豆アイコン', 'バー', 'チップ'] as const;
 const onlyScale = { field: 'kind', notEqualTo: ['段階評価'] } as const;
 const notFlag = {
