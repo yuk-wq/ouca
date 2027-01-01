@@ -23,7 +23,7 @@ import {
 } from '../../../test/helpers/reception';
 import { rowsOf } from '../../../test/helpers/sheet-book';
 import type { ReceptionState } from '../../shared/admin-api';
-import { NEEDS_REPUBLISH_PROPERTY } from '../publish/needs-republish';
+import { NEEDS_REPUBLISH_PROPERTY } from '../../shared/needs-republish';
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -2,10 +2,10 @@
 // どちらもローダーのロックの中で呼ばれる。LockService は使わず、flush もローダーが呼ぶ。
 import type { AlignOutcome, ModuleContext, RepublishOutcome } from '../loader/contract';
 import { upgradeCatalog } from '../shared/catalog-upgrade';
+import { NEEDS_REPUBLISH_PROPERTY } from '../shared/needs-republish';
 import type { Catalog } from '../shared/types';
 import { readPublishedJson } from './catalog/get-catalog';
 import { CATALOG_CACHE, putCatalogCache } from './publish/cache';
-import { NEEDS_REPUBLISH_PROPERTY } from './publish/needs-republish';
 import { writePublishedJson } from './publish/publish';
 import { formatPublishedAt } from './publish/version';
 import { alignSheets } from './sheets/align';
