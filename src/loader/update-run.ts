@@ -1,5 +1,6 @@
 // システムを更新と前のバージョンに戻す（docs/to-be/spec/loader.md §15.3、§15.7）。GAS を呼ぶ部分。判断は update.ts、文は update-texts.ts。
 import { withLock } from '../shared/lock';
+import { NEEDS_REPUBLISH_PROPERTY } from '../shared/needs-republish';
 import { RELEASE_BUNDLE_URL, inspectSlot, writeActivePointer, writeSlot } from './bundle-store';
 import { encodePointer, type ActivePointer, type Bundle } from './codec';
 import type { AlignOutcome, RepublishOutcome } from './contract';
@@ -102,6 +103,27 @@ function setStopped(name: UpdateStage): void {
     PropertiesService.getScriptProperties().setProperty(STOPPED_AT_PROPERTY, name);
   } catch {
     // 書けなくても続ける
+  }
+}
+
+/** 戻した先の republish が失敗した記録（§15.5）。書く処理が例外でも、戻した結果をそのまま返す。 */
+function markNeedsRepublish(): void {
+  try {
+    PropertiesService.getScriptProperties().setProperty(
+      NEEDS_REPUBLISH_PROPERTY,
+      formatUpdatedAt(new Date()),
+    );
+  } catch {
+    // 書けなくても続ける
+  }
+}
+
+/** 戻し終えたら、止まった工程を消す（§15.7）。消せなくても、戻した結果をそのまま返す。 */
+function clearStopped(): void {
+  try {
+    PropertiesService.getScriptProperties().deleteProperty(STOPPED_AT_PROPERTY);
+  } catch {
+    // 消せなくても続ける
   }
 }
 
@@ -275,7 +297,7 @@ export function rollbackSystem(
         const info = prevInfo(spreadsheet, pointer);
         const next = decideRollback(pointer, info);
         if (next === null || info === null) return { result: 'nothingToRollBack' };
-        // 3: 指定を書く（プロパティ、C1 の順）。最後に更新した日時と止まった場所は変えない
+        // 3: 指定を書く（プロパティ、C1 の順）。最後に更新した日時は変えない
         PropertiesService.getScriptProperties().setProperty(
           ACTIVE_BUNDLE_PROPERTY,
           encodePointer(next),
@@ -286,17 +308,20 @@ export function rollbackSystem(
         } catch (error) {
           recordFailure(entry, error);
         }
-        // 4: 戻した先の republish。例外、欄がない、返り値が違うときは、戻したことを取り消さず needsRepublish
+        // 4: 戻した先の republish。例外、欄がない、返り値が違うときは、戻したことを取り消さず、記録して needsRepublish
         let republish: RepublishOutcome;
         try {
           republish = callModule(spreadsheet, next, 'republish', isRepublish);
         } catch {
+          markNeedsRepublish();
           republish = 'needsRepublish';
         }
-        // 5
+        // 5: 止まった更新は戻しで取り消されるので、止まった工程を消す
+        clearStopped();
+        // 6
         return { result: 'rolledBack', systemVersion: info.version, republish };
       } finally {
-        // 6: ロックを外す前に確定させる（§9）
+        // 7: ロックを外す前に確定させる（§9）
         SpreadsheetApp.flush();
       }
     },

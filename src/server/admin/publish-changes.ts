@@ -441,12 +441,17 @@ const withCount = (changes: Omit<PublishChanges, 'count'>): PublishChanges => ({
   count: changeRows(changes).length,
 });
 
+/** 公開した内容はあるが、今の形式として読めない（docs/to-be/spec/admin-api.md §2）。 */
+export const UNREADABLE = 'unreadable';
+/** 公開中のメニュー。公開前は null。 */
+export type Published = Catalog | null | typeof UNREADABLE;
+
 /**
- * 公開中のメニュー（なければ null）から、下書きのメニューへの変更点。
+ * 公開中のメニューから、下書きのメニューへの変更点。読めないときは、内訳を出せない変更が1件。
  * draftProductIds は、豆タブのすべての行（表示と非表示の両方）の ID。非表示にした豆と削除した豆を見分ける。
  */
 export function publishChanges(
-  before: Catalog | null,
+  before: Published,
   after: Catalog,
   draftProductIds: ReadonlySet<string>,
 ): PublishChanges {
@@ -459,6 +464,7 @@ export function publishChanges(
       products: after.products.map((p) => ({ ...refOf(p), state: 'shown' })),
     });
   }
+  if (before === UNREADABLE) return withCount({ ...NO_CHANGES, otherChanged: true });
   if (draftHashInput(before) === draftHashInput(after)) return withCount(NO_CHANGES);
 
   const categories = categoryChanges(before, after);
@@ -492,7 +498,7 @@ export function publishChanges(
 export type Draft = { catalog: Catalog; productIds: ReadonlySet<string> };
 
 /** 未公開の変更の有無と件数。下書きから公開する内容を作れないとき（検証の誤りがあるとき。null）は、数えずに「あり」とする。 */
-export function unpublishedState(published: Catalog | null, draft: Draft | null): UnpublishedState {
+export function unpublishedState(published: Published, draft: Draft | null): UnpublishedState {
   if (draft === null) return { hasUnpublishedChanges: true, unpublishedCount: null };
   const { count } = publishChanges(published, draft.catalog, draft.productIds);
   return { hasUnpublishedChanges: count > 0, unpublishedCount: count };

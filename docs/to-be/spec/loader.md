@@ -184,6 +184,7 @@
 | `OUCA_L_STOPPED_AT` | 「システムを更新」が止まった工程の名前。止まっていなければ、ない | ローダーの処理（T4-7）。工程の名前は §15.2 |
 
 - `OUCA_L` で始まる鍵はローダーだけが書く。モジュールの鍵は `OUCA_M` で始める
+- モジュールの鍵のうち `OUCA_M_NEEDS_REPUBLISH` だけは、ローダーも書く（前のバージョンに戻した先の `republish` が失敗したとき。§15.7）。テンプレートの後は、この鍵の名前を変えない。名前は `src/shared/needs-republish.ts` に置き、ローダーとモジュールが同じ定義を使う
 - 値の大きさの上限は1つ 9KB（資料 quotas-properties-value）。どの値も 200 字に収まる
 
 ## 5. 稼働中のバンドルを決める
@@ -483,7 +484,7 @@
   - 工程の名前は §15.2 の「画面に出す名前」。止まった文の `{今のバージョン}` は、`failed` の `systemVersion`
   - 管理画面と復旧用のページも、`result` と `reason` からこの表の文を選んで出す。管理画面が文を別に持つときは、文が同じであることをテストで確認する（確認の文は、画面の作りに合わせて並べ方を変えてよいが、意味は変えない）
   - 同じバージョンで `republish` が `needsRepublish` のときは、「同じバージョンで、まだ公開していない」の文の後に、「公開を押し直す」の文を足す
-  - `republish` が `needsRepublish` のときの、上の2つの「公開を押し直す」の文は、管理画面のホーム（`OUCA_M_NEEDS_REPUBLISH` があるとき。§15.5）も出す
+  - `republish` が `needsRepublish` のときの、上の2つの「公開を押し直す」の文は、管理画面のホーム（`needsRepublish` が真のとき。§15.5）も出す
 - 画面の文言に「所有アカウント」を使わない。メールアドレスを出さない（`docs/to-be/spec/validation.md` §5）
 
 ## 9. ロックの補助
@@ -638,7 +639,7 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いたテストダブルで�
 | モジュールの `adminOps` と `admin` の中身。ロックの中でシートに書いたら、例外の道でも外す前に flush を呼ぶことと、その順番のテスト（§9） | T4-8（#60） |
 | 復旧用のページの HTML と文言。`getSystemVersion` の `systemVersion` が `null` のとき、システムが読めないことと、「システムを更新」で直せることを出す（§7.4）。更新と戻しは、`docs/to-be/spec/admin-api.md` §5.1 の返り値の `result` と `reason` から §8.2 の文を選んで出し、確認は2回の呼び出し（`checkSystemUpdate`、`applySystemUpdate`）で行う（§15.3）。`stoppedAt` の名前は §15.2 | T4-9（#61） |
 | バンドルの `admin` を足す。ローダーにバンドルを埋めない（§2）ので、足してもローダーは大きくならない。更新の画面は、T4-9 と同じく `result` と `reason` から §8.2 の文を選ぶ。ホームは `needsRepublish` が真のとき、「公開を押し直す」文（§8.2）を出す（§15.5） | T5-4（#62） |
-| `getHome` の返り値に `needsRepublish`（真偽。`OUCA_M_NEEDS_REPUBLISH` があるか）を足す（`docs/to-be/spec/admin-api.md` §5.2。中身は `docs/to-be/spec/loader.md` §15.5） | T4-12（#163） |
+| `getHome` の返り値に `needsRepublish`（真偽）を足す（真になる条件は `docs/to-be/spec/admin-api.md` §5.2。中身は `docs/to-be/spec/loader.md` §15.5） | T4-12（#163） |
 | リリースのファイル（`notes` を CHANGELOG から入れる） | T6-1（#36） |
 | T4-1 の、`_コード` に書いて読み直す処理（テスト用スクリプトの道具と初期設定が使うもの）で、本番の大きさのバンドルを書いて読み直せること（§10.3）。初期設定の貼る欄と2つのリンクの画面が本物で動くこと（§10.3 の V8）。ダッシュボードのグラフの題名、`getDisplayValues`、先頭の `'`、既定の空のタブの削除（§14.11）。どれも検証済み（U-2 の A1、A2、A3、A4、A9、E） | U-2（#71） |
 | テンプレートを作る前に最初のリリースを出し、空のスプレッドシートで初期設定を押して、最初のバンドルを `_コード` に入れる（§2、§12） | T6-2（#37） |
@@ -911,6 +912,7 @@ T4-7 も使う。
 - 名前を書く（`OUCA_L_STOPPED_AT` に `setProperty`）のは、`applySystemUpdate` と、メニューの確認の後の実行が、工程で例外を出したときと、工程が止めたとき（`fetch` の確認が止めた、`align` が `stopped` を返した）。書く処理が例外でも、元の結果をそのまま返す
 - 書かないもの: `checkSystemUpdate`、メニューの確認の前の取得と確認（1回目に当たる。何も変えていない）、更新の照合の違い（`mismatch`）、ロックが取れない（`BUSY`）、取りやめ、`rollbackSystem`
 - `republish` が3つの値のどれかを返して最後まで進んだら、`OUCA_L_STOPPED_AT` を消す（`deleteProperty`）。同じバージョンで保存と切り替えを飛ばした実行も、最後まで進めば消す
+- 前のバージョンに戻し終えたときも、`OUCA_L_STOPPED_AT` を消す（§15.7）。止まった更新は戻しで取り消されるため。残すと、更新が止まっている表示が、次の更新が最後まで進むまで消えない
 - 「画面に出す名前」は、止まったことを知らせる文（§8.2）に入れる。管理画面と復旧用のページも同じ名前を使う
 
 ### 15.3 `checkSystemUpdate` と `applySystemUpdate`
@@ -1019,8 +1021,10 @@ D1 の欄を読む側は、欄ごとに次の順で最初に読めた値を使�
 
 - 見出しを消すのは、キャッシュに前のコードが置いた形式の内容が入っていて、変換を通さずに読まれないため
 - `OUCA_M_NEEDS_REPUBLISH` は、公開が成功したとき（`commitPublish`）も消す。「メニューを公開」が成功すれば、今の形式で書き直されるため
-- 公開データ（Catalog）を読む処理（`getCatalog`、`readCatalogWithoutLock` など。`_公開データ` を Catalog として読むすべての処理）は、JSON を読んだ後に、同じ `upgradeCatalog` を通して今の形式にする。変換できないとき（4 の場合）は、読んだ内容をそのまま返す。キャッシュに置くのは、変換した後の JSON。変換した結果をシートに書き戻すのは `republish` だけ
-- `OUCA_M_NEEDS_REPUBLISH` があるとき、管理画面のホームが「公開を押し直す」文（§8.2）を出す。ホームの返り値（`getHome`）に `needsRepublish`（真偽）を足す（`docs/to-be/spec/admin-api.md` §5.2。出す画面は T4-12（#163）と T5-4（#62））。メニュー OUCA は、更新と戻しの結果のダイアログに同じ文を出す
+- 前のバージョンに戻した先の `republish` が例外か、欄が関数でないか、返り値が3つの値でないときは、ローダーが `OUCA_M_NEEDS_REPUBLISH` に記録した日時（上の 4 と同じ形）を書く（§15.7）。ローダーはキャッシュの鍵を持たないので、カタログのキャッシュは消さない。キャッシュに残った内容は、次の公開か、6時間の期限で置き換わる
+- 「システムを更新」の工程 `republish` が失敗したときは、この記録を書かない。止まった工程（`republish`）として知らせる
+- 公開データ（Catalog）を読む処理（`getCatalog`、`readCatalogWithoutLock` など。`_公開データ` を Catalog として読むすべての処理）は、JSON を読んだ後に、同じ `upgradeCatalog` を通して今の形式にする。変換できないとき（4 の場合）は、読んだ内容をそのまま返す。ただし、管理画面が公開中の内容を下書きと比べる処理（ホーム、豆の一覧、変更内容の確認）は、変換できないときと JSON として読めないときに、読めない内容として扱う（`docs/to-be/spec/admin-api.md` §2）。キャッシュに置くのは、変換した後の JSON。変換した結果をシートに書き戻すのは `republish` だけ
+- `needsRepublish` が真のとき、管理画面のホームが「公開を押し直す」文（§8.2）を出す。ホームの返り値（`getHome`）に `needsRepublish`（真偽）を足す。`OUCA_M_NEEDS_REPUBLISH` があるときと、公開中のメニューが今の形式として読めないときに真にする（`docs/to-be/spec/admin-api.md` §2、§5.2。出す画面は T4-12（#163）と T5-4（#62））。メニュー OUCA は、更新と戻しの結果のダイアログに同じ文を出す
 - 古い形式の読み替えと、書き直しの対象は Catalog だけ。`Catalog` に欄を足す変更は §15.6 のとおり、形式のバージョンを上げずに済む
 
 ### 15.6 `schemaVersion` を上げる条件
@@ -1052,11 +1056,12 @@ D1 の欄を読む側は、欄ごとに次の順で最初に読めた値を使�
 2. 戻せる条件: 指定に `prev` があり、その保存場所が `inspectSlot` で読め、返った `id` が `prev.id` と同じ。満たさなければ、何も変えずに `nothingToRollBack`
 3. 指定を `{ slot: prev.slot, id: prev.id, prev: null }` に書く（スクリプトのプロパティ、C1 の順）。戻した後は `prev` を持たない。新しい方に戻すときは、「システムを更新」を押す
    - スクリプトのプロパティを書けた時点で、戻しは確定する。C1 を書く処理が例外のときは、`console.error` に1行書き（§8.1）、4 に進んで `rolledBack` を返す。失敗として返すと、もう一度押したときに `nothingToRollBack` になり、戻ったことがオーナーに伝わらないため。C1 は、次の「システムを更新」で直る（§15.3）
-4. 戻した先のモジュールを評価し、`republish(ctx)` を呼ぶ。新しい形式の公開データを、戻した先のコードが読めないときに `needsRepublish` で知らせるため。`republish` が例外のとき、欄が関数でないとき、返り値が3つの値でないときは、戻したことを取り消さず、`republish` を `needsRepublish` として返す
-5. `rolledBack`（`systemVersion` は戻した先の保存場所の見出しの `version`、`republish` は 4 の値）を返す
-6. `fn` の `finally` で `SpreadsheetApp.flush()` を呼ぶ（§9）
+4. 戻した先のモジュールを評価し、`republish(ctx)` を呼ぶ。新しい形式の公開データを、戻した先のコードが読めないときに `needsRepublish` で知らせるため。`republish` が例外のとき、欄が関数でないとき、返り値が3つの値でないときは、戻したことを取り消さず、`OUCA_M_NEEDS_REPUBLISH` に日時を書いて（§15.5）、`republish` を `needsRepublish` として返す。書く処理が例外でも、返り値は変えない
+5. `OUCA_L_STOPPED_AT` を消す（`deleteProperty`。§15.2）。消す処理が例外でも、戻したことを返す
+6. `rolledBack`（`systemVersion` は戻した先の保存場所の見出しの `version`、`republish` は 4 の値）を返す
+7. `fn` の `finally` で `SpreadsheetApp.flush()` を呼ぶ（§9）
 
-- `OUCA_L_LAST_UPDATED_AT` は書かない。「システムを更新」で切り替えた日時のため。`OUCA_L_STOPPED_AT` も変えない。GitHub にはつながない
+- `OUCA_L_LAST_UPDATED_AT` は書かない。「システムを更新」で切り替えた日時のため。`nothingToRollBack` のときは `OUCA_L_STOPPED_AT` も変えない。GitHub にはつながない
 - `canRollback`（§7.4）は見出しだけを見るので、ファイルが壊れているときは真でも、戻す処理は `nothingToRollBack` になる。画面は `nothingToRollBack` の文を出す
 - 新しいバージョンが足した列、行、タブと、付け直した入力規則と条件付き書式は戻さない。コードは見出しの文字で列を探し、定義の外の列とタブを残すので、古いコードでも動く。元に戻すための写しは持たない
 - 戻した後に押し直す「システムを更新」は、今の保存場所が読めるので、使っていない保存場所（戻す前の新しいバージョンがあった方）に書く
@@ -1120,7 +1125,8 @@ D1 の欄を読む側は、欄ごとに次の順で最初に読めた値を使�
 | 指定 `{ B, b1, prev: { A, a1 } }`、A は読めて `id` が `a1` で 1.2.0 | 指定は `{ A, a1, prev: null }`。`rolledBack`（`systemVersion` は `1.2.0`）。`republish` を呼ぶ。`OUCA_L_LAST_UPDATED_AT` は変えない |
 | `prev` が `null` | `nothingToRollBack`。何も書かない |
 | `prev` の保存場所の `id` が `prev.id` と違う（保存の後、切り替えの前に止まった後） | `nothingToRollBack` |
-| `republish` が例外を投げる | 戻す。`rolledBack`（`republish` は `needsRepublish`） |
+| `republish` が例外を投げる | 戻す。`rolledBack`（`republish` は `needsRepublish`）。`OUCA_M_NEEDS_REPUBLISH` に日時を書く |
+| `OUCA_L_STOPPED_AT` が `republish`（切り替えの後に止まった） | 戻す。`OUCA_L_STOPPED_AT` を消す。`getSystemVersion` の `stoppedAt` は `null` |
 | スクリプトのプロパティを書いた後、C1 を書く処理が例外を投げる | 戻す。`republish` を呼び、`rolledBack`。C1 は前のまま。次の「システムを更新」で C1 が直る |
 | ロックが取れない | `BUSY` |
 | 戻した直後にもう一度戻す | `nothingToRollBack`（`prev` は `null`） |
