@@ -444,7 +444,7 @@ export type PublishChanges = {
   /** 並びが変わったもの（豆、カテゴリ、受け取り方法、注文時の選択肢の順）。 */
   orderChanged: MenuTab<'products' | 'categories' | 'deliveries' | 'orderChoices'>[];
   products: ProductChange[];
-  /** 公開する内容は違うのに、ほかの欄がすべて空か。変更点の計算が、メニューの新しい欄に追いついていないときの保険。 */
+  /** 公開する内容は違うのに、ほかの欄がすべて空か。変更点の計算が、メニューの新しい欄に追いついていないときの保険。公開中の内容が読めないときも true（docs/to-be/spec/admin-api.md §2）。 */
   otherChanged: boolean;
 };
 

@@ -639,7 +639,7 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いたテストダブルで�
 | モジュールの `adminOps` と `admin` の中身。ロックの中でシートに書いたら、例外の道でも外す前に flush を呼ぶことと、その順番のテスト（§9） | T4-8（#60） |
 | 復旧用のページの HTML と文言。`getSystemVersion` の `systemVersion` が `null` のとき、システムが読めないことと、「システムを更新」で直せることを出す（§7.4）。更新と戻しは、`docs/to-be/spec/admin-api.md` §5.1 の返り値の `result` と `reason` から §8.2 の文を選んで出し、確認は2回の呼び出し（`checkSystemUpdate`、`applySystemUpdate`）で行う（§15.3）。`stoppedAt` の名前は §15.2 | T4-9（#61） |
 | バンドルの `admin` を足す。ローダーにバンドルを埋めない（§2）ので、足してもローダーは大きくならない。更新の画面は、T4-9 と同じく `result` と `reason` から §8.2 の文を選ぶ。ホームは `needsRepublish` が真のとき、「公開を押し直す」文（§8.2）を出す（§15.5） | T5-4（#62） |
-| `getHome` の返り値に `needsRepublish`（真偽。`OUCA_M_NEEDS_REPUBLISH` があるか）を足す（`docs/to-be/spec/admin-api.md` §5.2。中身は `docs/to-be/spec/loader.md` §15.5） | T4-12（#163） |
+| `getHome` の返り値に `needsRepublish`（真偽）を足す（真になる条件は `docs/to-be/spec/admin-api.md` §5.2。中身は `docs/to-be/spec/loader.md` §15.5） | T4-12（#163） |
 | リリースのファイル（`notes` を CHANGELOG から入れる） | T6-1（#36） |
 | T4-1 の、`_コード` に書いて読み直す処理（テスト用スクリプトの道具と初期設定が使うもの）で、本番の大きさのバンドルを書いて読み直せること（§10.3）。初期設定の貼る欄と2つのリンクの画面が本物で動くこと（§10.3 の V8）。ダッシュボードのグラフの題名、`getDisplayValues`、先頭の `'`、既定の空のタブの削除（§14.11）。どれも検証済み（U-2 の A1、A2、A3、A4、A9、E） | U-2（#71） |
 | テンプレートを作る前に最初のリリースを出し、空のスプレッドシートで初期設定を押して、最初のバンドルを `_コード` に入れる（§2、§12） | T6-2（#37） |
