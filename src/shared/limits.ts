@@ -12,7 +12,7 @@ export type GramsOption =
   | { grams: number; available: true }
   | { grams: number; available: false; reason: UnavailableReason };
 
-/** 量が、最小以上で、最小から刻みで数えた整数か。 */
+/** 量が、最小以上で、最小から選択単位で数えた整数か。 */
 export function isValidGramsStep(limits: Limits, grams: number): boolean {
   return (
     Number.isInteger(grams) &&
@@ -35,7 +35,7 @@ function limitReason(
 }
 
 /**
- * 対象の豆の量の選択肢。最小から1種類の上限まで、刻みで並べる。
+ * 対象の豆の量の選択肢。最小から1種類の上限まで、選択単位で並べる。
  * selection は豆の ID から今選んでいる量（選んでいない豆は含めないか 0）。
  * 対象の豆の今の量は、合計と種類数から除いて判定する。
  */
