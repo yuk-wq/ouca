@@ -150,4 +150,29 @@ describe('保存する changes', () => {
       }),
     ).toEqual([change('佐藤', '佐藤'), change('佐藤花子', '佐藤'), change('佐藤太郎', '佐藤')]);
   });
+
+  it('同じ注文の名前の行が2つあっても、changes には1回だけ入れる（重なりは confirmCustomer が知らせる）', () => {
+    const rows = [...pair(), row('佐藤', ['佐藤花子'])];
+    for (const same of [{ persons: ['佐藤', '佐藤花子'], name: '佐藤' }, null]) {
+      expect(mergeChanges(rows, groupOf(rows), same).map((c) => c.orderName)).toEqual([
+        '佐藤',
+        '佐藤花子',
+      ]);
+    }
+  });
+
+  it('シートで2段につながった名前があっても、選んでいない行の以前の統合は解除しない', () => {
+    const rows = [done('A', 'B'), done('B', 'C'), ...pair()];
+    expect(mergeChanges(rows, groupOf(rows), { persons: ['佐藤', '佐藤花子'], name: 'A' })).toEqual(
+      [change('A', 'B'), change('佐藤', 'B'), change('佐藤花子', 'B')],
+    );
+  });
+
+  it('2段につながったシートでも、選んだ人の名前を集計に使う名前にすると、その名前のままにする', () => {
+    const rows = [done('A', 'B'), done('B', 'C'), row('D', ['A'])];
+    expect(mergeChanges(rows, groupOf(rows), { persons: ['B', 'D'], name: 'B' })).toEqual([
+      change('A', 'B'),
+      change('D', 'B'),
+    ]);
+  });
 });

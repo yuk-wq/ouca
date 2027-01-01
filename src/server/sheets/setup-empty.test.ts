@@ -223,11 +223,13 @@ describe('シナリオ: ダッシュボードタブに、集計の表の見出�
   ] as const;
   const tables = dashboardTables(items);
 
-  it(`${NAME}（A列に、名寄せの確認待ちの件数を書く場所と、最後に更新した日時を書く場所の見出しができる）`, () => {
+  it(`${NAME}（A列に、名寄せの確認待ちの件数、最後に更新した日時、集計の期間、受付日時を読めない注文の件数を書く場所の見出しができる）`, () => {
     const gas = run();
     const tab = gas.tab('ダッシュボード')!;
     expect(tab.display(1, 1)).toBe(DASHBOARD.pendingCount.label);
     expect(tab.display(4, 1)).toBe(DASHBOARD.updatedAt.label);
+    expect(tab.display(7, 1)).toBe(DASHBOARD.period.label);
+    expect(tab.display(10, 1)).toBe(DASHBOARD.undatedCount.label);
   });
 
   it(`${NAME}（豆ごと、週ごと、人ごとの表の見出しが、その右に横に並び、人ごとの表が右端にある）`, () => {

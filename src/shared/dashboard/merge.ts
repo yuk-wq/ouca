@@ -44,7 +44,7 @@ export function mergeGroups(customers: readonly ListedCustomer[]): MergeGroup[] 
  * `same` は同じ人に選んだ人の名前（`persons`）と、まとめた後の集計に使う名前（`name`。空にしないことは呼び出し元が確認する）。null は全員が別の人。
  * - 選んだ人に含まれる名前は、確認済みの行も含めてすべて書く（1人が2人に分かれないように）
  * - 選ばなかった人は、未確認の行だけを自分の名前で確認する（以前の統合は解除しない）
- * - `name` が選んでいない行の注文の名前なら、その行の行き着く名前にまとめる（集計は集計に使う名前を1段しかたどらない）
+ * - `name` が選んでいない行の注文の名前（選んだ人の名前を除く）なら、その行の行き着く名前にまとめる（集計は集計に使う名前を1段しかたどらない）
  */
 export function mergeChanges(
   customers: readonly ListedCustomer[],
@@ -54,21 +54,23 @@ export function mergeChanges(
   const selected = new Set(same?.persons);
   let name = same?.name.trim() ?? '';
   const named = customers.find((row) => row.orderName === name);
-  if (named && !selected.has(destination(named))) name = destination(named);
+  if (named && !selected.has(name) && !selected.has(destination(named))) name = destination(named);
 
-  const merged = same
-    ? customers.filter(
-        (row) =>
-          selected.has(destination(row)) || destination(row) === name || row.orderName === name,
-      )
-    : [];
-  const separate = group
-    .flatMap((person) => person.rows)
-    .filter((row) => !row.confirmed && !merged.some((m) => m.orderName === row.orderName));
+  // 注文の名前ごとに1件にする（シートに同じ名前の行が2つあるときは、confirmCustomer が INVALID で知らせる）
+  const changes = new Map<string, string>();
+  if (same) {
+    for (const row of customers) {
+      const to = destination(row);
+      if (selected.has(to) || to === name) changes.set(row.orderName, name);
+    }
+  }
+  for (const row of group.flatMap((person) => person.rows)) {
+    if (!row.confirmed && !changes.has(row.orderName)) changes.set(row.orderName, row.orderName);
+  }
 
-  return [...merged, ...separate].map((row) => ({
-    orderName: row.orderName,
-    mergedName: merged.includes(row) ? name : row.orderName,
+  return [...changes].map(([orderName, mergedName]) => ({
+    orderName,
+    mergedName,
     confirmed: true,
   }));
 }

@@ -10,6 +10,7 @@ import {
 } from '../../../test/helpers/dashboard-book';
 import { ctxOf } from '../../../test/helpers/sheet-book';
 import type { CustomerChange, ListedCustomer } from '../../shared/admin-api';
+import { mergeChanges, mergeGroups } from '../../shared/dashboard/merge';
 import { homeCounts } from './home';
 import * as mod from '../module';
 
@@ -132,6 +133,35 @@ describe('シナリオ: 1行でも見つからない場合は何も書かない'
     expect(call('confirmCustomer', null)).toMatchObject({ code: 'BAD_REQUEST' });
     expect(gas.sheetWrites).toEqual([]);
     expect(gas.lockCalls).toEqual([]);
+  });
+});
+
+describe('同じ名前の行が2つあるシートで、組を確定する', () => {
+  it('一覧から作った changes を送ると、重なる2行の場所を持つ INVALID が返り、何も書かない', () => {
+    const gas = dashboardBook({
+      customers: [
+        pending('佐藤', '佐藤花子'),
+        pending('佐藤', '佐藤花子'),
+        pending('佐藤花子', '佐藤'),
+      ],
+    });
+    const customers = list();
+    const group = mergeGroups(customers)[0]!;
+    for (const same of [{ persons: ['佐藤', '佐藤花子'], name: '佐藤' }, null]) {
+      expect(confirm(mergeChanges(customers, group, same))).toMatchObject({
+        ok: false,
+        code: 'INVALID',
+        errors: [
+          {
+            places: [
+              { row: 2, rowId: null },
+              { row: 3, rowId: null },
+            ],
+          },
+        ],
+      });
+    }
+    expect(gas.sheetWrites).toEqual([]);
   });
 });
 
