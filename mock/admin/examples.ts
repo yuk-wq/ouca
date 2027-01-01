@@ -255,7 +255,11 @@ const dashboard = {
     },
   ],
   scaleItems: ['焙煎度'],
+  scaleItemDetails: { 焙煎度: { levels: 7, endLow: '浅', endHigh: '深' } },
   pendingMergeCount: 1,
+  period: '全期間' as const,
+  undatedOrderCount: 0,
+  periodSetting: { value: '直近12週' as const, revision: 2 },
 };
 const HASH = 'a3f1c9d2e7b84a5069d1c2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d';
 const saved = { id: 'b7k2m9q4x', revision: 4, rewrittenTabs: [] };
@@ -478,7 +482,12 @@ export const moduleRequests = {
   confirmCustomer: {
     op: 'confirmCustomer',
     systemVersion: V,
-    args: { orderName: '佐藤花子', mergedName: '佐藤', confirmed: true },
+    args: {
+      changes: [
+        { orderName: '佐藤', mergedName: '佐藤', confirmed: true },
+        { orderName: '佐藤花子', mergedName: '佐藤', confirmed: true },
+      ],
+    },
   },
   getDisplaySettings: { op: 'getDisplaySettings', systemVersion: V, args: none },
   saveItem: {
@@ -601,8 +610,30 @@ export const moduleData = {
   setOrderPayment: { orderNo: '261205-01', paymentConfirmed: true },
   getDashboard: dashboard,
   refreshDashboard: dashboard,
-  listCustomers: { customers: [customer], pendingMergeCount: 0 },
-  confirmCustomer: { customer },
+  listCustomers: {
+    customers: [
+      {
+        ...customer,
+        candidates: [{ orderName: '佐藤', clue: 'device' }],
+        firstOrderedOn: '2026-12-05',
+        lastOrderedOn: '2026-12-05',
+      },
+    ],
+    pendingMergeCount: 0,
+  },
+  confirmCustomer: {
+    customers: [
+      {
+        orderName: '佐藤',
+        mergedName: '佐藤',
+        confirmed: true,
+        reason: '同じ端末から「佐藤花子」の注文あり',
+        firstOrderedAt: '2026-11-21T10:00:00+09:00',
+        orderCount: 4,
+      },
+      customer,
+    ],
+  },
   getDisplaySettings: { items, optionColumns, bands, filters, sorts, texts },
   saveItem: { id: 'i8q3t6w9z', revision: 1, rewrittenTabs: [] },
   saveOptions: { revision: 3, rewrittenTabs: ['豆'] },

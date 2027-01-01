@@ -324,10 +324,10 @@ describe('確認待ちの件数', () => {
   it('確認が未了で、理由がある行だけを数える', () => {
     expect(
       countPendingMerges([
-        customer('a', { reason: '理由' }),
-        customer('b', { reason: '' }),
-        customer('c', { reason: '理由', confirmed: true }),
-        customer('d', { reason: '理由' }),
+        customer('a', { reason: '理由', orderCount: 1 }),
+        customer('b', { reason: '', orderCount: 1 }),
+        customer('c', { reason: '理由', confirmed: true, orderCount: 1 }),
+        customer('d', { reason: '理由', orderCount: 1 }),
       ]),
     ).toBe(2);
     expect(countPendingMerges([])).toBe(0);

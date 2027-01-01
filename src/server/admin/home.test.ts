@@ -159,11 +159,11 @@ describe('シナリオ: ホームの状態が返る（名寄せの確認待ち�
       {
         ...EMPTY,
         customers: [
-          { confirmed: false, reason: 'ほかの名前と似ている' },
-          { confirmed: false, reason: '  同じ人かもしれない ' },
-          { confirmed: true, reason: 'ほかの名前と似ている' },
-          { confirmed: false, reason: '' },
-          { confirmed: false, reason: ' 　 ' },
+          { confirmed: false, reason: 'ほかの名前と似ている', orderCount: 1 },
+          { confirmed: false, reason: '  同じ人かもしれない ', orderCount: 2 },
+          { confirmed: true, reason: 'ほかの名前と似ている', orderCount: 1 },
+          { confirmed: false, reason: '', orderCount: 1 },
+          { confirmed: false, reason: ' 　 ', orderCount: 1 },
         ],
       },
       NOW,

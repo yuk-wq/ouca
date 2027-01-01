@@ -66,6 +66,12 @@ const isNewer = (
 
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
 
+/** 受付日時を読めない注文の件数。キャンセルを除き、集計の期間で絞らない。 */
+export const countUndatedOrders = (
+  orders: readonly Pick<OrderRow, 'status' | 'receivedAt'>[],
+): number =>
+  orders.filter((o) => o.status !== 'キャンセル' && receivedDate(o.receivedAt) === null).length;
+
 export function aggregateDashboard(input: DashboardInput): DashboardTables {
   const start = periodStart(input.period, input.today);
   // 期間で絞るときは、受付日時を読めない注文を含めない

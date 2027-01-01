@@ -186,6 +186,7 @@ export function getHome(ctx: ModuleContext, now: Date = new Date()): OpResult<Da
       customers: rowsOf(spreadsheet, MENU_TABS.customers).map((r) => ({
         confirmed: (r[headerOf(MENU_TABS.customers, 'confirmed')] ?? '').toUpperCase() === 'TRUE',
         reason: r[headerOf(MENU_TABS.customers, 'reason')] ?? '',
+        orderCount: toNumber(r[headerOf(MENU_TABS.customers, 'orderCount')]),
       })),
     },
     now,
