@@ -119,6 +119,12 @@ export function createEditorMock(products: ProductRow[]) {
       return { revisions };
     },
     getReception: () => reception,
+    getDraftCatalog: () => {
+      const { accepting, closedMessage, notice } = reception;
+      const { catalog: draft } = moduleData.getDraftCatalog;
+      const received = { ...draft.settings, accepting, closedMessage, notice };
+      return { catalog: { ...draft, settings: received } };
+    },
     saveReception: ({ values }) => (reception = { ...reception, ...values }),
     saveProduct: (args) => beans.save(args, products[0]!),
     saveCategory: (args) => categories.save(args, categories.rows()[0]!),

@@ -41,6 +41,8 @@ export type AppRootProps = {
   backNavigation?: BackNavigation;
   /** ページの読み込み直し。 */
   reload?: () => void;
+  /** 渡すと、注文のボタンで注文を送らずに、これを呼ぶ（公開前のプレビュー）。 */
+  onOrderBlocked?: () => void;
 };
 
 export function AppRoot({
@@ -50,6 +52,7 @@ export function AppRoot({
   storage,
   backNavigation,
   reload = () => window.location.reload(),
+  onOrderBlocked,
 }: AppRootProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -72,6 +75,7 @@ export function AppRoot({
     storage: resolvedStorage,
     backNavigation,
     scrollRef,
+    onOrderBlocked,
   });
   const low = isLowHeight(useRootHeight(rootRef));
   const { screen, notice } = state;

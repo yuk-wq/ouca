@@ -22,7 +22,7 @@ body {
   flex-direction: column;
 }
 
-.admin__screen p,
+.admin__screen p:where(:not(.ouca-app *)),
 .admin__dialog p {
   margin: 0;
 }
@@ -164,6 +164,15 @@ body {
   color: #1e40af;
 }
 
+.admin__badge--warning {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .admin__badge--danger {
   background: #fef2f2;
   color: #b91c1c;
@@ -225,11 +234,11 @@ body {
   color: #1e40af;
 }
 
-.ouca-admin button:disabled {
+.ouca-admin button:where(:not(.ouca-app *)):disabled {
   opacity: 0.5;
 }
 
-.ouca-admin :focus-visible {
+.ouca-admin :where(:not(.ouca-app *)):focus-visible {
   outline: 2px solid #1e40af;
   outline-offset: 2px;
 }
@@ -976,4 +985,76 @@ body {
 
 .admin__stack > .admin__empty {
   padding: 32px 0 16px;
+}
+
+.admin__preview-band,
+.admin__preview-reception {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.admin__preview-band {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.admin__preview-reception {
+  min-height: 56px;
+  background: #fff;
+  font-weight: 500;
+}
+
+.admin__preview-band > .admin__badge,
+.admin__preview-reception > .admin__badge {
+  flex: none;
+  margin-left: 0;
+}
+
+.admin__preview-reception > .admin__badge {
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.admin__preview {
+  position: relative;
+}
+
+/* 継承する値（行の高さなど）も、管理画面のものを渡さない。高さは、アプリの基準のフレームの高さ（design.md §9）で、枠線を含めない */
+.admin__preview-frame {
+  all: initial;
+  display: block;
+  box-sizing: content-box;
+  height: 592px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.admin__preview-notice {
+  position: absolute;
+  right: 16px;
+  bottom: 9px;
+  left: 16px;
+}
+
+.admin__preview-notice > .admin__notice {
+  margin: 0;
+}
+
+/* PC では、スマホの幅で出す */
+@media (min-width: 600px) {
+  .admin__preview {
+    width: 393px;
+    margin: 24px auto;
+  }
+
+  .admin__preview-frame {
+    margin: 0 -1px;
+    border: 1px solid #d1d5db;
+    border-radius: 16px;
+    overflow: hidden;
+  }
 }

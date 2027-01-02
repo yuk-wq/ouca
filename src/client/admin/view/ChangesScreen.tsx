@@ -1,22 +1,17 @@
 // 変更内容の確認（docs/to-be/admin-requirements.md §5.5）。
 import { useState } from 'preact/hooks';
 import type { ModuleOpMap } from '../../../shared/admin-api';
-import {
-  changeRows,
-  type AdminSection,
-  type Destination,
-} from '../../../shared/admin-destinations';
+import { changeRows } from '../../../shared/admin-destinations';
 import type { ValidationError } from '../../../shared/types';
 import { attempt, type Failure } from '../api/attempt';
 import { confirmRow, errorRow, type ConfirmRow } from '../domain/change-texts';
 import { DRAFT_CHANGED, failureText } from '../domain/messages';
 import type { ScreenProps } from './AdminRoot';
-import { FailureBand, Loading, LoadFailure, Screen, Section, TitleBar, useLoad } from './parts';
+import { ChangeSections, ErrorLead } from './change-rows';
+import { FailureBand, Loading, LoadFailure, Screen, TitleBar, useLoad } from './parts';
 
 type Preview = ModuleOpMap['previewPublish']['data'];
 type Content = { errors: ValidationError[] } | { preview: Preview };
-
-const SECTIONS: readonly AdminSection[] = ['商品管理', '注文管理'];
 
 const rowsOf = (content: Content): ConfirmRow[] =>
   'errors' in content
@@ -116,11 +111,7 @@ export function ChangesScreen({ api, nav }: ScreenProps) {
       {state.kind === 'loading' ? <Loading /> : null}
       {state.kind === 'failed' ? <LoadFailure failure={state.failure} onReload={reload} /> : null}
       {band ? <FailureBand title="公開失敗" body={band} /> : null}
-      {content && 'errors' in content ? (
-        <p class="admin__lead admin__danger">
-          公開できません。誤りが{content.errors.length}件あります。
-        </p>
-      ) : null}
+      {content && 'errors' in content ? <ErrorLead count={content.errors.length} /> : null}
       {preview?.changes.startsAccepting ? (
         <p class="admin__lead">公開すると注文の受付を始めます</p>
       ) : null}
@@ -129,54 +120,7 @@ export function ChangesScreen({ api, nav }: ScreenProps) {
           {preview.needsRepublish ? 'メニューの再公開が必要です' : '未公開の変更はありません'}
         </p>
       ) : null}
-      {SECTIONS.map((name) => {
-        const inSection = rows.filter((r) => r.section === name);
-        if (inSection.length === 0) return null;
-        return (
-          <Section key={name} name={name} count={preview ? inSection.length : undefined}>
-            {inSection.map((row, i) => (
-              <ChangeRowView
-                key={i}
-                row={row}
-                disabled={publishing}
-                onOpen={(place) => nav.open({ name: 'editor', place, target: row.target })}
-              />
-            ))}
-          </Section>
-        );
-      })}
+      <ChangeSections rows={rows} counted={preview !== null} disabled={publishing} nav={nav} />
     </Screen>
-  );
-}
-
-/** 直す画面がない行は、押せない行にする。 */
-function ChangeRowView(props: {
-  row: ConfirmRow;
-  disabled: boolean;
-  onOpen: (place: Destination) => void;
-}) {
-  const { destination, title, lines } = props.row;
-  const body = (
-    <>
-      <span class="admin__row-title">{title}</span>
-      {lines.map((line, i) => (
-        <span key={i} class={line.danger ? 'admin__meta admin__danger' : 'admin__meta'}>
-          {line.text}
-          {line.after === undefined ? null : <strong>{line.after}</strong>}
-        </span>
-      ))}
-    </>
-  );
-  return destination ? (
-    <button
-      type="button"
-      class="admin__row admin__row--link"
-      disabled={props.disabled}
-      onClick={() => props.onOpen(destination)}
-    >
-      {body}
-    </button>
-  ) : (
-    <div class="admin__row">{body}</div>
   );
 }

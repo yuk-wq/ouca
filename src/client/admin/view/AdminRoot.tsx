@@ -8,7 +8,7 @@ import { ChangesScreen } from './ChangesScreen';
 import { CommonSettingsScreen } from './CommonSettingsScreen';
 import { HomeScreen } from './HomeScreen';
 import { OrdersScreen } from './OrdersScreen';
-import { PendingScreen } from './PendingScreen';
+import { PreviewScreen } from './PreviewScreen';
 import { ProductFormScreen } from './ProductFormScreen';
 import { ProductListScreen } from './ProductListScreen';
 import { ReceptionScreen } from './ReceptionScreen';
@@ -115,7 +115,7 @@ function EditorRoute({
       return <AnalyticsScreen {...props} part={'part' in place ? place.part : null} />;
     case 'システム更新':
       return <SystemUpdateScreen {...props} />;
-    default:
-      return <PendingScreen place={place} target={target} nav={props.nav} />;
+    case 'プレビュー':
+      return <PreviewScreen {...props} />;
   }
 }

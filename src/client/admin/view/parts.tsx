@@ -101,12 +101,20 @@ export const Loading = () => (
   </p>
 );
 
-export function LoadFailure(props: { failure: Failure; onReload: () => void }) {
+export function LoadFailure(props: {
+  failure: Failure;
+  reloadLabel?: string;
+  onReload: () => void;
+}) {
   return (
     <FailureBand
       title="読込失敗"
       body={failureText(props.failure)}
-      action={canReload(props.failure) ? { label: '再読み込み', run: props.onReload } : undefined}
+      action={
+        canReload(props.failure)
+          ? { label: props.reloadLabel ?? '再読み込み', run: props.onReload }
+          : undefined
+      }
     />
   );
 }

@@ -45,8 +45,9 @@ export function useOrderScreen(options: {
   storage: ClientStorage;
   backNavigation: BackNavigation | undefined;
   scrollRef: RefObject<HTMLElement | null>;
+  onOrderBlocked: (() => void) | undefined;
 }) {
-  const { storage, backNavigation, scrollRef } = options;
+  const { storage, backNavigation, scrollRef, onOrderBlocked } = options;
   // 取り直したメニュー。引数のメニューが変われば、引数を使う
   const [replaced, setReplaced] = useState<{ base: Catalog; catalog: Catalog } | null>(null);
   const catalog = replaced?.base === options.catalog ? replaced.catalog : options.catalog;
@@ -136,7 +137,7 @@ export function useOrderScreen(options: {
     ...view,
     sending,
     nameRef,
-    submit: () => void submit(),
+    submit: onOrderBlocked ?? (() => void submit()),
     openSheet(productId: string, opener: HTMLElement) {
       openerRef.current = opener;
       patch({ sheetId: productId });
