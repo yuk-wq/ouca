@@ -535,7 +535,7 @@ export function deleteOrderChoices(
     const sheet = getSheet(spreadsheet, CHOICE_TAB);
     const now = matchDeletion(choiceRowsNow(sheet).rows, args);
     if (!now.ok) return now;
-    // 見出しのほかに1行を残す。固定行以外の全行を消せるかは、本物のシートで未確認なので、依らない作りにする
+    // 見出しのほかに1行を残す。固定行以外の全行を消せるかは、本物のシートで未確認（U-4（#73））なので、依らない作りにする
     ensureRows(sheet, now.group.length + 2);
     deleteSheetRows(
       sheet,

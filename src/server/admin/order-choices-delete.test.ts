@@ -1,6 +1,6 @@
 // #297
 // 注文時の選択肢の名前単位の削除（deleteOrderChoices。docs/to-be/spec/admin-api.md §2、§5.12）。ダミーデータだけを使う。
-// テストダブルの違い得る点: 固定行以外の全行を消せるか、行を消した後の入力規則と保護の範囲は、本物のシートでは未確認（テストダブルは全行を消せる）。
+// テストダブルの違い得る点: 固定行以外の全行を消せるか、行を消した後の入力規則と保護の範囲は、本物のシートでは未確認（テストダブルは全行を消せる）。本物の確認は U-4（#73）。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ORDER_CHOICE, orderChoiceRow, patch } from '../../../test/helpers/menu-fixtures';
 import {
@@ -182,6 +182,8 @@ describe('シナリオ: 読んだ後に別の端末で変更されていたら�
       detail: 'revision changed',
       currentRevisions,
     });
+    // ロックの外の照合で止める
+    expect(gas.lockCalls).toEqual([]);
     untouched(gas);
   });
 
@@ -261,7 +263,11 @@ describe('シナリオ: ID が重複した行があるときは削除できな�
       edit(s);
     });
     // 画面は、読んだとおりの id を送る（同じ選択肢の中の重複は、before にも重複して入る）
-    expect(rowsOf(deleteChoices(targets()))).toEqual(rows);
+    const args = targets();
+    gas.resetRecords();
+    expect(rowsOf(deleteChoices(args))).toEqual(rows);
+    // ロックの外の照合で止める
+    expect(gas.lockCalls).toEqual([]);
     untouched(gas);
   });
 
