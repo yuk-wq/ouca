@@ -61,7 +61,7 @@ export function Section(props: { name: string; count?: number; children: Compone
 export function FailureBand(props: {
   title: string;
   body?: string;
-  action?: { label: string; run: () => void };
+  action?: { label: string; run: () => void; disabled?: boolean };
 }) {
   return (
     <div class="admin__band" role="alert">
@@ -70,7 +70,12 @@ export function FailureBand(props: {
         {props.body ? <p>{props.body}</p> : null}
       </div>
       {props.action ? (
-        <button type="button" class="admin__button" onClick={props.action.run}>
+        <button
+          type="button"
+          class="admin__button"
+          disabled={props.action.disabled}
+          onClick={props.action.run}
+        >
           {props.action.label}
         </button>
       ) : null}

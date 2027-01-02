@@ -139,6 +139,37 @@ describe('注文の状態', () => {
   });
 });
 
+describe('保存と、ほかの操作の重なり', () => {
+  it('保存中は画面を離れられず、失敗を見落とさない', async () => {
+    const reply = deferred<ReturnType<typeof reject>>();
+    await open(orders([order('1')]), { setOrderStatus: () => reply.promise });
+    await pressIn(card('1'), '発送・手渡しを完了');
+    const back = screen.getByRole('button', { name: '戻る' });
+    expect(back).toHaveProperty('disabled', true);
+    expect(tab('完了')).toHaveProperty('disabled', true);
+    reply.resolve(reject('BUSY'));
+    await flush();
+    expect(card('1').getByRole('alert')).toBeTruthy();
+    expect(back).toHaveProperty('disabled', false);
+  });
+
+  it('ほかの注文の保存中は読み直せず、「新規」の件数を二重に引かない', async () => {
+    const reply = deferred<ModuleOpMap['setOrderStatus']['data']>();
+    const view = await open(orders([order('1'), order('2'), order('3')]), {
+      setOrderStatus: ({ orderNo }) => (orderNo === '1' ? reject('FAILED') : reply.promise),
+    });
+    await pressIn(card('1'), '発送・手渡しを完了');
+    await pressIn(card('2'), '発送・手渡しを完了');
+    await pressIn(card('1'), '再読み込み');
+    expect(view.callsOf('listOrders')).toHaveLength(1);
+    reply.resolve({ orderNo: '2', status: '完了' });
+    await flush();
+    expect(tab('新規').textContent).toBe('新規2');
+    await pressIn(card('1'), '再読み込み');
+    expect(view.callsOf('listOrders')).toHaveLength(2);
+  });
+});
+
 describe('保存の失敗', () => {
   const complete = () => pressIn(card('1'), '発送・手渡しを完了');
 

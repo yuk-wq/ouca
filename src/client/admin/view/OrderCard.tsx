@@ -23,6 +23,8 @@ export function OrderCard(props: {
   order: AdminOrder;
   now: Date;
   save: CardSave | undefined;
+  /** どれかの注文の保存中か。 */
+  busy: boolean;
   onChange: (change: OrderChange) => void;
   onCancel: () => void;
   onReload: () => void;
@@ -56,7 +58,7 @@ export function OrderCard(props: {
             canRetry(save.failure)
               ? { label: '再保存', run: () => onChange(save.change) }
               : canReload(save.failure)
-                ? { label: '再読み込み', run: props.onReload }
+                ? { label: '再読み込み', run: props.onReload, disabled: props.busy }
                 : undefined
           }
         />

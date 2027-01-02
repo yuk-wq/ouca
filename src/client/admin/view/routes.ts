@@ -1,10 +1,8 @@
 // 管理画面の画面の移り先。
 import type { Destination } from '../../../shared/admin-destinations';
-import type { SettingField } from '../../../shared/types';
-import type { EditTarget as RowTarget } from '../domain/change-texts';
+import type { EditTarget } from '../domain/change-texts';
 
-/** 直す画面で最初に開く対象。setting は、設定の誤りから移るときの入力欄。 */
-export type EditTarget = RowTarget & { setting?: SettingField };
+export type { EditTarget };
 
 /** この Issue の外の画面。part のない画面は、その画面のトップを開く。 */
 export type EditorPlace =

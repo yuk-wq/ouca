@@ -72,6 +72,7 @@ export function OrdersScreen({ api, nav, now }: ScreenProps) {
   }
 
   const data = state.kind === 'ready' ? state.data : null;
+  // 保存中は、画面を離れる操作と読み直しを止める。失敗を見落とすことと、件数と状態の食い違いを防ぐ
   const saving = Object.values(saves).some((s) => s.kind === 'saving');
   const isNewList = filter === '新規';
   const isRecent = period.from === null && period.to === null;
@@ -92,6 +93,7 @@ export function OrdersScreen({ api, nav, now }: ScreenProps) {
         order={order}
         now={now()}
         save={saves[order.orderNo]}
+        busy={saving}
         onChange={(next) => void change(order, next)}
         onCancel={() => setCanceling(order)}
         onReload={() => void refresh()}
@@ -102,7 +104,7 @@ export function OrdersScreen({ api, nav, now }: ScreenProps) {
     <Screen
       header={
         <>
-          <TitleBar title="注文を見る" onBack={nav.back} />
+          <TitleBar title="注文を見る" onBack={nav.back} disabled={saving} />
           <div class="admin__tabs" role="group" aria-label="絞り込み">
             {FILTERS.map((f) => (
               <button
@@ -110,7 +112,6 @@ export function OrdersScreen({ api, nav, now }: ScreenProps) {
                 type="button"
                 class="admin__tab"
                 aria-pressed={f === filter}
-                // 保存の途中で読み直すと、件数と状態が食い違う
                 disabled={saving}
                 onClick={() => setFilter(f)}
               >

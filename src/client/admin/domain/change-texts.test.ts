@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PublishChanges } from '../../../shared/admin-api';
 import { changeRows } from '../../../shared/admin-destinations';
-import { changeText, editTarget } from './change-texts';
+import { changeText, editTarget, errorRow } from './change-texts';
 
 const none: Omit<PublishChanges, 'count'> = {
   firstPublish: false,
@@ -186,6 +186,39 @@ describe('変更内容の確認の行の文言（admin-api.md §5.5）', () => {
       '中挽き の名前を変更',
       '候補の並びを変更',
     ]);
+  });
+});
+
+describe('誤りの行', () => {
+  it('移り先の画面に、行の ID と、入力欄を探す欄（column、itemId、setting）を渡す', () => {
+    expect(
+      errorRow({
+        tab: '豆',
+        places: [{ row: 5, rowId: 'p1' }],
+        column: '項目の値',
+        itemId: 'i1',
+        message: '豆 5行目『ケニア』焙煎度が空です',
+        target: 'ケニア',
+        content: '焙煎度が空です',
+      }),
+    ).toEqual({
+      section: '商品管理',
+      destination: { screen: '豆の追加・編集' },
+      target: { rowId: 'p1', name: 'ケニア', column: '項目の値', itemId: 'i1' },
+      title: 'ケニア',
+      lines: [{ text: '焙煎度が空です', danger: true }],
+    });
+    expect(
+      errorRow({
+        tab: '設定',
+        places: [{ row: 8, rowId: null }],
+        column: '1種類の最小g',
+        setting: 'minGrams',
+        message: '',
+        target: '1種類の最小',
+        content: '値が空です',
+      }).target,
+    ).toEqual({ name: '1種類の最小', column: '1種類の最小g', setting: 'minGrams' });
   });
 });
 

@@ -208,6 +208,83 @@ describe('表示、売り切れ、NEW の切り替え', () => {
   });
 });
 
+describe('保存と、ほかの操作の重なり', () => {
+  it('保存中は画面を離れられず、失敗を見落とさない', async () => {
+    const reply = deferred<ReturnType<typeof reject>>();
+    await open({ setProductFlags: () => reply.promise });
+    await toggle('ケニア', '売り切れ');
+    for (const name of [
+      '戻る',
+      '選択',
+      '豆を追加',
+      'ブラジルを編集',
+      'ケニアを編集',
+      /^商品の共通設定/,
+      'ホームに戻る',
+    ]) {
+      expect(button(name), String(name)).toHaveProperty('disabled', true);
+    }
+    reply.resolve(reject('BUSY'));
+    await flush();
+    expect(bean('ケニア').getByRole('alert')).toBeTruthy();
+    expect(button('戻る')).toHaveProperty('disabled', false);
+  });
+
+  it('ほかの豆の保存中は、失敗の帯の「再読み込み」と「豆を編集」を押せない', async () => {
+    const reply = deferred<typeof saved>();
+    const view = await open({
+      setProductFlags: ({ id }) =>
+        id === 'k' ? conflict : id === 'c' ? rejections.INVALID[0]! : reply.promise,
+    });
+    await toggle('ケニア', '売り切れ');
+    await toggle('コロンビア', '表示');
+    await toggle('ブラジル', '売り切れ');
+    await pressIn(bean('ケニア'), '再読み込み');
+    expect(view.callsOf('listProducts')).toHaveLength(1);
+    expect(bean('コロンビア').getByRole('button', { name: '豆を編集' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    reply.resolve({ ...saved, id: 'b' });
+    await flush();
+    await pressIn(bean('ケニア'), '再読み込み');
+    expect(view.callsOf('listProducts')).toHaveLength(2);
+  });
+
+  it('保存に失敗した切り替えは、次の切り替えと一緒に送る', async () => {
+    let fail = true;
+    const view = await open({ setProductFlags: () => (fail ? network() : saved) });
+    await toggle('ケニア', '売り切れ');
+    fail = false;
+    await toggle('ケニア', 'NEW');
+    expect(view.callsOf('setProductFlags')[1]!.args).toEqual({
+      id: 'k',
+      revision: 1,
+      flags: { soldOut: true, isNew: true },
+    });
+  });
+
+  it('保存の後に件数を読めなければ、件数のない通知を出す', async () => {
+    await open({ getUnpublishedCount: network });
+    await toggle('ケニア', '売り切れ');
+    expect(text()).toContain('未公開の変更があります');
+  });
+
+  it('遅れて届いた前の件数で、新しい件数を上書きしない', async () => {
+    const slow = deferred<{ hasUnpublishedChanges: boolean; unpublishedCount: number }>();
+    let n = 0;
+    await open({
+      getUnpublishedCount: () =>
+        (n += 1) === 1 ? slow.promise : { hasUnpublishedChanges: true, unpublishedCount: 2 },
+    });
+    await toggle('ケニア', '売り切れ');
+    await toggle('ブラジル', '売り切れ');
+    slow.resolve({ hasUnpublishedChanges: true, unpublishedCount: 1 });
+    await flush();
+    expect(text()).toContain('未公開の変更 2件');
+  });
+});
+
 describe('選択モードと削除', () => {
   const select = (name: string) =>
     fireEvent.click(screen.getByRole('checkbox', { name: `${name}を選択` }));

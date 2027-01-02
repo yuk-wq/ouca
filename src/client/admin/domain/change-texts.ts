@@ -1,7 +1,14 @@
 // 変更内容の確認の行の文言と、行から移る対象（docs/to-be/spec/admin-api.md §5.5）。純粋関数。
 import type { Change } from '../../../shared/admin-api';
-import type { ChangeRow } from '../../../shared/admin-destinations';
+import {
+  errorDestination,
+  errorSection,
+  type AdminSection,
+  type ChangeRow,
+  type Destination,
+} from '../../../shared/admin-destinations';
 import { calledOf, settingCalled } from '../../../shared/menu/error-texts';
+import type { SettingField, ValidationError } from '../../../shared/types';
 import { yen } from './format';
 
 /** 行の下段の1行。after は強調して出す後の値、danger は赤字。 */
@@ -15,6 +22,14 @@ export type EditTarget = {
   /** 誤りから移るときだけ。入力欄を探す名前。 */
   column?: string | null;
   itemId?: string;
+  setting?: SettingField;
+};
+
+/** 変更内容の確認の画面に出す1行。destination が null の行は押せない。 */
+export type ConfirmRow = ChangeText & {
+  section: AdminSection;
+  destination: Destination | null;
+  target: EditTarget | null;
 };
 
 const MAX_FIELDS = 3;
@@ -156,3 +171,25 @@ export function editTarget(row: ChangeRow): EditTarget | null {
       return null;
   }
 }
+
+export const confirmRow = (row: ChangeRow): ConfirmRow => ({
+  section: row.section,
+  destination: row.destination,
+  target: editTarget(row),
+  ...changeText(row),
+});
+
+/** 誤りの行（docs/to-be/spec/validation.md §1.5）。複数の行にまたがる誤りは、最初の行へ移る。 */
+export const errorRow = (e: ValidationError): ConfirmRow => ({
+  section: errorSection(e),
+  destination: errorDestination(e),
+  target: {
+    rowId: e.places[0]?.rowId ?? undefined,
+    name: e.target,
+    column: e.column,
+    itemId: e.itemId,
+    setting: e.setting,
+  },
+  title: e.target,
+  lines: [{ text: e.content, danger: true }],
+});

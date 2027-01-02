@@ -3,52 +3,25 @@ import { useState } from 'preact/hooks';
 import type { ModuleOpMap } from '../../../shared/admin-api';
 import {
   changeRows,
-  errorDestination,
-  errorSection,
   type AdminSection,
   type Destination,
 } from '../../../shared/admin-destinations';
 import type { ValidationError } from '../../../shared/types';
 import { attempt, type Failure } from '../api/attempt';
-import { changeText, editTarget, type ChangeLine } from '../domain/change-texts';
+import { confirmRow, errorRow, type ConfirmRow } from '../domain/change-texts';
 import { DRAFT_CHANGED, failureText } from '../domain/messages';
 import type { ScreenProps } from './AdminRoot';
 import { FailureBand, Loading, LoadFailure, Screen, Section, TitleBar, useLoad } from './parts';
-import type { EditTarget } from './routes';
 
 type Preview = ModuleOpMap['previewPublish']['data'];
 type Content = { errors: ValidationError[] } | { preview: Preview };
-type Row = {
-  section: AdminSection;
-  destination: Destination | null;
-  target: EditTarget | null;
-  title: string;
-  lines: ChangeLine[];
-};
 
 const SECTIONS: readonly AdminSection[] = ['商品管理', '注文管理'];
 
-const rowsOf = (content: Content): Row[] =>
+const rowsOf = (content: Content): ConfirmRow[] =>
   'errors' in content
-    ? content.errors.map((e) => ({
-        section: errorSection(e),
-        destination: errorDestination(e),
-        target: {
-          rowId: e.places[0]?.rowId ?? undefined,
-          name: e.target,
-          column: e.column,
-          itemId: e.itemId,
-          setting: e.setting,
-        },
-        title: e.target,
-        lines: [{ text: e.content, danger: true }],
-      }))
-    : changeRows(content.preview.changes).map((row) => ({
-        section: row.section,
-        destination: row.destination,
-        target: editTarget(row),
-        ...changeText(row),
-      }));
+    ? content.errors.map(errorRow)
+    : changeRows(content.preview.changes).map(confirmRow);
 
 export function ChangesScreen({ api, nav }: ScreenProps) {
   const read = async () => {
@@ -178,7 +151,7 @@ export function ChangesScreen({ api, nav }: ScreenProps) {
 
 /** 直す画面がない行は、押せない行にする。 */
 function ChangeRowView(props: {
-  row: Row;
+  row: ConfirmRow;
   disabled: boolean;
   onOpen: (place: Destination) => void;
 }) {

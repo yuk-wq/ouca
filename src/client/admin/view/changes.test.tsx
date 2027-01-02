@@ -225,6 +225,18 @@ describe('公開の失敗', () => {
     expect(atHome()).toBe(true);
   });
 
+  it('下書きが変わり、読み直しにも失敗したら、古い確認のままでは公開させない', async () => {
+    let n = 0;
+    await open({
+      previewPublish: () => ((n += 1) === 1 ? preview(ONE) : network()),
+      publish: () => reject('DRAFT_CHANGED'),
+    });
+    await press('1件の変更を公開');
+    expect(text()).toContain('読込失敗');
+    expect(queryButton(/公開$/)).toBeNull();
+    expect(button('再読み込み')).toBeTruthy();
+  });
+
   it('下書きが変わり、読み直した変更が0件なら、帯を出さずに空の案内に替える', async () => {
     let n = 0;
     await open({

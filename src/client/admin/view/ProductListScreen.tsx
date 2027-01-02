@@ -51,6 +51,7 @@ export function ProductListScreen({ api, nav }: ScreenProps) {
   const data = state.kind === 'ready' ? state.data : null;
   const shown = (data?.products ?? []).map((p) => ({ ...p, ...unsavedFlags(saves[p.id]) }));
   const groups = groupProducts(shown, data?.categories ?? []);
+  // 保存中は、画面を離れる操作と読み直しを止める。失敗を見落とすことと、古い内容で上書きすることを防ぐ
   const saving = Object.values(saves).some((s) => s.kind === 'saving');
 
   const update = (change: (d: ListData) => ListData) =>
@@ -135,6 +136,7 @@ export function ProductListScreen({ api, nav }: ScreenProps) {
             product={p}
             price={priceText(p, data!)}
             save={saves[p.id]}
+            busy={saving}
             onEdit={() => openForm(p)}
             onSave={(flags) => void save(p, flags)}
             onReload={reloadAll}
@@ -163,7 +165,7 @@ export function ProductListScreen({ api, nav }: ScreenProps) {
             </button>
           </TitleBar>
         ) : (
-          <TitleBar title="豆の追加・編集" onBack={nav.back}>
+          <TitleBar title="豆の追加・編集" onBack={nav.back} disabled={saving}>
             {data && !empty ? (
               <>
                 <button
@@ -174,7 +176,7 @@ export function ProductListScreen({ api, nav }: ScreenProps) {
                 >
                   選択
                 </button>
-                <AddButton onAdd={() => openForm(null)} />
+                <AddButton disabled={saving} onAdd={() => openForm(null)} />
               </>
             ) : null}
           </TitleBar>
@@ -264,6 +266,7 @@ export function ProductListScreen({ api, nav }: ScreenProps) {
         <button
           type="button"
           class="admin__row admin__row--link"
+          disabled={saving}
           onClick={() =>
             nav.open({ name: 'editor', place: { screen: '商品の共通設定' }, target: null })
           }
@@ -276,8 +279,13 @@ export function ProductListScreen({ api, nav }: ScreenProps) {
   );
 }
 
-const AddButton = (props: { onAdd: () => void }) => (
-  <button type="button" class="admin__button admin__button--primary" onClick={props.onAdd}>
+const AddButton = (props: { disabled?: boolean; onAdd: () => void }) => (
+  <button
+    type="button"
+    class="admin__button admin__button--primary"
+    disabled={props.disabled}
+    onClick={props.onAdd}
+  >
     豆を追加
   </button>
 );
@@ -317,6 +325,8 @@ function ProductRowView(props: {
   product: ProductRow;
   price: string;
   save: Save | undefined;
+  /** どれかの豆の保存中か。 */
+  busy: boolean;
   onEdit: () => void;
   onSave: (flags: Flags) => void;
   onReload: () => void;
@@ -333,7 +343,7 @@ function ProductRowView(props: {
         type="button"
         class="admin__row-open"
         aria-label={`${product.name}を編集`}
-        disabled={save?.kind === 'saving'}
+        disabled={props.busy}
         onClick={props.onEdit}
       >
         <span class="admin__row-title">{product.name}</span>
@@ -362,6 +372,7 @@ function ProductRowView(props: {
         <SaveFailure
           flags={failed.flags}
           failure={failed.failure}
+          busy={props.busy}
           onRetry={() => props.onSave(failed.flags)}
           onEdit={props.onEdit}
           onReload={props.onReload}
@@ -374,12 +385,13 @@ function ProductRowView(props: {
 function SaveFailure(props: {
   flags: Flags;
   failure: Failure;
+  busy: boolean;
   onRetry: () => void;
   onEdit: () => void;
   onReload: () => void;
 }) {
   const { failure } = props;
-  const reload = { label: '再読み込み', run: props.onReload };
+  const reload = { label: '再読み込み', run: props.onReload, disabled: props.busy };
   if (failure.code === 'CONFLICT') return <FailureBand title={UPDATED_ELSEWHERE} action={reload} />;
   const names = FLAGS.filter(([flag]) => flag in props.flags).map(([, label]) => label);
   // places が空の誤りは、保存先の行がない（validation.md §3）
@@ -392,7 +404,7 @@ function SaveFailure(props: {
         canRetry(failure)
           ? { label: '再保存', run: props.onRetry }
           : fixable
-            ? { label: '豆を編集', run: props.onEdit }
+            ? { label: '豆を編集', run: props.onEdit, disabled: props.busy }
             : canReload(failure)
               ? reload
               : undefined
