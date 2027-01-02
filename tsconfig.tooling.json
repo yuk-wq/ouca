@@ -12,6 +12,7 @@
     "spikes/U-2-app-write/src/*.ts",
     "src/**/*.test.ts",
     "vite.config.ts",
+    "vite.admin.config.ts",
     "vitest.config.ts",
     "vitest.spikes.config.ts",
     "src/shared/*.ts",

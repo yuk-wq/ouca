@@ -14,8 +14,8 @@ const SETTING_CALLED: Partial<Record<SettingField, string>> = {
   notifyEmail: '通知メールの送り先',
   maxTypes: '種類数上限',
   maxTotalGrams: '合計上限',
-  minGrams: '最小',
-  maxGramsPerItem: '上限',
+  minGrams: '1種類の最小',
+  maxGramsPerItem: '1種類の上限',
   stepGrams: '選択単位',
   gramsPerCup: '1杯あたり',
 };
