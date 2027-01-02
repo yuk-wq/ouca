@@ -5,6 +5,9 @@ import type {
   AdminOrder,
   AdminRejection,
   HomeData,
+  LoaderOp,
+  LoaderOpMap,
+  LoaderRejection,
   ModuleOp,
   ModuleOpMap,
   PublishChanges,
@@ -20,9 +23,14 @@ type Reply<Op extends ModuleOp> = ModuleOpMap[Op]['data'] | AdminRejection;
 type Handlers = {
   [Op in ModuleOp]?: (args: ModuleOpMap[Op]['args']) => Reply<Op> | Promise<Reply<Op>>;
 };
+type LoaderHandlers = {
+  [Op in LoaderOp]?: (args: LoaderOpMap[Op]['args']) => LoaderReply<Op> | Promise<LoaderReply<Op>>;
+};
+type LoaderReply<Op extends LoaderOp> = LoaderOpMap[Op]['data'] | LoaderRejection;
 type Version = typeof loaderData.getSystemVersion;
 export type SetupOptions = {
   ops?: Handlers;
+  loader?: LoaderHandlers;
   version?: () => Omit<Version, 'stoppedAt'> & { stoppedAt: string | null };
 };
 
@@ -49,7 +57,7 @@ export const invalid = (...errors: ValidationError[]): AdminRejection => ({
 });
 
 /** 呼ばれた操作を記録し、ops にない操作はモックの例を返す。 */
-export function setup({ ops = {}, version }: SetupOptions = {}) {
+export function setup({ ops = {}, loader = {}, version }: SetupOptions = {}) {
   const calls: { op: string; args: unknown }[] = [];
   const api: AdminApi = {
     async call(op, args) {
@@ -60,11 +68,17 @@ export function setup({ ops = {}, version }: SetupOptions = {}) {
     },
     async callLoader(op, args) {
       calls.push({ op, args });
-      return { ok: true, data: version ? version() : loaderData[op] } as never;
+      const handler = loader[op] as ((a: unknown) => unknown) | undefined;
+      const reply = (await (handler
+        ? handler(args)
+        : version
+          ? version()
+          : loaderData[op])) as { ok?: false };
+      return (reply.ok === false ? reply : { ok: true, data: reply }) as never;
     },
   };
   const view = render(<AdminRoot api={api} now={() => NOW} />);
-  return { ...view, calls, callsOf: (op: ModuleOp) => calls.filter((c) => c.op === op) };
+  return { ...view, calls, callsOf: (op: ModuleOp | LoaderOp) => calls.filter((c) => c.op === op) };
 }
 
 export const button = (name: string | RegExp) => screen.getByRole('button', { name });
