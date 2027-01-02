@@ -14,8 +14,8 @@ export const NOT_OWNER = {
 export const NOT_SET_UP =
   '初期設定が済んでいないため、使えません。お店のスプレッドシートを開いて、「OUCA ▸ 初期設定」を押してください。';
 
-const NETWORK = '通信エラー';
-const BUSY = 'ほかの操作の処理中です';
+export const NETWORK = '通信エラー';
+export const BUSY = 'ほかの操作の処理中です';
 const OUTDATED = 'この画面のシステムが古くなっています。画面を再読み込みしてください。';
 const REFUSED = '操作を受け付けられませんでした。画面を再読み込みして、もう一度操作してください。';
 const FAILED =
@@ -51,3 +51,26 @@ export const canRetry = (failure: Failure): boolean =>
 
 /** 読み直しのボタンを出すか。システムのバージョンの違いは、画面の中の読み直しでは直らない。 */
 export const canReload = (failure: Failure): boolean => failure.code !== 'OUTDATED';
+
+/** 編集の画面の失敗の帯。action は帯のボタン。null なら出さない。 */
+export type SaveBand = { title: string; body: string; action: 'retry' | 'reload' | null };
+
+/** appSettings は、注文・アプリの設定の画面か。FAILED のときに、読み直さずに送り直せる（admin-api.md §5.4）。 */
+export function saveBand(failure: Failure, kind: '保存' | '削除', appSettings: boolean): SaveBand {
+  if (failure.code === 'CONFLICT') {
+    return { title: UPDATED_ELSEWHERE, body: '再読み込みで入力破棄', action: 'reload' };
+  }
+  const title = `${kind}失敗`;
+  if (failure.code === 'FAILED' && appSettings && kind === '保存') {
+    const body = 'もう一度保存してください。続くときは、開発者に連絡してください';
+    return { title, body, action: 'retry' };
+  }
+  const body = failureText(failure, kind);
+  // 削除は、確認のダイアログからやり直す
+  if (canRetry(failure)) return { title, body, action: kind === '保存' ? 'retry' : null };
+  if (failure.code === 'INVALID') {
+    const gone = failure.errors.some((e) => e.places.length === 0);
+    return { title, body, action: gone ? 'reload' : null };
+  }
+  return { title, body, action: canReload(failure) ? 'reload' : null };
+}

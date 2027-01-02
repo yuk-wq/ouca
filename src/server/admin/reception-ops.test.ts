@@ -190,7 +190,7 @@ describe('シナリオ: 長すぎる文は保存しない', () => {
     const before = d1(gas);
     const res = save({ accepting: false, closedMessage: messageForJsonLength(50001) });
     const content =
-      '停止中の画面に出す文と注文アプリ上部に出す案内が長すぎます。短くしてから、もう一度反映してください';
+      '停止中画面の案内文とアプリ上部に出す案内文が長すぎます。短くしてから、もう一度反映してください';
     expect(res).toEqual({
       ok: false,
       code: 'INVALID',

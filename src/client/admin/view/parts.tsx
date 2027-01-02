@@ -26,6 +26,8 @@ export function Screen(props: {
 export function TitleBar(props: {
   title: string;
   onBack?: () => void;
+  /** 全画面のシートは、左上の × で閉じる。 */
+  close?: boolean;
   disabled?: boolean;
   children?: ComponentChildren;
 }) {
@@ -34,8 +36,8 @@ export function TitleBar(props: {
       {props.onBack ? (
         <button
           type="button"
-          class="admin__back"
-          aria-label="戻る"
+          class={props.close ? 'admin__close' : 'admin__back'}
+          aria-label={props.close ? '閉じる' : '戻る'}
           disabled={props.disabled}
           onClick={props.onBack}
         />

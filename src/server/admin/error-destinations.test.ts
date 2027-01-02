@@ -35,8 +35,8 @@ const analytics = (
 /** 設定の欄名ごとの、画面の呼び方と移り先 */
 const EXPECTED: Record<SettingField, [string, Destination | null]> = {
   accepting: ['受付の停止・再開', reception],
-  closedMessage: ['停止中の画面に出す文', reception],
-  notice: ['注文アプリ上部に出す案内', reception],
+  closedMessage: ['停止中画面の案内文', reception],
+  notice: ['アプリ上部に出す案内文', reception],
   guide: ['注文前の案内', app('注文前の案内')],
   maxTypes: ['種類数上限', app('注文数量')],
   maxTotalGrams: ['合計上限', app('注文数量')],

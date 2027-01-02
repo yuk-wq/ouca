@@ -97,7 +97,7 @@ describe('変更内容の確認', () => {
           count: 3,
           products: [
             {
-              id: 'k',
+              id: 'b7k2m9q4x',
               name: 'ケニア',
               state: 'changed',
               soldOut: null,
@@ -109,8 +109,8 @@ describe('変更内容の確認', () => {
           deliveries: [
             {
               ...changed,
-              id: 'd1',
-              name: '郵送',
+              id: 'd4j7n1q6r',
+              name: '手渡し',
               prices: [{ kind: 'fee', before: 300, after: 400 }],
             },
           ],
@@ -118,16 +118,16 @@ describe('変更内容の確認', () => {
         }),
     });
     for (const [row, screenName, target] of [
-      [/^ケニア/, '豆の追加・編集', 'ケニア'],
-      [/^受け取り方法 郵送/, '受け取り方法', '郵送'],
-      [/^注文時の選択肢 挽き方/, '注文時の選択肢', '挽き方'],
+      [/^ケニア/, '豆を編集', 'ケニア'],
+      [/^受け取り方法 手渡し/, '受け取り方法を編集', '手渡し'],
+      [/^注文時の選択肢 挽き方/, '選択肢を編集', '挽き方'],
     ] as const) {
       const before = view.callsOf('previewPublish').length;
       await press(row);
       expect(screen.getByRole('heading', { level: 1, name: screenName })).toBeTruthy();
       // 一覧を挟まず、対象を指定して開く
-      expect(screen.getByRole('heading', { level: 2, name: target })).toBeTruthy();
-      await press('戻る');
+      expect(screen.getByDisplayValue(target)).toBeTruthy();
+      await press('閉じる');
       expect(screen.getByRole('heading', { name: '変更内容の確認' })).toBeTruthy();
       expect(view.callsOf('previewPublish')).toHaveLength(before + 1);
     }
@@ -195,7 +195,10 @@ describe('誤りの一覧', () => {
     expect(queryButton('プレビュー')).toBeNull();
     expect(queryButton(/公開$/)).toBeNull();
     await press(/^ケニア/);
-    expect(screen.getByRole('heading', { level: 2, name: 'ケニア' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: '豆を編集' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: '焙煎度' }).contains(document.activeElement)).toBe(
+      true,
+    );
   });
 
   it('公開の呼び出しで誤りが見つかったときも、一覧に切り替える', async () => {

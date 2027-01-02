@@ -1,4 +1,4 @@
-// まだ作っていない画面。編集の画面は T5-5（#63）、集計とシステム更新は T5-6（#64）、プレビューは T5-7（#107）が置き換える。
+// まだ作っていない画面。集計とシステム更新は T5-6（#64）、プレビューは T5-7（#107）が置き換える。
 import { Screen, TitleBar } from './parts';
 import type { EditorPlace, EditTarget, Navigation } from './routes';
 

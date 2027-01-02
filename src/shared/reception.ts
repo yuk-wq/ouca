@@ -32,6 +32,6 @@ export function receptionTooLongError(closedRow: number, noticeRow: number): Val
     message: `${MENU_TABS.settings} ${closedRow}行目『${closed}』と${noticeRow}行目『${nameOf('notice')}』の文が長すぎます。短くしてください`,
     target: '受付の停止・再開',
     content:
-      '停止中の画面に出す文と注文アプリ上部に出す案内が長すぎます。短くしてから、もう一度反映してください',
+      '停止中画面の案内文とアプリ上部に出す案内文が長すぎます。短くしてから、もう一度反映してください',
   };
 }

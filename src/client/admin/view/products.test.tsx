@@ -196,8 +196,11 @@ describe('表示、売り切れ、NEW の切り替え', () => {
     expect(checked('コロンビア', '表示')).toBe(false);
     expect(bean('コロンビア').getByRole('alert').textContent).toContain('焙煎度が空です');
     await pressIn(bean('コロンビア'), '豆を編集');
-    expect(screen.getByRole('heading', { name: '豆の追加・編集' })).toBeTruthy();
-    expect(text()).toContain('コロンビア');
+    expect(screen.getByRole('heading', { name: '豆を編集' })).toBeTruthy();
+    expect(screen.getByDisplayValue('コロンビア')).toBeTruthy();
+    expect(screen.getByRole('group', { name: '焙煎度' }).contains(document.activeElement)).toBe(
+      true,
+    );
   });
 
   it('保存先の行がないときは「再読み込み」を出す', async () => {
@@ -363,9 +366,10 @@ describe('選択モードと削除', () => {
 it('「豆を追加」と豆の行で、豆の編集へ移り、戻ると一覧を読み直す', async () => {
   const view = await open();
   await press('豆を追加');
-  await press('戻る');
+  await press('閉じる');
   await pressIn(bean('ケニア'), 'ケニアを編集');
-  expect(text()).toContain('ケニア');
-  await press('戻る');
-  expect(view.callsOf('listProducts')).toHaveLength(3);
+  expect(screen.getByDisplayValue('ケニア')).toBeTruthy();
+  const reads = view.callsOf('listProducts').length;
+  await press('閉じる');
+  expect(view.callsOf('listProducts')).toHaveLength(reads + 1);
 });

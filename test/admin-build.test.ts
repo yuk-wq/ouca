@@ -22,7 +22,7 @@ describe('ビルド結果（管理画面）', () => {
   });
 
   it('手元のモックのデータを含まない', () => {
-    for (const text of ['エチオピア', '佐藤', 'モック']) expect(html).not.toContain(text);
+    for (const text of ['ケニア', '佐藤', 'モック']) expect(html).not.toContain(text);
   });
 
   it('page=admin の doGet が、バンドルの admin をそのまま返し、シートの値を入れない', () => {

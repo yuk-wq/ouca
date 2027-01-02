@@ -456,3 +456,342 @@ body {
   padding: 8px 12px;
   font: inherit;
 }
+
+.admin__close {
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.admin__close::before,
+.admin__remove::before {
+  content: '×';
+}
+
+.admin__form,
+.admin__order {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.admin__form {
+  padding: 8px 16px 24px;
+}
+
+.admin__form .admin__section-title {
+  padding: 8px 0;
+}
+
+.admin__input {
+  margin-bottom: 16px;
+}
+
+.admin__label {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.admin__required {
+  margin-left: 4px;
+  color: #b91c1c;
+}
+
+.admin__input-line {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+
+.admin__input input[type='text'],
+.admin__input textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #6b7280;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.admin__unit {
+  flex: none;
+  margin-left: 8px;
+  color: #4b5563;
+  font-size: 14px;
+}
+
+.admin__input[data-invalid='true'] input[type='text'],
+.admin__input[data-invalid='true'] textarea {
+  border-color: #b91c1c;
+}
+
+.admin__screen .admin__error,
+.admin__summary {
+  color: #b91c1c;
+  font-size: 14px;
+}
+
+.admin__screen .admin__error {
+  margin-top: 4px;
+}
+
+.admin__screen .admin__summary {
+  margin: 8px 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #fef2f2;
+}
+
+.admin__warning {
+  color: #92400e;
+  font-size: 14px;
+}
+
+.admin__segment,
+.admin__chips,
+.admin__icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin__segment {
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 2px;
+  border-radius: 8px;
+  background: #f3f4f6;
+}
+
+.admin__segment > button,
+.admin__chips > button,
+.admin__icon-option {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+.admin__segment > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.admin__chips > button {
+  padding: 8px 16px;
+  border-radius: 22px;
+  background: #f3f4f6;
+}
+
+.admin__segment > button[aria-pressed='true'] {
+  border-color: #1e40af;
+  background: #fff;
+  font-weight: 700;
+}
+
+.admin__chips > button[aria-pressed='true'],
+.admin__icon-option[aria-pressed='true'] {
+  border-color: #1e40af;
+  background: #dbeafe;
+}
+
+.admin__chips > button[aria-pressed='true']::before {
+  content: '✓ ';
+}
+
+.admin__group {
+  margin: 8px 0;
+  color: #4b5563;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.admin__note-inline {
+  margin-left: 8px;
+  color: #4b5563;
+  font-size: 14px;
+}
+
+.admin__check--line {
+  display: flex;
+}
+
+.admin__check input.admin__switch {
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: #9ca3af;
+  appearance: none;
+}
+
+.admin__check input.admin__switch::before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 3px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.admin__check input.admin__switch:checked {
+  background: #1e40af;
+}
+
+.admin__check input.admin__switch:checked::before {
+  margin-left: 21px;
+}
+
+.admin__check input.admin__switch:disabled {
+  opacity: 0.5;
+}
+
+.admin__with-image,
+.admin__add-option,
+.admin__columns,
+.admin__status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin__status .admin__badge {
+  margin-left: 0;
+}
+
+.admin__form > .admin__status {
+  margin-bottom: 12px;
+}
+
+.admin__form > .admin__status ~ .admin__button--wide {
+  margin-bottom: 24px;
+}
+
+.admin__add-option,
+.admin__columns {
+  align-items: flex-start;
+}
+
+.admin__add-option {
+  margin-top: 8px;
+}
+
+.admin__add-option > .admin__input,
+.admin__columns > .admin__input:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin__columns > .admin__input:last-child {
+  flex: 0 0 112px;
+}
+
+.admin__columns > .admin__input,
+.admin__entry .admin__input {
+  margin-bottom: 4px;
+}
+
+.admin__icon {
+  flex: none;
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #f3f4f6;
+  object-fit: contain;
+}
+
+.admin__icons {
+  padding: 8px 16px;
+}
+
+.admin__icon-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 88px;
+  min-height: 88px;
+  padding: 8px 4px;
+  border-color: #d1d5db;
+  background: #fff;
+}
+
+.admin__file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.admin__file:focus-visible + .admin__button {
+  outline: 2px solid #1e40af;
+  outline-offset: 2px;
+}
+
+.admin__file + .admin__button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+}
+
+.admin__entry {
+  padding: 8px 0 12px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.admin__row--child {
+  padding-left: 32px;
+}
+
+.admin__move::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: translateY(3px) rotate(-45deg);
+}
+
+.admin__move--down::before {
+  transform: translateY(-3px) rotate(135deg);
+}
+
+.admin__add::before {
+  content: '＋ ';
+}
+
+.admin__delete {
+  margin: 32px 0 8px;
+  text-align: center;
+}
+
+.admin__button--outline-danger {
+  border-color: #dc2626;
+  background: #fff;
+  color: #b91c1c;
+}
+
+.admin__dialog .admin__details {
+  margin-bottom: 12px;
+}

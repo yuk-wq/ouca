@@ -1,7 +1,7 @@
 // 豆の一覧（docs/to-be/admin-requirements.md §5.3）。
 import { useRef, useState } from 'preact/hooks';
 import type { ModuleOpMap, UnpublishedState } from '../../../shared/admin-api';
-import type { ProductRow } from '../../../shared/types';
+import type { ProductRow, ValidationError } from '../../../shared/types';
 import { attempt, type Failure } from '../api/attempt';
 import { yen } from '../domain/format';
 import { canReload, canRetry, failureText, UPDATED_ELSEWHERE } from '../domain/messages';
@@ -107,11 +107,18 @@ export function ProductListScreen({ api, nav }: ScreenProps) {
     else setDeleteFailure(result.failure);
   }
 
-  const openForm = (product: ProductRow | null) =>
+  /** error は、切り替えを止めた誤り。該当の入力欄へ移る。 */
+  const openForm = (product: ProductRow | null, error?: ValidationError) =>
     nav.open({
       name: 'editor',
       place: { screen: '豆の追加・編集' },
-      target: product ? { rowId: product.id, name: product.name } : null,
+      target: product
+        ? {
+            rowId: product.id,
+            name: product.name,
+            ...(error && { column: error.column, itemId: error.itemId }),
+          }
+        : null,
     });
   const renderGroup = (name: string, products: ProductRow[]) => (
     <Section name={name} count={products.length}>
@@ -137,7 +144,7 @@ export function ProductListScreen({ api, nav }: ScreenProps) {
             price={priceText(p, data!)}
             save={saves[p.id]}
             busy={saving}
-            onEdit={() => openForm(p)}
+            onEdit={(error) => openForm(p, error)}
             onSave={(flags) => void save(p, flags)}
             onReload={reloadAll}
           />
@@ -327,7 +334,7 @@ function ProductRowView(props: {
   save: Save | undefined;
   /** どれかの豆の保存中か。 */
   busy: boolean;
-  onEdit: () => void;
+  onEdit: (error?: ValidationError) => void;
   onSave: (flags: Flags) => void;
   onReload: () => void;
 }) {
@@ -344,7 +351,7 @@ function ProductRowView(props: {
         class="admin__row-open"
         aria-label={`${product.name}を編集`}
         disabled={props.busy}
-        onClick={props.onEdit}
+        onClick={() => props.onEdit()}
       >
         <span class="admin__row-title">{product.name}</span>
         <span class="admin__meta">{props.price}</span>
@@ -387,7 +394,7 @@ function SaveFailure(props: {
   failure: Failure;
   busy: boolean;
   onRetry: () => void;
-  onEdit: () => void;
+  onEdit: (error: ValidationError) => void;
   onReload: () => void;
 }) {
   const { failure } = props;
@@ -404,7 +411,11 @@ function SaveFailure(props: {
         canRetry(failure)
           ? { label: '再保存', run: props.onRetry }
           : fixable
-            ? { label: '豆を編集', run: props.onEdit, disabled: props.busy }
+            ? {
+                label: '豆を編集',
+                run: () => props.onEdit(failure.errors[0]!),
+                disabled: props.busy,
+              }
             : canReload(failure)
               ? reload
               : undefined
