@@ -104,6 +104,15 @@ describe('注文時の選択肢', () => {
     });
   });
 
+  it('料金だけを入れた新しい候補は、捨てずに名前の空欄を知らせる', async () => {
+    const { callsOf } = await open([/^挽き方/]);
+    await press('候補を追加');
+    input('追加料金', '50', 2);
+    await save();
+    expect(errorOf('候補の名前', 2)).toBe('候補の名前が空です');
+    expect(callsOf('saveOrderChoices')).toHaveLength(0);
+  });
+
   it('選択肢の削除は、確認のダイアログを経て、名前1つ分をまとめて消す', async () => {
     let rows = ROWS.filter((r) => r.name === '挽き方');
     const { callsOf } = await open([/^挽き方/, '選択肢を削除'], {

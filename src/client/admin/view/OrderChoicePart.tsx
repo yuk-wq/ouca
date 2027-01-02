@@ -120,9 +120,11 @@ type Value = ChoiceValue & { key: number };
 type Form = { name: string; values: Value[] };
 type Base = { rows: OrderChoiceRow[]; ids: Map<number, string> };
 
-/** 名前を入力していない新しい候補は、送らない。全部が空なら、誤りを出すために1つ残す。 */
+/** 何も入力していない新しい候補は、送らない。全部が空なら、誤りを出すために1つ残す。 */
 function withoutBlanks({ name, values }: Form): Form {
-  const filled = values.filter((v) => v.id !== null || v.value.trim() !== '');
+  const filled = values.filter(
+    (v) => v.id !== null || v.value.trim() !== '' || v.fee.trim() !== '0' || !v.enabled,
+  );
   return { name, values: filled.length > 0 ? filled : values.slice(0, 1) };
 }
 
@@ -173,7 +175,7 @@ const choiceSaver = (api: AdminApi, group: ChoiceGroup | null) => {
   });
 };
 
-/** 名前を入力していない新しい候補を除いて検証し、画面の候補の番号に戻す。 */
+/** 何も入力していない新しい候補を除いて検証し、画面の候補の番号に戻す。 */
 function validateForm(form: Form, otherNames: readonly string[]): FieldErrors {
   const sent = withoutBlanks(form);
   const errors = choiceErrors(sent, otherNames);
@@ -212,7 +214,7 @@ function ChoiceForm(props: {
     },
     validate: (form) => validateForm(form, props.otherNames),
     known: [],
-    save: (form, previous) => save(withoutBlanks(form), previous),
+    save: (form) => save(withoutBlanks(form)),
     onDone: part.done,
     focus: props.focus,
     appSettings: true,

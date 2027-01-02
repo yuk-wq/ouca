@@ -81,7 +81,7 @@ function useSettingsEditor<Form extends object>(
     initial: form,
     validate,
     known: Object.keys(form),
-    save: (value, previous) => save(toValues(value), previous),
+    save: (value) => save(toValues(value)),
     onDone: nav.back,
     focus: focusOf(target),
     appSettings: true,

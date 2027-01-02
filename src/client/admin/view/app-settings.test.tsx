@@ -111,6 +111,9 @@ describe('注文数量', () => {
     expect(text()).toContain('100g、150g、200g、250g、300g');
     input('最小', '120');
     expect(text()).toContain('120g、170g、220g、270g');
+    input('選択単位', '1');
+    expect(text()).toContain('149g ほか151件');
+    input('選択単位', '50');
     await save();
     expect(callsOf('saveSettings')[0]!.args).toEqual({
       changes: { minGrams: { value: 120, revision: 1 } },
@@ -287,6 +290,45 @@ describe('保存の失敗の後の再保存（admin-api.md §5.4）', () => {
     expect(field('注文前の案内').value).toBe('別の端末の案内');
   });
 
+  it('読み直しに失敗しても、次の保存で読み直す', async () => {
+    let reads = 0;
+    const { callsOf } = await guide({
+      saveSettings: network,
+      getSettings: () => {
+        reads += 1;
+        if (reads === 3) return reject('BUSY');
+        return reads > 3 ? revised('新しい案内', 2) : settings();
+      },
+    });
+    await press('再保存');
+    input('注文前の案内', 'さらに直した案内');
+    await save();
+    expect(callsOf('saveSettings')).toHaveLength(2);
+    expect(callsOf('saveSettings')[1]!.args).toMatchObject({ changes: { guide: { revision: 2 } } });
+  });
+
+  it('間に入力の誤りを挟んでも、読み直した行に保存し、行を増やさない', async () => {
+    let sends = 0;
+    const saved = delivery('n', '宅配', { fee: 800, revision: 1 });
+    const { callsOf } = await open([/^受け取り方法/, '追加'], {
+      getSettings: () => settings({}, sends > 0 ? [...DELIVERIES, saved] : DELIVERIES),
+      saveDelivery: () => (++sends === 1 ? network() : rowSaved),
+    });
+    input('名前', '宅配');
+    input('送料', '800');
+    await save();
+    input('送料', 'abc');
+    await save();
+    input('名前', '宅配便');
+    input('送料', '900');
+    await save();
+    expect(callsOf('saveDelivery')[1]!.args).toMatchObject({
+      id: 'n',
+      revision: 1,
+      fields: { name: '宅配便', fee: 900 },
+    });
+  });
+
   it('ロックが取れなかったときは、読み直さずに送り直す', async () => {
     const { callsOf } = await guide({ saveSettings: () => reject('BUSY') });
     const reads = callsOf('getSettings').length;
@@ -295,8 +337,9 @@ describe('保存の失敗の後の再保存（admin-api.md §5.4）', () => {
     expect(callsOf('saveSettings')).toHaveLength(2);
   });
 
-  it('更新番号の拒否をそのまま受けたときも、入力を残して知らせる', async () => {
+  it('更新番号の拒否をそのまま受けたときも、入力を残して知らせ、読み直すまで保存を止める', async () => {
     await guide({ saveSettings: () => conflict });
+    expect(button('下書きを保存')).toHaveProperty('disabled', true);
     expect(alert()).toContain('他端末で更新済み');
     expect(field('注文前の案内').value).toBe('新しい案内');
   });

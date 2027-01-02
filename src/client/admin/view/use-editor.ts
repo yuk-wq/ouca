@@ -10,8 +10,7 @@ export type EditorOptions<V> = {
   validate: (value: V) => FieldErrors;
   /** サーバーの誤りを、欄の下に出せる欄の名前。 */
   known: readonly string[];
-  /** previous は、前の保存の失敗。 */
-  save: (value: V, previous: Failure | null) => Promise<Attempt<unknown>>;
+  save: (value: V) => Promise<Attempt<unknown>>;
   /** changed は、保存した内容があるか。 */
   onDone: (changed: boolean) => void;
   /** 保存の前に確認のダイアログを出すか。 */
@@ -40,7 +39,7 @@ export type Editor<V> = {
   focus: string | null;
   /** 誤りを出した回数。増えるたびに、最初の誤りの欄へ移る。 */
   rejected: number;
-  /** 削除を行う。使っているなどの理由で削除できないときは、その誤りを返す。ほかの失敗は帯に出す。 */
+  /** 削除を行う。使っているので削除できないときは、その誤りを返す。行の ID の重なりなど、ほかの失敗は帯に出す。 */
   remove: (run: () => Promise<Attempt<unknown>>) => Promise<ValidationError[] | null>;
 };
 
@@ -56,6 +55,8 @@ export function useEditor<V extends object>(options: EditorOptions<V>): Editor<V
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [rejected, setRejected] = useState(0);
   const start = useRef(JSON.stringify(initial));
+  /** 一度でも送ったか。結果が分からない保存があり得るので、入力を元に戻しても送る。 */
+  const sent = useRef(false);
   const dirty = JSON.stringify(value) !== start.current;
 
   function fail(next: Failure): void {
@@ -75,10 +76,10 @@ export function useEditor<V extends object>(options: EditorOptions<V>): Editor<V
   async function commit(): Promise<void> {
     setConfirming(false);
     setBusy(true);
-    const previous = failure?.failure ?? null;
     setFailure(null);
-    const result = await save(value, previous);
+    const result = await save(value);
     setBusy(false);
+    sent.current = true;
     if (result.ok) onDone(true);
     else fail(result.failure);
   }
@@ -89,7 +90,7 @@ export function useEditor<V extends object>(options: EditorOptions<V>): Editor<V
     if (Object.keys(found).length > 0) {
       setFailure(null);
       setRejected((n) => n + 1);
-    } else if (!dirty && !failure) onDone(false);
+    } else if (!dirty && !sent.current) onDone(false);
     else if (options.needsConfirm?.(value)) setConfirming(true);
     else void commit();
   }
@@ -123,7 +124,9 @@ export function useEditor<V extends object>(options: EditorOptions<V>): Editor<V
         return null;
       }
       const { failure: refused } = result;
-      const inUse = refused.code === 'INVALID' && refused.errors.every((e) => e.places.length > 0);
+      const inUse =
+        refused.code === 'INVALID' &&
+        refused.errors.every((e) => e.places.length > 0 && e.column !== 'ID');
       if (inUse) return refused.errors;
       setFailure({ failure: refused, band: saveBand(refused, '削除', appSettings) });
       return null;

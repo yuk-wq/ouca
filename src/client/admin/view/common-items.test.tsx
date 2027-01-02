@@ -124,6 +124,12 @@ describe('豆の項目', () => {
     heading('豆の項目');
   });
 
+  it('有無の項目の削除では、オフの豆を入力値に数えない', async () => {
+    const products = BEANS.map((b, i) => ({ ...b, values: { few: i === 0 } }));
+    await items([/^数量限定/, '項目を削除'], { listProducts: () => rows({ products }) });
+    expect(dialog().getByText('豆 1件の入力値も削除')).toBeTruthy();
+  });
+
   it('使用中の項目を削除できないときは、理由を出す', async () => {
     await items([/^焙煎度/], {
       deleteItem: () =>
@@ -196,6 +202,15 @@ describe('足したアイコン', () => {
     expect(text()).toContain('読込不可の画像');
     expect(errorOf('名前')).toBe('登録済みの名前');
     expect(text()).toContain('入力エラー 2件');
+    expect(callsOf('saveAddedIcon')).toHaveLength(0);
+  });
+
+  it('選び直した画像を読めなければ、前の画像で保存しない', async () => {
+    const { callsOf } = await icons([/^モカ/]);
+    vi.mocked(shrinkToPng).mockResolvedValue(null);
+    await choose('broken.png');
+    expect(document.querySelector('.admin__form img')).toBeNull();
+    await save();
     expect(callsOf('saveAddedIcon')).toHaveLength(0);
   });
 

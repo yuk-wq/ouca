@@ -8,8 +8,8 @@ const DISPLAY_NAME = '表示設定';
 /** 画面の欄の呼び方が設定名と違う設定（用語集と、管理画面の項目名）。ほかは設定名のまま。 */
 const SETTING_CALLED: Partial<Record<SettingField, string>> = {
   accepting: '受付の停止・再開',
-  closedMessage: '停止中の画面に出す文',
-  notice: '注文アプリ上部に出す案内',
+  closedMessage: '停止中画面の案内文',
+  notice: 'アプリ上部に出す案内文',
   guide: '注文前の案内',
   notifyEmail: '通知メールの送り先',
   maxTypes: '種類数上限',

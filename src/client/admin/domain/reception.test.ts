@@ -23,7 +23,7 @@ describe('受付の操作の結果を、読み直した値で決める（admin-a
     ],
     ['受付中のままなら停止の失敗', 'stop', none, state({ accepting: true }), 'stop'],
     [
-      '停止中で、入力した文が違えば文の反映の失敗',
+      '停止中で、入力した文が違えば案内文の反映の失敗',
       'stop',
       { ...none, notice: '案内' },
       state(),
@@ -31,7 +31,7 @@ describe('受付の操作の結果を、読み直した値で決める（admin-a
     ],
     ['停止中のままなら再開の失敗', 'resume', none, state(), 'resume'],
     [
-      '文の反映では、受付中を比べない',
+      '案内文の反映では、受付中を比べない',
       'texts',
       { ...none, closedMessage: '休み' },
       state({ accepting: true }),
@@ -48,7 +48,7 @@ describe('受付の操作の結果を、読み直した値で決める（admin-a
       reload: false,
     });
     expect(receptionBand('texts', { ok: false, code: 'BUSY', detail: '' })).toMatchObject({
-      title: '文の反映失敗',
+      title: '案内文の反映失敗',
       body: 'ほかの操作の処理中です',
     });
     expect(

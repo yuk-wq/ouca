@@ -13,8 +13,8 @@ type Texts = { closedMessage: string; notice: string };
 type Band = { title: string; body: string; reload: boolean };
 type Confirm = { action: 'stop' } | { action: 'resume'; unpublished: string | null };
 
-const CLOSED = '停止中の画面に出す文';
-const NOTICE = '注文アプリ上部に出す案内';
+const CLOSED = '停止中画面の案内文';
+const NOTICE = 'アプリ上部に出す案内文';
 const UNKNOWN: Band = { title: '受付状態を確認不可', body: NETWORK, reload: true };
 
 const textsOf = ({ closedMessage, notice }: ReceptionState): Texts => ({ closedMessage, notice });
@@ -119,7 +119,7 @@ export function ReceptionScreen({ api, nav }: ScreenProps) {
       onConfirm={() => void apply('stop')}
     >
       {closedQuote}
-      {edited.notice === null ? null : <Quote label={NOTICE} text={texts.notice} />}
+      {edited.notice?.trim() ? <Quote label={NOTICE} text={texts.notice} /> : null}
       <p>即時停止（メニューも非表示）</p>
     </ConfirmDialog>
   ) : confirm?.action === 'resume' ? (
@@ -129,8 +129,8 @@ export function ReceptionScreen({ api, nav }: ScreenProps) {
       onCancel={() => setConfirm(null)}
       onConfirm={() => void apply('resume')}
     >
-      {texts.notice.trim() === '' && edited.notice === null ? null : (
-        <Quote label="再開後も注文アプリ上部に出す案内" text={texts.notice} />
+      {texts.notice.trim() === '' ? null : (
+        <Quote label="再開後もアプリ上部に出す案内文" text={texts.notice} />
       )}
       {edited.closedMessage === null ? null : closedQuote}
       <p>即時再開</p>
@@ -161,7 +161,7 @@ export function ReceptionScreen({ api, nav }: ScreenProps) {
             disabled={busy || unknown || !dirty}
             onClick={() => void apply('texts')}
           >
-            {work === 'apply' ? '反映しています' : '文を反映'}
+            {work === 'apply' ? '反映しています' : '反映'}
           </button>
         ) : null
       }
@@ -206,7 +206,7 @@ export function ReceptionScreen({ api, nav }: ScreenProps) {
             </>
           )}
           <TextField
-            label={CLOSED}
+            label={`${CLOSED}（停止中のみ）`}
             field="closedMessage"
             multiline
             value={texts.closedMessage}
@@ -214,7 +214,8 @@ export function ReceptionScreen({ api, nav }: ScreenProps) {
             onInput={(closedMessage) => setInput({ ...input, closedMessage })}
           />
           <TextField
-            label={NOTICE}
+            label={`${NOTICE}（固定表示）`}
+            placeholder="例: 12月28日までの注文は年内に発送します"
             field="notice"
             multiline
             value={texts.notice}

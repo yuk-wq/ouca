@@ -157,15 +157,12 @@ function DeliveryForm(props: {
         deliveries,
       ),
     known: ['名前', '料金', '送料無料になる豆代'],
-    save: (v, previous) =>
-      save(
-        {
-          ...v,
-          fee: numberCell(v.fee) as number,
-          freeShippingFrom: numberCell(v.freeShippingFrom) as number | null,
-        },
-        previous,
-      ),
+    save: (v) =>
+      save({
+        ...v,
+        fee: numberCell(v.fee) as number,
+        freeShippingFrom: numberCell(v.freeShippingFrom) as number | null,
+      }),
     onDone: part.done,
     focus: props.focus,
     appSettings: true,

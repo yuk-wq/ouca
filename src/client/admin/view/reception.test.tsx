@@ -30,8 +30,8 @@ const open = (over: Partial<ReceptionState> = {}): ReceptionState => ({
   revisions: { accepting: 1, closedMessage: 1, notice: 1 },
   ...over,
 });
-const CLOSED = '停止中の画面に出す文';
-const NOTICE = '注文アプリ上部に出す案内';
+const CLOSED = '停止中画面の案内文（停止中のみ）';
+const NOTICE = 'アプリ上部に出す案内文（固定表示）';
 const field = (name: string) => screen.getByRole('textbox', { name }) as HTMLTextAreaElement;
 const input = (name: string, value: string) => fireEvent.input(field(name), { target: { value } });
 
@@ -68,7 +68,7 @@ describe('受付の停止・再開', () => {
     expect(button('受付を再開')).toBeTruthy();
   });
 
-  it('停止中の画面に出す文が空なら、確認のダイアログに定型文を出す', async () => {
+  it('停止中画面の案内文が空なら、確認のダイアログに定型文を出す', async () => {
     await start(open({ closedMessage: '' }));
     await press('受付を停止');
     expect(dialog().getByText(/^「現在、ご注文の受付を停止しています/)).toBeTruthy();
@@ -114,22 +114,22 @@ describe('受付の停止・再開', () => {
     });
   });
 
-  it('シナリオ: 停止中の画面に出す文と、注文アプリ上部に出す案内を、公開せずに反映できる', async () => {
+  it('シナリオ: 停止中画面の案内文とアプリ上部に出す案内文を、公開せずに反映できる', async () => {
     const { callsOf } = await start(open());
     input(CLOSED, '新しい文');
     input(NOTICE, '新しい案内');
-    await press('文を反映');
+    await press('反映');
     expect(callsOf('saveReception')[0]!.args).toMatchObject({
       values: { accepting: true, closedMessage: '新しい文', notice: '新しい案内' },
     });
     expect(callsOf('publish')).toHaveLength(0);
     expect(screen.getByText('受付中')).toBeTruthy();
-    expect((button('文を反映') as HTMLButtonElement).disabled).toBe(true);
+    expect((button('反映') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('シナリオ: 文に変更がなければ、文を反映するボタンを押せない', async () => {
+  it('シナリオ: 案内文に変更がなければ、反映ボタンを押せない', async () => {
     await start(open());
-    const apply = button('文を反映') as HTMLButtonElement;
+    const apply = button('反映') as HTMLButtonElement;
     expect(apply.disabled).toBe(true);
     input(NOTICE, '案内');
     expect(apply.disabled).toBe(false);
@@ -137,7 +137,7 @@ describe('受付の停止・再開', () => {
     expect(apply.disabled).toBe(true);
   });
 
-  it('シナリオ: 反映していない文があるときに戻ると、確認が出る', async () => {
+  it('シナリオ: 反映していない案内文があるときに戻ると、確認が出る', async () => {
     await start(open());
     input(NOTICE, '案内');
     await press('戻る');
@@ -149,17 +149,17 @@ describe('受付の停止・再開', () => {
     expect(screen.getByRole('heading', { name: 'OUCA_ADMIN' })).toBeTruthy();
   });
 
-  it('シナリオ: 文の反映に失敗しても、入力が残ってやり直せる', async () => {
+  it('シナリオ: 案内文の反映に失敗しても、入力が残ってやり直せる', async () => {
     let fail = true;
     const { callsOf } = await start(open(), {
       saveReception: ({ values }) => (fail ? network() : open(values)),
     });
     input(NOTICE, '案内');
-    await press('文を反映');
-    expect(screen.getByRole('alert').textContent).toContain('文の反映失敗');
+    await press('反映');
+    expect(screen.getByRole('alert').textContent).toContain('案内文の反映失敗');
     expect(field(NOTICE).value).toBe('案内');
     fail = false;
-    await press('文を反映');
+    await press('反映');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(callsOf('saveReception')).toHaveLength(2);
   });
@@ -184,9 +184,8 @@ describe('受付の停止・再開', () => {
     await press('受付を再開');
     await pressIn(dialog(), '受付を再開');
     expect(text()).toContain('受付状態を確認不可');
-    for (const unclear of ['停止中', '受付中', '失敗']) {
-      expect(text()).not.toMatch(new RegExp(`${unclear}(?!の画面)`));
-    }
+    for (const unclear of ['停止中', '受付中']) expect(screen.queryByText(unclear)).toBeNull();
+    expect(text()).not.toContain('失敗');
     expect(queryButton('受付を再開')).toBeNull();
     await press('再読み込み');
     expect(screen.getByText('停止中')).toBeTruthy();
@@ -217,11 +216,22 @@ describe('受付の停止・再開', () => {
     expect(callsOf('getReception')).toHaveLength(1);
   });
 
+  it('案内文を空に直したら、停止と再開の確認に空の引用を出さない', async () => {
+    await start(open({ notice: '年末の案内' }));
+    input(NOTICE, '');
+    await press('受付を停止');
+    expect(dialog().queryByText('「」')).toBeNull();
+    expect(dialog().queryByText(/アプリ上部に出す案内文/)).toBeNull();
+    await pressIn(dialog(), '受付を停止');
+    await press('受付を再開');
+    expect(dialog().queryByText('「」')).toBeNull();
+  });
+
   it('反映中は、画面を離れる操作と入力を止める', async () => {
     const wait = deferred<ReceptionState>();
     await start(open(), { saveReception: () => wait.promise });
     input(NOTICE, '案内');
-    await press('文を反映');
+    await press('反映');
     expect((button('戻る') as HTMLButtonElement).disabled).toBe(true);
     expect(field(NOTICE).closest('fieldset')!.disabled).toBe(true);
     wait.resolve(open({ notice: '案内' }));
@@ -229,12 +239,12 @@ describe('受付の停止・再開', () => {
     expect((button('戻る') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('一度も公開していなければ、札を「公開前」にし、文の反映だけを行える', async () => {
+  it('一度も公開していなければ、札を「公開前」にし、案内文の反映だけを行える', async () => {
     const { callsOf } = await start(open({ published: false }));
     expect(screen.getByText('公開前')).toBeTruthy();
     expect(queryButton(/^受付を/)).toBeNull();
     input(NOTICE, '案内');
-    await press('文を反映');
+    await press('反映');
     expect(callsOf('saveReception')).toHaveLength(1);
   });
 });

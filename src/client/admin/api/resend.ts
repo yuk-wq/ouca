@@ -14,27 +14,27 @@ type Options<Value, Base, Now> = {
 
 const CONFLICT: Failure = { ok: false, code: 'CONFLICT', detail: 'reread', currentRevisions: {} };
 
-/** previous は前の保存の失敗。通信の失敗と FAILED のほかは、何も書かれていないので、そのまま送る。 */
+/** 結果が分からない保存は、次の保存の前に読み直して確かめる。間に入力の誤りや読み直しの失敗を挟んでも忘れない。 */
 export function createResend<Value, Base, Now>(options: Options<Value, Base, Now>) {
   let { base } = options;
-  let sent: Value | null = null;
-  return async (value: Value, previous: Failure | null): Promise<Attempt<unknown>> => {
-    const before = sent;
-    sent = value;
-    if (before !== null && (previous?.code === 'NETWORK' || previous?.code === 'FAILED')) {
+  /** 送ったが、保存されたか分からない内容。 */
+  let unsettled: Value | null = null;
+  return async (value: Value): Promise<Attempt<unknown>> => {
+    if (unsettled !== null) {
       const now = await options.read();
-      if (!now.ok) {
-        sent = before;
-        return now;
-      }
-      const saved = options.savedAs(now.data, before, base);
+      if (!now.ok) return now;
+      const saved = options.savedAs(now.data, unsettled, base);
       if (saved !== null) {
         base = saved;
-        if (JSON.stringify(before) === JSON.stringify(value)) return { ok: true, data: null };
-      } else if (!options.isUnchanged(now.data, base, before)) {
+        if (JSON.stringify(unsettled) === JSON.stringify(value)) return { ok: true, data: null };
+      } else if (!options.isUnchanged(now.data, base, unsettled)) {
         return { ok: false, failure: CONFLICT };
       }
+      unsettled = null;
     }
-    return options.send(value, base);
+    const result = await options.send(value, base);
+    // ほかの拒否では、何も書かれていない
+    if (!result.ok && ['NETWORK', 'FAILED'].includes(result.failure.code)) unsettled = value;
+    return result;
   };
 }

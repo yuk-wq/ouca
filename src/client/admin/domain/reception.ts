@@ -25,7 +25,7 @@ export function failedAction(
 const LABELS: Record<ReceptionAction, { title: string; again: string }> = {
   stop: { title: '受付の停止失敗', again: '停止' },
   resume: { title: '受付の再開失敗', again: '再開' },
-  texts: { title: '文の反映失敗', again: '反映' },
+  texts: { title: '案内文の反映失敗', again: '反映' },
 };
 
 /** reload が true なら、ボタン「再読み込み」を出す。 */
