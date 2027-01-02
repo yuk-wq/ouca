@@ -153,6 +153,7 @@ describe('シナリオ: 保存の操作が更新番号を受け取る', () => {
     'deleteCategory',
     'saveDelivery',
     'saveOrderChoices',
+    'deleteOrderChoices',
     'saveAddedIcon',
     'deleteAddedIcon',
     'reorderRows',
@@ -449,10 +450,11 @@ describe('シナリオ: 通知メールの明細と管理画面の注文の一�
 describe('シナリオ: 注文時の選択肢とアイコンの操作が、操作の一覧にある', () => {
   const section = doc.slice(doc.indexOf('### 5.12'), doc.indexOf('## 6. 例'));
 
-  it('5つの操作が MODULE_OPS と、仕様の §5.12 にある', () => {
+  it('6つの操作が MODULE_OPS と、仕様の §5.12 にある', () => {
     for (const op of [
       'getOrderChoices',
       'saveOrderChoices',
+      'deleteOrderChoices',
       'listAddedIcons',
       'saveAddedIcon',
       'deleteAddedIcon',
@@ -476,12 +478,6 @@ describe('シナリオ: 注文時の選択肢とアイコンの操作が、操�
     const [e] = boundaries.addedIconInUse.errors;
     expect(e).toMatchObject({ tab: '豆', column: 'アイコン' });
     expect(e!.places.length).toBe(1);
-  });
-
-  it('注文時の選択肢の行を消す操作はない', () => {
-    expect((MODULE_OPS as readonly string[]).some((o) => /^delete.*OrderChoice/.test(o))).toBe(
-      false,
-    );
   });
 });
 

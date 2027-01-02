@@ -431,6 +431,11 @@ export const moduleRequests = {
       ],
     },
   },
+  deleteOrderChoices: {
+    op: 'deleteOrderChoices',
+    systemVersion: V,
+    args: { name: '挽き方', before: [{ id: 'o3k7m1p5s', revision: 1 }] },
+  },
   listAddedIcons: { op: 'listAddedIcons', systemVersion: V, args: none },
   saveAddedIcon: {
     op: 'saveAddedIcon',
@@ -580,6 +585,7 @@ export const moduleData = {
       { id: 'o8n2r6t4v', revision: 1 },
     ],
   },
+  deleteOrderChoices: { ids: ['o3k7m1p5s'] },
   listAddedIcons: { icons: [addedIconRow] },
   saveAddedIcon: { id: 'a3k5m7n9p', revision: 2, rewrittenTabs: ['豆', 'カテゴリ'] },
   deleteAddedIcon: { id: 'a3k5m7n9p' },
