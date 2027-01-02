@@ -33,8 +33,7 @@ const open = (over: Partial<ReceptionState> = {}): ReceptionState => ({
 const CLOSED = '停止中の画面に出す文';
 const NOTICE = '注文アプリ上部に出す案内';
 const field = (name: string) => screen.getByRole('textbox', { name }) as HTMLTextAreaElement;
-const input = (name: string, value: string) =>
-  fireEvent.input(field(name), { target: { value } });
+const input = (name: string, value: string) => fireEvent.input(field(name), { target: { value } });
 
 /** 保存した値を覚えるサーバー。 */
 async function start(initial: ReceptionState, ops: SetupOptions['ops'] = {}) {
@@ -196,8 +195,7 @@ describe('受付の停止・再開', () => {
   it('受付中のままなら、読み直した更新番号で停止をやり直せる', async () => {
     let revision = 1;
     const { callsOf } = await start(open(), {
-      getReception: () =>
-        open({ revisions: { accepting: revision, closedMessage: 1, notice: 1 } }),
+      getReception: () => open({ revisions: { accepting: revision, closedMessage: 1, notice: 1 } }),
       saveReception: () => {
         revision = 2;
         return conflict;
@@ -225,7 +223,7 @@ describe('受付の停止・再開', () => {
     input(NOTICE, '案内');
     await press('文を反映');
     expect((button('戻る') as HTMLButtonElement).disabled).toBe(true);
-    expect(field(NOTICE).matches(':disabled')).toBe(true);
+    expect(field(NOTICE).closest('fieldset')!.disabled).toBe(true);
     wait.resolve(open({ notice: '案内' }));
     await flush();
     expect((button('戻る') as HTMLButtonElement).disabled).toBe(false);

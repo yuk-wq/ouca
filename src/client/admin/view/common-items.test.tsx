@@ -176,8 +176,14 @@ describe('足したアイコン', () => {
 
   it('シナリオ: 足したアイコンの見本は img で出す', async () => {
     const svg = `data:image/svg+xml;base64,${btoa('<svg><script/></svg>')}`;
-    await icons([], { listAddedIcons: () => ({ icons: [{ ...icon('g', 'ゲイシャ'), image: svg }] }) });
-    expect(button(/ゲイシャ/).querySelector('img')!.getAttribute('src')).toBe(svg);
+    await icons([], {
+      listAddedIcons: () => ({ icons: [{ ...icon('g', 'ゲイシャ'), image: svg }] }),
+    });
+    expect(
+      button(/ゲイシャ/)
+        .querySelector('img')!
+        .getAttribute('src'),
+    ).toBe(svg);
     expect(document.querySelector('svg, script')).toBeNull();
   });
 

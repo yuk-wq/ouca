@@ -4,7 +4,6 @@ import { cleanup, screen } from '@testing-library/preact';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   button,
-  category,
   conflict,
   dialog,
   invalid,
@@ -20,7 +19,6 @@ import {
   check,
   error,
   errorOf,
-  field,
   fields,
   heading,
   input,

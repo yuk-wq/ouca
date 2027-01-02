@@ -7,12 +7,36 @@ const none = { closedMessage: null, notice: null };
 
 describe('受付の操作の結果を、読み直した値で決める（admin-api.md §5.4、§6.6）', () => {
   it.each([
-    ['停止中で、入力した文も同じなら成功', 'stop', { ...none, closedMessage: '　休み ' }, state(), null],
-    ['文を入力していなければ、文が違っても成功', 'stop', none, state({ closedMessage: '別' }), null],
+    [
+      '停止中で、入力した文も同じなら成功',
+      'stop',
+      { ...none, closedMessage: '　休み ' },
+      state(),
+      null,
+    ],
+    [
+      '文を入力していなければ、文が違っても成功',
+      'stop',
+      none,
+      state({ closedMessage: '別' }),
+      null,
+    ],
     ['受付中のままなら停止の失敗', 'stop', none, state({ accepting: true }), 'stop'],
-    ['停止中で、入力した文が違えば文の反映の失敗', 'stop', { ...none, notice: '案内' }, state(), 'texts'],
+    [
+      '停止中で、入力した文が違えば文の反映の失敗',
+      'stop',
+      { ...none, notice: '案内' },
+      state(),
+      'texts',
+    ],
     ['停止中のままなら再開の失敗', 'resume', none, state(), 'resume'],
-    ['文の反映では、受付中を比べない', 'texts', { ...none, closedMessage: '休み' }, state({ accepting: true }), null],
+    [
+      '文の反映では、受付中を比べない',
+      'texts',
+      { ...none, closedMessage: '休み' },
+      state({ accepting: true }),
+      null,
+    ],
   ] as const)('%s', (_name, action, edited, fresh, expected) => {
     expect(failedAction(action, edited, fresh)).toBe(expected);
   });

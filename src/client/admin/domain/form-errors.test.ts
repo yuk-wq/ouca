@@ -43,10 +43,7 @@ describe('入力欄の誤り', () => {
   it('シナリオ: 段階評価の項目の値が範囲外なら知らせる', () => {
     const scale = [{ ...items[0]!, levels: 5 }];
     const errors = (value: number) =>
-      productErrors(
-        { ...product, values: { [scale[0]!.id]: value } },
-        { ...list, items: scale },
-      );
+      productErrors({ ...product, values: { [scale[0]!.id]: value } }, { ...list, items: scale });
     expect(errors(5)).toEqual({});
     expect(errors(6)).toEqual({ [`item:${scale[0]!.id}`]: '焙煎度が1〜5の整数ではありません' });
   });
@@ -100,9 +97,9 @@ describe('入力欄の誤り', () => {
     expect(
       itemErrors({ ...base, kind: '有無', levels: null, endLow: '', endHigh: '' }, items),
     ).toEqual({});
-    expect(
-      itemErrors({ ...base, name: 'タグ', kind: '', endLow: '', endHigh: '' }, items),
-    ).toEqual({ 項目名: '登録済みの名前', 種類: '種類が空です' });
+    expect(itemErrors({ ...base, name: 'タグ', kind: '', endLow: '', endHigh: '' }, items)).toEqual(
+      { 項目名: '登録済みの名前', 種類: '種類が空です' },
+    );
   });
 
   it('候補の重複と空は、その候補の行に出す', () => {
@@ -138,7 +135,11 @@ describe('入力欄の誤り', () => {
 
   it('サーバーの誤りのうち、画面にない欄のものは分けて返す', () => {
     const base = { tab: '豆' as const, places: [{ row: 2, rowId: 'a' }], message: '', target: '' };
-    const known = { ...base, column: '名前', content: '名前『ケニア』が、ほかの豆と重なっています' };
+    const known = {
+      ...base,
+      column: '名前',
+      content: '名前『ケニア』が、ほかの豆と重なっています',
+    };
     const unknown = { ...base, column: 'ID', content: 'ID が重なっています' };
     expect(fieldErrors([known, unknown], ['名前'])).toEqual({
       fields: { 名前: '登録済みの名前' },

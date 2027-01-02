@@ -9,6 +9,7 @@ import {
   button,
   conflict,
   dialog,
+  flush,
   network,
   press,
   pressIn,
@@ -200,6 +201,7 @@ describe('注文前の案内と通知メールの送り先', () => {
       changes: { notifyEmail: { value: 'new@example.com', revision: 1 } },
     });
     expect(callsOf('publish')).toHaveLength(0);
+    await flush();
     await press(/^通知メールの送り先/);
     input('メールアドレス', '');
     await press('保存');
@@ -267,9 +269,7 @@ describe('保存の失敗の後の再保存（admin-api.md §5.4）', () => {
     const { callsOf } = await guide({
       saveSettings: () => (++sends === 1 ? reject('FAILED') : { revisions: {} }),
     });
-    expect(alert()).toContain(
-      'もう一度保存してください。続くときは、開発者に連絡してください',
-    );
+    expect(alert()).toContain('もう一度保存してください。続くときは、開発者に連絡してください');
     await press('再保存');
     const [first, second] = callsOf('saveSettings');
     expect(second!.args).toEqual(first!.args);

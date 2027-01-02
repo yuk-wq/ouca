@@ -230,9 +230,7 @@ describe('豆フォーム', () => {
     await edit('ケニア', { saveProduct: () => conflict });
     input('名前', 'ケニア AA');
     await save();
-    expect(screen.getByRole('alert').textContent).toContain(
-      '他端末で更新済み再読み込みで入力破棄',
-    );
+    expect(screen.getByRole('alert').textContent).toContain('他端末で更新済み再読み込みで入力破棄');
     expect(field('名前').value).toBe('ケニア AA');
     await press('再読み込み');
     expect(field('名前').value).toBe('ケニア');
@@ -272,10 +270,14 @@ describe('豆フォーム', () => {
     expect(group('苦味').getAllByRole('button')).toHaveLength(5);
   });
 
-  it('候補の入力欄で Enter を押しても足せる', async () => {
+  it('候補の入力欄で Enter を押しても足せるが、変換の確定では足さない', async () => {
     await edit('ケニア');
     await press('候補を追加');
     input('候補の名前', 'はちみつ');
+    // Safari は、変換を確定する Enter を、変換の終わった後に keyCode 229 で知らせる
+    fireEvent.keyDown(field('候補の名前'), { key: 'Enter', keyCode: 229 });
+    await flush();
+    expect(pressed('タグ')).toEqual(['ベリー']);
     fireEvent.keyDown(field('候補の名前'), { key: 'Enter' });
     await flush();
     expect(pressed('タグ')).toEqual(['ベリー', 'はちみつ']);

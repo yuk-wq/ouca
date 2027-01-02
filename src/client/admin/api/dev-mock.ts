@@ -1,8 +1,9 @@
-// 手元の開発サーバー用のモック（`npm run dev:admin`）。切り替え、注文の変更、公開を、開いている間だけ覚える。本番のビルドには入れない。
+// 手元の開発サーバー用のモック（`npm run dev:admin`）。切り替え、編集、注文の変更、公開を、開いている間だけ覚える。本番のビルドには入れない。
 import { loaderData, moduleData } from '../../../../mock/admin/examples';
 import catalogJson from '../../../../mock/catalog.json';
-import type { AdminOrder, LoaderOp, ModuleOp, ModuleOpMap } from '../../../shared/admin-api';
+import type { AdminOrder, LoaderOp } from '../../../shared/admin-api';
 import type { Catalog, ProductRow } from '../../../shared/types';
+import { createEditorMock, type Handlers } from './dev-mock-editors';
 import type { AdminApi } from './types';
 
 const catalog = catalogJson as Catalog;
@@ -21,12 +22,14 @@ function initialProducts(): ProductRow[] {
 }
 
 export function createMockAdminApi(): AdminApi {
-  let products = initialProducts();
+  const editors = createEditorMock(initialProducts());
+  const { beans } = editors;
   let orders: AdminOrder[] = moduleData.listOrders.orders.map((o) => ({ ...o }));
   let unpublished = { hasUnpublishedChanges: true, unpublishedCount: 2 };
   let publishedAt = moduleData.getHome.publishedAt;
 
-  const handlers: { [Op in ModuleOp]?: (args: ModuleOpMap[Op]['args']) => unknown } = {
+  const handlers: Handlers = {
+    ...editors.handlers,
     getHome: () => ({
       ...moduleData.getHome,
       ...unpublished,
@@ -35,21 +38,23 @@ export function createMockAdminApi(): AdminApi {
     }),
     listProducts: () => ({
       ...moduleData.listProducts,
-      categories: catalog.categories.map((c) => ({ ...c, icon: c.icon ?? '', revision: 1 })),
-      products,
+      categories: editors.categories.rows(),
+      items: editors.items.rows(),
+      optionColumns: editors.optionColumns(),
+      products: beans.rows(),
       ...unpublished,
     }),
     setProductFlags: ({ id, revision, flags }) => {
-      if (!products.some((p) => p.id === id && p.revision === revision)) return null;
-      products = products.map((p) =>
-        p.id === id ? { ...p, ...flags, revision: revision + 1 } : p,
-      );
-      unpublished = { hasUnpublishedChanges: true, unpublishedCount: 2 };
-      return { id, revision: revision + 1, rewrittenTabs: [] };
+      const before = beans.rows().find((p) => p.id === id);
+      const saved = before
+        ? beans.save({ id, revision, fields: { ...before, ...flags } }, before)
+        : null;
+      if (saved) unpublished = { hasUnpublishedChanges: true, unpublishedCount: 2 };
+      return saved;
     },
     deleteProducts: ({ targets }) => {
       const ids = targets.map((t) => t.id);
-      products = products.filter((p) => !ids.includes(p.id));
+      beans.set(beans.rows().filter((p) => !ids.includes(p.id)));
       return { ids };
     },
     getUnpublishedCount: () => unpublished,

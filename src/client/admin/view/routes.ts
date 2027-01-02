@@ -4,7 +4,7 @@ import type { EditTarget } from '../domain/change-texts';
 
 export type { EditTarget };
 
-/** この Issue の外の画面。part のない画面は、その画面のトップを開く。 */
+/** 直す画面と、後のタスクの画面。part のない画面は、その画面のトップを開く。 */
 export type EditorPlace =
   | Destination
   | {

@@ -39,13 +39,43 @@ const changed = { state: 'changed' as const, renamedFrom: null, prices: [], fiel
 
 describe('変更内容の確認の行から、対象を直接開く', () => {
   it.each([
-    ['豆', { products: [{ id: 'k', name: 'ケニア', state: 'shown' as const }] }, /^ケニア/, '豆を編集'],
-    ['価格カテゴリ', { categories: [{ id: 'SPECIAL', name: 'SPECIAL', ...changed }] }, /^価格カテゴリ/, '価格カテゴリを編集'],
-    ['項目', { items: [{ id: 'acid', name: '酸味', state: 'added' as const }] }, /^項目/, '豆の項目を編集'],
-    ['候補', { options: [{ itemId: 'tag', item: 'タグ', added: ['新'], removed: [], reordered: false }] }, /^タグの候補/, 'タグの候補'],
+    [
+      '豆',
+      { products: [{ id: 'k', name: 'ケニア', state: 'shown' as const }] },
+      /^ケニア/,
+      '豆を編集',
+    ],
+    [
+      '価格カテゴリ',
+      { categories: [{ id: 'SPECIAL', name: 'SPECIAL', ...changed }] },
+      /^価格カテゴリ/,
+      '価格カテゴリを編集',
+    ],
+    [
+      '項目',
+      { items: [{ id: 'acid', name: '酸味', state: 'added' as const }] },
+      /^項目/,
+      '豆の項目を編集',
+    ],
+    [
+      '候補',
+      { options: [{ itemId: 'tag', item: 'タグ', added: ['新'], removed: [], reordered: false }] },
+      /^タグの候補/,
+      'タグの候補',
+    ],
     ['アイコン', { iconImages: ['追加_モカ'] }, /^アイコン/, 'アイコンを編集'],
-    ['受け取り方法', { deliveries: [{ id: 'd4j7n1q6r', name: '手渡し', state: 'enabled' as const }] }, /^受け取り方法/, '受け取り方法を編集'],
-    ['注文時の選択肢', { orderChoices: [{ name: '挽き方', values: [], reordered: true }] }, /^注文時の選択肢/, '選択肢を編集'],
+    [
+      '受け取り方法',
+      { deliveries: [{ id: 'd4j7n1q6r', name: '手渡し', state: 'enabled' as const }] },
+      /^受け取り方法/,
+      '受け取り方法を編集',
+    ],
+    [
+      '注文時の選択肢',
+      { orderChoices: [{ name: '挽き方', values: [], reordered: true }] },
+      /^注文時の選択肢/,
+      '選択肢を編集',
+    ],
     ['注文数量', { amounts: ['1種類の最小g'] }, /^注文数量/, '注文数量'],
   ])('%s の行は編集の画面を開き、閉じると変更内容の確認へ戻る', async (_n, changes, row, title) => {
     await fromChanges(changes, row);
@@ -72,9 +102,24 @@ describe('変更内容の確認の行から、対象を直接開く', () => {
   });
 
   it.each([
-    ['豆', { products: [{ id: 'gone', name: '消した豆', state: 'deleted' as const }] }, /^消した豆/, '豆の追加・編集'],
-    ['価格カテゴリ', { categories: [{ id: 'gone', name: '消した', state: 'deleted' as const }] }, /^価格カテゴリ/, '価格カテゴリ'],
-    ['候補', { options: [{ itemId: 'gone', item: '産地', added: ['新'], removed: [], reordered: false }] }, /^産地の候補/, '商品の共通設定'],
+    [
+      '豆',
+      { products: [{ id: 'gone', name: '消した豆', state: 'shown' as const }] },
+      /^消した豆/,
+      '豆の追加・編集',
+    ],
+    [
+      '価格カテゴリ',
+      { categories: [{ id: 'gone', name: '消した', ...changed }] },
+      /^価格カテゴリ/,
+      '価格カテゴリ',
+    ],
+    [
+      '候補',
+      { options: [{ itemId: 'gone', item: '産地', added: ['新'], removed: [], reordered: false }] },
+      /^産地の候補/,
+      '商品の共通設定',
+    ],
   ])('対象の%sがなければ一覧を開く', async (_n, changes, row, title) => {
     await fromChanges(changes, row);
     heading(title);
