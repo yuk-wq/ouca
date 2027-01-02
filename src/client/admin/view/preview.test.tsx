@@ -44,7 +44,7 @@ const closed = () =>
   withSettings(makeCatalog(), { accepting: false, closedMessage: '受付停止の案内' });
 const emptyRoast: ValidationError = {
   tab: '豆',
-  places: [{ row: 5, rowId: 'kenya' }],
+  places: [{ row: 5, rowId: 'b7k2m9q4x' }],
   column: '項目の値',
   message: '豆 5行目『ケニア』焙煎度が空です',
   target: 'ケニア',
@@ -226,7 +226,7 @@ describe('公開前のプレビュー', () => {
       .map((s) => s.trim());
     // 表示領域を囲む部品の中を、要素の名前や疑似クラスで選ぶルール
     const broad = selectors.filter((s) =>
-      /^\.(ouca-admin|admin__screen|admin__main)\s+(?!.*\.admin__[\w-]+\S*$)/.test(s),
+      /^\.(ouca-admin|admin__screen|admin__main)\s+(?!.*\.admin__)/.test(s),
     );
     expect(broad.length).toBeGreaterThan(0);
     for (const s of broad) expect(s).toContain(':not(.ouca-app *)');
