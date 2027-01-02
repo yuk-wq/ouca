@@ -115,8 +115,4 @@ describe('モジュールの操作の一覧', () => {
       expect(MODULE_OPS as readonly string[]).toContain(op);
     }
   });
-
-  it('注文時の選択肢の行を消す操作は、adminOps にない', () => {
-    expect(mod.adminOps.some((o) => /^delete.*OrderChoice/.test(o))).toBe(false);
-  });
 });

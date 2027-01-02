@@ -7,6 +7,7 @@ import {
   CHOICE_TAB,
   ID_PATTERN,
   added,
+  beforeLock,
   choices,
   col,
   lastRow,
@@ -58,20 +59,6 @@ const errorsOf = (res: Call): ValidationError[] => {
   return (res as unknown as { errors: ValidationError[] }).errors;
 };
 const sheet = () => SpreadsheetApp.getActive()!.getSheetByName(CHOICE_TAB)!;
-/** ロックを取る直前に、ほかの端末の保存やシートの直接の編集が入った状態を作る */
-function beforeLock(edit: () => void) {
-  const service = LockService;
-  const lock = service.getScriptLock();
-  vi.stubGlobal('LockService', {
-    getScriptLock: () => ({
-      tryLock: (ms: number) => {
-        edit();
-        return lock.tryLock(ms);
-      },
-      releaseLock: () => lock.releaseLock(),
-    }),
-  });
-}
 
 describe('シナリオ: 注文時の選択肢の名前 1 つ分の全候補と並びを 1 回で保存できる', () => {
   const NAME = 'シナリオ: 注文時の選択肢の名前 1 つ分の全候補と並びを 1 回で保存できる';

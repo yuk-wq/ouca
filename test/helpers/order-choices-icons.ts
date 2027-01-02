@@ -1,4 +1,5 @@
 // order-choices-icons 系のテスト（src/server/admin/order-choices-icons.test.ts ほか）で共有するヘルパー。
+import { vi } from 'vitest';
 import type { Gas } from '../fakes/gas';
 import { PNG, patch, withAddedIcons, withGrind } from './menu-fixtures';
 import { bookWith, cellOf, columnOfHeader, eightBeans } from './publish-book';
@@ -70,6 +71,20 @@ export type ChoicesArgs = {
   values: ChoiceValue[];
 };
 export const saveChoices = (args: unknown) => call('saveOrderChoices', args);
+export const deleteChoices = (args: unknown) => call('deleteOrderChoices', args);
+/** ロックを取る直前に、ほかの端末の保存やシートの直接の編集が入った状態を作る */
+export function beforeLock(edit: () => void): void {
+  const lock = LockService.getScriptLock();
+  vi.stubGlobal('LockService', {
+    getScriptLock: () => ({
+      tryLock: (ms: number) => {
+        edit();
+        return lock.tryLock(ms);
+      },
+      releaseLock: () => lock.releaseLock(),
+    }),
+  });
+}
 /** 今のシートから、選択肢の名前1つ分を読んだとおりの引数（何も変えない保存） */
 export const readGroup = (name = '挽き方'): ChoicesArgs => {
   const rows = choices().filter((c) => c.name === name);

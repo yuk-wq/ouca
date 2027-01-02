@@ -60,6 +60,7 @@ export const MODULE_OPS = [
   // 注文時の選択肢と足したアイコン
   'getOrderChoices',
   'saveOrderChoices',
+  'deleteOrderChoices',
   'listAddedIcons',
   'saveAddedIcon',
   'deleteAddedIcon',
@@ -604,9 +605,14 @@ export type ModuleOpMap = {
   getOrderChoices: { args: Record<string, never>; data: { orderChoices: OrderChoiceRow[] } };
   /**
    * 注文時の選択肢の名前1つ分の全候補と並びを、1回で保存する。追加と編集で、「有効」を外すも含む。
-   * 候補の行を消す操作は作らない。名前を変えても、過去の注文は書き換えない。
+   * 候補1つだけを消す操作は作らない。名前を変えても、過去の注文は書き換えない。
    */
   saveOrderChoices: { args: SaveOrderChoicesArgs; data: { values: RowTarget[] } };
+  /**
+   * 注文時の選択肢の名前1つ分の全行を、1回で消す。before は読んだときのその名前の行（行の順）で、今の行と一致するときだけ消す。
+   * 過去の注文は書き換えない。
+   */
+  deleteOrderChoices: { args: { name: string; before: RowTarget[] }; data: { ids: string[] } };
 
   /** 足したアイコンの全行（行の順）。name は頭 `追加_` が付いた形のまま。空の ID を振るとき BUSY。 */
   listAddedIcons: { args: Record<string, never>; data: { icons: AddedIconRow[] } };

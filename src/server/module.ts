@@ -19,6 +19,7 @@ import {
 } from './admin/display';
 import {
   deleteAddedIcon,
+  deleteOrderChoices,
   getOrderChoices,
   listAddedIcons,
   saveAddedIcon,
@@ -100,6 +101,7 @@ export const adminOps: readonly string[] = [
   'saveText',
   'getOrderChoices',
   'saveOrderChoices',
+  'deleteOrderChoices',
   'listAddedIcons',
   'saveAddedIcon',
   'deleteAddedIcon',
@@ -169,6 +171,8 @@ export function admin(ctx: ModuleContext, request: Record<string, unknown>): Mod
       return getOrderChoices(ctx);
     case 'saveOrderChoices':
       return saveOrderChoices(ctx, request.args);
+    case 'deleteOrderChoices':
+      return deleteOrderChoices(ctx, request.args);
     case 'listAddedIcons':
       return listAddedIcons(ctx);
     case 'saveAddedIcon':
