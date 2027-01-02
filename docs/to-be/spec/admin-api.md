@@ -219,6 +219,7 @@ google.script.run.adminCall(JSON.stringify({ op: 'saveProduct', systemVersion: '
 - 公開したことがなければ、`accepting` と最終公開日時は null
 - 公開中の内容が読めないとき（§2）の最終公開日時は、`_公開データ` の C1。C1 が日時の形でなければ null。`accepting` はふだんと同じ順（D1、公開中の内容、設定タブ）で読む
 - 今週は月曜を初日とする。初日を `weekStartedOn` で返す。今週の注文の件数と金額から、キャンセルの注文を除く
+- ホームの画面は今週の注文の件数と金額を出さない（`admin-requirements.md` §5.2）。返り値の `weekOrderCount` と `weekTotal` は互換性のため残す
 - 名寄せの確認待ちの件数はダッシュボードにも出す（`admin-requirements.md` §5.2、§5.7）
 - 未公開の変更の有無は下書きから作った公開する内容のハッシュと、公開中の内容のハッシュが違うかで決める（§2）。下書きから Catalog を作れないときは true
 - 未公開の変更の件数は、変更点の行の数（§5.5 の `count`）。有無が false なら 0、下書きから Catalog を作れないときは null（画面は件数のない文を出す。`admin-requirements.md` §5.2）

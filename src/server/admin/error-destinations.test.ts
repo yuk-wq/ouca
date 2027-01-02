@@ -9,6 +9,7 @@ import {
   withGrind,
 } from '../../../test/helpers/menu-fixtures';
 import { errorDestination, errorSection, type Destination } from '../../shared/admin-destinations';
+import { screenTarget } from '../../shared/menu/error-texts';
 import { validateMenu } from '../../shared/menu/validate';
 import type { MenuSheets } from '../../shared/menu/types';
 import type { SettingField, ValidationError } from '../../shared/types';
@@ -27,9 +28,12 @@ const app = (
   part: Extract<Destination, { screen: '注文・アプリの設定' }>['part'],
 ): Destination => ({ screen: '注文・アプリの設定', part });
 const reception: Destination = { screen: '受付の停止・再開' };
+const analytics = (
+  part: Extract<Destination, { screen: '集計・顧客管理' }>['part'],
+): Destination => ({ screen: '集計・顧客管理', part });
 
-/** 設定の欄名ごとの、画面の呼び方と移り先（集計の期間を除く） */
-const EXPECTED: Record<Exclude<SettingField, 'aggregationPeriod'>, [string, Destination | null]> = {
+/** 設定の欄名ごとの、画面の呼び方と移り先 */
+const EXPECTED: Record<SettingField, [string, Destination | null]> = {
   accepting: ['受付の停止・再開', reception],
   closedMessage: ['停止中の画面に出す文', reception],
   notice: ['注文アプリ上部に出す案内', reception],
@@ -41,6 +45,7 @@ const EXPECTED: Record<Exclude<SettingField, 'aggregationPeriod'>, [string, Dest
   stepGrams: ['選択単位', app('注文数量')],
   gramsPerCup: ['1杯あたり', app('注文数量')],
   favoritesEnabled: ['お気に入りを使う', null],
+  aggregationPeriod: ['集計の期間', analytics('集計の期間')],
   notifyEmail: ['通知メールの送り先', app('通知メールの送り先')],
 };
 
@@ -71,11 +76,9 @@ const duplicate =
   (s) =>
     addRow(s.settings, 20, { ...s.settings.rows.find((r) => r.name === name)! });
 
-describe('設定の誤りは、集計の期間を除くすべての設定に、移り先と画面の呼び方がある', () => {
-  const settings = SETTING_ROWS.filter((s) => s.field !== 'aggregationPeriod');
-
+describe('設定の誤りは、すべての設定に、移り先と画面の呼び方がある', () => {
   it.each(
-    settings.flatMap((s) => [
+    SETTING_ROWS.flatMap((s) => [
       [s.name, '行がない', remove(s.name), s.field],
       [s.name, '設定名が重なる', duplicate(s.name), s.field],
     ]) as [string, string, Edit, keyof typeof EXPECTED][],
@@ -92,7 +95,7 @@ describe('設定の誤りは、集計の期間を除くすべての設定に、�
   it('列の見出しが値のときや null のときも、設定の欄名で決まる', () => {
     const [error] = errorsOf((s) => setSetting(s, '集計の期間', 'x'));
     expect(error).toMatchObject({ setting: 'aggregationPeriod' });
-    expect(errorDestination(error!)).toBeNull();
+    expect(errorDestination(error!)).toEqual(analytics('集計の期間'));
     expect(errorDestination({ tab: '設定', column: null })).toBeNull();
   });
 
@@ -185,6 +188,22 @@ describe('シナリオ: 項目の誤りと候補の誤りは、直す画面が1�
   );
 });
 
+// #299
+describe('集計・顧客管理への誤り遷移先', () => {
+  it('シナリオ: 集計の期間の誤りから集計・顧客管理へ移れる', () => {
+    const [error] = errorsOf((s) => setSetting(s, '集計の期間', 'x'));
+    expect(errorDestination(error!)).toEqual(analytics('集計の期間'));
+    expect(errorSection(error!)).toBe('注文管理');
+  });
+
+  it('シナリオ: お客さんタブの誤りから集計・顧客管理へ移れる', () => {
+    const error = { tab: 'お客さん', column: '注文の名前' } as const;
+    expect(errorDestination(error)).toEqual(analytics('お客さん名の統合'));
+    expect(errorSection(error)).toBe('注文管理');
+    expect(screenTarget('お客さん')).toBe('集計・顧客管理');
+  });
+});
+
 describe('タブごとの移り先と区分', () => {
   it.each<[ValidationError['tab'], Destination | null, '商品管理' | '注文管理']>([
     ['豆', { screen: '豆の追加・編集' }, '商品管理'],
@@ -197,7 +216,7 @@ describe('タブごとの移り先と区分', () => {
     ['絞り込み', null, '注文管理'],
     ['並べ替え', null, '注文管理'],
     ['文言', null, '注文管理'],
-    ['お客さん', null, '注文管理'],
+    ['お客さん', analytics('お客さん名の統合'), '注文管理'],
   ])('%s タブ', (tab, destination, section) => {
     expect(errorDestination({ tab, column: null })).toEqual(destination);
     expect(errorSection({ tab, column: null })).toBe(section);

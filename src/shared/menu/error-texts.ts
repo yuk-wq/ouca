@@ -61,7 +61,8 @@ export function rowTarget(tab: ValidatedTab, name: string, column: string | null
 export function screenTarget(tab: ValidatedTab, settingName = ''): string {
   if (tab === MENU_TABS.settings) return settingCalled(settingName);
   if (isDisplayRow(tab, null)) return DISPLAY_NAME;
-  return errorDestination({ tab, column: null })?.screen ?? '名寄せ';
+  // 設定タブと表示設定のタブを除くと、どのタブにも直す画面がある
+  return errorDestination({ tab, column: null })!.screen;
 }
 
 /** 使っているので消せない誤り（カテゴリと足したアイコンの削除。validation.md §3）。使っている行1つに1件。 */
