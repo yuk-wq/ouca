@@ -56,6 +56,9 @@ await viteBuild({
   },
 });
 
+// 1c. 管理画面。1つの HTML（dist/admin/index.html）にまとめる（docs/to-be/design.md §4.5）
+await viteBuild({ configFile: resolve(root, 'vite.admin.config.ts'), logLevel: 'warn' });
+
 // 2. モジュール。関数の本体の文字列にする（先頭に 'use strict';、末尾に return <名前>;）
 const moduleResult = await esbuild(
   moduleBuildOptions(root, { version, metafile: true, logLevel: 'warning' }),
@@ -76,6 +79,11 @@ const bundle = {
       name: 'index',
       type: 'HTML',
       source: readFileSync(resolve(dist, 'client/index.html'), 'utf8'),
+    },
+    {
+      name: 'admin',
+      type: 'HTML',
+      source: readFileSync(resolve(dist, 'admin/index.html'), 'utf8'),
     },
   ],
 };

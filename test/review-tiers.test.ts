@@ -31,6 +31,8 @@ describe('シナリオアウトライン: 差分のファイルからレビュ�
     'docs/to-be/spec/data-model.md',
     'vitest.config.ts',
     '.claude/settings.json',
+    'src/client/admin/view/OrderCard.tsx',
+    'vite.admin.config.ts',
   ])('%s も reviewer に当てる', (file) => {
     expect(tierForFiles([file]).tier).toBe('reviewer');
   });

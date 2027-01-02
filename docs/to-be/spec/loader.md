@@ -50,9 +50,10 @@
 | `dist/gas/appsscript.json` | マニフェスト（権限の範囲と高度なサービスは §14.9） | 同上 |
 | `dist/bundle/ouca-bundle.json` | バンドル（`docs/to-be/delivery-flow.md` §6.2 の形）。`notes` は空の文字列 | リリースのファイルの元（T6-1、#36。これに変更点を入れて作る）と、テスト用スクリプトで手元のバンドルを動かすときの元（T4-1、#26）。ローダーには埋めない |
 | `dist/client/index.html` | アプリの入口のページの HTML（Vite の出力。`vite-plugin-singlefile` を外したので `/assets/*.js` を参照する。GAS からそのまま出しても動かない） | 現在はバンドルの `index` に仮で入れている（`doGet` の引数なしはリンクだけのページを返すので使っていない）。T6-1（#36）で、リリースのバンドルの `index` を「Cloudflare Pages へのリンクだけのページ」に替える。予備の経路で動く単一ファイルの HTML は、Cloudflare Pages が使えなくなったときに Issue を立てて作る |
+| `dist/admin/index.html` | 管理画面の HTML。`vite-plugin-singlefile` で JavaScript と CSS を1つのファイルにまとめたもの（設定は `vite.admin.config.ts`） | バンドルの `admin` |
 
 - `dist/gas/Code.js` に BigInt の直書き（`0n` など）を入れない。`BigInt(0)` のように関数で作る。直書きがあると、GAS がファイルを構文エラーで拒否し、送れない（検証済み。U-2 の L1）。ビルドの後のテストが確認する
-- バンドルの `files` は、今は `Code`（`SERVER_JS`）と `index`（`HTML`）の2つ。`admin`（管理画面の HTML）は T5-4（#62）が足す
+- バンドルの `files` は、`Code`（`SERVER_JS`）、`index`（`HTML`）、`admin`（`HTML`。管理画面。`dist/admin/index.html` の中身）の3つ
 - モジュール（`Code`）の形
   - esbuild で `src/server/module.ts` を IIFE にし、先頭に `'use strict';`、末尾に `return <IIFE の名前>;` を付けた、関数の本体の文字列にする
   - ローダーは `new Function(source)()` で評価し、返ったオブジェクトをモジュールとして使う（`docs/to-be/spikes.md` の読み込み方式 1。`new Function` で評価して動かせた）
@@ -484,7 +485,7 @@
   - 工程の名前は §15.2 の「画面に出す名前」。止まった文の `{今のバージョン}` は、`failed` の `systemVersion`
   - 管理画面と復旧用のページも、`result` と `reason` からこの表の文を選んで出す。管理画面が文を別に持つときは、文が同じであることをテストで確認する（確認の文は、画面の作りに合わせて並べ方を変えてよいが、意味は変えない）
   - 同じバージョンで `republish` が `needsRepublish` のときは、「同じバージョンで、まだ公開していない」の文の後に、「公開を押し直す」の文を足す
-  - `republish` が `needsRepublish` のときの、上の2つの「公開を押し直す」の文は、管理画面のホーム（`needsRepublish` が真のとき。§15.5）も出す
+  - 上の2つの「公開を押し直す」の文は、更新と戻しの結果にだけ出す。管理画面のホームと変更内容の確認（`needsRepublish` が真のとき。§15.5）は、`docs/to-be/spec/validation.md` §5 の共通の短い文を出す。公開中のメニューが壊れているときも真になり、上の文の「前回公開した内容のまま動いています」が事実と合わないため
 - 画面の文言に「所有アカウント」を使わない。メールアドレスを出さない（`docs/to-be/spec/validation.md` §5）
 
 ## 9. ロックの補助
@@ -639,7 +640,7 @@ GAS の API は、Vitest の `vi.stubGlobal` で置いたテストダブルで�
 | `checkSystemUpdate`、`applySystemUpdate`、`rollbackSystem` と、メニューの「システムを更新」「前のバージョンに戻す」（§15）。返り値は `docs/to-be/spec/admin-api.md` §5.1、文言は §8.2。モジュールの `align`、`republish` と、変換の表 `upgradeCatalog`（§15.5、§15.6）。`commitPublish` が `OUCA_M_NEEDS_REPUBLISH` を消すこと。T4-1 が作る、最新のリリースの取得と `_コード` への書き込みの処理を使い、列が足りないときに足す処理を足すこと（§15.4）。`_コード` を読む処理が例外になり続けても、`run.active()` に頼らずに更新できること。ロックの中でシートに書いたら、例外の道でも外す前に flush を呼ぶことと、その順番のテスト（§9）。本物の GAS でロックを検証する `spikes/T4-7-lock/`（設計は `spikes/T4-7-lock/DESIGN.md`）の確認は U-3（#72）。リリースごとに `package.json` の `version` を上げる決まりは `docs/to-be/delivery-flow.md` §6.1 | T4-7（#32） |
 | モジュールの `adminOps` と `admin` の中身。ロックの中でシートに書いたら、例外の道でも外す前に flush を呼ぶことと、その順番のテスト（§9） | T4-8（#60） |
 | 復旧用のページの HTML と文言。`getSystemVersion` の `systemVersion` が `null` のとき、システムが読めないことと、「システムを更新」で直せることを出す（§7.4）。更新と戻しは、`docs/to-be/spec/admin-api.md` §5.1 の返り値の `result` と `reason` から §8.2 の文を選んで出し、確認は2回の呼び出し（`checkSystemUpdate`、`applySystemUpdate`）で行う（§15.3）。`stoppedAt` の名前は §15.2 | T4-9（#61） |
-| バンドルの `admin` を足す。ローダーにバンドルを埋めない（§2）ので、足してもローダーは大きくならない。更新の画面は、T4-9 と同じく `result` と `reason` から §8.2 の文を選ぶ。ホームは `needsRepublish` が真のとき、「公開を押し直す」文（§8.2）を出す（§15.5） | T5-4（#62） |
+| 管理画面の更新の画面は、T4-9 と同じく `result` と `reason` から §8.2 の文を選ぶ | T5-6（#64） |
 | `getHome` の返り値に `needsRepublish`（真偽）を足す（真になる条件は `docs/to-be/spec/admin-api.md` §5.2。中身は `docs/to-be/spec/loader.md` §15.5） | T4-12（#163） |
 | リリースのファイル（`notes` を CHANGELOG から入れる） | T6-1（#36） |
 | T4-1 の、`_コード` に書いて読み直す処理（テスト用スクリプトの道具と初期設定が使うもの）で、本番の大きさのバンドルを書いて読み直せること（§10.3）。初期設定の貼る欄と2つのリンクの画面が本物で動くこと（§10.3 の V8）。ダッシュボードのグラフの題名、`getDisplayValues`、先頭の `'`、既定の空のタブの削除（§14.11）。どれも検証済み（U-2 の A1、A2、A3、A4、A9、E） | U-2（#71） |
@@ -1025,7 +1026,7 @@ D1 の欄を読む側は、欄ごとに次の順で最初に読めた値を使�
 - 前のバージョンに戻した先の `republish` が例外か、欄が関数でないか、返り値が3つの値でないときは、ローダーが `OUCA_M_NEEDS_REPUBLISH` に記録した日時（上の 4 と同じ形）を書く（§15.7）。ローダーはキャッシュの鍵を持たないので、カタログのキャッシュは消さない。キャッシュに残った内容は、次の公開か、6時間の期限で置き換わる
 - 「システムを更新」の工程 `republish` が失敗したときは、この記録を書かない。止まった工程（`republish`）として知らせる
 - 公開データ（Catalog）を読む処理（`getCatalog`、`readCatalogWithoutLock` など。`_公開データ` を Catalog として読むすべての処理）は、JSON を読んだ後に、同じ `upgradeCatalog` を通して今の形式にする。変換できないとき（4 の場合）は、読んだ内容をそのまま返す。ただし、管理画面が公開中の内容を下書きと比べる処理（ホーム、豆の一覧、変更内容の確認）は、変換できないときと JSON として読めないときに、読めない内容として扱う（`docs/to-be/spec/admin-api.md` §2）。キャッシュに置くのは、変換した後の JSON。変換した結果をシートに書き戻すのは `republish` だけ
-- `needsRepublish` が真のとき、管理画面のホームが「公開を押し直す」文（§8.2）を出す。ホームの返り値（`getHome`）に `needsRepublish`（真偽）を足す。`OUCA_M_NEEDS_REPUBLISH` があるときと、公開中のメニューが今の形式として読めないときに真にする（`docs/to-be/spec/admin-api.md` §2、§5.2。出す画面は T4-12（#163）と T5-4（#62））。メニュー OUCA は、更新と戻しの結果のダイアログに同じ文を出す
+- `needsRepublish` が真のとき、管理画面のホームが、公開を押し直す案内（`docs/to-be/spec/validation.md` §5）を出す。ホームの返り値（`getHome`）に `needsRepublish`（真偽）を足す。`OUCA_M_NEEDS_REPUBLISH` があるときと、公開中のメニューが今の形式として読めないときに真にする（`docs/to-be/spec/admin-api.md` §2、§5.2。出す画面は T4-12（#163）と T5-4（#62））。メニュー OUCA は、更新と戻しの結果のダイアログに同じ文を出す
 - 古い形式の読み替えと、書き直しの対象は Catalog だけ。`Catalog` に欄を足す変更は §15.6 のとおり、形式のバージョンを上げずに済む
 
 ### 15.6 `schemaVersion` を上げる条件

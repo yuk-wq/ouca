@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
+    "dev:admin": "vite --host --config vite.admin.config.ts",
     "build": "node scripts/build.mjs",
     "test": "vitest run",
     "review:pr": "node scripts/review-pr.mjs",

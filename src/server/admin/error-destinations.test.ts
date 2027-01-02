@@ -40,8 +40,8 @@ const EXPECTED: Record<SettingField, [string, Destination | null]> = {
   guide: ['注文前の案内', app('注文前の案内')],
   maxTypes: ['種類数上限', app('注文数量')],
   maxTotalGrams: ['合計上限', app('注文数量')],
-  minGrams: ['最小', app('注文数量')],
-  maxGramsPerItem: ['上限', app('注文数量')],
+  minGrams: ['1種類の最小', app('注文数量')],
+  maxGramsPerItem: ['1種類の上限', app('注文数量')],
   stepGrams: ['選択単位', app('注文数量')],
   gramsPerCup: ['1杯あたり', app('注文数量')],
   favoritesEnabled: ['お気に入りを使う', null],
@@ -116,7 +116,7 @@ describe('シナリオアウトライン: 設定の誤りは、管理画面の�
     [
       '1種類の最小g',
       () => errorsOf((s) => setSetting(s, '1種類の最小g', null)),
-      '最小',
+      '1種類の最小',
       app('注文数量'),
     ],
     [

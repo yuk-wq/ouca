@@ -62,10 +62,11 @@ describe('S1 シナリオ: ローダーとバンドルの2つにビルドされ�
     });
   });
 
-  it('S1 files の名前は Code、index の順で、index の中身は dist/client/index.html と同じ', () => {
+  it('S1 files の名前は Code、index、admin の順で、中身は dist/client/index.html と dist/admin/index.html と同じ', () => {
     const bundle = validateBundle(bundleJson())!;
-    expect(bundle.files.map((f) => f.name)).toEqual(['Code', 'index']);
+    expect(bundle.files.map((f) => f.name)).toEqual(['Code', 'index', 'admin']);
     expect(bundle.files[1]!.source).toBe(read('client/index.html'));
+    expect(bundle.files[2]!.source).toBe(read('admin/index.html'));
   });
 
   it('S1 バンドルから作った保存場所の見出しが §3.2 の決まりを満たす（読める形で、ファイルの名前と種類が決まりどおり、Code がある、30,000 字以下）', () => {
@@ -79,6 +80,7 @@ describe('S1 シナリオ: ローダーとバンドルの2つにビルドされ�
     expect(header!.files.map((f) => [f.name, f.type])).toEqual([
       ['Code', 'SERVER_JS'],
       ['index', 'HTML'],
+      ['admin', 'HTML'],
     ]);
   });
 });
@@ -96,9 +98,9 @@ describe('シナリオ: ローダーはバンドルを持たない', () => {
       .replace(/\n/g, '')
       .replace(/[\\"'`]/g, '');
 
-  it('シナリオ: ローダーはバンドルを持たない（Code と index の本文の全体が、ローダーのファイルにない）', () => {
+  it('シナリオ: ローダーはバンドルを持たない（Code、index、admin の本文の全体が、ローダーのファイルにない）', () => {
     const loader = normalize(read('gas/Code.js'));
-    for (const name of ['Code', 'index']) {
+    for (const name of ['Code', 'index', 'admin']) {
       const source = bundleFile(name);
       expect(source.length, name).toBeGreaterThan(1000); // 確認の前提: 比べる本文が小さすぎない
       expect(loader.includes(normalize(source)), name).toBe(false);

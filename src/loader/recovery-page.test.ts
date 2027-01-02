@@ -292,6 +292,8 @@ describe('復旧用のページのビルド結果と URL 引数（#61）', () =>
     ]);
 
     const bundle = readFileSync(resolve(dist, 'bundle/ouca-bundle.json'), 'utf8');
-    expect(bundle).not.toContain('このページを使えません。次のことを確認してください。');
+    // 認証の案内の文は管理画面も使うので、復旧用のページだけにある要素の名前で確認する
+    expect(html).toContain('rollback-btn');
+    expect(bundle).not.toContain('rollback-btn');
   });
 });
