@@ -189,6 +189,40 @@ describe('システムを更新', () => {
     expect(text()).toContain(RELOAD);
   });
 
+  it('切り替えた後に止まった更新を、同じ画面で最後まで進めても、再読み込みを促す', async () => {
+    let now = version();
+    let result: Apply = { result: 'failed', stoppedAt: 'republish', systemVersion: '1.4.0' };
+    await open(
+      {
+        getSystemVersion: () => now,
+        checkSystemUpdate: () =>
+          now.stoppedAt === null ? available : { result: 'same', version: '1.4.0' },
+        applySystemUpdate: () => {
+          now = version({ systemVersion: '1.4.0', stoppedAt: 'republish' });
+          return result;
+        },
+      },
+      [UPDATE, 'v1.4.0 に更新', UPDATE],
+    );
+    result = { result: 'same', systemVersion: '1.4.0', republish: 'done' };
+    await press('更新する');
+    expectText(updateResultText(result));
+    expect(button('ホームに戻る')).toBeTruthy();
+    expect(text()).toContain(RELOAD);
+  });
+
+  it('状態を読めないときは、既に最新でも確認に進み、更新を最後まで行える', async () => {
+    await open(
+      {
+        getSystemVersion: network,
+        checkSystemUpdate: () => ({ result: 'same', version: '1.3.0' }),
+      },
+      [UPDATE],
+    );
+    expect(heading('更新内容の確認')).toBeTruthy();
+    expect(button('更新する')).toBeTruthy();
+  });
+
   it('止まっていなくて既に最新なら、更新せずに知らせる', async () => {
     const view = await open({ checkSystemUpdate: () => ({ result: 'same', version: '1.3.0' }) }, [
       UPDATE,

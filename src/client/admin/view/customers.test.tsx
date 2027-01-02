@@ -129,10 +129,16 @@ describe('候補の確認', () => {
 
   it('集計に使う名前に選んだ人を外すと、残った人の名前に変わる', async () => {
     const view = await openAnalytics([LIST, /^佐藤、/], server(SATO));
-    for (const name of [/^佐藤 ?4回/, /^佐藤花子/, /^佐藤太郎/, /^佐藤 ?4回/]) {
+    for (const name of [/^佐藤 ?4回/, /^佐藤花子/, /^佐藤太郎/]) {
       check('checkbox', name);
       await flush();
     }
+    check('radio', '佐藤花子');
+    await flush();
+    check('radio', '佐藤');
+    await flush();
+    check('checkbox', /^佐藤 ?4回/);
+    await flush();
     await press('2名を統合');
     expect(sent(view)[0]).toContainEqual(change('佐藤太郎', '佐藤花子'));
     expect(sent(view)[0]).toContainEqual(change('佐藤'));

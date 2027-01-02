@@ -54,6 +54,9 @@ export function SystemUpdateScreen({ api, nav }: ScreenProps) {
   const [message, setMessage] = useState<Message | null>(null);
   const status = state.kind === 'ready' ? state.data : null;
 
+  const isOutdated = (now: string | null): boolean =>
+    now !== null && opened.current !== null && now !== opened.current;
+
   function show(next: Phase, text: Message | null = null): void {
     setPhase(next);
     setMessage(text);
@@ -98,7 +101,9 @@ export function SystemUpdateScreen({ api, nav }: ScreenProps) {
     const { data } = result;
     const text = updateResultText(data);
     if (data.result === 'updated' || data.result === 'same') {
-      return show({ kind: 'done', text, switched: data.result === 'updated' });
+      // 切り替えた後に止まった更新をやり直すと same になるが、開いている画面は前のバージョンのまま
+      const switched = data.result === 'updated' || isOutdated(data.systemVersion);
+      return show({ kind: 'done', text, switched });
     }
     fail(text);
     void reload();
@@ -212,10 +217,7 @@ export function SystemUpdateScreen({ api, nav }: ScreenProps) {
   const rollingBack = phase.kind === 'rollingBack';
   const busy = checking || rollingBack;
   const previous = status?.canRollback ? status.previousVersion : null;
-  const outdated =
-    status?.systemVersion != null &&
-    opened.current !== null &&
-    status.systemVersion !== opened.current;
+  const outdated = isOutdated(status?.systemVersion ?? null);
   const updateButton = (
     <button
       type="button"

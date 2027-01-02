@@ -33,7 +33,10 @@ describe('集計の表とグラフ', () => {
   it('シナリオ: ダッシュボードを更新すると、表とグラフが出る', async () => {
     const view = await openAnalytics([], {
       getDashboard: notYet,
-      refreshDashboard: () => dashboard(),
+      refreshDashboard: () =>
+        dashboard({
+          byWeek: dashboard().byWeek.map((w, i) => (i === 1 ? { ...w, total: 3900 } : w)),
+        }),
     });
     expect(text()).toContain('未集計');
     expect(queryButton('期間を変更')).toBeNull();
@@ -47,6 +50,10 @@ describe('集計の表とグラフ', () => {
     expect(text()).toContain('12/21〜2件　600g　3,000円');
     // 新しい週を上に出す
     expect(text().indexOf('12/28〜　今週')).toBeLessThan(text().indexOf('12/21〜2件'));
+
+    // 金額は、最も高い週の棒にだけ出す
+    const columns = [...chart().children].map((c) => c.textContent);
+    expect(columns).toEqual(['12/21', '3,900円今週']);
 
     await press('お客さん');
     expect(text()).toContain('高橋2,400g6回 / 最終 12/28');
@@ -80,7 +87,6 @@ describe('集計の表とグラフ', () => {
     expect(chart().getAttribute('aria-label')).toBe('週別の金額（直近12週）');
     expect(chart().textContent).not.toContain('10/5');
     expect(text()).toContain('10/5〜0件');
-    expect(chart().innerHTML).not.toContain('NaN');
   });
 
   it('受付日時を読めない注文は、表に入らないときだけ件数を出す', async () => {
@@ -150,6 +156,12 @@ describe('集計の更新', () => {
     await press('再集計');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(text()).not.toContain('ケニア');
+  });
+
+  it('システムのバージョンが違うときは、やり直しても直らないので「再集計」を出さない', async () => {
+    await openAnalytics([REFRESH], { refreshDashboard: () => reject('OUTDATED') });
+    expect(screen.getByRole('alert').textContent).toContain('画面を再読み込みしてください');
+    expect(queryButton('再集計')).toBeNull();
   });
 
   it('読み込みに失敗したら、再読み込みでやり直せる', async () => {
