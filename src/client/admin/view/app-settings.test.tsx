@@ -267,6 +267,22 @@ describe('保存の失敗の後の再保存（admin-api.md §5.4）', () => {
     });
   });
 
+  it.each([
+    ['通信の失敗', network],
+    ['FAILED', () => reject('FAILED')],
+  ])('%sの後に入力を元へ戻したら、元の値を、読み直した更新番号で送る', async (_name, fail) => {
+    let sends = 0;
+    const { callsOf } = await guide({
+      saveSettings: () => (++sends === 1 ? fail() : { revisions: {} }),
+      getSettings: thenReads(revised('新しい案内', 2)),
+    });
+    input('注文前の案内', '今の案内');
+    await save();
+    expect(callsOf('saveSettings')[1]!.args).toEqual({
+      changes: { guide: { value: '今の案内', revision: 2 } },
+    });
+  });
+
   it('保存が届いていなければ、同じ内容を送り直す', async () => {
     let sends = 0;
     const { callsOf } = await guide({

@@ -227,6 +227,13 @@ describe('受付の停止・再開', () => {
     expect(dialog().queryByText('「」')).toBeNull();
   });
 
+  it('停止中に案内文を空に直して再開するときも、空の引用を出さない', async () => {
+    await start(open({ accepting: false, notice: '年末の案内' }));
+    input(NOTICE, '');
+    await press('受付を再開');
+    expect(dialog().queryByText('「」')).toBeNull();
+  });
+
   it('反映中は、画面を離れる操作と入力を止める', async () => {
     const wait = deferred<ReceptionState>();
     await start(open(), { saveReception: () => wait.promise });
