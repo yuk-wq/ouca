@@ -33,18 +33,21 @@ export type Destination =
         | Tabs['orderChoices']
         | '注文前の案内'
         | '通知メールの送り先';
-    };
+    }
+  | { screen: '集計・顧客管理'; part: '集計の期間' | 'お客さん名の統合' };
 
 type CommonPart = Extract<Destination, { screen: '商品の共通設定' }>['part'];
 type SettingsPart = Extract<Destination, { screen: '注文・アプリの設定' }>['part'];
+type AnalyticsPart = Extract<Destination, { screen: '集計・顧客管理' }>['part'];
 const common = (part: CommonPart): Destination => ({ screen: '商品の共通設定', part });
 const appSettings = (part: SettingsPart): Destination => ({ screen: '注文・アプリの設定', part });
+const analytics = (part: AnalyticsPart): Destination => ({ screen: '集計・顧客管理', part });
 
 const RECEPTION: Destination = { screen: '受付の停止・再開' };
 const PRODUCT: Destination = { screen: '豆の追加・編集' };
 const AMOUNTS = appSettings('注文数量');
 
-/** 設定ごとの移り先。null は、直す画面がない（顧客管理は保留。お気に入りを使うは管理画面で直さない）。 */
+/** 設定ごとの移り先。null は、直す画面がない（お気に入りを使うは管理画面で直さない）。 */
 const SETTING_DESTINATIONS: Record<SettingField, Destination | null> = {
   accepting: RECEPTION,
   closedMessage: RECEPTION,
@@ -57,7 +60,7 @@ const SETTING_DESTINATIONS: Record<SettingField, Destination | null> = {
   stepGrams: AMOUNTS,
   gramsPerCup: AMOUNTS,
   favoritesEnabled: null,
-  aggregationPeriod: null,
+  aggregationPeriod: analytics('集計の期間'),
   notifyEmail: appSettings('通知メールの送り先'),
 };
 
@@ -99,7 +102,7 @@ const TAB_DESTINATIONS: Record<
   [MENU_TABS.filters]: null,
   [MENU_TABS.sorts]: null,
   [MENU_TABS.texts]: null,
-  [MENU_TABS.customers]: null,
+  [MENU_TABS.customers]: analytics('お客さん名の統合'),
 };
 
 /** 判定に使う欄。画面に出す文字（target と文言）は使わない。 */

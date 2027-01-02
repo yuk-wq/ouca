@@ -457,12 +457,11 @@ const SHEET_ONLY: [string, Edit][] = [
 // #274
 describe('管理画面の移り先（validation.md §1.4）', () => {
   it.each([...BROKEN, ...SHEET_ONLY])(
-    '%s: 集計の期間と表示設定を除くすべての誤りに移り先があり、設定タブの誤りだけが setting を持つ',
+    '%s: 表示設定を除くすべての誤りに移り先があり、設定タブの誤りだけが setting を持つ',
     (_label, edit) => {
       for (const e of errorsOf(edit)) {
         expect('setting' in e, e.message).toBe(e.tab === '設定');
-        if (e.setting === 'aggregationPeriod' || isDisplayRow(e.tab, e.column))
-          expect(errorDestination(e)).toBeNull();
+        if (isDisplayRow(e.tab, e.column)) expect(errorDestination(e)).toBeNull();
         else expect(errorDestination(e), e.message).not.toBeNull();
       }
     },
