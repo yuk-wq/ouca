@@ -7,17 +7,22 @@ export type MergePerson = { name: string; rows: ListedCustomer[] };
 /** 同じ人かを決める組。 */
 export type MergeGroup = MergePerson[];
 
+/** お客さんタブの行を、集計で1人になる人ごとにまとめる。人の順と行の順は、お客さんタブの行の順。 */
+export function mergePersons(customers: readonly ListedCustomer[]): MergePerson[] {
+  const persons = new Map<string, ListedCustomer[]>();
+  for (const row of customers) {
+    persons.set(destination(row), [...(persons.get(destination(row)) ?? []), row]);
+  }
+  return [...persons].map(([name, rows]) => ({ name, rows }));
+}
+
 /**
  * 確認待ちの行を、候補でつながる人の組にする。組の単位は名前でなく人にする（統合済みの名前が分かれないように）。
  * 確認待ちの行はすべてどれかの組に入る。組の順は確認待ちの行の順、組の中の順はお客さんタブの行の順。
  */
 export function mergeGroups(customers: readonly ListedCustomer[]): MergeGroup[] {
-  const persons = new Map<string, ListedCustomer[]>();
-  const byName = new Map<string, ListedCustomer>();
-  for (const row of customers) {
-    persons.set(destination(row), [...(persons.get(destination(row)) ?? []), row]);
-    byName.set(row.orderName, row);
-  }
+  const persons = mergePersons(customers);
+  const byName = new Map(customers.map((row) => [row.orderName, row]));
 
   const parent = new Map<string, string>();
   const rootOf = (name: string): string => {
@@ -35,7 +40,7 @@ export function mergeGroups(customers: readonly ListedCustomer[]): MergeGroup[] 
   }
 
   return [...new Set(pending.map((row) => rootOf(destination(row))))].map((root) =>
-    [...persons].filter(([name]) => rootOf(name) === root).map(([name, rows]) => ({ name, rows })),
+    persons.filter(({ name }) => rootOf(name) === root),
   );
 }
 
@@ -73,4 +78,19 @@ export function mergeChanges(
     mergedName,
     confirmed: true,
   }));
+}
+
+/**
+ * 1人の名前の編集を、`confirmCustomer` の `changes` にする。
+ * `removed` は統合から外す注文の名前で、自分の名前に戻す。`name` が空でないことと、`removed` にないことは呼び出し元が確認する。
+ */
+export function renameChanges(
+  customers: readonly ListedCustomer[],
+  person: MergePerson,
+  name: string,
+  removed: readonly string[],
+): CustomerChange[] {
+  return mergeChanges(customers, [person], { persons: [person.name], name }).map((c) =>
+    removed.includes(c.orderName) ? { ...c, mergedName: c.orderName } : c,
+  );
 }

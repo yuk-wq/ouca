@@ -114,11 +114,9 @@ describe('集計の表とグラフ', () => {
   it('お客さんの名前を HTML として描画しない', async () => {
     const name = '<img src=x onerror=alert(1)>';
     const person = { ...dashboard().byPerson[0]!, name };
-    await openAnalytics(
-      ['お客さん'],
-      { getDashboard: () => dashboard({ byPerson: [person] }) },
-      [customer(name, { confirmed: true })],
-    );
+    await openAnalytics(['お客さん'], { getDashboard: () => dashboard({ byPerson: [person] }) }, [
+      customer(name, { confirmed: true }),
+    ]);
     expect(text()).toContain(name);
     await press(/^お客さん名の統合/);
     expect(text()).toContain(name);

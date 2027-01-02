@@ -156,6 +156,7 @@ body {
   margin-left: 12px;
   padding: 4px 12px;
   border-radius: 6px;
+  background: #f3f4f6;
 }
 
 .admin__badge--info {
@@ -794,4 +795,185 @@ body {
 
 .admin__dialog .admin__details {
   margin-bottom: 12px;
+}
+
+.admin__amount > strong {
+  flex: none;
+}
+
+.admin__amount {
+  align-items: flex-start;
+}
+
+.admin__bar {
+  height: 8px;
+  margin: 8px 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #f3f4f6;
+}
+
+.admin__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: #3b82f6;
+}
+
+.admin__chart-title {
+  color: #374151;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.admin__chart {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+  color: #4b5563;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.admin__chart-column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 棒より長い金額と日付は、両隣にはみ出して出す */
+.admin__chart-value,
+.admin__chart-date {
+  display: flex;
+  justify-content: center;
+  height: 20px;
+  white-space: nowrap;
+}
+
+.admin__chart-value {
+  color: #111827;
+}
+
+.admin__chart-frame {
+  display: flex;
+  align-items: flex-end;
+  height: 160px;
+}
+
+.admin__chart-frame > span {
+  width: 100%;
+  background: #3b82f6;
+}
+
+.admin__disclosure {
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #4b5563;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.admin__disclosure::before {
+  content: '';
+  display: inline-block;
+  margin-right: 8px;
+  border: solid transparent;
+  border-width: 5px 0 5px 9px;
+  border-left-color: currentColor;
+}
+
+.admin__disclosure[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+
+.admin__detail {
+  margin-bottom: 8px;
+}
+
+.admin__choice {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.admin__choice > input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+.admin__choice > span {
+  flex: 1;
+}
+
+.admin__actions--footer {
+  margin-top: 0;
+}
+
+.admin__suggestions {
+  max-height: 176px;
+  margin-bottom: 16px;
+  overflow-y: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.admin__suggestions > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 16px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.admin__suggestions .admin__meta,
+.admin__split > .admin__link {
+  flex: none;
+}
+
+.admin__screen .admin__merge-target {
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.admin__version {
+  font-size: 20px;
+}
+
+.admin__notes {
+  margin: 0;
+  padding-left: 24px;
+  font-size: 14px;
+}
+
+.admin__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin__stack > .admin__button--wide {
+  margin: 8px 0 16px;
+}
+
+.admin__stack > .admin__empty {
+  padding: 32px 0 16px;
 }

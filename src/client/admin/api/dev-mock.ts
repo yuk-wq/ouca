@@ -3,10 +3,17 @@ import { loaderData, moduleData } from '../../../../mock/admin/examples';
 import catalogJson from '../../../../mock/catalog.json';
 import type { AdminOrder, LoaderOp } from '../../../shared/admin-api';
 import type { Catalog, ProductRow } from '../../../shared/types';
+import { createAnalyticsMock } from './dev-mock-analytics';
 import { createEditorMock, type Handlers } from './dev-mock-editors';
 import type { AdminApi } from './types';
 
 const catalog = catalogJson as Catalog;
+const SYSTEM_VERSION = {
+  ...loaderData.getSystemVersion,
+  canRollback: true,
+  previousVersion: '1.2.0',
+  lastUpdatedAt: '2026-12-22T17:01:00+09:00',
+};
 const DELAY_MS = import.meta.env.MODE === 'test' ? 0 : 600;
 
 function initialProducts(): ProductRow[] {
@@ -24,16 +31,19 @@ function initialProducts(): ProductRow[] {
 export function createMockAdminApi(): AdminApi {
   const editors = createEditorMock(initialProducts());
   const { beans } = editors;
+  const analytics = createAnalyticsMock();
   let orders: AdminOrder[] = moduleData.listOrders.orders.map((o) => ({ ...o }));
   let unpublished = { hasUnpublishedChanges: true, unpublishedCount: 2 };
   let publishedAt = moduleData.getHome.publishedAt;
 
   const handlers: Handlers = {
     ...editors.handlers,
+    ...analytics.handlers,
     getHome: () => ({
       ...moduleData.getHome,
       ...unpublished,
       publishedAt,
+      pendingMergeCount: analytics.pendingCount(),
       newOrderCount: orders.filter((o) => o.status === '新規').length,
     }),
     listProducts: () => ({
@@ -56,6 +66,11 @@ export function createMockAdminApi(): AdminApi {
       const ids = targets.map((t) => t.id);
       beans.set(beans.rows().filter((p) => !ids.includes(p.id)));
       return { ids };
+    },
+    saveSettings: (args) => {
+      const period = args.changes.aggregationPeriod;
+      if (period) analytics.setPeriod({ value: period.value, revision: period.revision + 1 });
+      return editors.handlers.saveSettings!(args);
     },
     getUnpublishedCount: () => unpublished,
     previewPublish: () => ({
@@ -101,6 +116,7 @@ export function createMockAdminApi(): AdminApi {
       const handler = handlers[op] as ((a: unknown) => unknown) | undefined;
       return reply(handler ? handler(args) : moduleData[op]) as never;
     },
-    callLoader: (op: LoaderOp) => reply(loaderData[op]) as never,
+    callLoader: (op: LoaderOp) =>
+      reply(op === 'getSystemVersion' ? SYSTEM_VERSION : loaderData[op]) as never,
   };
 }

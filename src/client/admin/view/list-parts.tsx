@@ -24,8 +24,17 @@ export const UnpublishedNotice = (props: { state: UnpublishedState | null; nav: 
     />
   ) : null;
 
-export const LinkRow = (props: { row: Omit<ListRow, 'id'>; onOpen: () => void }) => (
-  <button type="button" class="admin__row admin__row--link" onClick={props.onOpen}>
+export const LinkRow = (props: {
+  row: Omit<ListRow, 'id'>;
+  disabled?: boolean;
+  onOpen: () => void;
+}) => (
+  <button
+    type="button"
+    class="admin__row admin__row--link"
+    disabled={props.disabled}
+    onClick={props.onOpen}
+  >
     <span class="admin__with-image">
       {props.row.image}
       <span>

@@ -69,11 +69,9 @@ export function setup({ ops = {}, loader = {}, version }: SetupOptions = {}) {
     async callLoader(op, args) {
       calls.push({ op, args });
       const handler = loader[op] as ((a: unknown) => unknown) | undefined;
-      const reply = (await (handler
-        ? handler(args)
-        : version
-          ? version()
-          : loaderData[op])) as { ok?: false };
+      const reply = (await (handler ? handler(args) : version ? version() : loaderData[op])) as {
+        ok?: false;
+      };
       return (reply.ok === false ? reply : { ok: true, data: reply }) as never;
     },
   };

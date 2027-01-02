@@ -163,14 +163,10 @@ describe('システムを更新', () => {
     expect(alert()).toBe('前回の更新が途中で停止停止箇所 列と行の追加');
     expect(text()).toContain('最終更新日時 2026/12/22 17:01');
     await press(UPDATE);
-    expect(text()).toContain(
-      '既に v1.3.0 です。列と行の追加と、メニューの公開をやり直しますか？',
-    );
+    expect(text()).toContain('既に v1.3.0 です。列と行の追加と、メニューの公開をやり直しますか？');
     await press('更新する');
     expect(view.callsOf('applySystemUpdate')[0]!.args).toEqual({ expectedVersion: '1.3.0' });
-    expectText(
-      updateResultText({ result: 'same', systemVersion: '1.3.0', republish: 'done' }),
-    );
+    expectText(updateResultText({ result: 'same', systemVersion: '1.3.0', republish: 'done' }));
     expect(text()).not.toContain(RELOAD);
   });
 
@@ -206,7 +202,10 @@ describe('システムを更新', () => {
     { result: 'failed', reason: 'shape' },
     { result: 'failed', reason: 'missingTabs', missing: ['豆', 'DB'] },
   ] as const)('確認で止まったら、理由ごとの文を出す（$reason）', async (data) => {
-    const reply = { ...data, missing: 'missing' in data ? [...data.missing] : undefined };
+    const reply = {
+      ...data,
+      missing: data.reason === 'missingTabs' ? [...data.missing] : undefined,
+    };
     await open({ checkSystemUpdate: () => reply }, [UPDATE]);
     expect(alert()).toBe(updateResultText(reply));
     expect(button(UPDATE)).toHaveProperty('disabled', false);
@@ -270,9 +269,7 @@ describe('前のバージョンに戻す', () => {
     const view = await open({ rollbackSystem: () => wait.promise }, [ROLLBACK]);
     expect(dialog().getByRole('heading', { name: '前のバージョンに戻しますか' })).toBeTruthy();
     expect(screen.getByRole('dialog').textContent).toContain('v1.3.0 → v1.2.0');
-    expect(screen.getByRole('dialog').textContent).toContain(
-      '再切り替えは「システムを更新」のみ',
-    );
+    expect(screen.getByRole('dialog').textContent).toContain('再切り替えは「システムを更新」のみ');
     await pressIn(dialog(), 'キャンセル');
     expect(view.callsOf('rollbackSystem')).toHaveLength(0);
 

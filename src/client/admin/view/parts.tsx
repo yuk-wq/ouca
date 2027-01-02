@@ -48,12 +48,22 @@ export function TitleBar(props: {
   );
 }
 
-export function Section(props: { name: string; count?: number; children: ComponentChildren }) {
+export function Section(props: {
+  name: string;
+  count?: number;
+  unit?: string;
+  children: ComponentChildren;
+}) {
   return (
     <section class="admin__section" aria-label={props.name}>
       <h2 class="admin__section-title">
         {props.name}
-        {props.count === undefined ? null : <span class="admin__count">{props.count}件</span>}
+        {props.count === undefined ? null : (
+          <span class="admin__count">
+            {props.count}
+            {props.unit ?? '件'}
+          </span>
+        )}
       </h2>
       {props.children}
     </section>
