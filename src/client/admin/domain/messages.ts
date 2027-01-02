@@ -16,15 +16,15 @@ export const NOT_SET_UP =
 
 export const NETWORK = '通信エラー';
 export const BUSY = 'ほかの操作の処理中です';
-const OUTDATED = 'この画面のシステムが古くなっています。画面を再読み込みしてください。';
+export const OUTDATED = 'この画面のシステムが古くなっています。画面を再読み込みしてください。';
 const REFUSED = '操作を受け付けられませんでした。画面を再読み込みして、もう一度操作してください。';
 const FAILED =
   '操作を完了できませんでした。画面を再読み込みして、もう一度操作してください。解決しないときは、開発者に連絡してください。';
 export const UPDATED_ELSEWHERE = '他端末で更新済み';
 export const DRAFT_CHANGED = '確認の後に変更があったため、内容を更新しました';
 
-/** action は「保存」「公開」「削除」。読み込みの失敗では省く。 */
-export function failureText(failure: Failure, action?: '保存' | '公開' | '削除'): string {
+/** action は「保存」「公開」「削除」「集計」。読み込みの失敗では省く。 */
+export function failureText(failure: Failure, action?: '保存' | '公開' | '削除' | '集計'): string {
   switch (failure.code) {
     case 'NETWORK':
       return NETWORK;

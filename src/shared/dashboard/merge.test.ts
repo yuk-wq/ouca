@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { customer } from '../../../test/helpers/dashboard-fixtures';
 import type { ListedCustomer } from '../admin-api';
-import { mergeChanges, mergeGroups } from './merge';
+import { mergeChanges, mergeGroups, mergePersons, renameChanges } from './merge';
 
 /** 一覧の行。候補は名前で指定する（手がかりの種類は組の計算に使わない） */
 const row = (
@@ -174,5 +174,34 @@ describe('保存する changes', () => {
       change('A', 'B'),
       change('D', 'B'),
     ]);
+  });
+});
+
+// #64
+describe('名前の編集で保存する changes', () => {
+  const rows = () => [done('佐藤'), done('佐藤花子', '佐藤'), row('さとう'), done('鈴木')];
+  const personOf = (list: ListedCustomer[], name: string) =>
+    mergePersons(list).find((p) => p.name === name)!;
+  const edit = (name: string, removed: string[] = []) =>
+    renameChanges(rows(), personOf(rows(), '佐藤'), name, removed);
+
+  it('含まれる名前のすべてを新しい名前にし、ほかの人の行には書かない', () => {
+    expect(edit('佐藤さん')).toEqual([change('佐藤', '佐藤さん'), change('佐藤花子', '佐藤さん')]);
+  });
+
+  it('外した名前は自分の名前に戻し、残りだけを新しい名前にする', () => {
+    expect(edit('佐藤', ['佐藤花子'])).toEqual([
+      change('佐藤', '佐藤'),
+      change('佐藤花子', '佐藤花子'),
+    ]);
+    expect(edit('鈴木', ['佐藤花子'])).toEqual([
+      change('佐藤', '鈴木'),
+      change('佐藤花子', '佐藤花子'),
+      change('鈴木', '鈴木'),
+    ]);
+  });
+
+  it('未確認の名前にまとめると、その名前にも確認を付ける', () => {
+    expect(edit('さとう')).toContainEqual(change('さとう', 'さとう'));
   });
 });

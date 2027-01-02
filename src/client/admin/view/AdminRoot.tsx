@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { AdminApi } from '../api/types';
 import { NOT_OWNER, NOT_SET_UP } from '../domain/messages';
+import { AnalyticsScreen } from './AnalyticsScreen';
 import { AppSettingsScreen } from './AppSettingsScreen';
 import { ChangesScreen } from './ChangesScreen';
 import { CommonSettingsScreen } from './CommonSettingsScreen';
@@ -12,6 +13,7 @@ import { ProductFormScreen } from './ProductFormScreen';
 import { ProductListScreen } from './ProductListScreen';
 import { ReceptionScreen } from './ReceptionScreen';
 import type { Navigation, Route } from './routes';
+import { SystemUpdateScreen } from './SystemUpdateScreen';
 
 type Blocked = 'NOT_OWNER' | 'NOT_SET_UP';
 
@@ -109,6 +111,10 @@ function EditorRoute({
       return (
         <AppSettingsScreen {...props} part={'part' in place ? place.part : null} target={target} />
       );
+    case '集計・顧客管理':
+      return <AnalyticsScreen {...props} part={'part' in place ? place.part : null} />;
+    case 'システム更新':
+      return <SystemUpdateScreen {...props} />;
     default:
       return <PendingScreen place={place} target={target} nav={props.nav} />;
   }

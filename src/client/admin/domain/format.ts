@@ -11,6 +11,7 @@ export const yen = (amount: number): string => `${amount.toLocaleString('ja-JP')
 const pad = (n: number): string => String(n).padStart(2, '0');
 const jst = (ms: number): Date => new Date(ms + JST_OFFSET_MS);
 const dateOf = (ms: number): string => jst(ms).toISOString().slice(0, 10);
+const timeOf = (iso: string): string => jst(Date.parse(iso)).toISOString().slice(11, 16);
 
 function dateTime(ms: number, now: Date, hour: (h: number) => string): string {
   const d = jst(ms);
@@ -36,14 +37,26 @@ export const recentPeriod = (now: Date): { from: string; to: string } => ({
   to: jstToday(now),
 });
 
+/** 月と日。 */
+export const monthDay = (date: string): string => date.split('-').slice(1).map(Number).join('/');
+
+/** 月と日。今年でない日付には年を付ける。 */
+export function shortDate(date: string, now: Date): string {
+  const year = date.slice(0, 4);
+  return `${year === jstToday(now).slice(0, 4) ? '' : `${year}/`}${monthDay(date)}`;
+}
+
+/** 集計の日時（12/30 18:20）。 */
+export const shortDateTime = (iso: string, now: Date): string =>
+  `${shortDate(dateOf(Date.parse(iso)), now)} ${timeOf(iso)}`;
+
+/** 更新の日時（2026/12/22 17:01）。 */
+export const fullDateTime = (iso: string): string =>
+  `${dateOf(Date.parse(iso)).replace(/-/g, '/')} ${timeOf(iso)}`;
+
 /** 期間の見出し。今年でない日付には年を付ける。 */
 export function periodLabel(from: string | null, to: string | null, now: Date): string {
   if (from === null && to === null) return '直近8週間';
-  const year = jstToday(now).slice(0, 4);
-  const short = (date: string | null): string => {
-    if (date === null) return '';
-    const [y, m, d] = date.split('-');
-    return `${y === year ? '' : `${y}/`}${Number(m)}/${Number(d)}`;
-  };
+  const short = (date: string | null): string => (date === null ? '' : shortDate(date, now));
   return `${short(from)}〜${short(to)}`;
 }

@@ -18,6 +18,8 @@ export type EditorOptions<V> = {
   /** 変更内容の確認の誤りから開いたとき、移る欄の名前。 */
   focus?: string | null;
   appSettings?: boolean;
+  /** 変更がなくても送るか。 */
+  always?: boolean;
 };
 
 export type Editor<V> = {
@@ -44,7 +46,15 @@ export type Editor<V> = {
 };
 
 export function useEditor<V extends object>(options: EditorOptions<V>): Editor<V> {
-  const { initial, validate, save, onDone, focus = null, appSettings = false } = options;
+  const {
+    initial,
+    validate,
+    save,
+    onDone,
+    focus = null,
+    appSettings = false,
+    always = false,
+  } = options;
   const [value, setValue] = useState(initial);
   const [errors, setErrors] = useState<FieldErrors>(() =>
     focus === null ? {} : validate(initial),
@@ -90,7 +100,7 @@ export function useEditor<V extends object>(options: EditorOptions<V>): Editor<V
     if (Object.keys(found).length > 0) {
       setFailure(null);
       setRejected((n) => n + 1);
-    } else if (!dirty && !sent.current) onDone(false);
+    } else if (!dirty && !sent.current && !always) onDone(false);
     else if (options.needsConfirm?.(value)) setConfirming(true);
     else void commit();
   }
