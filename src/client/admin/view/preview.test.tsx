@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { cleanup, fireEvent, screen } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Catalog, ValidationError } from '../../../shared/types';
+import { isLowHeight } from '../../domain/screen-size';
 import {
   card,
   dialog,
@@ -217,6 +218,27 @@ describe('公開前のプレビュー', () => {
     expect(text()).toContain('この画面のシステムが古くなっています');
     expect(queryButton('再試行')).toBeNull();
     expect(button('戻る')).toBeTruthy();
+  });
+
+  it('「受付中として見る」を切り替えると、注文不可の通知が消える', async () => {
+    await open(closed());
+    fireEvent.click(acceptingSwitch()!);
+    pick('ケニア', 200);
+    goToOrder();
+    await press('この内容で注文する');
+    expect(screen.getByText(BLOCKED)).toBeTruthy();
+    fireEvent.click(acceptingSwitch()!);
+    await flush();
+    expect(screen.queryByText(BLOCKED)).toBeNull();
+  });
+
+  it('表示領域は、高さが低いときの調整が働かない高さにし、管理画面の継承する値を受け取らない', () => {
+    const css = readFileSync(resolve(import.meta.dirname, 'admin.css'), 'utf8');
+    const frame = /\n\.admin__preview-frame \{([^}]*)\}/.exec(css)![1]!;
+    const height = Number(/\bheight: (\d+)px/.exec(frame)![1]);
+    expect(isLowHeight(height)).toBe(false);
+    expect(frame).toContain('box-sizing: content-box');
+    expect(frame).toContain('all: initial');
   });
 
   it('管理画面の CSS は、プレビューの中の部品を選ばない', () => {
